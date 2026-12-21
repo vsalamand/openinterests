@@ -76,6 +76,13 @@ RENDERED = {
     "openinterests-night.service": "the pre-order review's night: the outcomes register, the catalogue's next version, "
                                    "the week's and the month's files",
     "openinterests-night.timer": "at 00:20 UTC",
+    #: HYPERLIQUID'S OWN FLOW (epic-pre-order-review, design 2.8.0, AD-117; on Mainnet since 2026-12-21, Vincent:
+    #: everything the product needs on Mainnet): the review's D10, and D1 on the stock perps, read from it. A long
+    #: collector the switch stops with every job and starts again with the release, best effort, never among the units
+    #: `check` reads (deploy/mainnet-env.sh, COLLECTORS): no state of it stops a switch nor ends a swap with trading
+    #: closed, its failure alerted; its next start resumes the hour it was in (`market.hl_flow`, RESUME_MS). Public
+    #: reads only, no key: the engine's folder its only writable one (HL_FLOW)
+    "openinterests-hl-flow.service": "Hyperliquid's own taker flow per hour, for the pre-order review's D10 and D1",
 }
 #: WHAT IT DOES NOT, AND WHY — every Testnet unit is in one list or the other (tests/test_mainnet_env.py)
 LEFT_OUT = {
@@ -84,12 +91,6 @@ LEFT_OUT = {
     "openinterests-momentum-watch.service": "the trader's watch",
     "openinterests-markets-ws.service": "Markets' candle collector, a shadow on Testnet until its comparison holds "
                                         "(Vincent, 2026-11-24)",
-    #: HYPERLIQUID'S OWN FLOW (epic-pre-order-review, design 2.8.0, AD-117), TESTNET FIRST (adversarial review of
-    #: 3f0fea0a): Mainnet's switch stops every running job and checks each unit it starts active, so a long collector
-    #: there would lose an hour of flow at each delivery and, caught in its daily restart, could end a swap with trading
-    #: closed. Without its file the review reads D10 as not applicable and D1 as served
-    "openinterests-hl-flow.service": "Hyperliquid's own flow collector: on Testnet until Mainnet's switch keeps a long "
-                                     "collector running across a delivery",
     "openinterests-momentum-watch.timer": "the trader's watch",
     "openinterests-admin.service": "the specialists' admin, Testnet's internal tool, never public",
     "openinterests-momentum-charts.service": "Telegram cards' pictures (Chromium, 600M): Telegram per account comes after "
@@ -230,6 +231,9 @@ SPOTTING_WRITES = f"{ENGINE_WRITES} {DATA}/spot"
 #: the persons' coach folders, the background's read ledger); Mainnet's settings, the approval's and the agents'
 #: folders out of its reach; no operator given (its persons are deploy/person.json's)
 NIGHT = "night"
+#: HYPERLIQUID'S FLOW COLLECTOR, AS NARROW AS THE NIGHT (AD-117): it reads the newest capture and writes its hours under
+#: the engine's folder (markets-ws/), nothing else; Mainnet's settings and the accounts' folders out of its reach
+HL_FLOW = "hl-flow"
 #: THE ACCOUNT IT FOLLOWS, ITS OWN SETTING (Vincent, 2026-12-17: Mainnet's operator for spotting is « celui de
 #: Testnet »): the address deploy/session/operator.json names, given to spotting alone — never an `operator.json` on
 #: Mainnet, which would install the starting strategies under it and give it the operator's pages
@@ -252,7 +256,7 @@ def _sandbox(unit: str) -> list:
     writable, hidden = DATA, TESTNET_PATHS
     if s in SPOTTING_UNITS:
         writable, hidden = SPOTTING_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
-    if s == NIGHT:
+    if s in (NIGHT, HL_FLOW):
         writable, hidden = ENGINE_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
     lines =[f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
              f"ReadWritePaths={writable}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in hidden),

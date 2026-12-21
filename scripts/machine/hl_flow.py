@@ -5,7 +5,8 @@
 
 `collect` holds one WebSocket connection, the `trades` of the 150 markets of the largest volume in the newest capture,
 and writes `<root>/markets-ws/hl-flow-hours.json` each closed hour; it returns once the 23:00 UTC hour is written (its
-unit starts it again: the day's markets chosen anew) or on SIGTERM. Exit 0; 2 when refused (a key beside it).
+unit starts it again: the day's markets chosen anew) or on SIGTERM, writing the hour open for its next start to resume
+(`markets-ws/hl-flow-open.json`). Exit 0; 2 when refused (a key beside it).
 """
 from __future__ import annotations
 

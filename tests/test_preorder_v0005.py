@@ -76,7 +76,7 @@ def test_at57_an_hour_s_buy_and_sell_per_coin_the_start_s_and_a_disconnection_s_
     assert got["1h"] == {"buy": 0, "sell": 0, "gaps": 0} and got["4h"] is None and got["24h"] is None
     assert hf.window(doc, "SOL", t0 + 4 * H) is None                          # not collected: D10 not applicable
     assert isinstance(hf.window(doc, "BTC", t0 + 6 * H), str)                # two hours behind: not read
-    #: NO FILE (a machine without the collector, Mainnet today): every coin not applicable, never « not read »
+    #: NO FILE (a machine without the collector, or before its first hour): every coin not applicable, never « not read »
     assert hf.window(None, "BTC", t0 + 4 * H) is None and hf.window(doc, "SOL", t0 + 6 * H) is None
 
 
@@ -167,6 +167,58 @@ def test_at57_the_collector_ends_at_00_00_utc_after_writing_23_00(tmp_path):
     #: 22:00 AND 23:00 WHOLE (answered at 21:59:31), 21:00 THE START'S: a gap
     assert day + 22 * H not in btc["gaps"] and day + 23 * H not in btc["gaps"] and day + 21 * H in btc["gaps"]
     assert json.loads((tmp_path / hf.STATUS).read_text())["connected"] is False
+
+
+def test_a_stop_mid_hour_resumes_the_hour_from_what_the_collector_wrote_within_two_minutes_never_later():
+    """On Mainnet a delivery stops the collector and starts it again on the release served (the switch, AD-117 on
+    Mainnet): the hour open at its stop kept whole when the next start answers the coin's subscription within
+    `RESUME_MS` of the stop — its sums carried, a trade already counted (at or before the stop) never counted twice, one
+    of the restart's seconds counted; a coin not whole at the stop, or a start too late, leaves the hour a gap."""
+    t0 = CLOSE                                                        # 10:00 UTC
+    a = hf.Hours(["BTC", "xyz:MSTR"], None, now_ms=t0 + 50 * M)
+    a.opened()
+    a.message(ack("BTC"), t0 + 50 * M)
+    a.message(trades(trade("BTC", "B", 100, 3, t0 + H + 1)), t0 + H + 1)
+    assert a.closed(t0 + H + hf.GRACE_MS) == [t0]
+    #: xyz:MSTR's subscription answered at 11:10 only: its 11:00 not whole at the stop
+    a.message(ack("xyz:MSTR"), t0 + H + 10 * M)
+    stop = t0 + H + 30 * M
+    a.message(trades(trade("BTC", "A", 50, 2, stop - 1)), stop - 1)
+    kept, stopped = a.doc(), a.open_doc(stop)
+
+    def restarted(after_ms, answered_ms):
+        b = hf.Hours(["BTC", "xyz:MSTR"], kept, now_ms=stop + after_ms, open_doc=stopped)
+        b.opened()
+        b.message(ack("BTC"), stop + answered_ms)
+        b.message(ack("xyz:MSTR"), stop + answered_ms)
+        #: THE SUBSCRIPTION'S FIRST TRADES: one already counted before the stop, one of the restart's seconds
+        b.message(trades(trade("BTC", "A", 50, 2, stop - 1), trade("BTC", "B", 10, 1, stop + 5_000)), stop + answered_ms)
+        assert b.closed(t0 + 2 * H + hf.GRACE_MS) == [t0 + H]
+        return b.doc()["hours"]
+
+    hours = restarted(10_000, 25_000)
+    btc, mstr = hours["BTC"], hours["xyz:MSTR"]
+    assert t0 + H not in btc["gaps"] and (btc["buy"][-1], btc["sell"][-1]) == (310.0, 100.0)
+    assert t0 in btc["gaps"] and t0 + H in mstr["gaps"]                 # the first start's hour, MSTR's late answer
+    #: ANSWERED PAST `RESUME_MS` AFTER THE STOP, OR STARTED PAST IT: the hour a gap, as before
+    assert t0 + H in restarted(10_000, hf.RESUME_MS + 1)["BTC"]["gaps"]
+    assert t0 + H in restarted(hf.RESUME_MS + 1, hf.RESUME_MS + 2)["BTC"]["gaps"]
+    assert hf.RESUME_MS == 120_000
+
+
+def test_the_daily_end_and_the_next_start_keep_the_00_00_hour(tmp_path):
+    """The daily restart's hour, a gap until 2026-12-21 (one a day, in every 24h window): the collector that ends at
+    00:00 UTC once 23:00 is written leaves its open hour, and the start systemd makes 10 s later resumes it."""
+    day = CLOSE // 86_400_000 * 86_400_000
+    clock = Clock((day + 22 * H + 59 * M) / 1000)                      # started at 22:59
+    c = hf.Collector(tmp_path, connect=lambda: Conn(clock), clock=clock, sleep=clock.sleep, coins=["BTC"])
+    c.run(stop=lambda: False)
+    assert c.done and (tmp_path / hf.OPEN).exists()
+    clock.t += 10
+    d = hf.Collector(tmp_path, connect=lambda: Conn(clock), clock=clock, sleep=clock.sleep, coins=["BTC"])
+    d.run(stop=lambda: clock.t > (day + 25 * H + 5_000) / 1000)
+    btc = json.loads((tmp_path / hf.FILE).read_text())["hours"]["BTC"]
+    assert btc["t_ms"] == day + 24 * H and day + 24 * H not in btc["gaps"] and day + 23 * H not in btc["gaps"]
 
 
 def test_the_collector_script_refuses_a_key_beside_it(tmp_path):

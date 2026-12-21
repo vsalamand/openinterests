@@ -110,6 +110,12 @@ STARTED=(approval.service strategy-editor.service dashboard.service paper.timer 
 #: its pass's timer disabled as every trigger `STARTED` does not name, its pass run by that timer only, and its Admin,
 #: a long service, disabled by name (RETIRED) so that no boot starts it again
 RETIRED=(hypotheses-admin.service)
+#: THE LONG COLLECTORS (AD-117, Hyperliquid's own flow, on Mainnet since 2026-12-21): stopped by a switch with every job
+#: (their next start resumes the hour they were in), started again with the release once its permanent services are,
+#: BEST EFFORT — never among the units `check` reads (STARTED), never a refusal: a collector failed, in its daily restart
+#: or refusing to start stops no switch and never ends a swap with trading closed (the adversarial review of 3f0fea0a);
+#: its failure alerted by its own OnFailure= (Mainnet's alert) and the heartbeat's /fail
+COLLECTORS=(hl-flow.service)
 #: TESTNET'S LONG SERVICES, restarted so that the drop-in that keeps Mainnet out of their reach holds
 TESTNET_LONG=(openinterests-approval openinterests-strategy-editor openinterests-dashboard openinterests-signer
               openinterests-admin)
@@ -807,6 +813,13 @@ install_release() {
       "$SYSTEMCTL" enable --quiet --now "$(unit "$u")"
     fi
   done
+  #: ITS COLLECTORS, BEST EFFORT: a start refused is said, never an exit (COLLECTORS)
+  for u in "${COLLECTORS[@]}"; do
+    [ -f "$REL/.mainnet-units/$(unit "$u")" ] || continue
+    "$SYSTEMCTL" reset-failed "$(unit "$u")" 2>/dev/null || true
+    "$SYSTEMCTL" enable --quiet --now "$(unit "$u")" \
+      || say "$(unit "$u") not started (its failure alerts; the release is served without it)"
+  done
   #: A TRIGGER IT CARRIES THAT `STARTED` DOES NOT NAME (a release older than this script: the Builder's scan path) IS
   #: INSTALLED, NEVER STARTED — disabled too (adversarial review of bcdd23cb: a forward switch that ends before this
   #: function only stops it; its enablement left, the way back to that release would have it start at the next boot)
@@ -1272,7 +1285,7 @@ case "$VERB" in
     ;;
   rollback)
     applied || refuse "no $BEFORE: Mainnet was not applied by this script"
-    for u in "${STARTED[@]}" signer.service; do "$SYSTEMCTL" disable --quiet --now "$(unit "$u")" || true; done
+    for u in "${STARTED[@]}" "${COLLECTORS[@]}" signer.service; do "$SYSTEMCTL" disable --quiet --now "$(unit "$u")" || true; done
     rendered="$SRV/releases/$(sed -n 's/^sha=//p' "$BEFORE")/.mainnet-units"
     #: EVERY TRIGGER THE RELEASE REMOVED CARRIES, WHATEVER `STARTED` SAYS (adversarial review of bcdd23cb: a release
     #: older than this script carries the Builder's scan path, enabled and active, which `STARTED` no longer names —

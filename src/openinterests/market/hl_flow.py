@@ -8,8 +8,15 @@ GAPS, NEVER ZEROS: an hour is whole for a coin only when its subscription was an
 hour's close, at or before the hour opened; every other hour (before the first start, the hour of a start or a
 restart, any hour a disconnection touched, a coin subscribed mid-hour) is in the coin's `gaps`. A whole hour without a
 trade is a true zero. The collector ends itself each day at 00:00 UTC once the 23:00 hour is written; systemd starts
-it again on the code installed (`Restart=always`), the day's markets chosen then: one gap hour a day, no delivery
-restarting it.
+it again on the code installed (`Restart=always`), the day's markets chosen then.
+
+A STOP RESUMED (AD-117 on Mainnet, 2026-12-21: a delivery there stops the collector and starts it on the release
+served): at each end, a stop or the daily one, the collector writes its open hour (`OPEN`: its sums, the coins whole
+so far, when it stopped); the next start in the same hour keeps a coin's hour whole when its subscription is answered
+within `RESUME_MS` of that stop, its sums carried, a trade at or before the stop never counted twice. At most
+`RESUME_MS` of the hour's trades are missing per stop (3 %), never more: later, or a coin not whole at the stop, the
+hour is a gap as before. A process killed writes nothing: its restart's hour a gap. The open hour is resumed only in
+that same hour: a stop in an hour's last seconds, started again after its close, leaves that hour a gap.
 
 `<root>/markets-ws/hl-flow-hours.json`, replaced whole within seconds of each hour's close: `{t_ms, start_ms, hours:
 {coin: {t_ms, buy: [KEEP], sell: [KEEP], gaps: [hour starts]}}}`, the last `KEEP` closed hours, the arrays' last item
@@ -31,6 +38,10 @@ H = 3_600_000
 DAY = 24 * H
 FILE = Path("markets-ws") / "hl-flow-hours.json"
 STATUS = Path("markets-ws") / "hl-flow-status.json"
+#: THE HOUR OPEN AT THE LAST END, resumed by the next start (`{hour, stopped_ms, whole: [coins], sums: {coin: [b, s]}}`)
+OPEN = Path("markets-ws") / "hl-flow-open.json"
+#: A STOP RESUMED WHEN THE NEXT START ANSWERS THE COIN WITHIN THIS (a switch: about a minute, its 150 subscriptions 15 s)
+RESUME_MS = 120_000
 #: THE MARKETS SUBSCRIBED: the per-IP plan's `candle_feed.TRADES_RESERVED`
 MARKETS = 150
 #: THE CLOSED HOURS KEPT PER COIN
@@ -76,7 +87,7 @@ class Hours:
     """THE HOURS OF THE COLLECTOR: the whole hours of each coin (`whole`, kept `KEEP` hours across restarts by the file),
     the sums of the hours open, the subscriptions answered on the connection of the moment."""
 
-    def __init__(self, coins, doc=None, *, now_ms: int):
+    def __init__(self, coins, doc=None, *, now_ms: int, open_doc=None):
         self.coins = list(coins)
         self.start_ms = int((doc or {}).get("start_ms") or now_ms)
         self.whole = {}                         # coin → {hour: (buy, sell)}
@@ -91,6 +102,42 @@ class Hours:
         self.next_hour = now_ms // H * H
         self.sums = {}                          # hour → {coin: [buy, sell]}
         self.answered = {}                      # coin → when its subscription was answered, this connection
+        self.resumed = {}                       # coin → (stopped_ms, the answer's deadline): its open hour carried
+        self._resume(open_doc, now_ms)
+
+    def _resume(self, o, now_ms: int) -> None:
+        """THE HOUR OPEN AT THE LAST END, when this start is in it within `RESUME_MS` of that end: each coin whole then
+        and held now carried, its sums with it."""
+        try:
+            hour, stopped = int(o["hour"]), int(o["stopped_ms"])
+            whole, sums = list(o["whole"]), dict(o["sums"])
+        except (KeyError, TypeError, ValueError):
+            return
+        if hour != self.next_hour or not 0 <= now_ms - stopped <= RESUME_MS:
+            return
+        for coin in whole:
+            if coin in self.coins:
+                self.resumed[coin] = (stopped, stopped + RESUME_MS)
+                b, s = (sums.get(coin) or (0.0, 0.0))[:2]
+                self.sums.setdefault(hour, {})[coin] = [float(b), float(s)]
+
+    def open_doc(self, now_ms: int) -> dict:
+        """The hour open now, as the next start resumes it: the coins whole so far (answered at or before it opened on
+        the connection of the moment, or carried from the stop before and answered in time), their sums."""
+        h = self.next_hour
+        whole = [c for c in self.coins if self._whole(c, h)]
+        got = self.sums.get(h, {})
+        return {"hour": h, "stopped_ms": now_ms, "whole": whole,
+                "sums": {c: [round(x, 2) for x in got.get(c, (0.0, 0.0))] for c in whole}}
+
+    def _whole(self, coin: str, h: int) -> bool:
+        at = self.answered.get(coin)
+        if at is None:
+            return False
+        if at <= h:
+            return True
+        stopped, deadline = self.resumed.get(coin, (None, None))
+        return stopped is not None and stopped // H * H == h and at <= deadline
 
     def opened(self) -> None:
         self.answered = {}
@@ -109,6 +156,9 @@ class Hours:
             return
         #: A TRADE IS ITS SUBSCRIPTION ANSWERED
         self.answered.setdefault(coin, now_ms)
+        #: A TRADE AT OR BEFORE THE STOP RESUMED, already in the sums carried (a subscription's first trades)
+        if coin in self.resumed and at <= self.resumed[coin][0]:
+            return
         got = self.sums.setdefault(at // H * H, {}).setdefault(coin, [0.0, 0.0])
         got[0 if side == "B" else 1] += usd
 
@@ -132,8 +182,7 @@ class Hours:
             h = self.next_hour
             sums = self.sums.pop(h, {})
             for coin in self.coins:
-                at = self.answered.get(coin)
-                if at is not None and at <= h:
+                if self._whole(coin, h):
                     self.whole.setdefault(coin, {})[h] = tuple(round(x, 2) for x in sums.get(coin, (0.0, 0.0)))
             self.t_ms = h
             out.append(h)
@@ -164,9 +213,9 @@ def _replace(path: Path, doc: dict) -> None:
     os.replace(tmp, path)
 
 
-def load(root) -> "dict | None":
+def load(root, name=FILE) -> "dict | None":
     try:
-        doc = json.loads((Path(root) / FILE).read_text(encoding="utf-8"))
+        doc = json.loads((Path(root) / name).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return doc if isinstance(doc, dict) else None
@@ -210,7 +259,7 @@ class Collector:
         self.root, self.connect, self.clock, self.sleep = Path(root), connect, clock, sleep
         now = self.now_ms()
         self.coins = list(coins) if coins is not None else choose(capture.latest(root, now_ms=now))
-        self.hours = Hours(self.coins, load(root), now_ms=now)
+        self.hours = Hours(self.coins, load(root), now_ms=now, open_doc=load(root, OPEN))
         self.conn, self.sent = None, deque()
         self.subscribed = set()
         self.attempt, self.retry_at, self.connected_at = 0, 0.0, None
@@ -305,6 +354,8 @@ class Collector:
     def run(self, *, stop=lambda: False) -> None:
         while not stop() and not self.done:
             self.step()
+        #: THE HOUR OPEN, FOR THE NEXT START (a stop, the daily end): written before the connection closes
+        _replace(self.root / OPEN, self.hours.open_doc(self.now_ms()))
         if self.conn is not None:
             self.conn.close()
             self.conn = None
