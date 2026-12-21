@@ -20,8 +20,10 @@
 # alert template, the admin (on the tunnel only, never public), the watch of Mainnet from outside
 # (`openinterests-outside-watch`), and any `openinterests-mainnet-*` unit, never named here. Its data, settings and code
 # are kept: `restore` puts back exactly what was active and enabled.
-# WHILE STOPPED: `scripts/deploy_testnet.sh` fast-forwards the code (the outside watch runs from it) and installs,
-# starts or restarts nothing; a `deploy/install-*.sh` would start its unit again: `restore` first.
+# WHILE STOPPED: `scripts/deploy_testnet.sh` fast-forwards the code, runs the outside watch once on it (`--dry-run`),
+# rolls back if that fails, and installs, starts or restarts nothing; a `deploy/install-*.sh` would start its unit
+# again: `restore` first. `restore` tries every unit, says each that did not come back and each that had failed before
+# the stop (its failure reset by `stop` for the heartbeat), and exits 1 then.
 set -euo pipefail
 
 VERB="${1:-}"
@@ -117,14 +119,22 @@ case "$VERB" in
       refuse "Caddy refuses the closed site — the Testnet site put back, nothing stopped"
     fi
     "$SYSTEMCTL" reload caddy
+    #: THE CLOSED SITE AS SERVED, kept for `check`: a later edit of the repository's copy never fails a stop in place
+    cp -p "$SITE" "$STATE/testnet.caddy.closed"
     #: MASKED UNTIL THE NEXT BOOT BEFORE ANY STOP (Codex on the second pass): a pass still running would start, by its
-    #: `ExecStartPost`, a service already stopped — a masked unit refuses any start; disabled, none starts at the boot
+    #: `ExecStartPost`, a service already stopped. A runtime mask lives in /run/systemd/system, which systemd.unit(5)'s
+    #: load path reads AFTER /etc/systemd/system: for a unit installed there, as ours are, the mask is shadowed and does
+    #: not apply. What holds is the second pass below, which stops again whatever a pass started, and `check`.
     for u in $(units); do "$SYSTEMCTL" mask --runtime "$u" >/dev/null 2>&1 || true; done
-    #: A UNIT LEFT FAILED IS RESET: the heartbeat would otherwise ping `/fail` for it every five minutes
+    for u in $(units); do "$SYSTEMCTL" stop "$u" || true; "$SYSTEMCTL" disable "$u" >/dev/null 2>&1 || true; done
     for u in $(units); do
-      "$SYSTEMCTL" stop "$u" || true; "$SYSTEMCTL" disable "$u" >/dev/null 2>&1 || true
-      "$SYSTEMCTL" reset-failed "$u" >/dev/null 2>&1 || true
+      case "$("$SYSTEMCTL" is-active "$u" 2>/dev/null || true)" in inactive|failed) ;; *) "$SYSTEMCTL" stop "$u" || true ;; esac
     done
+    #: A UNIT LEFT FAILED IS RESET, the heartbeat would otherwise ping `/fail` for it every five minutes; ITS FAILURE IS
+    #: SAID NOW AND AGAIN BY `restore` (recorded `failed` in $BEFORE): never silent across a stop and a restore
+    was_failed=$(awk '$3 == "failed" { print $1 }' "$BEFORE" | tr '\n' ' ')
+    for u in $(units); do "$SYSTEMCTL" reset-failed "$u" >/dev/null 2>&1 || true; done
+    [ -z "$was_failed" ] || say "failed before the stop, reset, said again by \`restore\`: $was_failed"
     "$0" check ;;
   check)
     stopped || refuse "not stopped: nothing to check"
@@ -137,25 +147,33 @@ case "$VERB" in
       en=$("$SYSTEMCTL" is-enabled "$u" 2>/dev/null || true)
       case "$en" in enabled|enabled-runtime|alias|linked|linked-runtime) echo "  $u $en: would start again"; bad=1 ;; esac
     done
-    cmp -s "$CLOSED" "$SITE" || { echo "  the site is not the closed one"; bad=1; }
+    served="$STATE/testnet.caddy.closed"; [ -f "$served" ] || served="$CLOSED"
+    cmp -s "$served" "$SITE" || { echo "  the site is not the closed one"; bad=1; }
     #: THE ROLE TESTNET KEEPS, CONFIRMED: the watch of Mainnet from outside still runs
     st=$("$SYSTEMCTL" is-active "$WATCH" 2>/dev/null || true)
     [ "$st" = active ] || { echo "  $WATCH ${st:-unread}: the watch of Mainnet is not running"; bad=1; }
     if [ $bad = 0 ]; then say "Testnet stopped, its site closed; the watch of Mainnet running"; else refuse "a check fails above"; fi ;;
   restore)
     stopped || refuse "not stopped: nothing to restore"
+    #: EVERY UNIT TRIED, EVERY FAILURE COLLECTED: one unit that does not come back never leaves the others stopped
+    missed=""
     install -m 644 "$STATE/testnet.caddy.before" "$SITE"
-    validate_caddy || refuse "Caddy refuses the Testnet site put back — read $SITE"
-    "$SYSTEMCTL" reload caddy
-    for u in $(units); do "$SYSTEMCTL" unmask --runtime "$u" >/dev/null 2>&1 || true; done
+    if validate_caddy; then "$SYSTEMCTL" reload caddy || missed="$missed caddy(reload)"
+    else missed="$missed site(Caddy refuses $SITE)"; fi
+    while read -r u _; do "$SYSTEMCTL" unmask --runtime "$u" >/dev/null 2>&1 || true; done < "$BEFORE"
     while read -r u enabled active; do
       case "$enabled" in
-        enabled) "$SYSTEMCTL" enable "$u" >/dev/null 2>&1 ;;
-        enabled-runtime) "$SYSTEMCTL" enable --runtime "$u" >/dev/null 2>&1 ;;   # as it was (Codex on the second pass)
+        enabled) "$SYSTEMCTL" enable "$u" >/dev/null 2>&1 </dev/null || missed="$missed $u(enable)" ;;
+        enabled-runtime) "$SYSTEMCTL" enable --runtime "$u" >/dev/null 2>&1 </dev/null || missed="$missed $u(enable)" ;;
       esac
-      [ "$active" = active ] && "$SYSTEMCTL" start "$u"
+      if [ "$active" = active ]; then "$SYSTEMCTL" start "$u" </dev/null || missed="$missed $u(start)"; fi
     done < "$BEFORE"
+    was_failed=$(awk '$3 == "failed" { print $1 }' "$BEFORE" | tr '\n' ' ')
+    #: SET ASIDE WHATEVER HAPPENED: `stop` works again, the record kept for reading
     mv "$BEFORE" "$BEFORE.restored-$(date -u +%Y%m%dT%H%M%SZ)"
+    [ -z "$was_failed" ] || echo "testnet-stop: failed before the stop (reset by it, not started here): $was_failed" >&2
+    [ -z "$missed" ] || refuse "restored but for:$missed"
+    [ -z "$was_failed" ] || refuse "restored; read the units that had failed before the stop"
     say "Testnet's site and units as they were" ;;
   *)
     echo "usage: testnet-stop.sh plan|stop|check|restore" >&2; exit 2 ;;

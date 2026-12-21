@@ -26,8 +26,9 @@ OI_VPS=<user@host> scripts/deploy_testnet.sh <sha-de-main>
 3. Avance rapide, dernière ligne du journal du négociant affichée, relance des services longs.
 4. Contrôles : services actifs, registre d'incidents (`incidents.py check`), pages servies à 200.
 
-Produit Testnet arrêté (`deploy/testnet-stop.sh`, son état sur le VPS) : l'étape 2 seulement, dite, puis fin (code 0) ;
-aucune unité démarrée ni relancée. Pour un essai d'ordres : `testnet-stop.sh restore` sur le VPS, puis `stop` après.
+Produit Testnet arrêté (`deploy/testnet-stop.sh`, son état sur le VPS) : l'étape 2, puis la veille de Mainnet jouée
+une fois sur le nouveau code (`--dry-run`), retour au commit servi si elle échoue (code 1) ; aucune unité démarrée ni
+relancée. État illisible (ssh en échec) : refus avant tout changement. Pour un essai d'ordres : `testnet-stop.sh restore` sur le VPS, puis `stop` après.
 
 ## Après
 

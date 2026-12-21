@@ -32,8 +32,9 @@ if verb == "is-active": print(u["active"]); sys.exit(0 if u["active"] == "active
 if verb == "is-enabled": print(u["enabled"]); sys.exit(0 if u["enabled"] == "enabled" else 1)
 if verb == "stop": u["active"] = "inactive"
 if verb == "start":
-    if u.get("masked"): sys.exit(1)                 # a masked unit refuses any start
+    if u.get("masked") or name in os.environ.get("START_FAILS", "").split(): sys.exit(1)  # masked, or refused
     u["active"] = "active"
+if verb == "reset-failed" and u["active"] == "failed": u["active"] = "inactive"
 if verb == "mask": u["masked"] = True
 if verb == "unmask": u.pop("masked", None)
 if verb == "disable" and not os.environ.get("DISABLE_FAILS"): u["enabled"] = "disabled"
@@ -246,16 +247,128 @@ def test_the_check_fails_when_the_watch_of_mainnet_is_not_running(tmp_path):
     assert done.returncode != 0 and "the watch of Mainnet is not running" in done.stdout
 
 
-def test_a_testnet_deploy_starts_nothing_while_testnet_is_stopped():
-    """`scripts/deploy_testnet.sh` would restart the long services and start the flow collector: while the stop's
-    state is on the VPS it fast-forwards the code only (the outside watch runs from it) and ends before any unit."""
-    deploy = (ROOT / "scripts" / "deploy_testnet.sh").read_text()
-    stop = SCRIPT.read_text()
-    assert 'STATE="${OI_TESTNET_STOP_STATE:-/var/lib/openinterests-testnet-stop}"' in stop and 'BEFORE="$STATE/before"' in stop
-    assert "TESTNET_STOPPED=/var/lib/openinterests-testnet-stop/before" in deploy
-    guard = deploy.index('if ssh_vps "test -f $TESTNET_STOPPED"; then')
-    assert deploy.index("git merge --ff-only") < guard
-    for later in ("for s in ${INSTALLED[*]}", "systemctl restart", "systemctl start openinterests-hl-flow",
-                  "journey_check.py"):
-        assert guard < deploy.index(later), later
-    assert "exit 0" in deploy[guard:guard + 400]
+def test_a_unit_that_does_not_come_back_never_stops_restore_partway(tmp_path):
+    """Adversarial review of 7155fc70, F2: one refused start went through `set -e` and left every later unit stopped.
+    Every unit is tried, the site put back, the state set aside so that `stop` works again, the units named, exit 1."""
+    env, etc, units_f, _log = _sandbox(tmp_path)
+    before = json.loads(units_f.read_text())
+    assert _run(env, "stop").returncode == 0
+    env["START_FAILS"] = "openinterests-approval.service"
+    done = _run(env, "restore")
+    assert done.returncode != 0 and "openinterests-approval.service(start)" in done.stderr
+    after = json.loads(units_f.read_text())
+    assert after.pop("openinterests-approval.service")["active"] == "inactive"
+    before.pop("openinterests-approval.service")
+    assert after == before
+    assert (etc / "oi" / "testnet.caddy").read_text() == (ROOT / "deploy" / "gate" / "testnet.caddy").read_text()
+    assert not (tmp_path / "state" / "before").exists()
+    env.pop("START_FAILS")
+    assert _run(env, "stop").returncode == 0
+
+
+def test_a_failure_before_the_stop_is_said_again_by_restore(tmp_path):
+    """F3: `stop` resets a failed unit for the heartbeat; the failure it erased is said by `stop` and by `restore`,
+    which exits 1 — never silent across the cycle."""
+    env, _etc, units_f, _log = _sandbox(tmp_path)
+    units = json.loads(units_f.read_text())
+    units["openinterests-night.service"]["active"] = "failed"
+    units_f.write_text(json.dumps(units))
+    done = _run(env, "stop")
+    assert done.returncode == 0 and "failed before the stop" in done.stdout and "openinterests-night.service" in done.stdout
+    assert json.loads(units_f.read_text())["openinterests-night.service"]["active"] == "inactive"
+    back = _run(env, "restore")
+    assert back.returncode != 0 and "failed before the stop" in back.stderr
+    assert "openinterests-night.service" in back.stderr
+
+
+def test_the_check_reads_the_closed_site_as_served_not_the_repository_copy(tmp_path):
+    """F4: a comment changed in `testnet-closed.caddy` after the stop never fails the check of a stop in place."""
+    env, etc, _units_f, _log = _sandbox(tmp_path)
+    repo = tmp_path / "repo"
+    (repo / "deploy" / "gate").mkdir(parents=True)
+    for f in (ROOT / "deploy").glob("openinterests-*.*"):
+        shutil.copy(f, repo / "deploy" / f.name)
+    closed = repo / "deploy" / "gate" / "testnet-closed.caddy"
+    shutil.copy(ROOT / "deploy" / "gate" / "testnet-closed.caddy", closed)
+    env["OI_REPO"] = str(repo)
+    assert _run(env, "stop").returncode == 0
+    closed.write_text("# a new comment\n" + closed.read_text())
+    assert _run(env, "check").returncode == 0
+    (etc / "oi" / "testnet.caddy").write_text("testnet.openinterests.trade {\n\treverse_proxy 127.0.0.1:8787\n}\n")
+    done = _run(env, "check")
+    assert done.returncode != 0 and "the site is not the closed one" in done.stdout
+
+
+# -- scripts/deploy_testnet.sh while Testnet is stopped -----------------------------------------------------------------
+
+FAKE_SSH = r'''#!/bin/sh
+for cmd; do :; done
+printf '%s\n' "$cmd" >> "$FAKE_LOG"
+case "$cmd" in
+  *"rev-parse HEAD"*) echo "$FAKE_SERVED" ;;
+  *openinterests-testnet-stop*) [ "$FAKE_STATE" = fail ] && exit 255; echo "$FAKE_STATE" ;;
+  *"outside_watch.py --dry-run"*) exit "$FAKE_WATCH" ;;
+  *systemctl*) exit 1 ;;
+esac
+exit 0
+'''
+
+
+def _deploy(tmp_path, state, watch=0):
+    """A clone whose main has two commits; the VPS (a fake ssh) serves the first, the deploy asks for the second."""
+    git_env = dict(os.environ, GIT_CONFIG_GLOBAL=str(tmp_path / "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
+                   GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+    (tmp_path / "gitconfig").write_text("")
+    work, origin = tmp_path / "work", tmp_path / "origin.git"
+    git = lambda *a, cwd=work: subprocess.run(["git", *a], cwd=cwd, env=git_env, check=True, capture_output=True,
+                                              text=True).stdout.strip()
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], env=git_env, check=True)
+    work.mkdir()
+    git("init", "-q", "-b", "main")
+    shas = []
+    for n in ("a", "b"):
+        (work / n).write_text(n)
+        git("add", n)
+        git("commit", "-q", "-m", n)
+        shas.append(git("rev-parse", "HEAD"))
+    git("remote", "add", "origin", str(origin))
+    git("push", "-q", "origin", "main")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "ssh").write_text(FAKE_SSH)
+    (bin_ / "scp").write_text("#!/bin/sh\nexit 0\n")
+    for f in bin_.iterdir():
+        f.chmod(0o755)
+    env = dict(git_env, PATH=f"{bin_}:{os.environ['PATH']}", OI_VPS="root@testnet", FAKE_LOG=str(tmp_path / "ssh.log"),
+               FAKE_SERVED=shas[0], FAKE_STATE=state, FAKE_WATCH=str(watch))
+    done = subprocess.run(["bash", str(ROOT / "scripts" / "deploy_testnet.sh"), shas[1]], cwd=work, env=env,
+                          capture_output=True, text=True, timeout=60)
+    log = (tmp_path / "ssh.log").read_text() if (tmp_path / "ssh.log").exists() else ""
+    return done, log, shas
+
+
+def test_a_deploy_refuses_when_the_stop_state_cannot_be_read(tmp_path):
+    """F1: ssh failing on the stop state is never « running »: the deploy refuses before anything changes."""
+    done, log, _ = _deploy(tmp_path, "fail")
+    assert done.returncode == 1 and "could not be read" in done.stdout
+    assert "merge --ff-only" not in log and "systemctl" not in log
+
+
+def test_a_deploy_while_stopped_fast_forwards_runs_the_watch_and_starts_nothing(tmp_path):
+    done, log, _ = _deploy(tmp_path, "stopped")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "merge --ff-only" in log and "outside_watch.py --dry-run" in log
+    assert "systemctl" not in log and "reset" not in log and "the outside watch ran on" in done.stdout
+
+
+def test_a_deploy_while_stopped_rolls_back_when_the_watch_fails_on_the_new_code(tmp_path):
+    """F4: the outside watch is the one thing Testnet runs from its checkout: failing on the new code, the checkout goes
+    back to the commit it served and the deploy fails."""
+    done, log, shas = _deploy(tmp_path, "stopped", watch=1)
+    assert done.returncode == 1 and "the outside watch fails" in done.stdout and f"rolled back to {shas[0]}" in done.stdout
+    assert f"reset -q --keep {shas[0]}" in log and "systemctl" not in log
+
+
+def test_a_deploy_while_running_goes_on_to_the_units(tmp_path):
+    done, log, _ = _deploy(tmp_path, "running")
+    assert "merge --ff-only" in log and "systemctl" in log and "outside_watch.py" not in log

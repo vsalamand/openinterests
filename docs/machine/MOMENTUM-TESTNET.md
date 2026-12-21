@@ -9,7 +9,7 @@ The tests that prove each point are in `tests/test_momentum_testnet_trader.py`.
 included. The Testnet machine keeps three roles: the watch of Mainnet from outside (`openinterests-outside-watch`), the
 receiving end of backup.yml's Testnet leg, and occasional order trials without money under this contract.
 `deploy/testnet-stop.sh` stops its product (refused unless Mainnet's app answers from its own machine); `restore` brings
-it back for a trial, `stop` again after it. While stopped, `scripts/deploy_testnet.sh` only fast-forwards the code.
+it back for a trial, `stop` again after it. While stopped, `scripts/deploy_testnet.sh` only fast-forwards the code and runs the outside watch once on it.
 
 ## 1 · Entry at Confirm
 
