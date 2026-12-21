@@ -208,13 +208,13 @@ def test_on_a_phone_the_positions_tab_exists_and_opens(tmp_path, sdk_types, brow
         p = browser.new_page(viewport={"width": width, "height": 900})
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
         p.goto(srv.url())
-        assert p.is_visible('.btabs [data-tab="Positions"]')
         js = ("[].filter.call(document.querySelectorAll('.bpanel'),function(x){return x.offsetHeight>0;})"
               ".map(function(x){return x.dataset.panel;})")
         if width < 900:
-            #: framing 88, mock-ups v7b validated 2026-12-07: a phone opens on Market data, a position held or not
-            assert p.evaluate(js) == ["Market data"], width
-            p.click('.btabs [data-tab="Positions"]')
+            #: framing 106, mock-ups validated 2026-12-21: a phone opens on its chart, Positions its third tab
+            assert p.get_attribute(".dgrid", "data-pt") == "chart" and p.evaluate(js) == [], width
+            p.click('.dtabs3 [data-pt="pos"]')
+        assert p.is_visible('.btabs [data-tab="Positions"]')
         assert p.evaluate(js) == ["Positions"], width
     srv.server.shutdown()
 
@@ -421,7 +421,8 @@ def test_use_this_plan_folds_the_idea_and_brings_the_trade_block_forward(tmp_pat
     #: « COPY TRADE », IN THE IDEA'S SIDE'S COLOUR (Vincent, 2026-11-15: « Le CTA devrait s'appeler autrement, peut-être
     #: Copy trade ? », « pareil, aligne la couleur sur la direction du trade »): a Short's, red
     assert p.inner_text("[data-use]") == "Copy trade"
-    p.wait_for_function("getComputedStyle(document.querySelector('[data-use]')).backgroundColor === 'rgb(251, 113, 133)'",
+    #: the asset page's own red and green since framing 106 (DIRECTION §3.1: `--oi-t-down`, `--oi-t-up`)
+    p.wait_for_function("getComputedStyle(document.querySelector('[data-use]')).backgroundColor === 'rgb(240, 97, 109)'",
                         timeout=3000)
     with p.expect_response(re.compile(r"/api/asset/prepare")):
         p.click("[data-use]")
@@ -445,14 +446,14 @@ def test_use_this_plan_folds_the_idea_and_brings_the_trade_block_forward(tmp_pat
     #: THE TICKET'S ACT IN ITS SIDE'S COLOUR (Vincent, 2026-11-15: « aligner la couleur avec la direction du trade ?
     #: vert = long, rouge = short »): a Short's « Place order » and its mark, red; a Long's, green
     colour = "getComputedStyle(document.querySelector('#oiprep .go')).backgroundColor"
-    p.wait_for_function(colour + " === 'rgb(251, 113, 133)'", timeout=3000)
+    p.wait_for_function(colour + " === 'rgb(240, 97, 109)'", timeout=3000)
     p.evaluate("document.getElementById('oiprep').classList.add('flash')")
-    assert "251, 113, 133" in p.evaluate("getComputedStyle(document.getElementById('oiprep')).boxShadow")
+    assert "240, 97, 109" in p.evaluate("getComputedStyle(document.getElementById('oiprep')).boxShadow")
     with p.expect_response(re.compile(r"/api/asset/prepare")):
         p.click('#oiprep [data-set="direction"][data-v="long"]')
     p.wait_for_function("!document.getElementById('oiprep').classList.contains('sh')")
     p.evaluate("document.querySelector('#oiprep .go').disabled = false")   # the Short's levels refuse a Long: its colour
-    p.wait_for_function(colour + " === 'rgb(74, 222, 128)'", timeout=3000)      # past its transition
+    p.wait_for_function(colour + " === 'rgb(61, 214, 140)'", timeout=3000)      # past its transition
     srv.server.shutdown()
 
 

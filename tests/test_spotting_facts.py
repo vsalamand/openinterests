@@ -82,20 +82,21 @@ def test_the_alert_s_readings_are_the_page_s_not_usual_pills_in_the_tiles_order(
     cap = _capture()
     row = columns.facts(cap, {}, {"markets": {COIN: _got(rsi_div={"1h": "1"})}, "at": {COIN: NOW}}, now_ms=NOW)[COIN]
     words = sf.readings(row, "reclaim")
-    page = [w.replace("Bullish divergence", market_data.ALERT_DIVERGENCE)
-            for w in _hot_pills(market_data.column(COIN, row, period="1h"), "1h")]
-    assert words and words == [w for w in page if w in words]
-    assert words[0] == "Heavy volume" and words[-1] == "RSI divergence"
-    #: Vol Spot and OB ±5% are no alert reading; every hot pill of the other tiles is in the line
-    assert set(page) - set(words) <= {"Heavy spot volume", "Thin spot volume"}
+    #: EACH AS THE COLUMN'S ONE STATUS WORD SAYS IT (framing 106, `market_data.status`)
+    said = [market_data.status(w) for w in words]
+    page = _hot_pills(market_data.column(COIN, row, period="1h"), "1h")
+    assert words and said == [w for w in page if w in said]
+    assert words[0] == "Heavy volume"
+    #: Vol Spot is no alert reading; every hot pill of the other tiles is in the line, and nothing else
+    assert set(page) - set(said) <= {market_data.status(w) for w in ("Heavy spot volume", readings.THIN_SPOT)}
 
 
-def test_an_rsi_zone_the_page_shows_hot_is_in_the_alert_a_divergence_said_once():
-    """Blind and edge reviews: « Overbought » is a pill the page shows hot; a divergence stays « RSI divergence »."""
-    assert market_data.alert_readings({"rsi": {"1h": D("75")}}, "1h") == ["Overbought"]
-    assert market_data.alert_readings({"rsi": {"1h": D("25")}}, "1h") == ["Oversold"]
-    assert market_data.alert_readings({"rsi": {"1h": D("75")}, "rsi_div": {"1h": "-1"}}, "1h") == ["RSI divergence"]
-    assert market_data.alert_readings({"rsi": {"1h": D("55")}}, "1h") == []
+def test_no_reading_the_page_no_longer_shows_is_in_an_alert():
+    """Review of 24f4847d, finding 3: Volatility and RSI 14 left the column (framing 106), so an alert, which carries only
+    what the page shows, names neither: no zone, no divergence, no volatility."""
+    for f in ({"rsi": {"1h": D("75")}}, {"rsi": {"1h": D("25")}}, {"rsi": {"1h": D("75")}, "rsi_div": {"1h": "-1"}},
+              {"volatility_x": {"90d": D("3")}}, {"volatility_x": {"90d": D("0.5")}}):
+        assert market_data.alert_readings(f, "1h") == [], f
 
 
 def test_a_funding_flip_never_repeats_the_funding_reading():

@@ -277,12 +277,15 @@ def test_the_asset_tile_first_of_market_data_opening_the_journal_on_the_market_n
             p.goto(srv.url("avax"))
             tile = p.locator('.mdin .mdc[data-t="mine"]')
             tile.wait_for(state="attached", timeout=15000)
+            #: FIRST OF MARKET DATA, RIGHT UNDER ITS HEAD AND PERIOD SWITCH (framing 106: the switch in the head)
             assert p.evaluate("""() => {var t=document.querySelector('.mdin .mdc[data-t="mine"]');
-                return t.nextElementSibling.classList.contains('mdseg') && !t.previousElementSibling.classList.contains('mdc')}""")
+                return t.previousElementSibling.classList.contains('mdh')}""")
             assert tile.locator(".mdn").inner_text() == "Your AVAX trades"
             assert tile.locator(".mdl").inner_text() == f"{n} trades · {won} won"
             assert tile.get_attribute("href") == "portfolio/journal/?f=c-avax"
-            if width < 900:                             # a phone: Market data the first tab
+            if width < 900:                             # a phone: Market data its own tab (framing 106)
+                p.click('.dtabs3 [data-pt="md"]')
+            elif width < 1180:                          # a small computer: Market data a tab under the chart
                 p.click('.btabs [data-tab="Market data"]')
             tile.wait_for(state="visible", timeout=5000)
             p.screenshot(path=str(shots(tmp_path) / f"asset-your-trades-{width}.png"), full_page=False)

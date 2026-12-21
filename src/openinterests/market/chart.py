@@ -1465,7 +1465,7 @@ function oiTimeframes(el, bar, p) {
     //: drawing, its element kept: the next chart drawn under it, off the screen once the chart takes the centre's
     //: height, framing 90, C26)
     [].slice.call(el.children).forEach(function (n) { if (n.classList.contains("tv-lightweight-charts")) n.remove(); });
-    chart = el.oiChart = oiDrawChart(el, q, {web: true, bg: OI_SURFACE}); chart.oiTfS = q.tf_s || 14400;
+    chart = el.oiChart = oiDrawChart(el, q, {web: true, bg: q.bg || OI_SURFACE}); chart.oiTfS = q.tf_s || 14400;
     //: THE NEXT UNIT'S SCALE AS WIDE AS THE LAST ONE'S: its last candle where the last one was (« ça saute complètement »)
     if (axw > (chart.oiAxisW || 0)) { chart.oiAxisW = axw; chart.priceScale("right").applyOptions({minimumWidth: axw}); }
     if (p.indicators) oiCt(chart);

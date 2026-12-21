@@ -36,6 +36,7 @@ def test_one_press_then_the_order_on_the_book_without_reloading(tmp_path, sdk_ty
     s.tn.cycle()
     #: the page follows by itself: the order resting in the block, its count beside the Orders tab
     p.wait_for_selector('#oiprep .sumh:has-text("Long · Limit")', timeout=20000)
+    p.click('.dtabs3 [data-pt="pos"]')                     # a phone: its Positions tab (framing 106)
     p.wait_for_selector('.btabs [data-tab="Orders"] .tc', timeout=20000)
     assert p.evaluate("window.oiSamePage") == 1
     srv.server.shutdown()

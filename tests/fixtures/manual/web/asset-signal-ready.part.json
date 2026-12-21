@@ -504,6 +504,7 @@
      "volume": 1000.0
     }
    ],
+   "bg": "#0B0C0E",
    "coin": "AVAX",
    "dec": 3,
    "entry": null,
