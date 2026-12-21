@@ -69,6 +69,39 @@ def test_a_source_away_replaces_nothing_and_the_documents_age_to_not_read(tmp_pa
     assert pull.main([], {"OI_MOMENTUM_DIR": str(tmp_path), "OI_LEVELS_SOURCE": "http://127.0.0.1:9/"}) == 0
 
 
+def test_a_hostile_file_is_refused_whole_and_never_fails_the_run(tmp_path):
+    """ADVERSARIAL REVIEW OF #1808: ten megabytes of compressed zeros, a coin name no market carries, more markets than
+    any listing, a date ahead of the clock — each refused before anything is written; a disk refusing the writes said,
+    never raised; a run stopped mid-write leaves nothing the next one keeps."""
+    pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": doc()})}), now_ms=NOW)
+    out = tmp_path / "oi-levels"
+    before = (out / "BTC.json").read_bytes()
+    bomb = gzip.compress(b"0" * (pull.MAX_UNZIPPED + 1))
+    many = {f"C{i}": doc(f"C{i}") for i in range(pull.MAX_MARKETS + 1)}
+    ahead = doc(at=NOW + 2 * L.AHEAD_MS)
+    for data, why in ((bomb, "decompressed"), (bundle({"x" * 300: doc("x" * 300)}), "not understood"),
+                      (bundle({"a\x00b": doc("a\x00b")}), "not understood"), (bundle(many), "markets"),
+                      (bundle({"BTC": ahead}), "ahead"), (gzip.compress(b"{}")[:-4], "truncated")):
+        said = pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": data}), now_ms=NOW)
+        assert not said["ok"] and why in said["why"], said
+        assert (out / "BTC.json").read_bytes() == before and sorted(p.name for p in out.glob("*.json")) == [
+            "BTC.json", "pull.json", "summary.json"]
+    (out / ".ETH.json.123.tmp").write_text("{")
+    real = pull._write
+
+    def full(path, data):
+        if path.name != "pull.json":
+            raise OSError(28, "No space left on device")
+        real(path, data)
+    pull._write = full
+    try:
+        said = pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": doc()})}), now_ms=NOW)
+    finally:
+        pull._write = real
+    assert not said["ok"] and "not written" in said["why"] and not (out / ".ETH.json.123.tmp").exists()
+    assert L.state({"as_of_ms": NOW + 2 * L.AHEAD_MS}, NOW)[0] == L.NOT_READ
+
+
 def test_a_market_no_longer_published_is_removed(tmp_path):
     pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": doc(), "ETH": doc("ETH")})}),
               now_ms=NOW)

@@ -12,12 +12,13 @@ the documents age, and every consumer reads them « stale », then « not read �
 source answers (a five-minute alert for a machine away would be noise); 1 on a defect of its own."""
 from __future__ import annotations
 
-import gzip
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
@@ -25,8 +26,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 SOURCE = "https://testnet.openinterests.trade/public/oi-levels/"
 FOLDER = "oi-levels"
 TIMEOUT_S = 30
-#: THE MOST THE FILE MAY WEIGH, COMPRESSED (every market's document: a few hundred KB)
+#: THE MOST THE FILE MAY WEIGH, COMPRESSED (every market's document: a few hundred KB), AND ONCE DECOMPRESSED (about
+#: 3 MB measured; the bound read before it is reached: adversarial review of #1808, ten megabytes of zeros asked ten
+#: gigabytes); THE MOST MARKETS IT MAY NAME (about 230 listed on 2026-12-21), each by a coin's own characters
 MAX_BYTES = 10_000_000
+MAX_UNZIPPED = 50_000_000
+MAX_MARKETS = 1_000
+COIN = re.compile(r"[A-Za-z0-9@_.:-]{1,40}")
 
 
 def fetch(url: str) -> bytes:
@@ -51,41 +57,75 @@ def _doc_ok(doc) -> bool:
             and all(isinstance(doc.get(k), list) for k in ("entries", "long_liq", "short_liq")))
 
 
-def bundle(data: bytes) -> dict:
-    """THE BUNDLE, UNDERSTOOD AND PUBLIC — else ValueError: `{as_of_ms, collector, markets, docs}`."""
+def _gunzip(data: bytes) -> bytes:
+    """THE FILE DECOMPRESSED, MAX_UNZIPPED AT MOST — else ValueError, before that much is ever held."""
+    d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    out = d.decompress(data, MAX_UNZIPPED + 1)
+    if len(out) > MAX_UNZIPPED or d.unconsumed_tail:
+        raise ValueError("larger than the bound once decompressed")
+    if not d.eof:
+        raise ValueError("truncated")
+    return out
+
+
+def bundle(data: bytes, now_ms: int) -> dict:
+    """THE BUNDLE, UNDERSTOOD AND PUBLIC — else ValueError: `{as_of_ms, collector, markets, docs}`, at most MAX_MARKETS
+    markets each named by a coin's characters, none dated ahead of `now_ms` past `oi_levels.AHEAD_MS`."""
     from openinterests.market import oi_levels
-    doc = json.loads(gzip.decompress(data))
+    doc = json.loads(_gunzip(data))
     if not isinstance(doc, dict) or not isinstance(doc.get("as_of_ms"), int) or not isinstance(doc.get("docs"), dict) \
             or not isinstance(doc.get("markets"), list):
         raise ValueError("not a bundle")
     oi_levels.public(doc)
-    if not all(_doc_ok(d) and d["coin"] == c for c, d in doc["docs"].items()):
+    if len(doc["docs"]) > MAX_MARKETS:
+        raise ValueError("more markets than the bound")
+    if not all(COIN.fullmatch(c) and _doc_ok(d) and d["coin"] == c for c, d in doc["docs"].items()):
         raise ValueError("a market's document not understood")
+    if any(d["as_of_ms"] > now_ms + oi_levels.AHEAD_MS for d in [doc, *doc["docs"].values()]):
+        raise ValueError("dated ahead of this clock")
     return doc
 
 
 def pull(root: Path, *, source: str = SOURCE, get=fetch, now_ms: "int | None" = None) -> dict:
     from openinterests.market.oi_levels import safe
     out = root / FOLDER
-    said = {"at": int(time.time() * 1000) if now_ms is None else now_ms, "ok": False, "why": None, "source": source}
+    now_ms = int(time.time() * 1000) if now_ms is None else now_ms
+    said = {"at": now_ms, "ok": False, "why": None, "source": source}
+    for p in out.glob(".*.tmp"):                        # a run stopped mid-write (a swap): its partial files
+        p.unlink(missing_ok=True)
     try:
-        doc = bundle(get(source + "latest.json.gz"))
+        doc = bundle(get(source + "latest.json.gz"), now_ms)
     except Exception as exc:                            # noqa: BLE001 — unreachable, refused or not understood
         said["why"] = f"not taken ({type(exc).__name__}: {str(exc)[:120]})"
-        _write(out / "pull.json", json.dumps(said).encode())
+        _said(out, said)
         return said
-    names = {"summary.json", "pull.json"}
-    for coin, d in doc["docs"].items():
-        names.add(f"{safe(coin)}.json")
-        _write(out / f"{safe(coin)}.json", json.dumps(d, separators=(",", ":")).encode())
-    _write(out / "summary.json", json.dumps({k: doc[k] for k in ("as_of_ms", "collector", "markets")},
-                                            separators=(",", ":")).encode())
-    for p in out.glob("*.json"):
-        if p.name not in names:
-            p.unlink()                                  # a market no longer published
+    #: WRITTEN, ELSE SAID (adversarial review of #1808: a full disk raised every five minutes): the files left are each
+    #: whole, older ones age to « not read » by their own `as_of_ms`
+    try:
+        names = {"summary.json", "pull.json"}
+        for coin, d in doc["docs"].items():
+            names.add(f"{safe(coin)}.json")
+            _write(out / f"{safe(coin)}.json", json.dumps(d, separators=(",", ":")).encode())
+        _write(out / "summary.json", json.dumps({k: doc[k] for k in ("as_of_ms", "collector", "markets")},
+                                                separators=(",", ":")).encode())
+        for p in out.glob("*.json"):
+            if p.name not in names:
+                p.unlink()                              # a market no longer published
+    except OSError as exc:
+        said["why"] = f"not written ({type(exc).__name__}: {str(exc)[:120]})"
+        _said(out, said)
+        return said
     said.update({"ok": True, "as_of_ms": doc["as_of_ms"], "markets": len(doc["docs"])})
-    _write(out / "pull.json", json.dumps(said).encode())
+    _said(out, said)
     return said
+
+
+def _said(out: Path, said: dict) -> None:
+    """`pull.json`, the run said — a disk that refuses it never fails the run."""
+    try:
+        _write(out / "pull.json", json.dumps(said).encode())
+    except OSError:
+        pass
 
 
 def main(argv=None, environ=None) -> int:

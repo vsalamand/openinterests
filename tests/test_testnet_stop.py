@@ -301,6 +301,32 @@ def test_the_check_reads_the_closed_site_as_served_not_the_repository_copy(tmp_p
     assert done.returncode != 0 and "the site is not the closed one" in done.stdout
 
 
+def test_site_serves_the_repository_s_closed_site_on_a_machine_already_stopped_and_starts_nothing(tmp_path):
+    """BOTH REVIEWS OF #1808: the OI levels' public path came after the stop; `stop` refused it, `restore` would have
+    started Testnet's product. `site` installs it, validated, keeps it for `check`; refused by Caddy, the served one
+    stays; never on a machine not stopped."""
+    env, etc, units_f, _log = _sandbox(tmp_path)
+    repo = tmp_path / "repo"
+    (repo / "deploy" / "gate").mkdir(parents=True)
+    for f in (ROOT / "deploy").glob("openinterests-*.*"):
+        shutil.copy(f, repo / "deploy" / f.name)
+    closed = repo / "deploy" / "gate" / "testnet-closed.caddy"
+    closed.write_text("testnet.openinterests.trade {\n\trespond \"Testnet is closed.\" 503\n}\n")
+    env["OI_REPO"] = str(repo)
+    done = _run(env, "site")
+    assert done.returncode != 0 and "not stopped" in done.stderr
+    assert _run(env, "stop").returncode == 0
+    old = (etc / "oi" / "testnet.caddy").read_text()
+    shutil.copy(ROOT / "deploy" / "gate" / "testnet-closed.caddy", closed)
+    after_stop = json.loads(units_f.read_text())
+    done = _run(dict(env, CADDY_REFUSES="1"), "site")
+    assert done.returncode != 0 and "put back" in done.stderr and (etc / "oi" / "testnet.caddy").read_text() == old
+    done = _run(env, "site")
+    assert done.returncode == 0, done.stderr
+    assert (etc / "oi" / "testnet.caddy").read_text() == closed.read_text() and "/public/oi-levels/" in closed.read_text()
+    assert json.loads(units_f.read_text()) == after_stop and _run(env, "check").returncode == 0
+
+
 # -- scripts/deploy_testnet.sh while Testnet is stopped -----------------------------------------------------------------
 
 FAKE_SSH = r'''#!/bin/sh

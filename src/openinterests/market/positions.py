@@ -113,6 +113,8 @@ class Store:
         self.candidates = {a: [float(u), list(d)] for a, (u, d) in (doc.get("candidates") or {}).items()}
         self.marks = {}
         self.turns, self.turns_at = [], None
+        #: THE FIRST TIER'S LATE ACCOUNTS GIVEN THIS ROUND (`next_read`): one failing read never takes every turn
+        self.held = set()
 
     # -- the stream: the accounts it names -----------------------------------------------------------------------------
     def message(self, msg, now_ms: int) -> None:
@@ -166,6 +168,14 @@ class Store:
                 self.seed.popleft()
                 continue
             return a, d, "seed"
+        #: THE FIRST TIER'S TURNS BEFORE THE STREAM'S CANDIDATES (relecteur of #1808): candidates named faster than the
+        #: budget reads them would otherwise hold the accounts of $1M or more past their hour — and the store past
+        #: « current » (`current_ms`)
+        for a, r in self.accounts.items():
+            if r["size"] >= TIERS[0][0] and now_ms - r["read_ms"] >= TIERS[0][1] and a not in self.held:
+                self.held.add(a)
+                return a, sorted(set(r["dexes"])), "turn"
+        self.held.clear()
         if self.candidates:
             a = max(self.candidates, key=lambda x: self.candidates[x][0])
             return a, sorted(set(self.candidates[a][1])), "new"
@@ -187,8 +197,11 @@ class Store:
         `LARGE_USD`, no longer followed — a trade of `LARGE_USD` on the stream brings it back."""
         pos, size = {}, 0.0
         for answer in states.values():
-            for row in (answer or {}).get("assetPositions") or ():
-                p = (row or {}).get("position") or {}
+            rows = answer.get("assetPositions") if isinstance(answer, dict) else None
+            for row in rows if isinstance(rows, list) else ():
+                p = row.get("position") if isinstance(row, dict) else None
+                if not isinstance(p, dict):
+                    continue
                 try:
                     coin, szi, entry = str(p["coin"]), float(p["szi"]), float(p["entryPx"])
                     liq = None if p.get("liquidationPx") in (None, "") else float(p["liquidationPx"])
@@ -215,6 +228,19 @@ class Store:
             self.candidates[address][0] *= 0.5
 
     # -- the documents -------------------------------------------------------------------------------------------------
+    def current_ms(self, now_ms: int) -> int:
+        """THE INSTANT THE STORE IS CURRENT AS OF — every document's `as_of_ms`, never its publication's (adversarial
+        review of #1808: positions reloaded three days old, or reads stopped while the publication went on, were « read »):
+        `now_ms` while every account of the first tier was read within its hour; once one is late, the instant it fell
+        due, so the documents age as the reads fall behind; 0 (« not read ») while the seed lasts or before any account of
+        the first tier was read."""
+        if self.seed:
+            return 0
+        top = [r["read_ms"] for r in self.accounts.values() if r["size"] >= TIERS[0][0]]
+        if not top:
+            return 0
+        return int(min(now_ms, min(top) + TIERS[0][1]))
+
     def docs(self, now_ms: int, ctx: dict) -> dict:
         """EVERY MARKET'S DOCUMENT (`oi_levels.aggregate`) — every market some account followed holds: `ctx`
         `{coin: (oi, mark)}` from the markets' read; the mark the stream's last trade, else the context's."""
@@ -327,13 +353,30 @@ class Collector(hl_flow.Collector):
 
     def _contexts(self) -> dict:
         """EVERY DEX'S MARKETS AT A START, WAITED FOR (the markets the stream holds are chosen from them)."""
-        self._spend(INFO_WEIGHT, wait=True)
-        got = self.post({"type": "perpDexs"})
-        self.dexes = [""] + sorted({str(d["name"]) for d in got or () if isinstance(d, dict) and d.get("name")})
+        #: ASKED AGAIN UNTIL ANSWERED (both reviews of #1808: raised, five starts in a minute of Hyperliquid away left the
+        #: unit failed for good, its start limit reached), a minute apart; Hyperliquid's own dex's markets as well — the
+        #: stream's markets are chosen from them
+        while True:
+            self._spend(INFO_WEIGHT, wait=True)
+            try:
+                got = self.post({"type": "perpDexs"})
+                if not isinstance(got, list):
+                    raise ValueError("not a list")
+                break
+            except Exception as exc:                    # noqa: BLE001
+                log.warning("positions: the dexes unread (%s), asked again in a minute", type(exc).__name__)
+                self.sleep(60.0)
+        self.dexes = [""] + sorted({str(d["name"]) for d in got if isinstance(d, dict) and d.get("name")})
         out = {}
         for d in self.dexes:
-            self._spend(INFO_WEIGHT, wait=True)
-            out.update(self._context(d))
+            while True:
+                self._spend(INFO_WEIGHT, wait=True)
+                got = self._context(d)
+                if got or d:
+                    break
+                log.warning("positions: Hyperliquid's own markets unread, asked again in a minute")
+                self.sleep(60.0)
+            out.update(got)
         return out
 
     def _context(self, d: str) -> dict:
@@ -375,7 +418,9 @@ class Collector(hl_flow.Collector):
         try:
             for d in dexes:
                 states[d] = self.post({"type": "clearinghouseState", "user": address, **({"dex": d} if d else {})})
-        except Exception as exc:                        # noqa: BLE001 — unanswered: the account tried again later
+                if not isinstance(states[d], dict):     # an answer not understood is no read (adversarial review)
+                    raise ValueError("not an account's state")
+        except Exception as exc:                      # noqa: BLE001 — unanswered: the account tried again later
             log.warning("positions: a read failed (%s)", type(exc).__name__)
             self.store.failed(address)
             self.reads["failed"] += 1
@@ -432,9 +477,10 @@ class Collector(hl_flow.Collector):
     def publish(self, now_ms: int) -> None:
         """EVERY MARKET'S DOCUMENT, THE SUMMARY AND THE ONE FILE MAINNET PULLS; at the first publication of an hour,
         the hour closed appended to its day's file, the days past KEEP_DAYS removed."""
-        docs = self.store.docs(now_ms, self.ctx)
+        as_of = self.store.current_ms(now_ms)
+        docs = self.store.docs(as_of, self.ctx)
         status = self.report(now_ms)
-        summary = oi_levels.public({"as_of_ms": now_ms, "collector": {k: status[k] for k in (
+        summary = oi_levels.public({"as_of_ms": as_of, "published_ms": now_ms, "collector": {k: status[k] for k in (
             "accounts", "by_size", "seed_left", "late", "weight_last_hour")},
             "markets": [oi_levels.summary_line(d) for d in docs.values()]})
         out = self.root / PUBLIC

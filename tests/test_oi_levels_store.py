@@ -63,6 +63,72 @@ def test_the_seed_then_the_stream_s_large_traders_then_the_account_most_past_its
     assert s.next_read(T0 + P.H + 120_000) == (A, [""], "turn")
 
 
+def test_a_late_account_of_the_first_tier_comes_before_the_stream_s_candidates_and_a_failing_one_never_takes_every_turn():
+    """RELECTEUR OF #1808: candidates named faster than the budget reads them held the $1M accounts past their hour."""
+    s = P.Store(["BTC"])
+    s.applied(A, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, T0)
+    s.applied(B, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, T0)
+    s.candidates = {C: [20_000.0, [""]]}
+    now = T0 + P.H
+    got = [s.next_read(now), s.next_read(now)]
+    assert {g[0] for g in got} == {A, B} and {g[2] for g in got} == {"turn"}
+    assert s.next_read(now) == (C, [""], "new")             # neither answered: the candidate still has its read
+    s.failed(C)
+    assert s.next_read(now)[0] in (A, B)                    # then they are asked again
+
+
+def test_the_documents_are_dated_by_the_store_s_reads_never_by_their_publication():
+    """ADVERSARIAL REVIEW OF #1808: positions reloaded three days old, or reads stopped while the publication went on,
+    were « read ». The store is current while every account of the first tier was read within its hour."""
+    ctx = {"BTC": (10.0, 50_000.0)}
+    s = P.Store(["BTC"])
+    assert s.current_ms(T0) == 0                                                         # nothing read yet
+    s.add_seed([[C, []]])
+    s.applied(A, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, T0)                    # $5M: every hour
+    assert s.current_ms(T0 + 60_000) == 0                                                # the seed lasts
+    s.seed.clear()
+    assert s.current_ms(T0 + 60_000) == T0 + 60_000
+    stopped = T0 + P.H + L.NOT_READ_MS + 60_000                                          # the reads stopped
+    assert s.current_ms(stopped) == T0 + P.H
+    assert L.state(s.docs(s.current_ms(stopped), ctx)["BTC"], stopped)[0] == L.NOT_READ
+    later = T0 + 3 * P.DAY_MS                                                            # a restart, three days on
+    again = P.Store(["BTC"], json.loads(json.dumps(s.to_doc())))
+    line = L.summary_line(again.docs(again.current_ms(later), ctx)["BTC"])
+    assert L.nearest(line, "long_liq", later) == L.NOT_READ
+    again.applied(A, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, later)
+    line = L.summary_line(again.docs(again.current_ms(later), ctx)["BTC"])
+    assert L.nearest(line, "long_liq", later) not in (L.STALE, L.NOT_READ)
+
+
+def test_hyperliquid_away_at_the_start_is_asked_again_and_an_answer_not_understood_is_no_read(tmp_path):
+    """BOTH REVIEWS OF #1808: raised at its start, five starts in a minute left the unit failed for good."""
+    clock, slept, calls = [1_800_000_000.0], [], []
+
+    def post(body):
+        calls.append(body["type"])
+        if body["type"] == "perpDexs" and calls.count("perpDexs") < 3:
+            raise OSError("away")
+        if body["type"] == "metaAndAssetCtxs" and calls.count("metaAndAssetCtxs") < 2:
+            raise OSError("away")
+        if body["type"] == "clearinghouseState":
+            return "an error page"
+        return _ctx_post(body)
+
+    def sleep(s):
+        slept.append(s)
+        clock[0] += s
+
+    class Pacer:
+        def admit(self, w):
+            return True
+
+    c = P.Collector(tmp_path, pacer=Pacer(), post=post, clock=lambda: clock[0], sleep=sleep, connect=lambda: None)
+    assert c.coins == ["BTC"] and slept.count(60.0) == 3
+    c.store.add_seed([[A, []]])
+    c._read_one()
+    assert c.reads == {"ok": 0, "failed": 1} and A not in c.store.accounts
+
+
 def test_a_followed_account_trading_on_a_new_dex_has_it_read_at_its_next_turn():
     s = P.Store(["xyz:GOLD"])
     s.applied(A, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, T0)
@@ -246,6 +312,9 @@ def test_the_collector_publishes_aggregates_only_keeps_the_addresses_private_and
     assert (tmp_path / "state.json.gz").stat().st_mode & 0o077 == 0
     doc = json.loads((public / "BTC.json").read_text())
     assert doc["coverage"]["accounts"] == 2 and doc["coverage"]["share"] == 0.1
+    #: NO ACCOUNT OF THE FIRST TIER READ ($50K each): dated 0, « not read », whatever the publication's instant
+    summary = json.loads((public / "summary.json").read_text())
+    assert doc["as_of_ms"] == summary["as_of_ms"] == 0 and summary["published_ms"] == c.now_ms()
 
 
 # -- a replay of a recorded stream --------------------------------------------------------------------------------------

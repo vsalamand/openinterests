@@ -19,8 +19,10 @@ COVERAGE, NEVER « THE WHOLE MARKET »: `share` is the dollars of the accounts r
 both sides (`2 × openInterest × mark`); `read_from_ms` and `read_to_ms` the oldest and newest read among them;
 `no_liq_*` the positions Hyperliquid gave no liquidation price.
 
-STATES, NEVER « NO CLUSTER » ON MISSING DATA: a document is « read » up to `READ_MS` after its publication, « stale »
-up to `NOT_READ_MS`, « not read » beyond, or absent. `nearest` answers a consumer a cluster, « none » only from a
+STATES, NEVER « NO CLUSTER » ON MISSING DATA: `as_of_ms` is the instant the collector's store was current as of
+(`positions.Store.current_ms`: every account of the first tier read within its hour), never the publication's; a
+document is « read » up to `READ_MS` after it, « stale » up to `NOT_READ_MS`, « not read » beyond, absent, or dated
+ahead of the reader's clock by more than `AHEAD_MS`. `nearest` answers a consumer a cluster, « none » only from a
 document read, else that document's state."""
 from __future__ import annotations
 
@@ -39,6 +41,9 @@ CLUSTER_SHARE = 0.01
 #: A DOCUMENT'S STATES BY AGE (ARCHITECTURE §5, risk 3: 30 minutes for the published aggregate, « not read » past twice)
 READ_MS = 30 * 60_000
 NOT_READ_MS = 60 * 60_000
+#: A DOCUMENT DATED AHEAD OF THE READER'S CLOCK BY MORE THAN THIS IS « NOT READ » (adversarial review of #1808: a clock
+#: ahead, or a bundle written so, would otherwise read « read » until that instant passed)
+AHEAD_MS = 5 * 60_000
 READ, STALE, NOT_READ = "read", "stale", "not read"
 #: AN ACCOUNT'S ADDRESS: nothing that leaves the collecting machine may carry one (`public`)
 ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")
@@ -107,10 +112,12 @@ def state(doc: "dict | None", now_ms: int) -> "tuple[str, str | None]":
     if not isinstance(doc, dict) or not isinstance(doc.get("as_of_ms"), int):
         return NOT_READ, "no document"
     age = now_ms - doc["as_of_ms"]
+    if age < -AHEAD_MS:
+        return NOT_READ, "dated ahead of this clock"
     if age > NOT_READ_MS:
-        return NOT_READ, f"published {age // 60_000} min ago"
+        return NOT_READ, f"current as of {age // 60_000} min ago"
     if age > READ_MS:
-        return STALE, f"published {age // 60_000} min ago"
+        return STALE, f"current as of {age // 60_000} min ago"
     return READ, None
 
 

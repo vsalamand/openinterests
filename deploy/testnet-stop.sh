@@ -11,6 +11,7 @@
 #     bash deploy/testnet-stop.sh plan       # read only: what `stop` would stop and keep, and its preconditions
 #     bash deploy/testnet-stop.sh stop       # Testnet's units stopped and disabled, its site answering « closed »
 #     bash deploy/testnet-stop.sh check      # every Testnet unit stopped, the closed site served, the watch running
+#     bash deploy/testnet-stop.sh site       # stopped: the repository's closed site served again, nothing started
 #     bash deploy/testnet-stop.sh restore    # the site and every unit as `stop` found them (an order trial)
 #
 # THE PRECONDITION: Mainnet served from its own machine, seen from here as a visitor sees it — its app's address
@@ -179,6 +180,20 @@ case "$VERB" in
     [ -z "$missed" ] || refuse "restored but for:$missed"
     [ -z "$was_failed" ] || refuse "restored; read the units that had failed before the stop"
     say "Testnet's site and units as they were" ;;
+  site)
+    #: THE REPOSITORY'S CLOSED SITE ON A MACHINE ALREADY STOPPED (both reviews of #1808: the OI levels' public path
+    #: added after the stop, `stop` refused and `restore` would have started Testnet's product for the time of it):
+    #: validated in place, else the one served put back; then kept for `check`
+    stopped || refuse "not stopped: \`stop\` installs the closed site"
+    cp -p "$SITE" "$STATE/testnet.caddy.site-before"
+    install -m 644 "$CLOSED" "$SITE"
+    if ! validate_caddy; then
+      install -m 644 "$STATE/testnet.caddy.site-before" "$SITE"
+      refuse "Caddy refuses the repository's closed site — the one served put back"
+    fi
+    "$SYSTEMCTL" reload caddy
+    cp -p "$SITE" "$STATE/testnet.caddy.closed"
+    "$0" check ;;
   *)
-    echo "usage: testnet-stop.sh plan|stop|check|restore" >&2; exit 2 ;;
+    echo "usage: testnet-stop.sh plan|stop|check|site|restore" >&2; exit 2 ;;
 esac
