@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "d1117e2980970572284a5f2056fb3d2068099402c169127e37c58afb6a0fe05d",
-  "asset-empty": "d1117e2980970572284a5f2056fb3d2068099402c169127e37c58afb6a0fe05d",
-  "asset-history": "c07435231ce7a8addc49a7231ec3e3fd67efefc4f936d9a0e730128a14d6552e",
-  "asset-order-on-the-book": "0a99cd1c3f31f1873734c0591e954a7ebcd032778efc1ed29085ba8df7663c34",
-  "asset-position": "11472007e032cfabb3a0128c3afc60d72ecdf6751b741dfe358e19b768cd7e51",
-  "asset-prepared": "d1117e2980970572284a5f2056fb3d2068099402c169127e37c58afb6a0fe05d",
-  "asset-signal-ready": "9f56ec516e0c7dd33d93124c1cc98cffe140b20a78f83d0fc85c307db6536db3",
-  "asset-signal-watching": "a129c1910f6a08a54860a605ceca7f8b2c4149f4672696c6098b705bb797d4f1"
+  "asset-confirm": "0eea1939211756a423de0b6638bb2a86b952c14479ee418de72cd4e54ad80673",
+  "asset-empty": "0eea1939211756a423de0b6638bb2a86b952c14479ee418de72cd4e54ad80673",
+  "asset-history": "59ce05d699ab2306a4dbb8e41fc93e28caca4077a66c89326feda90ede66f9dd",
+  "asset-order-on-the-book": "d2e3ff388c4ef59ecb362653da895daa5961c112c7660b9da0a9fae1cc8a9831",
+  "asset-position": "988e96ee6fabfdd43e2afb74cca37c00809502181a79372d1b4fd6ea2fefad1e",
+  "asset-prepared": "0eea1939211756a423de0b6638bb2a86b952c14479ee418de72cd4e54ad80673",
+  "asset-signal-ready": "6463224ebdc334b047785f0b54740ee114d312f7f1fffd24958ac68bd61ce904",
+  "asset-signal-watching": "1e0a00bfa36787b6817261462e714aab82a8a633874b04608d96ebb589d39720"
  },
  "validated": {
   "by": "Vincent",
@@ -1070,7 +1070,7 @@
    "asset-signal-watching"
   ],
   "from": "106-asset-page mock-ups, lot 1",
-  "head": "3cad476c0f610ce7abf63b89cbce8f20daf9b268",
+  "head": "78c2c1aec03de463f911372a1f02e475266a353c",
   "status": "validated by Vincent, 2026-12-21"
  }
 }
