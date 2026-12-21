@@ -30,6 +30,20 @@ DIRECTION_WORDS = ("bullish", "bearish", "buy", "sell", "long entry", "short ent
                    "uptrend", "downtrend", "recommended", "recommend", "signal", "opportunity")
 
 
+#: `asset.mark.swept`, `asset.mark.held`, `asset.mark.funding` (COPY.md): the event named, without its level or sign
+#: when its record is not read
+MARK_KIND = {RECLAIM: "Swept", BREAK_HOLD: "Broke and held", FUNDING_FLIP: "Funding flipped"}
+
+
+def mark(event: dict) -> str:
+    """THE EVENT NAMED (`asset.mark.*`): « Swept PDL », « Broke and held PDH · PWH », « Funding flipped positive »; the
+    Home's mark names it so for screen readers (story 7.6)."""
+    if event["kind"] == FUNDING_FLIP:
+        sign = "negative" if Decimal(str(event["mean_rate"])) < 0 else "positive"
+        return f"{MARK_KIND[FUNDING_FLIP]} {sign}"
+    return f"{MARK_KIND[event['kind']]} {' · '.join(x['name'] for x in event['levels'])}"
+
+
 def close_time(close_ms: int) -> str:
     return datetime.fromtimestamp(close_ms / 1000, timezone.utc).strftime("%H:%M")
 
