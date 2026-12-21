@@ -220,10 +220,12 @@ def person_pass(person_dir, accounts: dict, *, now_ms: int, read, readers_of=Non
         said["ended"] += len(outcomes.append(person_dir, ended, written))
         said["running"] += len(run) - len(ended)
     everything = outcomes.register_all(person_dir)
-    per, per_usd, kept_samples = {}, {}, []
+    per, per_usd, kept_samples, last_of = {}, {}, [], {}
     #: A SIMPLE FACT COUNTED APART FROM ITS COMBINED FACT (technical design 2.6.0, AD-106): the packaged version's rule
     combined = cm.load().combined
     for address, acc in accounts.items():
+        #: EACH UNIT'S LAST REAL TRADE (the week's question's « Your last »), never a replayed original
+        last_of[address] = fx.lasts(acc["rows"], combined=combined)
         mine = fx.samples(acc["rows"], outcomes.effect_replays(everything, address), combined=combined)
         kept_samples += mine
         per[address] = fx.observe(mine)
@@ -243,7 +245,8 @@ def person_pass(person_dir, accounts: dict, *, now_ms: int, read, readers_of=Non
         said["decisions"] = "unreadable"
     fires = {u: fx.fires_after(kept_samples, u, d["at_ms"]) for u, d in (decided or {}).items()}
     doc, proposals = versions.next_version(cm.load().doc, versions.current(person_dir), effects, now_ms=now_ms,
-                                           candidates=found, decided=decided, fires_after=fires)
+                                           candidates=found, decided=decided, fires_after=fires,
+                                           lasts=fx.latest(last_of))
     if doc is not None:
         versions.write(person_dir, doc)
         said["version"] = doc["version"]

@@ -4,9 +4,12 @@ design 2.6.0, AD-107 to AD-109): one message per proposal of the night (`coach.v
 run on Monday, answered by a press the approval service reads.
 
 - THE TEXT (`text`), one pure function for the message sent and every edit of it, in the bot's HTML: « Review ·
-  <title> » in bold, a blank line, what the fact reads (`TABLE`), the kept effect, the wins and counts, the source and
-  its first day, the observed gap; a blank line; then the question in bold, or the answer's line and « May ask again
-  after 30 more orders ».
+  <title> » in bold, a blank line, « Your last: <coin> <side>, <Mon D>, <R> » and one to three lines of the values the
+  rule read on that trade (`RENDER`, 99-pre-order-review-s5 `metric/rows.py`, Vincent 2026-12-21: « oui je
+  valide. »; any value missing, the former line of `TABLE`), a blank line, the kept effect, the wins and counts, the
+  source and its first day, the observed gap; a blank line; then the question in bold, or the answer's line and « May
+  ask again after 30 more orders ». A proposal without his last trade (an older night's): the former line of `TABLE`
+  in place of the trade and its values.
 - THE KEYBOARD (`keyboard`): asked, the two answers on one row; answered, « Change answer »; under them in every state,
   « Open journal », the Trade journal filtered on the orders « with it » (`?f=q-<fact>-<horizon>`).
 - THE REGISTER (`asked.jsonl`, beside the person's decisions): each send's line before and after its call, the
@@ -19,6 +22,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+from decimal import ROUND_CEILING, ROUND_HALF_UP
 from decimal import Decimal as D
 from html import escape
 from pathlib import Path
@@ -103,6 +107,36 @@ def title(fid: str, horizon: str) -> str:
     return ((row or {}).get("left") or {}).get("long") or fid
 
 
+#: THE TICKET'S LABEL WHERE « today » WOULD BE FALSE in a Monday message about an older trade (`metric/rows.py`)
+NOT_TODAY = {("Y1", "intraday"): "{nth} order that day", ("Y1", "swing"): "{nth} order that day",
+             ("T5", "intraday"): "Target past the day's range"}
+
+
+def title_of(p: dict) -> str:
+    """THE QUESTION'S TITLE: with his last trade, the ticket's own label for that trade's side (the catalogue's `left`,
+    by the row's kind where it has `left_by`; Y1 and T5 intraday without « today »), its slots filled from what the fact
+    read; else, or when it would pass 36 characters with « Review · », or a slot is not recorded, `title`."""
+    fid, h = split(p["unit"])
+    fid = fid.split(":")[0]
+    last = p.get("last") if isinstance(p.get("last"), dict) else {}
+    side = ((last.get("ticket") or {}).get("side") or last.get("side"))
+    if side in ("long", "short") and last.get("horizon") == h:
+        try:
+            label = NOT_TODAY.get((fid, h))
+            if label is None:
+                from openinterests.preorder import catalogue as cm
+                row = cm.load().row(fid, h) or {}
+                kind = last.get("left_kind")
+                label = ((row.get("left_by") or {}).get(kind) or row.get("left") or {}).get(side)
+            if label:
+                said = label.format(**{k: str(v) for k, v in (last.get("figures") or {}).items()})
+                if said and len(PREFIX + said) <= MAX_LINE:
+                    return said
+        except (KeyError, IndexError, ValueError, AttributeError):
+            pass
+    return title(fid, h)
+
+
 def person_name(path=None) -> "str | None":
     """`deploy/person.json`'s person: the one the question is asked of (AD-102)."""
     from openinterests.coach import person
@@ -148,22 +182,440 @@ def answered_line(p: dict, colour: str, answer: str, at_ms: int, applied: bool) 
     return f"✓ {h}: {said}"
 
 
-def body(p: dict) -> list:
-    """The lines under the title: what the fact reads, the kept effect, the wins and counts, the source, the gap."""
-    fid, h = split(p["unit"])
+def stats(p: dict) -> list:
+    """The four validated lines: the kept effect, the wins and counts, the source, the gap."""
+    h = split(p["unit"])[1]
     kept = D(str(p["kept"]))
-    return [TABLE[(fid, h)], f"{_r(kept)} {'worse' if kept < 0 else 'better'} per order with it",
+    return [f"{_r(kept)} {'worse' if kept < 0 else 'better'} per order with it",
             f"Won {p['w1']}/{p['n1']} with it, {p['w0']}/{p['n0']} without",
             f"Your {h} orders since {_day(p['since_ms'])}", f"Seen {_r(p['diff'])}, reduced for sample size"]
+
+
+def body(p: dict) -> list:
+    """The lines under the title. With his last trade (`p["last"]`, the night's): « Your last: <coin> <side>, <Mon D>,
+    <R> », the values the rule read on it (`metric`; any value missing, the whole former line of `TABLE`), a blank
+    line, the four validated lines. Without it (a proposal of an older night): the former line, then the four."""
+    fid, h = split(p["unit"])
+    head = last_line(p.get("last"))
+    if head is None:
+        return [TABLE[(fid, h)], *stats(p)]
+    return [head, *(metric(p) or [TABLE[(fid, h)]]), "", *stats(p)]
+
+
+# -- his last trade and the values the rule read on it (99-pre-order-review-s5 `metric/rows.py`, Vincent 2026-12-21:
+# « oui je valide. ») -------------------------------------------------------------------------------------------------
+
+LAST = "Your last: "
+#: AN ATR BY ITS UNIT, as the lines name it (« 1h ATR $2.40 », « Daily ATR $9.50 » at a line's start)
+ATR_NAME = {"1h": "1h ATR", "4h": "4h ATR", "1d": "daily ATR", "24h": "daily ATR", "1w": "weekly ATR"}
+UNIT_NAME = {"1h": "1h", "4h": "4h", "1d": "daily"}
+#: A RATE PAID EACH HOUR, A YEAR OF THEM (« 45.6%/yr »)
+HOURS_A_YEAR = 8_760
+
+
+class Gap(Exception):
+    """A value a line needs is not recorded (an older catalogue version, an older review): the former line instead."""
+
+
+def _coin(coin) -> str:
+    """The market as he reads it: a builder's market without its dex (« xyz:NVDA » is « NVDA »)."""
+    return str(coin or "").rpartition(":")[2]
+
+
+def _signed_r(r) -> str:
+    q = D(str(r)).quantize(D("0.1"), ROUND_HALF_UP)
+    return ("+" if q > 0 else "−" if q < 0 else "") + f"{abs(q)}R"
+
+
+def _signed_usd(x) -> str:
+    q = D(str(x)).quantize(D("1"), ROUND_HALF_UP)
+    return ("+" if q > 0 else "−" if q < 0 else "") + f"${abs(q):,}"
+
+
+def last_line(last) -> "str | None":
+    """« Your last: SOL long, Feb 25, −1.0R »; a trade without a stop, its net in dollars (« −$38 »); None when the
+    trade is not known whole or the line would pass 36 characters (the former message then)."""
+    if not isinstance(last, dict) or last.get("side") not in ("long", "short") or not last.get("coin") \
+            or not last.get("closed_ms"):
+        return None
+    try:
+        amount = _signed_r(last["r"]) if last.get("r") is not None else _signed_usd(last["net"])
+    except (KeyError, TypeError, ArithmeticError, ValueError):
+        return None
+    line = f"{LAST}{_coin(last['coin'])} {last['side']}, {_day(last['closed_ms'])}, {amount}"
+    return line if len(line) <= MAX_LINE else None
+
+
+class _Read:
+    """What one fact read on his last trade, the formats the lines write it in (the facts' own: `price_text`,
+    `usd_text`, `money_text`; a distance in the coin's decimals, those of its entry)."""
+
+    def __init__(self, h: str, last: dict):
+        from openinterests.preorder import facts as F
+        self.F, self.h, self.last = F, h, last
+        self.values, self.figures = last.get("values") or {}, last.get("figures") or {}
+        self.ticket = last.get("ticket") or {}
+        side = self.ticket.get("side") or last.get("side")
+        if side not in ("long", "short"):
+            raise Gap("side")
+        self.long = side == "long"
+        self.coin = _coin(last.get("coin"))
+
+    def v(self, key: str) -> D:
+        x = self.values.get(key)
+        if x is None or x == "" or isinstance(x, (bool, dict, list)):
+            raise Gap(key)
+        try:
+            return D(str(x))
+        except ArithmeticError as exc:
+            raise Gap(key) from exc
+
+    def s(self, key: str) -> str:
+        x = self.values.get(key)
+        if not isinstance(x, str) or not x:
+            raise Gap(key)
+        return x
+
+    def fig(self, key: str) -> str:
+        x = self.figures.get(key)
+        if not isinstance(x, str) or not x:
+            raise Gap(key)
+        return x
+
+    def t(self, key: str) -> D:
+        x = self.ticket.get(key)
+        if x is None or x == "":
+            raise Gap(key)
+        return D(str(x))
+
+    # the formats
+    def px(self, x) -> str:
+        return self.F.price_text(x)
+
+    def d(self, x) -> str:
+        """A distance in dollars at the coin's decimals: « $1.20 » on SOL, « $1,200 » on BTC."""
+        q = D(1).scaleb(-self.F.price_decimals(self.t("entry")))
+        return f"${abs(D(str(x))).quantize(q, ROUND_HALF_UP):,}"
+
+    def stop_gap(self) -> D:
+        return abs(self.t("entry") - self.t("stop"))
+
+    @staticmethod
+    def pct(x, places: str = "0.1") -> str:
+        return f"{abs(D(str(x))).quantize(D(places), ROUND_HALF_UP)}%"
+
+    @staticmethod
+    def spct(x, places: str = "0.1") -> str:
+        q = D(str(x)).quantize(D(places), ROUND_HALF_UP)
+        return ("+" if q > 0 else "−" if q < 0 else "") + f"{abs(q)}%"
+
+    def usd(self, x) -> str:
+        return self.F.usd_text(x)
+
+    def ratio(self, x) -> str:
+        return self.F.ratio_text(x)
+
+    @staticmethod
+    def yearly(rate) -> str:
+        """An hourly rate annualised: « 45.6% », « 131% »."""
+        x = abs(D(str(rate))) * HOURS_A_YEAR * 100
+        return f"{x.quantize(D('1'), ROUND_HALF_UP)}%" if x >= 100 else f"{x.quantize(D('0.1'), ROUND_HALF_UP)}%"
+
+    @staticmethod
+    def top(share) -> int:
+        """The top (bottom) share an extreme lies in, in whole percent at least 1: 0.95 is « 5% »."""
+        return max(1, int(((1 - D(str(share))) * 100).to_integral_value(rounding=ROUND_CEILING)))
+
+    def when(self, key: str, *, on: bool) -> str:
+        """« at 14:00 UTC » intraday; swing its day, « on Feb 24 » (`on`) or « Feb 24 »."""
+        t = dt.datetime.fromtimestamp(int(self.v(key)) / 1000, dt.timezone.utc)
+        if self.h == "intraday":
+            return f"at {t:%H:%M} UTC"
+        return f"{'on ' if on else ''}{t:%b} {t.day}"
+
+    @property
+    def against(self) -> str:
+        return "selling" if self.long else "buying"
+
+    @property
+    def with_(self) -> str:
+        return "buying" if self.long else "selling"
+
+    @property
+    def payer(self) -> str:
+        return "Longs" if self.long else "Shorts"
+
+    def chg(self, x) -> str:
+        """Dollars added or removed, signed, as a book's dollars write them: « +$14M », « −$1.2M »."""
+        x = D(str(x))
+        return ("+" if x > 0 else "−" if x < 0 else "") + self.usd(x)
+
+    def oi(self, window_key: str) -> str:
+        return f"Open interest {self.spct(self.v('oi_pct'))} in {self.s(window_key)}, {self.chg(self.v('oi_usd'))}"
+
+    def along(self, share) -> str:
+        return f"{self.F.share_text(share)}% of the way to target"
+
+
+def _stop_pool(c: _Read, inside: bool) -> list:
+    above = c.long if inside else not c.long
+    return [f"{c.fig('level')} {c.px(c.v('pool'))}",
+            f"Stop {c.d(c.t('stop') - c.v('pool'))} {'above' if above else 'under'} it, 1h ATR {c.d(c.v('atr_1h'))}"]
+
+
+def _i6(c: _Read) -> list:
+    when = "Day's" if c.h == "intraday" else "Week's"
+    kind = c.values.get("kind") or {"value area": "VA", "heavy node": "HVN", "TPO heavy node": "TPO HVN"}.get(
+        c.values.get("range"))
+    low, high = c.px(c.v("low")), c.px(c.v("high"))
+    if kind == "VA":
+        return ["Stop inside the value area", f"VAL {low}, VAH {high}", f"{when} volume profile"]
+    if kind in ("HVN", "TPO HVN"):
+        return [f"Stop in HVN {low} to {high}", f"{when} {'TPO' if kind == 'TPO HVN' else 'volume'} profile"]
+    raise Gap("kind")
+
+
+def _t1(c: _Read) -> list:
+    if c.last.get("left_kind") == "node":
+        return [f"{c.s('obstacle_name')} {c.px(c.v('obstacle'))}", c.along(c.v("along"))]
+    return [f"Untested {'resistance' if c.long else 'support'} {c.px(c.v('obstacle'))}", c.along(c.v("along"))]
+
+
+def _t3(c: _Read) -> list:
+    price = c.v("wall_price")
+    share = (price - c.t("entry")) / (c.t("target") - c.t("entry"))
+    return [f"{'Sell' if c.long else 'Buy'} wall {c.usd(c.v('wall_usd'))} at {c.px(price)}", c.along(share)]
+
+
+def _t5(c: _Read) -> list:
+    if c.h == "intraday":
+        return [f"Target {c.d(c.v('path'))} away", f"Day range {c.d(c.v('day_range'))} at entry",
+                f"Daily ATR {c.d(c.v('atr_1d'))}: {c.d(max(c.v('room'), D(0)))} left"]
+    return [f"Target {c.d(c.t('target') - c.t('entry'))} away", f"Weekly ATR {c.d(c.v('atr_1w'))}"]
+
+
+def _t6(c: _Read) -> list:
+    when = "Day's" if c.h == "intraday" else "Week's"
+    edge = ("VAH", c.v("vah")) if c.long else ("VAL", c.v("val"))
+    return [f"{c.d(c.v('inside'))} of {c.d(c.v('path'))} to target in HVNs",
+            f"{when} POC {c.px(c.v('poc'))}, {edge[0]} {c.px(edge[1])}"]
+
+
+def _d1(c: _Read) -> list:
+    w = c.s("flow_window")
+    flow = (f"Hyperliquid net {c.against} {c.pct(c.v('hl_cvd_pct'))} in {w}"
+            if c.values.get("source") == "hyperliquid" else f"Perps net {c.against} {c.pct(c.v('cvd_perps_pct'))} in {w}")
+    return [c.oi("oi_window"), flow]
+
+
+def _d5(c: _Read) -> list:
+    asks, bids = c.usd(c.v("asks_usd")), c.usd(c.v("bids_usd"))
+    first = f"Asks {asks}, bids {bids}" if c.long else f"Bids {bids}, asks {asks}"
+    return [f"{first}: {c.ratio(c.v('times'))}×", f"Within {c.d(c.v('zone'))} of price"]
+
+
+def _d9(c: _Read) -> list:
+    w = c.s("window")
+    atr = ATR_NAME.get(w) or ""
+    if not atr:
+        raise Gap("window")
+    return [f"{'Down' if c.long else 'Up'} {c.d(c.v('usd'))} in {w}, {atr} {c.d(c.v('atr'))}",
+            f"Volume {c.ratio(c.v('volume_x'))}× usual"]
+
+
+def _cvd(c: _Read, x) -> str:
+    return ("−" if x < 0 else "") + c.usd(x)
+
+
+def _d11(c: _Read) -> list:
+    return [f"New {'high' if c.long else 'low'} {c.px(c.v('extreme'))} {c.when('extreme_t', on=False)}",
+            f"Perps CVD {_cvd(c, c.v('cvd_at_extreme'))}, prior {'peak' if c.long else 'low'} "
+            f"{_cvd(c, c.v('cvd_earlier_peak'))}"]
+
+
+def _g4(c: _Read) -> list:
+    fired = c.s("rate_fired")
+    key, said = {"now": ("rate_now", "/yr funding now"), "mean_24h": ("rate_mean_24h", "/yr, 24h average"),
+                 "predicted": ("rate_predicted", "/yr, predicted")}.get(fired, (None, None))
+    if key is None:
+        raise Gap("rate_fired")
+    return [c.oi("oi_window"), f"{c.payer} pay {c.yearly(c.v(key))}{said}"]
+
+
+def _trend(c: _Read, btc: bool) -> list:
+    unit = UNIT_NAME.get(c.s("unit"))
+    if unit is None:
+        raise Gap("unit")
+    return [f"{'BTC strong' if btc else 'Strong'} {unit} {'downtrend' if c.long else 'uptrend'}, "
+            f"ADX {int(c.v('adx_shown'))}"]
+
+
+def _g5(c: _Read) -> list:
+    unit = c.s("unit")
+    if unit not in UNIT_NAME:
+        raise Gap("unit")
+    return [f"{c.d(c.v('close') - c.v('ema20'))} {'over' if c.long else 'under'} {UNIT_NAME[unit]} EMA 20, "
+            f"ADX {int(c.v('adx_shown'))}", f"{ATR_NAME[unit][0].upper()}{ATR_NAME[unit][1:]} {c.d(c.v('atr'))}"]
+
+
+def _i7(c: _Read) -> list:
+    if c.h == "intraday":
+        return [f"1h ATR {c.d(c.v('atr_1h'))}, {c.ratio(c.v('atr_1h_x_usual'))}× usual hour",
+                f"Stop {c.d(c.stop_gap())} away"]
+    return [f"Day range {c.ratio(c.v('volatility_x_90d'))}× its 90 days",
+            f"Stop {c.d(c.stop_gap())}, daily ATR {c.d(c.v('atr_1d'))}"]
+
+
+def _i8(c: _Read) -> list:
+    per = "an hour" if c.h == "intraday" else "a day"
+    return [f"{c.coin} DVOL {int(c.v('dvol'))}, top {c.top(c.v('rank'))}% of 30 days",
+            f"Implies {c.pct(c.v('implied_pct'))} {per}, stop {c.pct(c.v('stop_pct'))}"]
+
+
+def _d3(c: _Read) -> list:
+    atr = ATR_NAME.get(c.s("unit"))
+    if atr is None:
+        raise Gap("unit")
+    return [f"{c.fig('level')} {c.px(c.v('level'))}",
+            f"{c.d(c.v('level') - c.t('entry'))} ahead, {atr} {c.d(c.v('atr'))}"]
+
+
+def _g6(c: _Read) -> list:
+    way = "under" if c.long else "above"
+    return [f"Broke {way} {c.px(c.v('level'))} {c.when('broken_close_ms', on=True)}",
+            f"Entry {c.d(c.v('level') - c.t('entry'))} {way} it"]
+
+
+def _g7(c: _Read) -> list:
+    reopen = dt.datetime.fromtimestamp(int(c.v("reopen_ms")) / 1000, dt.timezone.utc)
+    first = (f"{c.coin} market closed" if c.values.get("closed") is True
+             else f"{c.coin} market closes in {int(c.v('hours'))}h")
+    return [first, f"Closed until {reopen:%A %H:%M} UTC"]
+
+
+def _g8(c: _Read) -> list:
+    return [f"{c.fig('event')} {c.fig('when')} after your entry"]
+
+
+def _y1(c: _Read) -> list:
+    return [f"{c.fig('nth')} order on {c.coin} that day",
+            f"{c.F.money_text(c.v('day_if_stopped'))} that day if stopped"]
+
+
+def _ur1(c: _Read) -> list:
+    n = int(c.v("trades"))
+    if n < 1:
+        raise Gap("trades")
+    return [f"{c.F.money_text(c.v('net'), cents=False)} on {n} trade{'s' if n > 1 else ''} without stop"]
+
+
+def _ur3(c: _Read) -> list:
+    return [f"Adding to {c.coin} at {c.F.money_text(c.v('unrealized'), cents=False)}",
+            f"{c.F.money_text(c.v('profile_net'), cents=False)} on {int(c.v('profile_trades'))} such adds"]
+
+
+def _profile(c: _Read) -> list:
+    p = c.values.get("profile")
+    if not isinstance(p, dict) or p.get("dollars") is None:
+        raise Gap("profile")
+    return [c.fig("name"), f"{c.F.money_text(p['dollars'], cents=False)} on {c.fig('n')} such trades"]
+
+
+#: ONE RENDERER PER FACT, ITS LINES PER HORIZON (99-pre-order-review-s5 `metric/rows.py`, long and short mirrored:
+#: « Untested resistance »/« Untested support », « net selling »/« net buying », « Longs pay »/« Shorts pay »,
+#: « above »/« under »). D4S is not built yet; I5, T3 and D5 read Hyperliquid's book: no « Spot ».
+RENDER = {
+    "I1": lambda c: [f"Stop {c.d(c.stop_gap())} away", f"1h ATR {c.d(c.v('atr_1h'))}"],
+    "I2": lambda c: _stop_pool(c, inside=True),
+    "I3": lambda c: _stop_pool(c, inside=False),
+    "I5": lambda c: [f"{'Bids' if c.long else 'Asks'} near your stop {c.usd(c.v('resting_usd'))}",
+                     f"Your stop {'sells' if c.long else 'buys'} {c.usd(c.v('order_usd'))}"],
+    "I6": _i6,
+    "T1": _t1,
+    "T2": lambda c: [f"{c.s('obstacle_name')} {c.px(c.v('obstacle'))}", c.along(c.v("along"))],
+    "T3": _t3,
+    "T5": _t5,
+    "T6": _t6,
+    "D1": _d1,
+    "D4": lambda c: [f"Perps net {c.against} {c.pct(c.v('cvd_perps_pct'))} in {c.s('window')}"],
+    "D5": _d5,
+    "D8": lambda c: [f"Spot net {c.against} {c.pct(c.v('spot_cvd_pct'))} in {c.s('window')}",
+                     f"Perps net {c.against} {c.pct(c.v('cvd_perps_pct'))} in {c.s('window')}"],
+    "D9": _d9,
+    "D10": lambda c: [f"Hyperliquid net {c.against} {c.pct(c.v('hl_cvd_pct'))} in {c.s('window')}"],
+    "D11": _d11,
+    "G3": lambda c: [f"{'Up' if c.long else 'Down'} {c.pct(c.v('move_pct'))} in {c.s('window')}, perps {c.with_} "
+                     f"{c.pct(c.v('cvd_perps_pct'))}",
+                     f"Spot net {c.against} {c.pct(c.v('spot_cvd_pct'))} in {c.s('window')}"],
+    "G4": _g4,
+    "G2": lambda c: [f"{'Up' if c.long else 'Down'} {c.pct(c.v('move_pct'))} in {c.s('window')}, OI "
+                     f"{c.spct(c.v('oi_pct'))} ({c.chg(c.v('oi_usd'))})",
+                     f"Perps net {c.with_} {c.pct(c.v('cvd_perps_pct'))} in {c.s('window')}"],
+    "G13": lambda c: [f"Binance long/short ratio {c.ratio(c.v('ratio'))}",
+                      f"{'Top' if c.long else 'Bottom'} {c.top(c.v('share'))}% of its 30 days"],
+    "D2": lambda c: [f"{c.payer} pay {c.yearly(c.v('rate'))}/yr, stop {c.d(c.stop_gap())}",
+                     f"{c.v('r_per_hour').quantize(D('0.01'), ROUND_HALF_UP)}R an hour at your stop"
+                     if c.h == "intraday" else
+                     f"{c.v('r_per_day').quantize(D('0.1'), ROUND_HALF_UP)}R a day at your stop"],
+    "D6": lambda c: [f"Perp {c.pct(c.v('premium_pct'), '0.01')} {'over' if c.long else 'under'} spot",
+                     f"Over {c.spct(c.v('p90_pct'), '0.01').lstrip('+')} only 10% of 7 days" if c.long else
+                     f"Under {c.spct(c.v('p10_pct'), '0.01').lstrip('+')} only 10% of 7 days"],
+    "D7": lambda c: _trend(c, btc=False),
+    "G10": lambda c: _trend(c, btc=True),
+    "G5": _g5,
+    "I7": _i7,
+    "G12": lambda c: [f"Day range {c.ratio(c.v('volatility_x_90d'))}× its 90 days", f"1h ATR {c.d(c.v('atr_1h'))}",
+                      f"Stop {c.d(c.stop_gap())}, usual hour {c.d(c.v('usual_hour'))}"],
+    "I8": _i8,
+    "D3": _d3,
+    "G6": _g6,
+    "G11": lambda c: [f"Liquidation {c.px(c.v('liquidation'))}",
+                      f"{c.d(c.t('stop') - c.v('liquidation'))} past stop, 1h ATR {c.d(c.v('atr_1h'))}"],
+    "UR-2": lambda c: [f"Liquidation {c.px(c.v('liquidation'))}, stop {c.px(c.t('stop'))}",
+                       f"Funding moves it to {c.px(c.v('moved'))} in {int(c.v('hours'))}h"],
+    "G7": _g7,
+    "G8": _g8,
+    "G9": lambda c: [f"US open {int(c.v('minutes'))} min after entry",
+                     f"Stop {c.d(c.stop_gap())}, US-hours 1h ATR {c.d(c.v('atr_1h_us'))}"],
+    "Y1": _y1,
+    "G1": lambda c: [f"Target {c.d(c.t('target') - c.t('entry'))} away", f"Daily ATR {c.d(c.v('atr_1d'))}"],
+    "UR-1": _ur1,
+    "UR-3": _ur3,
+    "UR-4": lambda c: [f"{_ordinal(int(c.v('count')))} trade opened that day, limit {int(c.v('limit'))}"],
+    "PROFILE": _profile,
+}
+
+
+def _ordinal(n: int) -> str:
+    if 10 <= n % 100 <= 20:
+        return f"{n}th"
+    return f"{n}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def metric(p: dict) -> "list | None":
+    """THE VALUES THE RULE READ ON HIS LAST TRADE, one to three lines; None (the former line instead, never a partial
+    line) when a value is not recorded, the trade's review read another horizon, or a line would pass 36 characters."""
+    fid, h = split(p.get("unit", ""))
+    fid = fid.split(":")[0]
+    last = p.get("last")
+    fn = RENDER.get(fid)
+    if fn is None or not isinstance(last, dict) or last.get("horizon") != h:
+        return None
+    try:
+        lines = fn(_Read(h, last))
+    except (Gap, ArithmeticError, KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError):
+        return None
+    if not lines or any(not x or len(x) > MAX_LINE for x in lines):
+        return None
+    return lines
 
 
 def text(p: dict, colour: str, *, answer: "str | None" = None, at_ms: "int | None" = None,
          applied: bool = False) -> str:
     """THE MESSAGE, asked (`answer` None) or answered (« y », « n », recorded at `at_ms`), in the bot's HTML."""
-    fid, h = split(p["unit"])
     last = (f"{escape(answered_line(p, colour, answer, at_ms, applied))}\n{escape(AGAIN)}" if answer is not None
             else f"<b>{escape(question_line(p, colour))}</b>")
-    return "\n".join([f"<b>{escape(PREFIX + title(fid, h))}</b>", "", *map(escape, body(p)), "", last])
+    return "\n".join([f"<b>{escape(PREFIX + title_of(p))}</b>", "", *map(escape, body(p)), "", last])
 
 
 def plain(html_: str) -> str:
