@@ -108,6 +108,13 @@ T6_SHARE = Decimal("0.5")
 DEPTH_EVERY_S = 900
 DEPTH_MIN_READS = 48
 DEPTH_STALE_S = 1_800
+#: S7 (design 2.8.0, AD-118 to AD-120). G13: THE ACCOUNTS RATIO AT THIS PERCENTILE OF ITS 30 DAYS OR ABOVE (a long: the
+#: share of the hours at or under it; a short in mirror, the share at or over it)
+G13_PERCENTILE = Decimal("0.9")
+#: I8: DVOL'S LAST CLOSE RANKED THIS HIGH OR HIGHER AMONG THE 720 HOURS BEFORE IT (its top 20 %)
+I8_RANK = Decimal("0.8")
+#: G8: A RELEASE WITHIN THIS MANY HOURS OF THE ORDER'S INSTANT, by horizon
+G8_HOURS = {"intraday": 24, "swing": 7 * 24}
 #: THE DEPTH MARKETS AT MOST, and how long a coin whose map was built stays one
 DEPTH_MARKETS = 24
 DEPTH_WANTED_S = 7 * 86_400

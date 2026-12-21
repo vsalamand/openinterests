@@ -34,8 +34,10 @@ def test_ad68_each_packaged_version_is_the_table_s_rows_of_its_slices_when_the_c
     for r in kept["rows"]:
         for h in r["horizons"]:
             src = rows.get((r["id"], h)) or rows[(r["id"], "both")]
-            #: A ROW THE VERSION KEEPS RECORDED ONLY (v0004's G7 and T3, AD-99) is « trace », the table's colour else
-            want = "trace" if r["id"] in (cb.TRACE_V0004 if version == "v0004" else ()) else src["colour"]
+            #: A ROW THE VERSION KEEPS RECORDED ONLY (v0004's G7 and T3, AD-99; v0005's, AD-121) is « trace », the
+            #: table's colour else
+            traced = {"v0004": cb.TRACE_V0004, "v0005": cb.TRACE_V0005}.get(version, ())
+            want = "trace" if r["id"] in traced else src["colour"]
             assert r["colour"] == want and r["family"] == src["family"]
             for side in ("long", "short"):
                 assert r["text"][side]["left"] == src[f"{side}_left"]
@@ -73,8 +75,8 @@ def test_v0003_is_served_prd_4_5_s_words_for_g1_and_t2_and_profile_added():
     proof the price alone, its swing title the average's days; PROFILE in the Profile family; every other row of
     v0002 unchanged."""
     v2, v3 = cm.load("v0002"), cm.load("v0003")
-    #: SERVED UNTIL v0004 (S5.5, `tests/test_preorder_v0004.py`)
-    assert CAT.version == cm.PACKAGED == cb.VERSION == "v0004"
+    #: SERVED UNTIL v0004 (S5.5, `tests/test_preorder_v0004.py`), then v0005 (S6 and S7, `tests/test_preorder_v0005.py`)
+    assert CAT.version == cm.PACKAGED == cb.VERSION == "v0005"
     assert set(v3.ids) == set(cb.S1 + cb.S2 + cb.S3 + cb.STATUS)
     g1 = v3.row("G1", "swing")
     assert v3.words(g1, "long", {"x": "0.6"}, right_kind="market") == ("Target too close", "0.6× a day's move")
@@ -102,7 +104,9 @@ def test_v0003_is_served_prd_4_5_s_words_for_g1_and_t2_and_profile_added():
 #: kept word for word (« Il faut faire toujours au plus simple », no word changed here), said to Mary for the table's
 #: next round; any other row past 40 fails
 OVER_40 = {("I3", "swing", "short"): 42, ("T5", "swing", "long"): 43, ("T5", "swing", "short"): 43,
-           ("G5", "swing", "long"): 42, ("G5", "swing", "short"): 42}
+           ("G5", "swing", "long"): 42, ("G5", "swing", "short"): 42,
+           #: v0005 (design 2.8.0, AD-113, pass 2 finding 2): I6 swing's example « $650 to $671 this week », a limit said
+           ("I6", "swing", "long"): 41, ("I6", "swing", "short"): 41}
 
 
 @pytest.mark.parametrize("row", CAT.rows, ids=lambda r: f"{r['id']}-{'+'.join(r['horizons'])}")

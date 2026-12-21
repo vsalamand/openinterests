@@ -84,6 +84,12 @@ LEFT_OUT = {
     "openinterests-momentum-watch.service": "the trader's watch",
     "openinterests-markets-ws.service": "Markets' candle collector, a shadow on Testnet until its comparison holds "
                                         "(Vincent, 2026-11-24)",
+    #: HYPERLIQUID'S OWN FLOW (epic-pre-order-review, design 2.8.0, AD-117), TESTNET FIRST (adversarial review of
+    #: 3f0fea0a): Mainnet's switch stops every running job and checks each unit it starts active, so a long collector
+    #: there would lose an hour of flow at each delivery and, caught in its daily restart, could end a swap with trading
+    #: closed. Without its file the review reads D10 as not applicable and D1 as served
+    "openinterests-hl-flow.service": "Hyperliquid's own flow collector: on Testnet until Mainnet's switch keeps a long "
+                                     "collector running across a delivery",
     "openinterests-momentum-watch.timer": "the trader's watch",
     "openinterests-admin.service": "the specialists' admin, Testnet's internal tool, never public",
     "openinterests-momentum-charts.service": "Telegram cards' pictures (Chromium, 600M): Telegram per account comes after "

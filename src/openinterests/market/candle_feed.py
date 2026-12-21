@@ -42,8 +42,11 @@ MARGIN = 200
 FOLLOW_RESERVED = 100
 #: THE TICKETS' BOOKS (step A, later: one `l2Book` per ticket open): kept now, so that adding them crosses no line
 TICKETS_RESERVED = 100
-#: THE COLLECTOR'S EXPLICIT CEILING: 1 000 − 200 − 100 − 100 = 600 (Markets shows about 350 markets)
-CEILING = PER_IP_SUBSCRIPTIONS - MARGIN - FOLLOW_RESERVED - TICKETS_RESERVED
+#: HYPERLIQUID'S OWN TAKER FLOW (`market.hl_flow`, epic-pre-order-review design 2.8.0, AD-117): one `trades`
+#: subscription for each of the 150 markets of the largest volume, on its own connection
+TRADES_RESERVED = 150
+#: THE COLLECTOR'S EXPLICIT CEILING: 1 000 − 200 − 100 − 100 − 150 = 450 (Markets shows about 350 markets)
+CEILING = PER_IP_SUBSCRIPTIONS - MARGIN - FOLLOW_RESERVED - TICKETS_RESERVED - TRADES_RESERVED
 #: ITS SUBSCRIPTIONS SENT, at most this many a minute and a second (a reconnection resubscribes at that pace); its
 #: pings, one every `PING_S`, beside them: at most 612 messages a minute of the 2 000
 SENDS_PER_MIN, SENDS_PER_S = 600, 10
@@ -69,7 +72,8 @@ STATUS_S = 5
 
 def ceiling(follow: int = 0) -> int:
     """The subscriptions the collector may hold, the follow service holding `follow`: never more than `CEILING`."""
-    return max(0, min(CEILING, PER_IP_SUBSCRIPTIONS - MARGIN - TICKETS_RESERVED - max(int(follow), FOLLOW_RESERVED)))
+    return max(0, min(CEILING, PER_IP_SUBSCRIPTIONS - MARGIN - TICKETS_RESERVED - TRADES_RESERVED
+                      - max(int(follow), FOLLOW_RESERVED)))
 
 
 def follow_subscriptions(root) -> int:

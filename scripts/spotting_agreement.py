@@ -13,7 +13,9 @@ Binance's klines and the open interest Binance's `openInterestHist` (the capture
 are not on this Mac; the markets' classes are the kept journals' categories when this Mac holds them (S5.5), else
 Hyperliquid's own markets are read as « Crypto » and a builder's market (`xyz:…`) has no type, its 4h and Daily states,
 and the facts reading them (D7, G5), not read. D11's hours are Binance USDⓈ-M's 1h rows to the close
-(`preorder_fire_rate.flow_hours`).
+(`preorder_fire_rate.flow_hours`). S6's and S7's series for a version reading them (`preorder_fire_rate.s7_series`):
+the fine candles within Hyperliquid's latest 5,000, Binance's accounts ratio within its last 30 days, Deribit's DVOL;
+never Hyperliquid's own flow (no history: D10 and D1 on it not applicable).
 
 Not served; run on this Mac only. Usage, the month before and after a version (S5.5, the same end for both):
     python3 scripts/spotting_agreement.py [--days 30] [--coins BTC,ETH,…] [--catalogue v0003] [--now-ms <ms>]
@@ -110,6 +112,8 @@ def run(coins, days: int, now_ms: int, version: "str | None" = None) -> dict:
             "btc": None if coin == "BTC" else {"4h": series["BTC"]["4h"], "1d": series["BTC"]["1d"]},
             "flow": fr.flows(coin, close), "oi": fr.open_interest(coin, close), "premium": fr.premium(coin, close),
             "flow_hours": fr.flow_hours(coin, close),
+            #: S6 AND S7 (design 2.8.0): the fine candles, the accounts ratio and DVOL, for a version reading them
+            **fr.s7_series(coin, close, cat, end + H),
             **fr.listing(coin, cats)})
     #: D2 AND G4'S PREDICTED PART at the event's close, the hour's paid rate in its place (AD-101)
     lines = tp.review_events(events, map_of, cat, now_ms, live_of=fr.live_predicted)

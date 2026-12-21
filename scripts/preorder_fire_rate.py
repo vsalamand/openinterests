@@ -9,8 +9,13 @@ the account's inputs from its kept fills before that instant, the horizon from i
 packaged catalogue and the selection into three rows. Per fact: the entries it applied to, fired on, and was shown on.
 No price after the entry is read for the facts, and no outcome, R or win is computed.
 
+From S6 and S7 (design 2.8.0), for a version reading them: Hyperliquid's 5m and 15m candles (its latest 5,000 only),
+Binance's accounts ratio (its last 30 days only) and Deribit's DVOL, cached as the rest; never Hyperliquid's own flow,
+which has no history before its collector runs (`s7_series`).
+
 Not served; run on this Mac only. Usage:
-    python3 scripts/preorder_fire_rate.py [--kept <folder>] [--address <0x…>] [--json <out.json>]"""
+    python3 scripts/preorder_fire_rate.py [--kept <folder>] [--address <0x…>] [--catalogue v0005] [--now-ms <ms>]
+        [--json <out.json>]"""
 from __future__ import annotations
 
 import argparse
@@ -41,7 +46,7 @@ URL = "https://api.hyperliquid.xyz/info"
 H, H4, DAY = 3_600_000, 4 * 3_600_000, 86_400_000
 #: WHAT A MAP READS BEFORE ITS CLOSE (`preorder.map`, `preorder.worker`): 721 hours, 340 four-hour candles, 800 days
 SPAN = {"1h": 760 * H, "4h": 360 * H4, "1d": 820 * DAY}
-STEP = {"1h": H, "4h": H4, "1d": DAY}
+STEP = {"1h": H, "4h": H4, "1d": DAY, "5m": 5 * 60_000, "15m": 15 * 60_000}
 #: THE PREMIUM'S 7 DAYS (`preorder.map.PREMIUM_HOURS`)
 PREMIUM_HOURS = 168
 
@@ -128,10 +133,10 @@ def premium(coin: str, close_ms: int) -> "dict | str":
             "hours": [by[t - i * H] for i in range(1, PREMIUM_HOURS + 1) if t - i * H in by]}
 
 
-def _get(url: str):
-    """A Binance read, cached under its URL's digest."""
+def _get(url: str, prefix: str = "binance"):
+    """A Binance read (or Deribit's, `prefix`), cached under its URL's digest."""
     import hashlib
-    return _cached(f"binance-{hashlib.sha256(url.encode()).hexdigest()[:24]}.json",
+    return _cached(f"{prefix}-{hashlib.sha256(url.encode()).hexdigest()[:24]}.json",
                    lambda: json.load(urllib.request.urlopen(url, timeout=30)))
 
 
@@ -144,6 +149,110 @@ def flow_hours(coin: str, close_ms: int) -> "dict | str":
     except binance.Unavailable as exc:
         return str(exc)
     return markets_facts.flow_hours_of(rows, close_ms) or "no hours"
+
+
+# -- S6's and S7's series (design 2.8.0, AD-111, AD-118, AD-119), as the worker adds them for a version reading them --
+
+#: THE FINE CANDLES' READ: Hyperliquid serves only the latest 5,000 candles of an interval (5m reaches about 17 days
+#: back, 15m about 52), whatever the start asked; a close whose sessions open before the reach is « Profile » not read
+FINE_READ_MS = 60 * DAY
+#: THE ACCOUNTS RATIO'S FEWEST HOURS FOR A REPLAYED CLOSE: Binance serves its last 30 days only, so a close of the past
+#: month reads between 7 and 30 days of hours, never its full 30 (said in the measure); fewer, « Accounts ratio » not
+#: read
+RATIO_MIN_HOURS = 7 * 24
+#: DVOL'S READ: Deribit keeps its history, 70 days to the end cover a month of closes and the 720 hours before each
+DVOL_READ_MS = 70 * DAY
+_S7: dict = {}
+
+
+def _fine_all(coin: str, end_ms: int) -> dict:
+    key = ("fine", coin, end_ms)
+    if key not in _S7:
+        from openinterests.preorder import map as pmap
+        _S7[key] = {iv: candles(coin, iv, end_ms - FINE_READ_MS, end_ms) for iv in pmap.FINE}
+    return _S7[key]
+
+
+def fine_at(coin: str, close_ms: int, end_ms: int) -> dict:
+    """THE WORKER'S FINE CANDLES AT THE CLOSE (`Worker.series`' `fine`, `kept_candles.KEEP_OF`): each interval's candles
+    closed by it, its kept length; an interval whose candles do not reach the open of the previous session a profile
+    reads (`market.profiles.review_session`: the day's from yesterday's open, the week's from last week's Monday, on
+    the unit `fine_unit` picks) is said not reachable, the map then says « Profile » not read (never a profile cut
+    short, a wrong POC)."""
+    from openinterests.market import profiles as pf
+    from openinterests.market.kept_candles import KEEP_OF
+    from openinterests.preorder import map as pmap
+    got, close_s = _fine_all(coin, end_ms), close_ms // 1000
+    need: dict = {}
+    for per, unit_s in ((pf.DAY_S, pf.DAY_UNIT_S), (7 * pf.DAY_S, pf.WEEK_UNIT_S)):
+        iv = pmap.FINE_OF.get(pf.fine_unit(per, unit_s, close_s))
+        prev = (pf.per_start(close_s, per) - per) * 1000
+        need[iv] = min(need.get(iv, prev), prev)
+    out = {}
+    for iv, cs in got.items():
+        step = STEP[iv]
+        if iv in need and (not cs or cs[0]["t"] > need[iv]):
+            out[iv] = f"{iv} candles not reachable: Hyperliquid serves its latest 5,000"
+        else:
+            out[iv] = [k for k in cs if close_ms - KEEP_OF[iv] * step <= k["t"] and k["t"] + step <= close_ms]
+    return out
+
+
+def ratio_at(coin: str, close_ms: int, end_ms: int) -> "dict | None":
+    """G13'S KEPT SERIES AT THE CLOSE (`preorder.outside.ratio`, read once to `end_ms` with cached reads, then cut at
+    the close as the map cuts it); None where Binance lists no contract (not applicable), no hours when fewer than
+    `RATIO_MIN_HOURS` precede the close (not read)."""
+    from openinterests.preorder import outside
+    key = ("ratio", coin, end_ms)
+    if key not in _S7:
+        doc = outside.ratio(tempfile.mkdtemp(prefix="fire-rate-ratio-"), coin, end_ms, get=_get)
+        if doc is not None and not doc.get("hours"):
+            print(f"{coin}: Binance's accounts ratio not read", file=sys.stderr)
+        _S7[key] = doc
+    doc = _S7[key]
+    if doc is None:
+        return None
+    hours = [h for h in doc.get("hours") or () if int(h[0]) + H <= close_ms]
+    return {"hours": hours if len(hours) >= RATIO_MIN_HOURS else []}
+
+
+def dvol_at(coin: str, close_ms: int, end_ms: int) -> "dict | None":
+    """I8'S KEPT SERIES AT THE CLOSE: Deribit's hourly DVOL closes read as `preorder.outside.dvol` reads them (pages
+    backwards by `continuation`), `DVOL_READ_MS` to `end_ms`, cached; None for a market with no DVOL."""
+    from openinterests.preorder import outside
+    cur = outside.DVOL_OF.get(coin)
+    if cur is None:
+        return None
+    key = ("dvol", cur, end_ms)
+    if key not in _S7:
+        start, end, out = end_ms - DVOL_READ_MS, end_ms, []
+        while True:
+            doc = _get(f"{outside.DERIBIT}?currency={cur}&start_timestamp={start}&end_timestamp={end}"
+                       f"&resolution=3600", prefix="deribit")
+            res = (doc or {}).get("result") or {}
+            rows = [[int(r[0]) // H * H, str(r[4])] for r in res.get("data") or ()]
+            out += [r for r in rows if r[0] + H <= end_ms]
+            cont = res.get("continuation")
+            if not cont or not rows or int(cont) <= start:
+                break
+            end = int(cont)
+        _S7[key] = sorted({int(t): v for t, v in out}.items())
+    return {"hours": [[t, v] for t, v in _S7[key] if t + H <= close_ms]}
+
+
+def s7_series(coin: str, close_ms: int, cat, end_ms: int) -> dict:
+    """WHAT `Worker.series` ADDS FOR A VERSION READING THEM (design 2.8.0): the fine candles (`fine`, S6), Binance's
+    accounts ratio (`ratio`), Deribit's DVOL (`dvol`), each only when the version reads it, as of the close. Never
+    Hyperliquid's own flow (`hl_flow`): no history of it exists before its collector runs, so D10 and D1 on it are not
+    applicable in a replay. `end_ms`: the replay's end, each series read once up to it."""
+    out = {}
+    if cat.reads("profiles"):
+        out["fine"] = fine_at(coin, close_ms, end_ms)
+    if cat.reads("ratio"):
+        out["ratio"] = ratio_at(coin, close_ms, end_ms)
+    if cat.reads("dvol"):
+        out["dvol"] = dvol_at(coin, close_ms, end_ms)
+    return out
 
 
 def flows(coin: str, close_ms: int) -> "dict | str":
@@ -299,11 +408,13 @@ def table(report: dict) -> str:
 
 # -- the replay ----------------------------------------------------------------------------------------------------------
 
-def run(kept: Path, address: str, version: "str | None" = None) -> dict:
+def run(kept: Path, address: str, version: "str | None" = None, now_ms: "int | None" = None) -> dict:
     from openinterests.preorder import map as pmap
     from openinterests.preorder import worker
     from openinterests.market import capture, interpretation
     cat = cm.load(version)
+    #: S7'S READS' END (design 2.8.0): the fine candles and the accounts ratio exist only back from now
+    end_ms = (now_ms or int(time.time() * 1000)) // H * H
     es = entries(kept, address)
     fills = sorted(json.loads((kept / f"fills-{address}.json").read_text())["rows"], key=lambda x: int(x["time"]))
     fund = json.loads((kept / f"funding-{address}.json").read_text())["rows"]
@@ -334,6 +445,8 @@ def run(kept: Path, address: str, version: "str | None" = None) -> dict:
             "flow": flows(coin, close), "oi": open_interest(coin, close), "premium": premium(coin, close),
             #: S5 (map version 4): D11's kept hours as of the close
             "flow_hours": flow_hours(coin, close),
+            #: S6 AND S7 (design 2.8.0): the fine candles, the accounts ratio and DVOL, for a version reading them
+            **s7_series(coin, close, cat, end_ms),
             **listing(coin, cats)})
         #: THE ORDER'S INSTANT (S5: the market hours' facts read it, never the map's close)
         o["at_ms"] = int(e["at"])
@@ -500,6 +613,7 @@ def main(argv=None) -> int:
     p.add_argument("--books", action="store_true", help="the book facts on books read now (S5.4, AD-101)")
     p.add_argument("--rounds", type=int, default=1)
     p.add_argument("--catalogue", default=None, help="a packaged version (default: the one served)")
+    p.add_argument("--now-ms", type=int, default=None, help="S7's reads' end (default: now)")
     a = p.parse_args(argv)
     addresses = sorted(x.name[len("journal-"):-len(".json")] for x in a.kept.glob("journal-0x*.json"))
     if a.address:
@@ -512,7 +626,7 @@ def main(argv=None) -> int:
                 a.json.write_text(json.dumps(report, indent=1, default=str))
         return 0
     for address in addresses:
-        report = run(a.kept, address, a.catalogue)
+        report = run(a.kept, address, a.catalogue, a.now_ms)
         print(f"## {address[:6]}…{address[-4:]}, catalogue {report['catalogue']}, entries by status "
               f"{report['statuses']}\n")
         print(table(report) + "\n")

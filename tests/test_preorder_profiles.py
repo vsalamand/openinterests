@@ -124,7 +124,9 @@ def test_at52_the_map_reads_no_fine_candle_for_a_version_without_the_profiles(tm
         def __getattr__(self, name):
             return lambda *a, **k: None
     w = wk.Worker(tmp_path, reads=Reads(), clock=lambda: CLOSE / 1000 + 5)
-    assert wk.reads_profiles() is False                       # v0004, packaged
+    #: v0004, AS IT WAS PACKAGED (v0005 reads the profiles, S7)
+    monkeypatch.setattr(cm, "PACKAGED", "v0004")
+    assert wk.reads_profiles() is False
     s = w.series("ETH", CLOSE)
     assert s["fine"] is None and not set(asked) & set(pmap.FINE)
     built = pmap.build("ETH", CLOSE, s)
@@ -292,10 +294,14 @@ def test_a_round_deferred_by_the_pacer_reads_nothing_and_keeps_nothing(tmp_path)
     assert d.of("ETH", CLOSE)["reads"] == []
 
 
-def test_the_desk_keeps_no_depth_for_a_version_without_an_i5_swing_row():
+def test_the_desk_keeps_no_depth_for_a_version_without_an_i5_swing_row(monkeypatch):
     from openinterests.app import web_decide as W
 
     class Desk:
         depth = None
         _raw_info = W.Desk._raw_info
+    monkeypatch.setattr(cm, "PACKAGED", "v0004")
     assert W.Desk._depth(Desk()) is None
+    #: v0005 HOLDS I5 SWING: the desk keeps the depth (its keeper built on the decisions service's raw reader)
+    monkeypatch.setattr(cm, "PACKAGED", "v0005")
+    assert cm.load().row("I5", "swing") is not None

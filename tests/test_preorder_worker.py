@@ -10,6 +10,7 @@ import time
 import pytest
 
 from openinterests.market import candles as cd, daily_cache, kept_candles
+from openinterests.preorder import catalogue as cm
 from openinterests.preorder import map as pm
 from openinterests.preorder import worker as wk
 from openinterests.spotting import detect, store
@@ -71,13 +72,20 @@ def mainnet(monkeypatch):
     monkeypatch.setenv("OI_NETWORK", "mainnet")
 
 
+def _outside(url):
+    """Binance's and Deribit's GET in these tests: refused, the kept files standing (none: « not read »)."""
+    raise OSError("no outside read in this test")
+
+
 def _worker(root, truth, clock):
     venue = Venue(truth)
-    reads = wk.Reads(root, clock=clock, sleep=clock.sleep, post=venue)
+    reads = wk.Reads(root, clock=clock, sleep=clock.sleep, post=venue, get=_outside)
     return wk.Worker(root, reads=reads, clock=clock, sleep=clock.sleep), venue, reads
 
 
-def test_the_nine_watched_markets_maps_at_a_close_fit_the_background_budget(tmp_path, mainnet):
+def test_the_nine_watched_markets_maps_at_a_close_fit_the_background_budget(tmp_path, mainnet, monkeypatch):
+    #: v0004'S READS (no profile, no outside series); v0005's below
+    monkeypatch.setattr(cm, "PACKAGED", "v0004")
     truth = _keep(tmp_path, NINE)
     clock = Clock(NOW)
     w, venue, reads = _worker(tmp_path, truth, clock)
@@ -104,6 +112,36 @@ def test_the_nine_watched_markets_maps_at_a_close_fit_the_background_budget(tmp_
     #: NO COIN MARKED WANTED BY THE WORKER: no reads of the funding's filler added, no writer of `series/wanted.json`
     #: beside the pages' and spotting's (adversarial review of 38cf7abe)
     assert not (tmp_path / "series" / "wanted.json").exists()
+
+
+def test_v0005_s_nine_maps_at_a_close_read_one_tail_of_each_fine_series_within_the_background_s_minutes(tmp_path,
+                                                                                                      mainnet):
+    """Design 2.8.0, AD-111 (S6's fine candles, read for v0005): their whole reads made, a close reads one tail of 5m
+    and one of 15m per market beside its 1h tail, 63 of weight each, every spend on the background's pacer and
+    admitted within four minutes on Mainnet's ceiling (192 a minute); Binance and Deribit refused: « not read », the
+    maps built all the same."""
+    from openinterests.preorder import catalogue as cm2
+    assert cm2.load().reads("profiles") and cm2.load().reads("ratio")
+    truth = _keep(tmp_path, NINE)
+    for i, coin in enumerate(NINE):
+        for interval, step in (("5m", 300_000), ("15m", 900_000)):
+            n = kept_candles.keep(interval)
+            cs = walk(n + 1, step, CLOSE // step * step, seed=400 + i)
+            truth[(coin, interval)] = cs
+            kept_candles._save(tmp_path, coin, interval, cs[-n - 1:-1], NOW - DAY, writer="markets")
+    clock = Clock(NOW)
+    w, venue, reads = _worker(tmp_path, truth, clock)
+    for coin in NINE:
+        assert w.map(coin) is None
+    assert w.run_once() == len(NINE)
+    assert sorted({iv for _, iv, *_ in venue.calls}) == ["15m", "1h", "5m"]
+    assert reads.pacer.total == len(NINE) * 3 * cd.weight(3) == 567
+    assert clock() - NOW / 1000 < 240
+    for coin in NINE:
+        m = w.map(coin)
+        assert m["inputs"]["Profile"]["state"] == "read", (coin, m["inputs"]["Profile"])
+        if coin in ("BTC", "ETH"):
+            assert m["inputs"]["DVOL"]["state"] == "not_read"
 
 
 @pytest.mark.parametrize("coin", ["BTC", "xyz:META", "xyz:GOLD", "xyz:EUR", "xyz:SP500", "xyz:NEW", "flx:TSLA"])

@@ -1,0 +1,35 @@
+[Unit]
+# HYPERLIQUID'S OWN TAKER FLOW (epic-pre-order-review, technical design 2.8.0, AD-117): one WebSocket connection to
+# Hyperliquid, the `trades` of the 150 markets of the largest volume, each hour's buying and selling dollars written
+# under OI_MOMENTUM_DIR/markets-ws/hl-flow-hours.json for the pre-order review's map. Public reads only: no key (it
+# refuses to run next to one), no order, no message; none of the REST minute. 150 subscriptions of Hyperliquid's 1 000
+# per IP (`candle_feed.TRADES_RESERVED`), one connection of 10.
+Description=OpenInterests - Hyperliquid's own taker flow, per hour
+OnFailure=openinterests-alert@%n.service
+StartLimitIntervalSec=1800
+StartLimitBurst=5
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# THE CIRCUIT'S NETWORK, declared once per deployment, without a default (Mainnet readiness plan, M1). The trades read
+# are Mainnet's market data, as the candle collector's.
+Environment=OI_NETWORK=testnet
+Type=simple
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/hl_flow.py collect
+# IT ENDS ITSELF EACH DAY AT 00:00 UTC ONCE 23:00 IS WRITTEN (exit 0): started again on the code installed, the day's
+# markets chosen anew, 10 s later (no growing delay: the daily ends would lengthen it day after day); five starts in
+# half an hour end it failed, and said
+Restart=always
+RestartSec=10
+TimeoutStopSec=20
+SuccessExitStatus=143 SIGTERM
+# BOUNDED ON A 1-vCPU, 961 MB MACHINE: never more than this, behind every other service
+MemoryMax=120M
+CPUQuota=20%
+Nice=15
+
+[Install]
+WantedBy=multi-user.target
