@@ -357,6 +357,17 @@
      ]
     }
    ]
+  },
+  "scripts/machine/disk_watch.py::send_telegram": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/disk/telegram/VALIDATED.json",
+     "states": [
+      "high",
+      "back"
+     ]
+    }
+   ]
   }
  },
  "page_paths": {
