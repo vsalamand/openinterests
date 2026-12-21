@@ -191,6 +191,9 @@ def _proposals(doc: dict, effects: dict, decided=None, fires_after=None, lasts=N
         #: AN EFFECT UNKNOWN (no trade where it ran without firing) is no proposal: never read as « does not cost »
         if row is None or e["n1"] < PROPOSE_FIRES or not e["n0"] or e["diff"] is None:
             continue
+        #: A UNIT HIS ANSWER CAN MOVE ONLY (`catalogue.answerable`): I2's bands are fixed by design, never proposed
+        if not cm.answerable(u):
+            continue
         #: ANSWERED: ASKED AGAIN ONLY AFTER 30 MORE FIRES CLOSED SINCE HIS ANSWER (« May ask again after 30 more
         #: orders », technical design 2.6.0, AD-104), on the row as his answer left it
         if u in (decided or {}) and (fires_after or {}).get(u, 0) < PROPOSE_FIRES:

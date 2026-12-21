@@ -28,6 +28,7 @@ from html import escape
 from pathlib import Path
 
 from openinterests.coach import decisions as dc
+from openinterests.preorder import catalogue as cm
 
 ASKED = "asked.jsonl"
 SENDING, SENT, DROPPED, REFUSED = "sending", "sent", "dropped", "refused"
@@ -176,7 +177,8 @@ def askable(p: dict) -> bool:
     the fallback), or in the validated table with his last trade and every value its lines read (no fallback line: its
     values missing, it is not asked that week, never shown partial; the next week's night proposes it again)."""
     if not (isinstance(p, dict) and p.get("kind") in KINDS and split(p.get("unit", ""))[1] in ("intraday", "swing")
-            and all(p.get(k) is not None for k in ("kept", "n1", "n0", "w1", "w0", "diff", "since_ms"))):
+            #: A UNIT HIS ANSWER CAN MOVE ONLY (`catalogue.answerable`): never I2's bands, fixed by design
+            and cm.answerable(p.get("unit")) and all(p.get(k) is not None for k in ("kept", "n1", "n0", "w1", "w0", "diff", "since_ms"))):
         return False
     if split(p["unit"]) in TABLE:
         return True

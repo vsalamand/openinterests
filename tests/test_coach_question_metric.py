@@ -348,14 +348,48 @@ def test_every_line_of_every_message_but_its_title_holds_36_characters():
 
 
 def test_every_rule_horizon_of_the_validated_table_is_askable_with_its_values():
-    """I2, I5, I6, T3, T6, D5, D10, D11, G13, I8, G7, G8 and G9 included (no former line): asked with his last trade
-    and every value; D4S not built."""
+    """I5, I6, T3, T6, D5, D10, D11, G13, I8, G7, G8 and G9 included (no former line): asked with his last trade and
+    every value; D4S not built; I2 never, its bands fixed by design (adversarial review of #1792 c7225082)."""
     assert set(SPEC) == q.VALIDATED and not NOT_BUILT & q.VALIDATED
     for (fid, h), (values, extra, _lines) in SPEC.items():
-        unit = "I2:red" if fid == "I2" else fid
-        p = dict(_proposal(fid, h, _last(fid, h, values, extra)), unit=f"{unit}@{h}")
+        p = _proposal(fid, h, _last(fid, h, values, extra))
+        if fid == "I2":
+            assert not any(q.askable(dict(p, unit=f"{u}@{h}")) for u in ("I2", "I2:red", "I2:amber"))
+            continue
         assert q.askable(p), (fid, h)
         assert q.split(p["unit"]) in q.TABLE or q.body(p)[1:len(_lines) + 1] == _lines
+
+
+def test_every_unit_the_bot_can_ask_is_one_his_answer_moves_on_the_served_version():
+    """ADVERSARIAL REVIEW OF #1792 (c7225082), issue 2: I2 was asked and its answer never applied. Every (fact, horizon)
+    the bot can ask, in the former table or the validated one, is a unit `apply_decided` moves on the served version:
+    « Show » a trace row, « Hide » a shown one."""
+    import copy
+    from openinterests.preorder import catalogue as cm
+    served = cm.load()
+    for fid, h in sorted(set(q.TABLE) | q.VALIDATED):
+        row = served.row(fid, h)
+        if row is None or not (row.get("trace_only") or row.get("colour") in ("amber", "red")):
+            continue
+        p = _proposal(fid, h, _last(fid, h, *SPEC.get((fid, h), ({}, {}))[:2]))
+        if not q.askable(p):
+            assert fid == "I2", (fid, h)
+            continue
+        state = "shown" if row.get("trace_only") else "trace"
+        doc = copy.deepcopy(served.doc)
+        cm.split_decided(doc, {p["unit"]: {"state": state}})
+        cm.apply_decided(doc, {p["unit"]: {"state": state}})
+        assert bool(cm.Catalogue(doc).row(fid, h).get("trace_only")) is (state == "trace"), (fid, h)
+
+
+def test_the_night_never_proposes_i2_s_bands():
+    from openinterests.coach import versions as vs
+    from openinterests.preorder import catalogue as cm
+    doc = cm.load().doc
+    from decimal import Decimal
+    e = {"n1": 40, "n0": 20, "diff": Decimal("-0.5"), "kept": Decimal("0.3"), "w1": 10, "w0": 8, "first_ms": SINCE}
+    got = vs._proposals(doc, {"I2:red@swing": e, "I2:amber@swing": e, "G10@swing": e})
+    assert [p["unit"] for p in got] == ["G10@swing"]
 
 
 def test_a_fact_without_a_former_line_and_its_values_missing_is_not_asked_that_week_never_partial(tmp_path):
@@ -373,12 +407,12 @@ def test_a_fact_without_a_former_line_and_its_values_missing_is_not_asked_that_w
     assert q.due([whole], q.asked(tmp_path), {"decisions": {}}, "2027-W10") == [whole]
 
 
-def test_i2_s_band_is_asked_in_its_colour_from_spotting_s_run(tmp_path):
-    """I2 asked by its band (`I2:red@intraday`): the run's colour that band's (red, « Keep red »), never the row's."""
+def test_an_older_night_s_i2_band_proposal_is_never_sent_from_spotting_s_run(tmp_path):
+    """A week file written before the fix (an `I2:red@intraday` proposal): spotting's run sends nothing for it."""
     from openinterests.coach import person
     from openinterests.spotting import send as sd
     from tests.test_coach_question import DAY, MONDAY, Telegram, _script, _week
-    values, extra, lines = SPEC[("I2", "intraday")]
+    values, extra, _lines = SPEC[("I2", "intraday")]
     p = dict(_proposal("I2", "intraday", _last("I2", "intraday", values, extra), kind="to trace"),
              unit="I2:red@intraday")
     folder = tmp_path / "testnet" / "coach" / person.read()["person"]
@@ -387,11 +421,7 @@ def test_i2_s_band_is_asked_in_its_colour_from_spotting_s_run(tmp_path):
            sd.TOKEN_ENV: "123:abc", sd.CHAT_ENV: "4242"}
     tg = Telegram()
     assert _script().main(env, ["--ask-now"], clock=lambda: (MONDAY + DAY) / 1000, call=tg) == 0
-    [(method, body)] = tg.calls
-    assert q.plain(body["text"]).split("\n")[:5] == ["Review · Stop likely hit", "",
-                                                    "Your last: SOL long, Feb 25, −1.0R", *lines]
-    assert [b["text"] for b in body["reply_markup"]["inline_keyboard"][0]] == ["Hide", "Keep red"]
-    assert q.asked(folder)[-1]["colour"] == "red"
+    assert tg.calls == [] and q.asked(folder) == []
 
 
 # -- the record and the night ---------------------------------------------------------------------------------------
