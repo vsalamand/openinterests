@@ -13,6 +13,7 @@ import pytest
 from openinterests.app import columns, markets_filters as mf
 from openinterests.app import ui
 
+from tests.price_scene import priced
 from tests.test_markets_columns import BASES, CAP, FACTS, text
 
 #: THEIR MARKETS IS THE ACCOUNT'S OWN RENDER, NO COMMON PAGE (plan A3, lot 2): read at once as it opens, never waited
@@ -23,6 +24,8 @@ FOUR = dict(FACTS, markets={**FACTS["markets"],
                             "BTC": dict(FACTS["markets"]["BTC"], price_change={"24h": "2.04", "4h": "-1.5"}),
                             "SUI": dict(FACTS["markets"]["SUI"], price_change={"24h": "4.47", "4h": "0.5"}),
                             "WIF": dict(FACTS["markets"]["WIF"], price_change={"24h": "1.875", "4h": "3.25"})})
+#: THE 4H CHANGES FROM THE CAPTURE 4 HOURS BEFORE; 24h, from the scene's own previous day prices
+BASES = priced(CAP, BASES, {c: {"price_change": {"4h": f["price_change"]["4h"]}} for c, f in FOUR["markets"].items()})[1]
 PRICE = {"metric": "price_change", "order": "highest", "window": "24h"}
 
 
@@ -137,8 +140,8 @@ def test_a_capture_older_than_fifteen_minutes_is_never_shown_as_current():
 
 def test_the_facts_pass_is_fresh_against_now_not_against_an_old_capture():
     t = columns.facts(CAP, BASES, FACTS, now_ms=CAP["t_ms"] + 3 * 3_600_000)
-    assert columns.value(t["BTC"], "price_change", "24h") is None
-    assert columns.value(columns.facts(CAP, BASES, FACTS)["BTC"], "price_change", "24h") == D("2.04")
+    assert columns.value(t["BTC"], "volume_change", "24h") is None
+    assert columns.value(columns.facts(CAP, BASES, FACTS)["BTC"], "volume_change", "24h") == D("20")
 
 
 def test_no_market_matches_says_it_and_offers_to_clear():

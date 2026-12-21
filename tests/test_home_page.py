@@ -165,11 +165,15 @@ def _card_states(html):
 
 def test_an_empty_column_says_none_right_now_only_once_its_markets_were_read():
     """UNKNOWN is never FLAT (code review of 40fbaabd): a column whose markets are all unread — no facts pass, the capture
-    current — says « — », as a capture not read; « None right now » when markets were read and none qualifies."""
+    current — says « — », as a capture not read; « None right now » when markets were read and none qualifies. The
+    price's change is the capture's own: Gainers and Losers are read without the pass."""
     cap, bases, _facts = S.real()
+    #: the open interest as it was: no market up 2 %
+    bases = {w: {c: [cap["ctx"][c][0], *v[1:]] for c, v in rows.items() if c in cap["ctx"]} for w, rows in bases.items()}
     got = _card_states(home_page.cards(columns.facts(cap, bases, None, now_ms=cap["t_ms"] + 60_000), columns.default(),
                                        cats=True))
-    for name in ("Gainers", "Losers", "Uptrend · 1D", "Oversold · 4H", "Spot buying", "Perps selling"):
+    assert got["Gainers"] == got["Losers"] == "rows"
+    for name in ("Uptrend · 1D", "Oversold · 4H", "Spot buying", "Perps selling"):
         assert got[name] == "dash", name
     #: READ, NONE QUALIFIES: the open interest read on every market, none up 2 % — « None right now »
     assert got["OI rising as price rises"] == "none" and got["Most traded"] == "rows"

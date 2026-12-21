@@ -21,6 +21,7 @@ from openinterests.account import files as af
 from openinterests.app import columns, pages, ui, watchlist, web_decide
 from openinterests.market import capture, chart
 from tests import home_scene
+from tests.price_scene import priced
 from tests.test_account_routes import A, B, ORIGIN, TableSignIn, _dashboard_module, _sessions
 from tests.test_asset_page import browser, scene  # noqa: F401
 from tests.test_markets_themes import BASES, CAP, FACTS, mk
@@ -39,9 +40,13 @@ def home_site(tmp_path, monkeypatch, sdk_types):
            "categories": {**CAP["categories"], "xyz:SP500": "indices"}}
     facts = {**FACTS, "t_ms": now - 60_000,
              "markets": {**FACTS["markets"], "xyz:SP500": mk(-2, trend=("down", "down"))}}
-    #: THE CHANGES' BASES IN THE STORE, AS THE DESK READS THEM (`columns.bases`): Markets' page and the Home's part one table
-    for w, ago in (("24h", 24), ("1h", 1)):
-        capture.append(s.root, {"t_ms": cap["t_ms"] - ago * 3_600_000, "ctx": {**CAP["ctx"], **BASES[w]}})
+    cap, before = priced(cap, BASES, {"xyz:SP500": facts["markets"]["xyz:SP500"]})
+    #: THE CHANGES' BASES IN THE STORE, AS THE DESK READS THEM (`columns.bases`): Markets' page and the Home's part one
+    #: table — a field the scene does not give (`priced`) as it is now
+    for w, ago in (("7d", 168), ("24h", 24), ("4h", 4), ("1h", 1)):
+        capture.append(s.root, {"t_ms": cap["t_ms"] - ago * 3_600_000, "ctx": {
+            c: [now_ if was is None else was for now_, was in zip(v, before[w].get(c) or [None] * 5)]
+            for c, v in cap["ctx"].items()}})
     capture.append(s.root, cap)
     bases = columns.bases(s.root, cap)
     assert bases.get("24h") and bases.get("1h")
