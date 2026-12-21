@@ -3504,6 +3504,15 @@
    "scripts/machine/night.py"
   ]
  },
+ "openinterests-oi-levels-pull.service": {
+  "modules": [
+   "market/__init__.py",
+   "market/oi_levels.py"
+  ],
+  "scripts": [
+   "scripts/machine/oi_levels_pull.py"
+  ]
+ },
  "openinterests-outside-watch.service": {
   "modules": [
    "account/__init__.py",
@@ -4011,6 +4020,25 @@
   ],
   "scripts": [
    "scripts/machine/paper.py"
+  ]
+ },
+ "openinterests-positions.service": {
+  "modules": [
+   "market/__init__.py",
+   "market/candle_feed.py",
+   "market/candle_tails.py",
+   "market/candles.py",
+   "market/capture.py",
+   "market/hl_flow.py",
+   "market/hl_info.py",
+   "market/oi_levels.py",
+   "market/positions.py",
+   "market/ws.py",
+   "simulation/exp1/engine.py",
+   "simulation/model.py"
+  ],
+  "scripts": [
+   "scripts/machine/positions.py"
   ]
  },
  "openinterests-recommendations-notify.service": {
