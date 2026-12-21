@@ -148,6 +148,19 @@ def test_a_followed_inactive_strategy_says_no_service_note(root):
 
 # -- conformity (S2, S3) and the minor ones ------------------------------------------------------------------------------
 
+@pytest.mark.real_account
+def test_the_minute_s_render_of_a_strategy_page_asks_no_profile(root, caplog):
+    """2026-12-21, Mainnet: the paper pilot's minute render asked each fiche's « Size » from the Profile with no account
+    named, a stack trace each time (360 an hour), and the journal kept 17 hours. For nobody: no personal file asked."""
+    import logging
+    from openinterests.account import files as account_files
+    with caplog.at_level(logging.ERROR, logger="openinterests.account"), account_files.common():
+        out = playbook.files(root, now_ms=0)
+    fiche = out["watchlist/spot-bid-breakout/index.html"]
+    assert "Your risk settings" in fiche
+    assert not [r for r in caplog.records if "no account named" in r.getMessage()]
+
+
 def test_the_size_is_the_profile_s_max_loss_and_the_builder_s_size_row_unchanged(root):
     from openinterests.account import profile
     from openinterests.ideas.strategies import builder_simple
