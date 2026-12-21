@@ -3589,7 +3589,13 @@ class Desk:
             got = self.service._prix_testnet(coin)
         except Exception:                                  # noqa: BLE001 — a display: unread is « — », never a guess
             return None
-        return None if got is None else got[0]
+        if got is None:
+            return None
+        #: NEVER FROM A READ OLDER THAN A DISPLAY SERVES (adversarial review of 1ad3d105: nobody's page is drawn on the
+        #: read kept at any age, `display_kept`; a card's « RR · gross » would be computed on a price hours old, undated)
+        from openinterests.execution.l4 import service as l4
+        from openinterests.simulation.model import parse_utc
+        return None if parse_utc(self.service._now()) * 1000 - got[1] > l4.DISPLAY_STALE_MS else got[0]
 
     def _born_of(self, coin, idea) -> "dict | None":
         """THE LIVE IDEA OF `coin` THE PAGE'S ADDRESS NAMES (`idea_card.named`), read as the page reads its ideas

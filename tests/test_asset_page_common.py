@@ -83,6 +83,18 @@ def test_nobody_s_page_never_waits_for_a_market_read_it_keeps(served):
     assert s.desk.service.display_mids() is not None             # read again: the next page's prices
 
 
+def test_an_idea_card_s_price_is_never_a_read_kept_past_a_display_s_age(served):
+    """Adversarial review of 1ad3d105: drawn on the read kept at any age, nobody's page would compute an idea card's
+    « RR · gross » on a price hours old, undated. Past DISPLAY_STALE_MS the card has no price, as before."""
+    from openinterests.execution.l4 import service as S
+    s = served
+    with s.desk.service.display_reads():
+        assert s.desk._order_mark("AVAX", None) is not None
+    s.tn.sc.t += S.DISPLAY_STALE_MS // 1000 + 1
+    with s.desk.service.display_reads(), s.desk.service.display_kept():
+        assert s.desk._order_mark("AVAX", None) is None
+
+
 def test_the_view_fills_it_for_the_trader_s_account_only(served):
     """A's view: its ticket (the order on the book), its tabs and counts, its chip, its header's word; B: 403, a
     visitor: 401 — both read by the page as a visitor's."""
