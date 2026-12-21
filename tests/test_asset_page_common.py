@@ -62,6 +62,39 @@ def test_the_asset_page_is_the_same_bytes_for_a_b_and_nobody_and_holds_nothing_o
     assert not [r for r in caplog.records if "no account named" in r.getMessage()]
 
 
+def test_nobody_s_page_never_waits_for_a_market_read_it_keeps(served):
+    """Measured on Mainnet (2026-12-21, 64 opens): a page opened more than DISPLAY_STALE_MS after its dex's last read
+    waited for `metaAndAssetCtxs`, 0.49 s median, about 70 % of its time. Drawn on the read kept, at any age, its read
+    asked again in the background, once; its price none from that read (older than TESTNET_FRESH_MS, `display_mids`)."""
+    from openinterests.execution.l4 import service as S
+    s = served
+    assert _call(s.port, "GET", f"{W.ASSET_PAGE_PATH}?slug=avax&from=0")[0] == 200
+    s.tn.sc.t += S.DISPLAY_STALE_MS // 1000 + 1
+    calls, jobs = [], []
+    real = s.desk.service._reader
+    s.desk.service._reader = lambda body: (calls.append(body["type"]), real(body))[1]
+    s.desk.service.spawn = jobs.append
+    status, page = _call(s.port, "GET", f"{W.ASSET_PAGE_PATH}?slug=avax&from=1")
+    assert status == 200 and "metaAndAssetCtxs" not in calls, calls
+    assert s.desk.service.display_mids() is None                # no price from the read kept
+    assert len(jobs) == 1
+    jobs[0]()
+    assert calls.count("metaAndAssetCtxs") == 1
+    assert s.desk.service.display_mids() is not None             # read again: the next page's prices
+
+
+def test_an_idea_card_s_price_is_never_a_read_kept_past_a_display_s_age(served):
+    """Adversarial review of 1ad3d105: drawn on the read kept at any age, nobody's page would compute an idea card's
+    « RR · gross » on a price hours old, undated. Past DISPLAY_STALE_MS the card has no price, as before."""
+    from openinterests.execution.l4 import service as S
+    s = served
+    with s.desk.service.display_reads():
+        assert s.desk._order_mark("AVAX", None) is not None
+    s.tn.sc.t += S.DISPLAY_STALE_MS // 1000 + 1
+    with s.desk.service.display_reads(), s.desk.service.display_kept():
+        assert s.desk._order_mark("AVAX", None) is None
+
+
 def test_the_view_fills_it_for_the_trader_s_account_only(served):
     """A's view: its ticket (the order on the book), its tabs and counts, its chip, its header's word; B: 403, a
     visitor: 401 — both read by the page as a visitor's."""
