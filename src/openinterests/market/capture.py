@@ -297,29 +297,30 @@ def _day(t_ms: int) -> str:
 STEP, STEP_MS, STEP_KEPT_MS = Decimal("1.9"), 12 * 60_000, 7 * 24 * 3600 * 1000 + ADMITTED_MS
 
 
-def _steps(before: "dict | None", capture: dict) -> dict:
-    """`{coin: the instant its price was first read after its last step}`: the last capture's, and this one's."""
-    t, was = capture["t_ms"], (before or {}).get("ctx") or {}
-    out = {c: s for c, s in ((before or {}).get("steps") or {}).items() if t - s <= STEP_KEPT_MS}
-    if before and 0 < t - before["t_ms"] <= STEP_MS:
-        for c, v in capture["ctx"].items():
-            if ":" in c and was.get(c):
-                a, b = sorted((Decimal(str(v[MARK])), Decimal(str(was[c][MARK]))))
-                if b >= a * STEP:
-                    out[c] = t
-    return out
+def _steps(before: dict, capture: dict) -> dict:
+    """What `append` adds to a capture: `steps`, `{coin: the instant its price was first read after its last step}`, and
+    `away`, the last mark of a deployer's market it does not hold (xyz halts one four hours around its split)."""
+    t, ctx = capture["t_ms"], capture["ctx"]
+    near = 0 < t - before["t_ms"] <= STEP_MS
+    was = {**before.get("away", {}), **{c: v[MARK] for c, v in before["ctx"].items() if ":" in c and (near or c not in ctx)}}
+    steps = {c: s for c, s in before.get("steps", {}).items() if t - s <= STEP_KEPT_MS}
+    for c in was.keys() & ctx.keys():
+        a, b = sorted((Decimal(str(ctx[c][MARK])), Decimal(str(was[c]))))
+        if b >= a * STEP:
+            steps[c] = t
+    out = {"steps": steps, "away": {c: m for c, m in was.items() if c not in ctx}}
+    return {k: v for k, v in out.items() if v}
 
 
 def append(root, capture: dict) -> Path:
-    """Append one capture to its UTC day's file, with the markets whose price stepped (`_steps`), if any."""
+    """Append one capture to its UTC day's file, with the markets whose price stepped (`_steps`)."""
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     try:
-        steps = _steps(latest(root, now_ms=capture["t_ms"]), capture)
+        before = latest(root, now_ms=capture["t_ms"])
+        capture = {**capture, **_steps(before, capture)} if before else capture
     except Exception:                                   # noqa: BLE001 — a day file cut short never costs a capture
-        steps = {}
-    if steps:
-        capture = dict(capture, steps=steps)
+        pass
     path = root / f"{PREFIX}{_day(capture['t_ms'])}{SUFFIX}"
     with gzip.open(path, "at") as f:
         f.write(json.dumps(capture, separators=(",", ":")) + "\n")

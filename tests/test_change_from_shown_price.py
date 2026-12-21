@@ -170,6 +170,21 @@ def test_a_real_fall_stays_shown_while_it_happens(tmp_path):
             assert got["1h"] == (D(ANSEM[i]) / was - 1) * 100
 
 
+def test_a_market_halted_around_its_split_is_compared_with_its_last_price(tmp_path):
+    """xyz:SNDK, 8-for-1: its last trade at 753.69 on 2026-11-19 21:15 UTC, none for four hours, then 92.583 at 01:00
+    (candleSnapshot, read on 2026-12-22), whether the captures of the halt held the market or not."""
+    for name, halted in (("held", {"xyz:SNDK": "753.69"}), ("away", {})):
+        root = tmp_path / name
+        capture.append(root, cap({"xyz:SNDK": "753.69", "BTC": "1"}, {}, HOUR))
+        for k in range(1, 48):
+            capture.append(root, cap({"BTC": "1", **halted}, {}, HOUR + k * 5 * M))
+        back = HOUR + 4 * H
+        capture.append(root, cap({"xyz:SNDK": "92.583", "BTC": "1"}, {"xyz:SNDK": "750"}, back))
+        c = capture.latest(root, now_ms=back)
+        assert c["steps"] == {"xyz:SNDK": back} and "away" not in c
+        assert set(shown(root, "xyz:SNDK", back).values()) == {None}
+
+
 def test_a_step_is_judged_between_neighbours_on_a_deployer_s_market_alone(tmp_path):
     #: a first-DEX market never splits; two captures further apart than a missed one say nothing
     kept(tmp_path / "a", "BTC", [100, 40])
