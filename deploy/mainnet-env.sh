@@ -102,7 +102,7 @@ PERMANENT=(approval strategy-editor dashboard)
 #: SPOTTING (epic-spotting-notifications, S1): its hourly run by its timer, to the operator's chat only; its day counters
 #: (S3) every five minutes by theirs
 STARTED=(approval.service strategy-editor.service dashboard.service paper.timer markets-facts.timer
-         momentum-capture.timer spot-trades.timer heartbeat.timer ssh-keys.timer
+         momentum-capture.timer spot-trades.timer heartbeat.timer ssh-keys.timer disk-watch.timer
          spotting.timer spotting-counters.timer night.timer)
 #: NO BREAK / BOUNCE ENGINE (Vincent, 2026-12-18: « Ok go » to stopping it on Mainnet, « il calcule pour personne »;
 #: the deterministic ideas on standby since 2026-12-11): a release that does not carry its units has them disabled,
@@ -279,11 +279,14 @@ prune_landings() {  # every version but the one served and the one before it
 #: THE RELEASES KEPT (incident of 2026-12-21: 90 releases of about 250 MB each, 23 GB, filled Mainnet's 29 GB disk at
 #: 15:29 UTC; Vincent, « Ne garde que le minimum. Ces backups ne servent pas à grand chose »): once a switch forward
 #: reads its release served, every release is removed but three — the one served (`current`), the one before it (the
-#: way back `replace` takes, and the fast lane's rollback of this delivery), and the one its proof record names
-#: `rollback_to` (the last proven release, which a red daily proof puts back: `scripts/deliver.py`, `last_proven`).
-#: Only a release's name (40 hex) and an unfinished build of one are removed, never anything else; `current` unread,
-#: nothing. A release removed and wanted again is built again from the clone (`build_release`, in `replace`).
-rollback_target() {  # rollback_target <sha>: the full SHA its proof record names `rollback_to`, or nothing
+#: way back `replace` takes, and the fast lane's rollback of this delivery), and those its proof record names `keep`:
+#: what `scripts/deliver.py --resume` could put back while it is served (`rollback_keeps`: the last proven release, and
+#: the release a full proof still running would prove — adversarial review of #1805, C3). One named and not here is
+#: said « absent »: a rollback to it builds it first (deploy/mainnet-swap.sh). Only a release's name (40 hex) and an
+#: unfinished build of one are removed, never anything else; `current` unread, nothing. A release removed is renamed
+#: first (`.<sha>.partial`, one rename), then removed: a removal interrupted never leaves a half release under its name,
+#: read « already built » (C5); the next prune or build of it removes what is left.
+kept_by_record() {  # kept_by_record <sha>: the full SHAs its proof record names `keep`, one a line, or nothing
   local f="$PROOFS/$1.json"
   [ -f "$f" ] && [ ! -L "$f" ] || return 0
   "$PYTHON3" -c 'import json, re, sys
@@ -291,27 +294,36 @@ try:
     r = json.load(open(sys.argv[1]))
 except (OSError, ValueError):
     sys.exit(0)
-t = r.get("rollback_to") if isinstance(r, dict) else None
-if isinstance(t, str) and re.fullmatch("[0-9a-f]{40}", t):
-    print(t)' "$f" 2>/dev/null || true
+k = r.get("keep") if isinstance(r, dict) else None
+for t in k if isinstance(k, list) else ():
+    if isinstance(t, str) and re.fullmatch("[0-9a-f]{40}", t):
+        print(t)' "$f" 2>/dev/null || true
 }
 
 prune_releases() {  # prune_releases <the release before>: after a switch forward read served, never otherwise
-  local served before=${1:-} target v name
+  local served before=${1:-} v name k said="" keep=()
   served=$(readlink "$SRV/current" 2>/dev/null || true)
   served=${served##*/}
   if ! [[ "$served" =~ ^[0-9a-f]{40}$ ]] || [ ! -d "$SRV/releases/$served" ]; then
     say "releases kept: \`current\` names no release"; return 0
   fi
-  target=$(rollback_target "$served")
+  while IFS= read -r k; do [ -n "$k" ] && keep+=("$k"); done < <(kept_by_record "$served")
   for v in "$SRV/releases"/* "$SRV/releases"/.*.partial "$SRV/releases"/.*.partial.tar; do
     [ -e "$v" ] || [ -L "$v" ] || continue
     name=${v##*/}
     if [[ "$name" =~ ^\.[0-9a-f]{40}\.partial(\.tar)?$ ]]; then rm -rf "$v"; continue; fi
     [[ "$name" =~ ^[0-9a-f]{40}$ ]] || continue
-    [ "$name" = "$served" ] || [ "$name" = "$before" ] || [ "$name" = "$target" ] || rm -rf "$v"
+    [ "$name" = "$served" ] || [ "$name" = "$before" ] || [[ " ${keep[*]:-} " == *" $name "* ]] && continue
+    [ ! -e "$SRV/releases/.$name.partial" ] || rm -rf "$SRV/releases/.$name.partial" || continue
+    mv "$v" "$SRV/releases/.$name.partial" || continue
+    rm -rf "$SRV/releases/.$name.partial" || true
   done
-  say "releases kept: ${served:0:8} served, ${before:0:8} before it${target:+, ${target:0:8} its rollback}"
+  for k in "${keep[@]:-}"; do
+    [ -n "$k" ] || continue
+    said+="${said:+, }${k:0:8}"
+    [ -d "$SRV/releases/$k" ] || said+=" (absent)"
+  done
+  say "releases kept: ${served:0:8} served, ${before:0:8} before it${said:+, kept for a rollback: $said}"
 }
 
 check_dns() {
@@ -1063,8 +1075,16 @@ inspect_env() {
 }
 
 VERB="${1:-}"
-case "$VERB" in prepare|apply|check|replace|switch|landing|site|rollback|rolled-back|keys) deploy_lock ;; esac
+case "$VERB" in build|prepare|apply|check|replace|switch|landing|site|rollback|rolled-back|keys) deploy_lock ;; esac
 case "$VERB" in
+  build)
+    #: THE RELEASE PUT IN PLACE, NOTHING THAT RUNS CHANGED (adversarial review of #1805, C4): the swap builds the release
+    #: it installs before it marks a rollback or closes trading — a rollback's target, removed by the prune, built again
+    #: from the clone; failed, nothing done. Its proof first, as `prepare`; trading open or closed, never read further
+    release_of "${2:-}"
+    proof_holds "$SHA" || refuse "no proof for $SHA: $PROOF_WHY — nothing built"
+    build_release
+    ;;
   prepare)
     release_of "${2:-}"
     #: THE PROOF BEFORE ANY BUILD (Vincent's objection on 6f1bc041, 2026-11-30: « La preuve doit toujours précéder

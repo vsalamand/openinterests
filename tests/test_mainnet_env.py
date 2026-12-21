@@ -23,7 +23,7 @@ SHA = "a" * 40
 #: THE UNITS MAINNET RENDERS: 23 SINCE SPOTTING'S SERVICE AND TIMER (epic-spotting-notifications, S1), 25 WITH ITS DAY
 #: COUNTERS' (S3), 22 SINCE THE BREAK / BOUNCE ENGINE LEFT (Vincent, 2026-12-18), 24 WITH THE PRE-ORDER REVIEW'S
 #: NIGHT (AD-81), 25 WITH HYPERLIQUID'S OWN FLOW COLLECTOR (AD-117, on Mainnet since 2026-12-21)
-UNITS = 25
+UNITS = 27
 APP, SIGNER = "https://app.openinterests.trade", "https://sign.openinterests.trade"
 #: THE LANDING (mandate, amendment 3.7): the bare domain, static; the app on `app.`, never behind a password
 HOME = "https://openinterests.trade"
@@ -73,6 +73,7 @@ def test_the_rendered_units_name_no_testnet_path_network_or_unit():
 def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_of_reach():
     for name, text in _rendered().items():
         if not name.endswith(".service") or name in ("openinterests-mainnet-alert@.service",
+                                                      "openinterests-mainnet-disk-watch.service",
                                                       "openinterests-mainnet-heartbeat.service",
                                                       "openinterests-mainnet-ssh-keys.service",
                                                       "openinterests-mainnet-spotting.service",
@@ -434,7 +435,7 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
     #: (framing 91, lot 4), THIRTEEN AGAIN WITH SPOTTING (epic-spotting-notifications, S1), FOURTEEN WITH ITS DAY
     #: COUNTERS (S3), TWELVE SINCE THE ENGINE'S PASS AND ADMIN LEFT (2026-12-18), THIRTEEN WITH THE NIGHT (AD-81),
     #: FOURTEEN WITH HYPERLIQUID'S FLOW COLLECTOR (AD-117)
-    assert len(failing) == 14 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
+    assert len(failing) == 15 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
@@ -1898,20 +1899,60 @@ def _older_releases(box):
     return rels
 
 
-def test_a_switch_forward_keeps_the_release_served_the_one_before_and_the_one_its_record_rolls_back_to(box):
+def _keeping(box, sha, keep):
+    record = box.path / "metc" / "proofs" / f"{sha}.json"
+    record.write_text(json.dumps({**json.loads(record.read_text()), "keep": keep}))
+
+
+def test_a_switch_forward_keeps_the_release_served_the_one_before_and_those_its_record_names(box):
     _served_a(box)
     rels = _older_releases(box)
     _record(box.path / "metc", SHA2)
-    record = box.path / "metc" / "proofs" / f"{SHA2}.json"
-    record.write_text(json.dumps({**json.loads(record.read_text()), "rollback_to": OLD2}))
+    OLD3 = "e" * 40
+    _keeping(box, SHA2, [OLD2, OLD3, "not-a-sha"])           # OLD3: named, never built here
     done = box.run("replace", SHA2)
     assert done.returncode == 0, done.stdout + done.stderr
     assert sorted(p.name for p in rels.iterdir()) == sorted([SHA, SHA2, OLD2, "notes"])
-    assert f"releases kept: {SHA2[:8]} served, {SHA[:8]} before it, {OLD2[:8]} its rollback" in done.stdout
-    #: THE NEXT ONE, WITHOUT A TARGET IN ITS RECORD (a full proof's): the served one and the one before it
+    assert (f"releases kept: {SHA2[:8]} served, {SHA[:8]} before it, kept for a rollback: {OLD2[:8]}, "
+            f"{OLD3[:8]} (absent)") in done.stdout, done.stdout
+    #: THE NEXT ONE, NAMING NONE (a full proof's record): the served one and the one before it
     _record(box.path / "metc", SHA3)
     assert box.run("replace", SHA3).returncode == 0
     assert sorted(p.name for p in rels.iterdir()) == sorted([SHA2, SHA3, "notes"])
+
+
+def test_a_release_is_renamed_before_it_is_removed_so_an_interrupted_removal_never_reads_as_built(box):
+    """Adversarial review of #1805, C5: `rm -rf` stopped half-way left a release whose venv and units could still be
+    there, read « already built » by `build_release`. Renamed first (one rename), it is never under its name again."""
+    _served_a(box)
+    rels = box.path / "srv" / "releases"
+    (rels / OLD1 / ".venv" / "bin").mkdir(parents=True)
+    (rels / OLD1 / ".venv" / "bin" / "python").write_text("")
+    (rels / OLD1 / ".mainnet-units").mkdir()
+    _record(box.path / "metc", SHA2)
+    rm = box.path / "bin" / "rm"
+    rm.write_text(f'#!/bin/sh\nfor a in "$@"; do case "$a" in *".{OLD1}.partial"*) exit 1 ;; esac; done\n'
+                  f'exec /bin/rm "$@"\n')
+    rm.chmod(0o755)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    names = {p.name for p in rels.iterdir()}
+    assert OLD1 not in names and f".{OLD1}.partial" in names, names
+    rm.unlink()
+
+
+def test_build_puts_a_release_in_place_while_another_serves_and_changes_nothing_that_runs(box):
+    """Adversarial review of #1805, C4: the swap builds the release it installs before anything is done, a rollback's
+    target removed by the prune included."""
+    _served_a(box)
+    assert box.run("build", SHA2).returncode == 1                                # no proof: refused, nothing built
+    assert not (box.path / "srv" / "releases" / SHA2).exists()
+    _record(box.path / "metc", SHA2)
+    (box.path / "metc" / "trading.env").write_text("OI_TRADING=mainnet\n")       # trading open: built all the same
+    done = box.run("build", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (box.path / "srv" / "releases" / SHA2 / ".release.json").exists()
+    assert _current(box) == _rel(box, SHA) and not [c for c in box.changes() if c.startswith("systemctl")]
 
 
 def test_a_switch_that_comes_back_or_a_replace_refused_removes_no_release(box):

@@ -335,21 +335,52 @@ def test_a_red_daily_proof_puts_the_last_proven_release_back_unless_only_the_too
     assert ("proof_due" in got) == (back == "pending") and bool(got.get("kept")) == (back is False)
 
 
-def test_each_local_record_names_the_release_a_red_daily_proof_would_put_back(tmp_path, monkeypatch):
-    """Incident of 2026-12-21 (90 releases filled Mainnet's disk): the machine keeps the release served, the one before
-    it, and the one its record names `rollback_to` — the last proven, which `settle` puts back on a red daily proof,
-    two or more installations back when the fast releases between await their proof."""
+def _keep(tmp_path, sha):
     import json
-    deliver, (served, docs, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
-    stamp(docs)
-    assert deliver.main(["--sha", docs, "--served-commit", served]) == 0
-    assert "rollback_to" not in json.loads((tmp_path / "proofs" / f"{docs}.json").read_text())   # none proven
-    _proven_served(tmp_path, served)
-    after = _beside(deliver, docs, "README.md", "# again")
-    stamp(after)
-    assert deliver.main(["--sha", after]) == 0 and deliver.steps[-1] == ("install", after)
-    assert json.loads((tmp_path / "proofs" / f"{after}.json").read_text())["rollback_to"] == served
-    assert deliver.last_proven(after) == served
+    return json.loads((tmp_path / "proofs" / f"{sha}.json").read_text()).get("keep")
+
+
+def test_each_local_record_names_every_release_resume_could_put_back(tmp_path, monkeypatch):
+    """Incident of 2026-12-21 (90 releases filled Mainnet's disk), adversarial review of #1805, C3: the machine keeps the
+    release served, the one before it, and those its record names `keep` — whatever `--resume` can put back while it is
+    served. P proven; F1 to F3 served, awaiting their proof; the daily proof runs on F3 and has not answered; F4 and F5
+    delivered. Answered red, `--resume` puts P back; green, F3 is the last proven: both kept."""
+    deliver, (p, f1, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    _proven_served(tmp_path, p)
+    fs = [f1]
+    stamp(f1)
+    assert deliver.main(["--sha", f1]) == 0
+    assert _keep(tmp_path, f1) == [p]
+    for n in (2, 3):
+        fs.append(_beside(deliver, fs[-1], "README.md", f"# F{n}"))
+        stamp(fs[-1])
+        assert deliver.main(["--sha", fs[-1]]) == 0
+        assert _keep(tmp_path, fs[-1]) == [p]                 # no proof running: P, the one `--resume` names
+    deliver.runs = [_listed(9, fs[2], None, status="in_progress")]
+    for n in (4, 5):
+        fs.append(_beside(deliver, fs[-1], "README.md", f"# F{n}"))
+        stamp(fs[-1])
+        assert deliver.main(["--sha", fs[-1]]) == 0 and deliver.steps[-1] == ("install", fs[-1])
+        assert _keep(tmp_path, fs[-1]) == [p, fs[2]]
+    #: ANSWERED GREEN: F3 the last proven, P no longer named; red: P put back (`settle`, its own tests)
+    deliver.runs = [_listed(9, fs[2], "success")]
+    monkeypatch.setattr(deliver, "_script", lambda name: type("F", (), {"proof": staticmethod(
+        lambda commit, runs=None: (True, "", {"run": 9}))}))
+    assert deliver.settle(act=False)[0] == "waiting"
+    assert deliver.last_proven(fs[4]) == fs[2] and deliver.rollback_keeps(fs[4]) == [fs[2]]
+
+
+def test_runs_unread_keep_every_release_awaiting_its_proof(tmp_path, monkeypatch):
+    deliver, (p, f1, _, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    _proven_served(tmp_path, p)
+    stamp(f1)
+    assert deliver.main(["--sha", f1]) == 0
+    f2 = _beside(deliver, f1, "README.md", "# F2")
+
+    def unread():
+        raise deliver.Unread("gh down")
+    monkeypatch.setattr(deliver, "proof_runs", unread)
+    assert deliver.rollback_keeps(f2) == [p, f1]
 
 
 def _proven_served(tmp_path, sha, served="2026-12-14T00:00:00Z"):

@@ -92,7 +92,7 @@ def test_stop_stops_every_testnet_unit_timers_first_and_keeps_heartbeat_admin_an
     after = json.loads(units_f.read_text())
     for name, st in after.items():
         kept = name.startswith(("openinterests-mainnet-", "openinterests-heartbeat.", "openinterests-alert@",
-                                "openinterests-admin.", "openinterests-outside-watch."))
+                                "openinterests-admin.", "openinterests-outside-watch.", "openinterests-disk-watch."))
         if kept:
             assert st == before[name], name
         else:
@@ -160,7 +160,8 @@ def test_plan_reads_only_and_a_second_stop_is_refused(tmp_path):
         assert f"  {unit}\n" in stops, unit
     #: the watch of Mainnet from outside outlives Testnet's stop: it watches Mainnet, not Testnet; the plan names it kept
     assert "openinterests-outside-watch" not in stops
-    for unit in ("openinterests-outside-watch.timer", "openinterests-heartbeat.timer", "openinterests-alert@.service"):
+    for unit in ("openinterests-outside-watch.timer", "openinterests-heartbeat.timer", "openinterests-alert@.service",
+                 "openinterests-disk-watch.timer"):        # this machine's own disk (incident of 2026-12-21)
         assert f"  {unit}\n" in keeps, unit
     assert json.loads(units_f.read_text()) == before
     assert not log.exists() or "systemctl stop" not in log.read_text()

@@ -86,7 +86,8 @@ def test_the_alert_installer_restarts_nothing_and_starts_no_trader():
     assert "systemctl daemon-reload" in text
     assert "restart" not in text and "systemctl start" not in text
     assert re.findall(r"systemctl enable[^\n]*", text) == ["systemctl enable --now openinterests-heartbeat.timer",
-                                                            "systemctl enable --now openinterests-outside-watch.timer"]
+                                                            "systemctl enable --now openinterests-outside-watch.timer",
+                                                            "systemctl enable --now openinterests-disk-watch.timer"]
     #: only a unit already present in /etc/systemd/system is refreshed: nothing new gets installed by the way
     assert '[ -f "/etc/systemd/system/$name" ]' in text
 
@@ -153,8 +154,6 @@ def test_a_register_it_cannot_write_fails_the_alert_and_says_it_in_the_journal(t
 # -- the external heartbeat ------------------------------------------------------------------------
 
 URL = "https://hc-ping.com/0b7a6c1e-0000-4000-8000-000000000000"
-#: THE ROOT FILESYSTEM'S SHARE USED, AS THE TESTS GIVE IT: never this computer's own disk
-SPACE = lambda: 20                                       # noqa: E731
 
 
 class Pings:
@@ -169,71 +168,33 @@ class Pings:
 
 def test_without_its_url_the_heartbeat_is_disabled_and_pings_nothing(capsys):
     pings = Pings()
-    assert _load("heartbeat.py").main({}, ping=pings, failed=lambda: [], disk=SPACE) == 0
+    assert _load("heartbeat.py").main({}, ping=pings, failed=lambda: []) == 0
     assert pings.calls == []
     assert "disabled" in capsys.readouterr().out
 
 
 def test_a_healthy_vps_pings_the_url():
     pings = Pings()
-    assert _load("heartbeat.py").main({"OI_HEARTBEAT_URL": URL}, ping=pings, failed=lambda: [], disk=SPACE) == 0
+    assert _load("heartbeat.py").main({"OI_HEARTBEAT_URL": URL}, ping=pings, failed=lambda: []) == 0
     assert pings.calls == [(URL, "")]
 
 
 def test_a_failed_unit_turns_the_ping_into_a_failure_naming_it():
     pings = Pings()
     failed = ["openinterests-momentum-follow.service", "openinterests-approval.service"]
-    assert _load("heartbeat.py").main({"OI_HEARTBEAT_URL": URL + "/"}, ping=pings, failed=lambda: failed, disk=SPACE) == 0
+    assert _load("heartbeat.py").main({"OI_HEARTBEAT_URL": URL + "/"}, ping=pings, failed=lambda: failed) == 0
     assert pings.calls == [(URL + "/fail", "openinterests-momentum-follow.service\nopeninterests-approval.service")]
 
 
 def test_a_ping_that_cannot_leave_fails_the_unit_and_a_plain_http_url_is_refused():
     m = _load("heartbeat.py")
-    assert m.main({"OI_HEARTBEAT_URL": URL}, ping=Pings(fail=OSError("down")), failed=lambda: [], disk=SPACE) == 1
-    assert m.main({"OI_HEARTBEAT_URL": "http://hc-ping.com/x"}, ping=Pings(), failed=lambda: [], disk=SPACE) == 2
-
-
-# -- the disk said before it is full (incident of 2026-12-21: Mainnet's 29 GB root filesystem full at 15:29 UTC, 90
-# releases never pruned, and nothing said it while it filled) ----------------------------------------------------------
-
-def test_a_disk_used_at_80_percent_fails_the_heartbeat_and_turns_its_ping_into_a_failure_naming_it(capsys):
-    m = _load("heartbeat.py")
-    pings = Pings()
-    assert m.main({"OI_HEARTBEAT_URL": URL}, ping=pings, failed=lambda: [], disk=lambda: 80) == 1
-    assert pings.calls == [(URL + "/fail", "disk / 80 % used")]
-    line = [x for x in capsys.readouterr().out.splitlines() if "disk" in x]
-    #: THE LINE THE UNIT'S ALERT QUOTES (`momentum_unit_alert.last_error`): the incident register and Mainnet's bot
-    assert line and _load("momentum_unit_alert.py").last_error(line) == line[-1] and "80 %" in line[-1]
-    pings = Pings()
-    failed = ["openinterests-mainnet-hl-flow.service"]
-    assert m.main({"OI_HEARTBEAT_URL": URL}, ping=pings, failed=lambda: failed, disk=lambda: 97) == 1
-    assert pings.calls == [(URL + "/fail", "openinterests-mainnet-hl-flow.service\ndisk / 97 % used")]
-    pings = Pings()
-    assert m.main({"OI_HEARTBEAT_URL": URL}, ping=pings, failed=lambda: [], disk=lambda: 79) == 0
-    assert pings.calls == [(URL, "")]
-
-
-def test_without_its_url_a_disk_used_at_80_percent_still_fails_the_heartbeat_so_its_alert_records_it(capsys):
-    """Testnet's heartbeat has no URL: its unit's failure is what records the incident (`OnFailure=`)."""
-    pings = Pings()
-    assert _load("heartbeat.py").main({}, ping=pings, failed=lambda: [], disk=lambda: 93) == 1
-    assert pings.calls == [] and "disk / 93 % used" in capsys.readouterr().out
-
-
-def test_the_disk_is_read_as_df_reads_it_the_root_s_reserve_not_counted_free(monkeypatch):
-    """`df`'s Use%: used over used plus what an unprivileged writer still has (the app's user got ENOSPC first, on
-    2026-12-21, while root's reserve kept journald writing), rounded up."""
-    m = _load("heartbeat.py")
-
-    class Fs:
-        f_blocks, f_bfree, f_bavail = 1000, 250, 200
-    monkeypatch.setattr(m.os, "statvfs", lambda path: Fs)
-    assert m.disk_used_pct() == 79                       # 750 / 950 = 78.9 %
+    assert m.main({"OI_HEARTBEAT_URL": URL}, ping=Pings(fail=OSError("down")), failed=lambda: []) == 1
+    assert m.main({"OI_HEARTBEAT_URL": "http://hc-ping.com/x"}, ping=Pings(), failed=lambda: []) == 2
 
 
 def test_a_listing_of_systemd_that_fails_is_said_in_the_journal_never_silent(monkeypatch, capsys):
     """2026-12-21, 15:34 UTC: two Mainnet units failed, its heartbeat said « 0 failed unit(s) » — what systemctl said
-    then was dropped. Its exit and its words now go to the journal."""
+    then was dropped. Its exit and its words now go to the journal; the heartbeat's own signal is unchanged."""
     m = _load("heartbeat.py")
 
     class Done:
