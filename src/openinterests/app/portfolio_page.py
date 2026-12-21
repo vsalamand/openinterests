@@ -259,24 +259,31 @@ _UNREAD = object()
 
 
 def month_ends_of(root, net, *, now_ms: int, due: bool) -> tuple:
-    """`(the account's month-end record, its R column loading)` (value measure, story 2.2; AD-27), read once a render.
-    Absent or unreadable: `(None, False)`, the served tiles without the R column, never loading. Loading only in the
-    render whose view started the history pass (`due`), while the record misses the last month end or was made under
-    another logic (story 2.3, `month_ends.due`'s rule): the minute's refresh starts none, the column absent until the
-    record is written (a known limit, story 2.2)."""
-    from openinterests.account import month_ends
+    """`(the account's month-end record, its R column loading, the logic hiding a result of another)` (value measure,
+    story 2.2; AD-27), read once a render. Absent or unreadable: `(None, False, None)`, the served tiles without the R
+    column, never loading. While the record misses the last month end or was made under another logic (story 2.3), and
+    a pass is due (`insights.due`, the rule by which the view starts it; adversarial review of 3bb98e7f, finding 2):
+    loading only in the signed view's render (`due`), the one that starts the pass — the minute's refresh starts none,
+    the column absent until the record is written (a known limit) —; no pass due (the last one failed within its
+    minute), the value recorded, never a skeleton for ever. A file of another logic, a pass due: no result of another
+    logic than the code's (finding 1); a file of the current logic: each month end as kept, a former logic's included."""
+    from openinterests.account import insights, month_ends
     try:
         ends = month_ends.load(root, net)
     except Exception:                                   # noqa: BLE001 — the tiles without their R column, said
         import logging
         logging.getLogger(__name__).exception("month ends not read")
-        return None, False
+        return None, False, None
     if not ends.get("months"):
-        return None, False
+        return None, False, None
     through = ends.get("through_ms")
-    stale = (not isinstance(through, int) or month_ends.month_start(now_ms) > through
-             or ends.get("logic") != month_ends.logic())
-    return ends, bool(due and stale)
+    lg = month_ends.logic()
+    other = ends.get("logic") != lg
+    stale = not isinstance(through, int) or month_ends.month_start(now_ms) > through or other
+    if not stale:
+        return ends, False, None
+    pending = insights.due(root, net, now_ms)
+    return ends, bool(due and pending), lg if other and pending else None
 
 
 def yours(root, address, *, now_ms: int, due: bool = False, net=None, rec=_UNREAD) -> tuple:
@@ -309,9 +316,10 @@ def yours(root, address, *, now_ms: int, due: bool = False, net=None, rec=_UNREA
             asked = your_trades.asked_of(root, net, address)
         except Exception:                               # noqa: BLE001 — the journal without these filters
             asked = []
-        ends, loading = month_ends_of(root, net, now_ms=now_ms, due=due)
-        return (your_trades.block(rec, names, now_ms=now_ms, review=review, ends=ends, ends_loading=loading),
-                your_trades.filters_html(rec, names, now_ms=now_ms, asked=asked, ends=ends))
+        ends, loading, hide = month_ends_of(root, net, now_ms=now_ms, due=due)
+        return (your_trades.block(rec, names, now_ms=now_ms, review=review, ends=ends, ends_loading=loading,
+                                  hide_logic=hide),
+                your_trades.filters_html(rec, names, now_ms=now_ms, asked=asked, ends=ends, hide_logic=hide))
     except Exception:                                   # noqa: BLE001 — Portfolio served without it, never broken by it
         import logging
         logging.getLogger(__name__).exception("history insights not drawn for %s", str(address)[:10])

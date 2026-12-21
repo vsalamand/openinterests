@@ -99,14 +99,22 @@ def test_no_trade_closed_in_the_month_all_trades_alone_no_r_column_whatever_the_
 
 # -- C4, VM-REQ-37, VM-REQ-39: a result of the current logic only -----------------------------------------------------------
 
-def test_a_month_end_of_another_logic_is_not_shown_and_gives_no_bar():
+def test_a_kept_month_end_of_another_logic_shows_while_the_file_is_current_none_while_stale_and_a_pass_due():
+    """Adversarial review of 3bb98e7f, finding 1: a month end no longer computable (a history cut at 10,000 fills) keeps
+    its result of the former logic, the value a complete pass chose to keep: shown while the file is up to date; hidden
+    only while the file is stale and a pass is due (`hide_logic`, the code's logic)."""
     rec = record(many(12))
     old = dict(LG, month_ends="0" * 12)
-    got = Y.block(rec, now_ms=NOW, ends=ends({"2026-12": result("-15.08", logic=old)}))
-    assert "vmrp" not in got and panel(got).startswith('<div class="vmrow vmr2">')
     mixed = {m: result(r, logic=old if m == "2026-05" else LG) for m, r in FALL.items()}
     col = panel(Y.block(rec, now_ms=NOW, ends=ends(mixed)))
+    assert col.count('class="vb oii') == 9 and "May 31: −8.17R" in col
+    kept = Y.block(rec, now_ms=NOW, ends=ends({"2026-12": result("-15.08", logic=old)}))
+    assert "Last 30 with stop" in kept and "−15.08R" in kept
+    #: THE FILE STALE, A PASS DUE: no value of another logic than the code's
+    col = panel(Y.block(rec, now_ms=NOW, ends=ends(mixed, logic=old), hide_logic=LG))
     assert col.count('class="vb oii') == 8 and "May 31" not in col
+    got = Y.block(rec, now_ms=NOW, ends=ends({"2026-12": result("-15.08", logic=old)}, logic=old), hide_logic=LG)
+    assert "vmrp" not in got and panel(got).startswith('<div class="vmrow vmr2">')
 
 
 # -- VM-REQ-34, VM-REQ-23 to VM-REQ-25, VM-REQ-35: a profile turned losing ------------------------------------------------
@@ -160,19 +168,34 @@ def _keep(root, insights_rec, me=None, raw=None):
 
 
 def test_portfolio_reads_the_record_loading_only_in_the_render_that_started_the_pass_absent_or_unreadable_as_served(
-        tmp_path):
+        tmp_path, monkeypatch):
     rec = record(many(12))
+    passes = {"due": True}
+    monkeypatch.setattr(I, "due", lambda root, net, now_ms: passes["due"])
     with af.account(A):
         current = ends({m: result(r, logic=ME.logic()) for m, r in FALL.items()}, logic=ME.logic())
         _keep(tmp_path, rec, current)
         for due in (False, True):
             got = pf.yours(tmp_path, A, now_ms=NOW, due=due, net=NET, rec=rec)[0]
             assert "Last 30 with stop" in got and "aria-busy" not in got
-        #: A RECORD OF ANOTHER LOGIC (story 2.3) OR MISSING THE LAST MONTH END: loading in the view that started the pass
+        #: A RECORD OF ANOTHER LOGIC (story 2.3) OR MISSING THE LAST MONTH END: loading in the signed view whose pass is
+        #: due (`insights.due`, the rule by which the view starts it), never in the minute's render
         for stale in (dict(current, logic=LG), dict(current, through_ms=end_of("2026-11"))):
             _keep(tmp_path, rec, stale)
+            passes["due"] = True
             assert Y.R_LOADING in pf.yours(tmp_path, A, now_ms=NOW, due=True, net=NET, rec=rec)[0]
             assert Y.R_LOADING not in pf.yours(tmp_path, A, now_ms=NOW, due=False, net=NET, rec=rec)[0]
+            #: NO PASS DUE (the last one failed within the minute): the recorded value, never a skeleton (adversarial
+            #: review of 3bb98e7f, finding 2)
+            passes["due"] = False
+            got = pf.yours(tmp_path, A, now_ms=NOW, due=True, net=NET, rec=rec)[0]
+            assert Y.R_LOADING not in got and "Last 30 with stop" in got and "−15.08R" in got
+        #: THE FILE OF ANOTHER LOGIC, A PASS DUE, THE MINUTE'S RENDER: no value of another logic than the code's
+        _keep(tmp_path, rec, dict(current, logic=LG, months={m: dict(e, current=dict(e["current"], logic=LG))
+                                                             for m, e in current["months"].items()}))
+        passes["due"] = True
+        got = pf.yours(tmp_path, A, now_ms=NOW, due=False, net=NET, rec=rec)[0]
+        assert "vmrp" not in got and Y.R_LOADING not in got
         for raw in ("{truncated", "[]"):
             _keep(tmp_path, rec, raw=raw)
             got = pf.yours(tmp_path, A, now_ms=NOW, due=True, net=NET, rec=rec)[0]

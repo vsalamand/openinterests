@@ -388,24 +388,28 @@ def month_key(ym) -> str:
     return f"{ym[0]:04d}-{ym[1]:02d}"
 
 
-def shown(ends, month: str) -> "dict | None":
-    """A MONTH END AS THE PAGE READS IT (C4, VM-REQ-37, VM-REQ-39): its `current`, only when it carries the record's
-    current logic; none otherwise, or without a record."""
+def shown(ends, month: str, hide_logic: "dict | None" = None) -> "dict | None":
+    """A MONTH END AS THE PAGE READS IT (C4, VM-REQ-37, VM-REQ-39): its `current`, the value the last complete pass
+    kept — a month end no longer computable (a history cut) keeps its result of a former logic, shown all the same
+    (adversarial review of 3bb98e7f, finding 1) —; while the file is stale and a pass is due, `hide_logic` the code's
+    logic, a result of another logic none. None without a record."""
     if not isinstance(ends, dict) or not isinstance(ends.get("months"), dict):
         return None
     entry = ends["months"].get(month)
     cur = entry.get("current") if isinstance(entry, dict) else None
-    return cur if isinstance(cur, dict) and cur.get("logic") == ends.get("logic") else None
+    if not isinstance(cur, dict) or (hide_logic is not None and cur.get("logic") != hide_logic):
+        return None
+    return cur
 
 
-def trend(ends, upto: str) -> list:
+def trend(ends, upto: str, hide_logic: "dict | None" = None) -> list:
     """THE MONTH ENDS' R, oldest first, from the first that showed R up to `upto` (VM-REQ-33, VM-REQ-52): each a month
-    end of the current logic whose `shows_r` is true; a dollars-only month end between two gives no bar."""
+    end shown (`shown`) whose `shows_r` is true; a dollars-only month end between two gives no bar."""
     out = []
     for month, entry in sorted((ends.get("months") or {}).items()):
         if month > upto:
             break
-        cur = shown(ends, month)
+        cur = shown(ends, month, hide_logic)
         if cur and cur.get("shows_r") and (cur.get("r") or {}).get("r") is not None:
             out.append({"month": month, "end_ms": int(entry["end_ms"]), "r": D(str(cur["r"]["r"]))})
     return out
@@ -502,7 +506,8 @@ def standard(html: str) -> str:
     return "".join(parts)
 
 
-def panel(tiles: list, cur: "dict | None", ends, month: str, *, loading: bool, flag_rows: str) -> str:
+def panel(tiles: list, cur: "dict | None", ends, month: str, *, loading: bool, flag_rows: str,
+          hide_logic: "dict | None" = None) -> str:
     """« YOUR TRADES » AS ONE PANEL (VM-REQ-27 to VM-REQ-32): the month tile, the month end's R column while the record
     shows R (VM-REQ-31; dollars only, none), « All trades »; the R column only with the month's tile (VM-REQ-28),
     loading while this view's pass records the month ends (AD-27); the flags across the panel."""
@@ -511,7 +516,7 @@ def panel(tiles: list, cur: "dict | None", ends, month: str, *, loading: bool, f
     if has_month and loading:
         col = R_LOADING
     elif has_month and cur and cur.get("shows_r") and (cur.get("r") or {}).get("r") is not None:
-        col = r_part(cur, int(ends["months"][month]["end_ms"]), trend(ends, month))
+        col = r_part(cur, int(ends["months"][month]["end_ms"]), trend(ends, month, hide_logic))
     cells = (tiles[0] + col + "".join(tiles[1:])) if has_month else "".join(tiles)
     n = 3 if col else 2 if has_month else 1
     flags = f'<div class="vmflag">{flag_rows}</div>' if flag_rows else ""
@@ -519,10 +524,11 @@ def panel(tiles: list, cur: "dict | None", ends, month: str, *, loading: bool, f
 
 
 def block(rec, names=None, *, now_ms: int, review: "dict | None" = None, ends: "dict | None" = None,
-          ends_loading: bool = False) -> str:
+          ends_loading: bool = False, hide_logic: "dict | None" = None) -> str:
     """PORTFOLIO'S « YOUR TRADES » (HR-REQ-63, HR-REQ-109): none, loading, one trade, 2 to 9, 10 and more; under its
     tiles the month's review (`review`, `review_of`'s; pre-order review S3.6). Its tiles one panel with the month end's
-    R from `ends` (`account.month_ends`' record, story 2.2), its R column loading while `ends_loading`."""
+    R from `ends` (`account.month_ends`' record, story 2.2), its R column loading while `ends_loading`; `hide_logic`
+    (the file stale, a pass due): no result of another logic (`shown`)."""
     names = names or {}
     ts = trades(rec)
     if ts is None:
@@ -546,7 +552,7 @@ def block(rec, names=None, *, now_ms: int, review: "dict | None" = None, ends: "
     n, won, net, r = _all(rec, ts, on, with_stop=True)
     tiles.append(tile("all", "All trades", net, ts, href=JOURNAL, foot=evidence(n, won), r=r))
     key = month_key(ym)
-    cur = shown(ends, key) if tiles and 'data-t="month"' in tiles[0] else None
+    cur = shown(ends, key, hide_logic) if tiles and 'data-t="month"' in tiles[0] else None
     prof = _profiles(rec)
     by_key = {t["k"]: t for t in ts}
     #: A PROFILE TURNED LOSING (VM-REQ-34): among What costs' five rows, the pill on its row; else its row across the
@@ -560,7 +566,7 @@ def block(rec, names=None, *, now_ms: int, review: "dict | None" = None, ends: "
         else:
             across += row(f, names, by_key, flag=fid)
     out = (f'<section class="iyou ipf" id="iyou">{HEAD}'
-           f'{panel(tiles, cur, ends, key, loading=ends_loading, flag_rows=across)}'
+           f'{panel(tiles, cur, ends, key, loading=ends_loading, flag_rows=across, hide_logic=hide_logic)}'
            f'{review_section(review, from_alerts(ts, ym), ym)}</section>')
     lists = ""
     if prof is not None:
@@ -588,7 +594,8 @@ def asset_tile(rec, coin: str) -> str:
 
 
 # -- the Trade journal, filtered ------------------------------------------------------------------------------------
-def filters(rec, names=None, *, now_ms: int, asked=(), ends: "dict | None" = None) -> dict:
+def filters(rec, names=None, *, now_ms: int, asked=(), ends: "dict | None" = None,
+            hide_logic: "dict | None" = None) -> dict:
     """EACH FILTER A ROW OR A TILE OPENS (`?f=<id>`): `{id: {chip, count, won, net, hrefs: the journal rows' addresses,
     and for a profile key, computed, mine}}` — the profiles listed (`p-…`), the profiles turned losing at the shown
     month end (`f-YYYY-MM-…`, `ends`' flags: their recorded trades, VM-REQ-24), the last full month (`m-YYYY-MM`), each
@@ -618,7 +625,7 @@ def filters(rec, names=None, *, now_ms: int, asked=(), ends: "dict | None" = Non
     for p in (prof.get("costs") or []) + (prof.get("pays") or []):
         out[profile_id(p)] = opened(p, [by_key[k] for k in p.get("trades") or () if k in by_key])
     ym = month_of(now_ms)
-    for f in flags_of(shown(ends, month_key(ym))):
+    for f in flags_of(shown(ends, month_key(ym), hide_logic)):
         out[flag_id(month_key(ym), f)] = opened(f, [by_key[k] for k in f["trades"] if k in by_key])
     month = [t for t in ts if _in_month(t, ym)]
     if month:
@@ -677,10 +684,11 @@ def g1_title() -> str:
     return catalogue.load().any_row("G1")["left"]["long"]
 
 
-def filters_html(rec, names=None, *, now_ms: int, asked=(), ends: "dict | None" = None) -> str:
+def filters_html(rec, names=None, *, now_ms: int, asked=(), ends: "dict | None" = None,
+                 hide_logic: "dict | None" = None) -> str:
     """THE JOURNAL'S FILTERS AND THEIR SCRIPT, only while the record holds trades: `?f=<id>` keeps its rows (the journal
     is served without its query, `scripts/machine/dashboard_server.py`: the browser filters, as `?origin=`)."""
-    got = filters(rec, names, now_ms=now_ms, asked=asked, ends=ends)
+    got = filters(rec, names, now_ms=now_ms, asked=asked, ends=ends, hide_logic=hide_logic)
     if not got:
         return ""
     data = json.dumps(got, ensure_ascii=False, separators=(",", ":"))
