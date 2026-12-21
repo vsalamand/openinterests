@@ -10,6 +10,8 @@
 #   2. a bundle of the commits between them, copied, verified, fetched; the fetched commit must be the SHA;
 #   3. fast-forward, then a restart of the long services (the every-minute ones load the new code by themselves);
 #   4. checks: the services active, the incident register (`incidents.py check`), the pages served answer 200.
+# TESTNET'S PRODUCT STOPPED (deploy/testnet-stop.sh): step 2, then the outside watch run once on the new code
+# (`--dry-run`), rolled back to the served commit if it fails (exit 1); nothing started (exit 0). Its state unread: refused.
 # The trader's last journal line is printed before its restart: a trade in flight resumes from its registry.
 #
 # AFTER THE TESTNET SWITCH (deploy/switch-to-session.sh; its mark, /etc/openinterests/session.env, read on the VPS): no
@@ -34,6 +36,8 @@ INSTALLED=(openinterests-markets-ws openinterests-hl-flow)
 PAGES=("home/" "markets/" "portfolio/" "portfolio/risk/" "asset/btc/" "api/profile/steps")
 #: IN SESSION MODE, NOBODY'S ANSWERS: Markets and an asset's page for anyone; the account's pages and routes, 401
 SESSION_PAGES=("home/:200" "markets/:200" "asset/btc/:200" "portfolio/:401" "portfolio/risk/:401" "api/profile/steps:401")
+#: THE STATE `deploy/testnet-stop.sh stop` WRITES ON THE VPS (its OI_TESTNET_STOP_STATE default)
+TESTNET_STOPPED=/var/lib/openinterests-testnet-stop/before
 ssh_vps() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$VPS" "$@"; }
 CLEAN_BUNDLE=0 TUNNEL=""
 cleanup() {
@@ -48,6 +52,13 @@ FULL=$(git rev-parse --verify "${SHA}^{commit}")
 git merge-base --is-ancestor "$FULL" origin/main || { echo "refused: $FULL is not on origin/main"; exit 1; }
 
 SERVED=$(ssh_vps "git -C $REMOTE_DIR rev-parse HEAD")
+#: TESTNET'S PRODUCT STOPPED OR NOT, READ BEFORE ANYTHING CHANGES: present, absent, or unread — an unread state (ssh
+#: failing, any other answer) refuses the deploy, never taken for « running » (adversarial review of 7155fc70)
+STOP_STATE=$(ssh_vps "if [ -e $TESTNET_STOPPED ]; then echo stopped; else echo running; fi" 2>/dev/null || true)
+case "$STOP_STATE" in
+  stopped|running) ;;
+  *) echo "refused: Testnet's stop state ($TESTNET_STOPPED) could not be read — nothing changed"; exit 1 ;;
+esac
 if [ "$SERVED" = "$FULL" ]; then
   echo "already serving $FULL"
 else
@@ -67,6 +78,26 @@ else
     git merge --ff-only -q $FULL
     rm -f /tmp/oi-deploy.bundle"
   echo "fast-forwarded $SERVED -> $FULL"
+fi
+
+#: TESTNET'S PRODUCT STOPPED (deploy/testnet-stop.sh, its state on the VPS): the code is fast-forwarded and the watch of
+#: Mainnet from outside, which runs from it, is run once on it (`--dry-run`: it sends and records nothing); failing, the
+#: checkout goes back to the commit it served (`reset --keep`: never over a local change) and the deploy fails. Nothing
+#: else: no unit installed, started or restarted (a start would undo the stop in silence), no page checked or walked.
+#: `testnet-stop.sh restore` first, to serve it.
+if [ "$STOP_STATE" = stopped ]; then
+  echo "Testnet's product is stopped ($TESTNET_STOPPED): code fast-forwarded only, no unit started or restarted," \
+       "no page checked — run deploy/testnet-stop.sh restore on the VPS first to serve it"
+  if ssh_vps "cd $REMOTE_DIR && OI_ALERT_STATE=/var/lib/openinterests/alerts nice -n 10 .venv/bin/python scripts/machine/outside_watch.py --dry-run"; then
+    echo "the outside watch ran on $FULL (dry run)"
+    exit 0
+  fi
+  if [ "$SERVED" != "$FULL" ]; then
+    if ssh_vps "git -C $REMOTE_DIR reset -q --keep $SERVED"; then echo "rolled back to $SERVED"
+    else echo "ROLLBACK FAILED: the VPS may serve $FULL — read git -C $REMOTE_DIR status"; fi
+  fi
+  echo "refused: the outside watch fails on $FULL"
+  exit 1
 fi
 
 if ssh_vps "test -f /etc/openinterests/session.env"; then

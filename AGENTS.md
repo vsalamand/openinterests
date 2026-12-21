@@ -23,7 +23,8 @@ file and adds what is specific to Claude Code. Answer Vincent in French; code, c
   dispatch). A red test is made deterministic and
   fixed, not run again.
 - A real Testnet trial is for effects observable at the exchange: combine the gestures on one position and check the
-  clean-up once, at the end (`.claude/skills/deployer-testnet/SKILL.md`).
+  clean-up once, at the end (`.claude/skills/deployer-testnet/SKILL.md`). Testnet no longer serves the product: a
+  trial runs between `deploy/testnet-stop.sh restore` and `stop` on its machine.
 
 ## Review and merge
 

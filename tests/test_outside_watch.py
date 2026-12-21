@@ -265,7 +265,7 @@ def test_never_on_the_machine_it_watches_and_kept_when_testnet_stops():
     s.loader.exec_module(mainnet_units)
     assert {"openinterests-outside-watch.service", "openinterests-outside-watch.timer"} <= set(mainnet_units.LEFT_OUT)
     assert not {"openinterests-outside-watch.service", "openinterests-outside-watch.timer"} & set(mainnet_units.RENDERED)
-    assert "openinterests-outside-watch.*) continue" in (DEPLOY / "testnet-stop.sh").read_text()
+    assert "openinterests-outside-watch.*) return 0" in (DEPLOY / "testnet-stop.sh").read_text()
     assert "systemctl enable --now openinterests-outside-watch.timer" in (DEPLOY / "install-alerts.sh").read_text()
 
 
