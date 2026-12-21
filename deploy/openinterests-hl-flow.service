@@ -20,11 +20,10 @@ WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/hl_flow.py collect
 # IT ENDS ITSELF EACH DAY AT 00:00 UTC ONCE 23:00 IS WRITTEN (exit 0): started again on the code installed, the day's
-# markets chosen anew; a failure restarts it later each time (30 s, up to 10 min over five steps)
+# markets chosen anew, 10 s later (no growing delay: the daily ends would lengthen it day after day); five starts in
+# half an hour end it failed, and said
 Restart=always
-RestartSec=30
-RestartSteps=5
-RestartMaxDelaySec=600
+RestartSec=10
 TimeoutStopSec=20
 SuccessExitStatus=143 SIGTERM
 # BOUNDED ON A 1-vCPU, 961 MB MACHINE: never more than this, behind every other service

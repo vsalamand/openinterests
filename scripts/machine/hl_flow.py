@@ -18,6 +18,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
+#: A VARIABLE NAMING A KEY STOPS THE COLLECTOR (`simulation.pilot.refuse_keys`' rule, as the night's, without its
+#: import: the pilot module loads Machine's approval chain, which the collector never reaches; adversarial review of
+#: 3f0fea0a)
+KEY_MOTIFS = ("PRIVATE", "SECRET", "_KEY", "MNEMONIC", "SEED")
+
+
+def refuse_keys(environ) -> "list":
+    return sorted(n for n in environ if any(m in n.upper() for m in KEY_MOTIFS))
+
 
 def main(argv=None, environ=None, *, collector=None) -> int:
     environ = os.environ if environ is None else environ
@@ -26,11 +35,9 @@ def main(argv=None, environ=None, *, collector=None) -> int:
     sub.add_parser("collect", help="run the collector until 23:00 UTC is written, or SIGTERM")
     p.parse_args(argv)
     root = Path(environ.get("OI_MOMENTUM_DIR", "/var/lib/openinterests/momentum-breakout"))
-    from openinterests.simulation.pilot import PilotRefusal, refuse_keys
-    try:
-        refuse_keys(dict(environ))
-    except PilotRefusal as exc:
-        print(f"refused: {exc}", file=sys.stderr)
+    suspects = refuse_keys(environ)
+    if suspects:
+        print(f"refused: environment carries {suspects}: the collector never runs next to a key", file=sys.stderr)
         return 2
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     stopping = []

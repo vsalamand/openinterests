@@ -67,11 +67,17 @@ def _kept(root, name: str, close_ms: int, keep: int, read) -> dict:
     if doc.get("read_ms") is not None and close_ms - int(doc["read_ms"]) < EVERY_MS and last is not None \
             and close_ms - int(doc["read_ms"]) >= 0:
         return doc
+    #: A READ THAT FAILED IS NOT TRIED AGAIN FOR THE SAME CLOSE (adversarial review of 3f0fea0a: each map of the hour
+    #: paid the read's timeout again on the worker's one thread)
+    if doc.get("tried_ms") == close_ms:
+        return doc
     start = close_ms - keep * H if last is None else last
     try:
         got = read(start, close_ms)
     except Exception as exc:                            # noqa: BLE001 — the kept file stands, its age said by the map
         log.warning("%s not read: %s: %s", name, type(exc).__name__, exc)
+        doc = dict(doc, tried_ms=close_ms)
+        _save(path, doc)
         return doc
     doc = {"hours": _merge(hours, got, keep), "read_ms": close_ms}
     _save(path, doc)

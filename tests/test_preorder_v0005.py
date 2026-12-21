@@ -76,7 +76,8 @@ def test_at57_an_hour_s_buy_and_sell_per_coin_the_start_s_and_a_disconnection_s_
     assert got["1h"] == {"buy": 0, "sell": 0, "gaps": 0} and got["4h"] is None and got["24h"] is None
     assert hf.window(doc, "SOL", t0 + 4 * H) is None                          # not collected: D10 not applicable
     assert isinstance(hf.window(doc, "BTC", t0 + 6 * H), str)                # two hours behind: not read
-    assert isinstance(hf.window(None, "BTC", t0 + 4 * H), str)
+    #: NO FILE (a machine without the collector, Mainnet today): every coin not applicable, never « not read »
+    assert hf.window(None, "BTC", t0 + 4 * H) is None and hf.window(doc, "SOL", t0 + 6 * H) is None
 
 
 def _doc(gap_hours=(), last=CLOSE - H) -> dict:
@@ -86,21 +87,28 @@ def _doc(gap_hours=(), last=CLOSE - H) -> dict:
         "sell": [0 if t in gap_hours else 700_000.0 for t in hours], "gaps": [t for t in hours if t in gap_hours]}}}
 
 
-def test_at57_one_gap_in_24h_or_4h_is_read_two_are_not_and_the_1h_needs_its_hour():
+def test_at57_one_gap_in_4h_two_in_24h_are_read_more_are_not_and_the_1h_needs_its_hour():
     last = CLOSE - H
     one = hf.window(_doc({last - 2 * H}), "xyz:MSTR", CLOSE)
     assert one["24h"]["gaps"] == one["4h"]["gaps"] == 1 and one["1h"]["gaps"] == 0
     assert one["4h"] == {"buy": 1_200_000.0, "sell": 2_100_000.0, "gaps": 1}
     two = hf.window(_doc({last - 2 * H, last - 3 * H}), "xyz:MSTR", CLOSE)
-    assert two["4h"] is None and two["24h"] is None and two["1h"] is not None
+    #: 24h HOLDS THE DAILY RESTART'S HOUR AND ONE MORE (a drop, a deploy): review of 3f0fea0a, one only would leave the
+    #: 24 hours after any drop not read
+    assert two["4h"] is None and two["24h"]["gaps"] == 2 and two["1h"] is not None
+    three = hf.window(_doc({last - 2 * H, last - 3 * H, last - 10 * H}), "xyz:MSTR", CLOSE)
+    assert three["24h"] is None
     assert hf.window(_doc({last}), "xyz:MSTR", CLOSE)["1h"] is None
     #: ONE HOUR LATE TOLERATED (a map built before the file's hour): the hour before read
     assert hf.window(_doc(), "xyz:MSTR", CLOSE + H)["1h"] is not None
 
 
 def test_at57_the_150_markets_of_the_largest_volume_and_the_plan_s_1000():
-    ctx = {f"C{i:03d}": {"dayNtlVlm": str(1000 + i)} for i in range(300)}
-    ctx["bad name"] = {"dayNtlVlm": "1e12"}
+    #: THE CAPTURE'S OWN SHAPE (`capture.FIELDS`: five values per market, the day's notional last; review of 3f0fea0a)
+    from openinterests.market import capture
+    assert capture.FIELDS[capture.DAY_NOTIONAL] == "dayNtlVlm"
+    ctx = {f"C{i:03d}": ["1", "2", "2", "0.00001", str(1000 + i)] for i in range(300)}
+    ctx["bad name"] = ["1", "2", "2", "0", "1e12"]
     got = hf.choose({"ctx": ctx})
     assert len(got) == hf.MARKETS == 150 and got[0] == "C299" and got[-1] == "C150"
     assert cf.CEILING + cf.FOLLOW_RESERVED + cf.TICKETS_RESERVED + cf.TRADES_RESERVED + cf.MARGIN == 1000
@@ -164,6 +172,29 @@ def test_at57_the_collector_ends_at_00_00_utc_after_writing_23_00(tmp_path):
 def test_the_collector_script_refuses_a_key_beside_it(tmp_path):
     from scripts.machine import hl_flow as script
     assert script.main(["collect"], {"OI_MOMENTUM_DIR": str(tmp_path), "HL_PRIVATE_KEY": "0x" + "1" * 64}) == 2
+
+
+def test_the_collector_loads_no_order_nor_execution_module(tmp_path):
+    """Adversarial review of 3f0fea0a: its key refusal its own, never `simulation.pilot` (Machine's approval chain); in a
+    fresh process the script runs with a collector that stops at once, its market choice made on a real capture's
+    shape, and nothing of `orders` or `execution` is loaded, nor `simulation.pilot` (the candles' pure model of
+    `simulation.model`, read by `market.candles`, is not an order path)."""
+    import subprocess
+    import sys
+    from pathlib import Path
+    code = ("import runpy, sys; sys.path[:0] = ['src']\n"
+            "main = runpy.run_path('scripts/machine/hl_flow.py', run_name='loaded')['main']\n"
+            "from openinterests.market import hl_flow\n"
+            "class C:\n"
+            "    coins = hl_flow.choose({'ctx': {'BTC': ['1', '2', '2', '0', '9']}})\n"
+            "    def run(self, stop): assert self.coins == ['BTC']\n"
+            f"assert main(['collect'], {{'OI_MOMENTUM_DIR': {str(tmp_path)!r}}}, collector=lambda root: C()) == 0\n"
+            "print(sorted(m for m in sys.modules if m.startswith(('openinterests.orders', 'openinterests.execution',"
+            " 'openinterests.simulation.pilot'))))\n")
+    root = Path(__file__).resolve().parents[1]
+    got = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, timeout=120)
+    assert got.returncode == 0, got.stderr
+    assert got.stdout.strip().splitlines()[-1] == "[]", got.stdout
 
 
 def stock(**over) -> dict:
@@ -269,10 +300,16 @@ def test_at58_the_ratio_is_read_backwards_by_end_time_and_kept_once_an_hour(tmp_
     assert outside.ratio(tmp_path, "BTC", CLOSE, get=get) == doc and len(asked) == 2      # kept: no read
     assert outside.ratio(tmp_path, "xyz:NOPE", CLOSE, get=get) is None
 
+    tried = []
+
     def down(url):
+        tried.append(url)
         raise OSError("down")
-    #: A READ THAT FAILS LEAVES THE KEPT FILE: the map judges its age
-    assert outside.ratio(tmp_path, "BTC", CLOSE + 3 * H, get=down) == doc
+    #: A READ THAT FAILS LEAVES THE KEPT HOURS: the map judges their age; not tried again for the same close
+    assert outside.ratio(tmp_path, "BTC", CLOSE + 3 * H, get=down)["hours"] == doc["hours"]
+    assert outside.ratio(tmp_path, "BTC", CLOSE + 3 * H, get=down)["hours"] == doc["hours"] and len(tried) == 1
+    outside.ratio(tmp_path, "BTC", CLOSE + 4 * H, get=down)
+    assert len(tried) == 2
 
 
 # -- AT-59: I8 ----------------------------------------------------------------------------------------------------------

@@ -26,8 +26,9 @@ SERVICES=(openinterests-momentum-trader openinterests-approval openinterests-adm
 #: THE LONG SERVICES WHOSE UNIT A DEPLOY INSTALLS when the served one differs (Vincent 2026-11-24 for the candle
 #: collector, shadow only: « J'autorise le démarrage du collecteur de bougies en mode ombre »); the others are installed
 #: by their own deploy/install-*.sh. Hyperliquid's own flow collector (epic-pre-order-review, design 2.8.0, AD-117) is
-#: installed and started when its unit differs, never restarted by a deploy: it ends itself each day at 00:00 UTC and
-#: starts again on the code installed (a restart would cut an hour of its flow)
+#: installed when its unit differs and started when it is not running, never restarted by a deploy: it ends itself each
+#: day at 00:00 UTC and starts again on the code installed (a restart would cut an hour of its flow); a start refused
+#: is said, the deploy going on
 INSTALLED=(openinterests-markets-ws openinterests-hl-flow)
 #: THE HOME AND MARKETS AT THEIR ADDRESSES (2026-11-18, lot H1): each answers 200; the root its permanent redirect to the Home
 PAGES=("home/" "markets/" "portfolio/" "portfolio/risk/" "asset/btc/" "api/profile/steps")
@@ -83,9 +84,11 @@ fi
 ssh_vps "set -e; for s in ${INSTALLED[*]}; do
     if ! cmp -s $REMOTE_DIR/deploy/\$s.service /etc/systemd/system/\$s.service; then
       install -m 644 $REMOTE_DIR/deploy/\$s.service /etc/systemd/system/\$s.service
-      systemctl daemon-reload; systemctl enable --quiet --now \$s.service; echo \"installed \$s.service\"
+      systemctl daemon-reload; systemctl enable --quiet \$s.service; echo \"installed \$s.service\"
     fi
-  done"
+  done
+  systemctl is-active --quiet openinterests-hl-flow.service || systemctl start openinterests-hl-flow.service \
+    || echo 'openinterests-hl-flow did not start'"
 ssh_vps "for s in ${SERVICES[*]}; do systemctl restart \$s.service; done"
 sleep 20
 ssh_vps "bad=0; for s in ${SERVICES[*]}; do st=\$(systemctl is-active \$s.service); echo \"\$s \$st\"; [ \"\$st\" = active ] || bad=1; done; exit \$bad"

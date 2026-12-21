@@ -35,6 +35,7 @@ EXCLUDED = {
     "momentum-follow": "the trader's WebSocket feed; counted in the memory not replayed",
     "momentum-watch": "the trader's watch; counted in the memory not replayed",
     "markets-ws": "Markets' candle collector: a WebSocket to Hyperliquid, no network on the bench",
+    "hl-flow": "Hyperliquid's own taker flow collector: a WebSocket to Hyperliquid, no network on the bench",
     "alert@": "sends to Telegram (§9.3: no outside signal)",
     "heartbeat": "sends to an outside service",
     "outside-watch": "reads Mainnet's public sites and sends to Telegram (§9.3: no outside signal)",

@@ -37,9 +37,10 @@ MARKETS = 150
 KEEP = 100
 #: AN HOUR CLOSED THIS LONG AFTER ITS END (its last trades received), the file written then
 GRACE_MS = 2_000
-#: THE WINDOWS THE MAP READS, in hours, and the gap hours each tolerates (the daily restart's): 1h needs its hour whole
+#: THE WINDOWS THE MAP READS, in hours, and the gap hours each tolerates: 1h needs its hour whole, 4h one, 24h the daily
+#: restart's and one more (a drop, a deploy; review of 3f0fea0a: with one, any drop left the next 24 hours not read)
 WINDOWS = {"1h": 1, "4h": 4, "24h": 24}
-TOLERATED = {"1h": 0, "4h": 1, "24h": 1}
+TOLERATED = {"1h": 0, "4h": 1, "24h": 2}
 #: THE CONNECTION: a ping every `PING_S`, dropped after `SILENT_S` without a message, reconnected after `BACKOFF_S`
 PING_S, SILENT_S = 5, 15
 BACKOFF_S = (5, 10, 20, 40, 80, 160, 300)
@@ -55,15 +56,17 @@ def subscription(coin: str) -> dict:
 
 def choose(capture_doc, n: int = MARKETS) -> list:
     """THE MARKETS TO HOLD (AD-117): the perps markets of the newest capture (first dex and builders), the `n` of the
-    largest 24-hour notional volume (`dayNtlVlm`); a name that cannot be a market's never subscribed."""
+    largest 24-hour notional volume (`dayNtlVlm`, `capture.DAY_NOTIONAL` of each market's five values, as the capture
+    writes them); a name that cannot be a market's never subscribed."""
     from openinterests.market.candle_feed import NAME
+    from openinterests.market.capture import DAY_NOTIONAL
     vol = []
     for coin, c in ((capture_doc or {}).get("ctx") or {}).items():
-        if not isinstance(coin, str) or not NAME.fullmatch(coin) or not isinstance(c, dict):
+        if not isinstance(coin, str) or not NAME.fullmatch(coin) or not isinstance(c, (list, tuple)):
             continue
         try:
-            v = float(c.get("dayNtlVlm") or 0)
-        except (TypeError, ValueError):
+            v = float(c[DAY_NOTIONAL] or 0)
+        except (IndexError, TypeError, ValueError):
             continue
         vol.append((-v, coin))
     return [coin for _v, coin in sorted(vol)[:n]]
@@ -173,16 +176,18 @@ def window(doc: "dict | None", coin: str, close_ms: int) -> "dict | str | None":
     """THE COIN'S HYPERLIQUID FLOW FOR A MAP AT `close_ms` (AD-117): `{t_ms, 1h, 4h, 24h}`, each window `{buy, sell,
     gaps}` summed over its whole hours, None when it holds more gap hours than it tolerates; the windows end at the
     file's last hour, read when it is the close's last hour or the one before. A string: why « HL flow » is not read
-    (no file, the file two hours behind); None: the coin not subscribed (D10 not applicable)."""
+    for a coin the file holds (the file two hours behind); None: the coin not collected, or no file at all (a machine
+    without the collector): D10 not applicable, D1 as served (AD-117's « a coin not subscribed »; review of
+    3f0fea0a: an absent file made every coin « not read »)."""
     if not doc or doc.get("t_ms") is None:
-        return "no Hyperliquid flow written"
+        return None
     last = int(doc["t_ms"])
-    behind = (close_ms - H - last) // H
-    if behind >= 2 or behind < 0:
-        return f"the Hyperliquid flow's last hour {behind} h behind the close"
     h = (doc.get("hours") or {}).get(coin)
     if not h or int(h.get("t_ms") or 0) != last:
         return None
+    behind = (close_ms - H - last) // H
+    if behind >= 2 or behind < 0:
+        return f"the Hyperliquid flow's last hour {behind} h behind the close"
     n, gaps = len(h["buy"]), set(h.get("gaps") or ())
     out = {"t_ms": last}
     for name, k in WINDOWS.items():
@@ -232,8 +237,11 @@ class Collector:
         self.hours.opened()
 
     def _wait(self, why: str) -> None:
+        #: THE BACKOFF STARTS AGAIN ONLY AFTER A CONNECTION THAT HELD `HEALTHY_S`, judged once at its drop (relecteur-
+        #: adverse of 3f0fea0a: a stale `connected_at` reset it on every failed connection, 12 a minute without end)
         if self.connected_at is not None and self.clock() - self.connected_at >= HEALTHY_S:
             self.attempt = 0
+        self.connected_at = None
         delay = BACKOFF_S[min(self.attempt, len(BACKOFF_S) - 1)]
         self.attempt += 1
         self.retry_at = self.clock() + delay
