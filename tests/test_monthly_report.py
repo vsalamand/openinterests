@@ -205,6 +205,22 @@ def test_portfolio_reads_the_record_loading_only_in_the_render_that_started_the_
         assert panel(got).startswith('<div class="vmrow vmr2">') and "aria-busy" not in got
 
 
+def test_a_due_check_that_raises_is_not_due_your_trades_still_drawn(tmp_path, monkeypatch):
+    """Delta review of 9ba45eb6: `insights.due` reads journal.json and the kept fills; one unreadable never takes « Your
+    trades » and the journal's filters with it: not due, the recorded value."""
+    rec = record(many(12))
+
+    def broken(root, net, now_ms):
+        raise ValueError("fills line malformed")
+    monkeypatch.setattr(I, "due", broken)
+    with af.account(A):
+        stale = ends({m: result(r, logic=LG) for m, r in FALL.items()}, logic=LG)
+        _keep(tmp_path, rec, stale)
+        block, filters = pf.yours(tmp_path, A, now_ms=NOW, due=True, net=NET, rec=rec)
+        assert "Your trades" in block and filters and Y.R_LOADING not in block
+        assert "Last 30 with stop" in block and "−15.08R" in block
+
+
 # -- VM-REQ-36, VM-REQ-38, VM-REQ-19: no row waiting, every figure as recorded, no band word -------------------------------
 
 def test_no_row_for_r_avoided_or_protected_no_approximation_no_band_word():

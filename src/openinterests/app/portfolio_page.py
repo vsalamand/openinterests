@@ -282,7 +282,12 @@ def month_ends_of(root, net, *, now_ms: int, due: bool) -> tuple:
     stale = not isinstance(through, int) or month_ends.month_start(now_ms) > through or other
     if not stale:
         return ends, False, None
-    pending = insights.due(root, net, now_ms)
+    try:
+        pending = insights.due(root, net, now_ms)
+    except Exception:                                   # noqa: BLE001 — not due: the value recorded (delta review of 9ba45eb6)
+        import logging
+        logging.getLogger(__name__).exception("history pass due not read")
+        pending = False
     return ends, bool(due and pending), lg if other and pending else None
 
 
