@@ -99,7 +99,9 @@ def split(unit: str) -> tuple:
 
 
 def title(fid: str, horizon: str) -> str:
-    """The review's own label (the catalogue's long side, as the validated digest), else the table's."""
+    """The review's own label (the catalogue's long side, as the validated digest), else the table's; I2 by its fact,
+    never its band (`I2:red`)."""
+    fid = fid.split(":")[0]
     if (fid, horizon) in TITLES:
         return TITLES[(fid, horizon)]
     from openinterests.preorder import catalogue as cm
@@ -115,7 +117,8 @@ NOT_TODAY = {("Y1", "intraday"): "{nth} order that day", ("Y1", "swing"): "{nth}
 def title_of(p: dict) -> str:
     """THE QUESTION'S TITLE: with his last trade, the ticket's own label for that trade's side (the catalogue's `left`,
     by the row's kind where it has `left_by`; Y1 and T5 intraday without « today »), its slots filled from what the fact
-    read; else, or when it would pass 36 characters with « Review · », or a slot is not recorded, `title`."""
+    read, in full (the bold title is no line the 36 characters bound: the validated capture's « Review · Target past the
+    day's range » holds 37); else, or a slot not recorded, `title`."""
     fid, h = split(p["unit"])
     fid = fid.split(":")[0]
     last = p.get("last") if isinstance(p.get("last"), dict) else {}
@@ -130,7 +133,7 @@ def title_of(p: dict) -> str:
                 label = ((row.get("left_by") or {}).get(kind) or row.get("left") or {}).get(side)
             if label:
                 said = label.format(**{k: str(v) for k, v in (last.get("figures") or {}).items()})
-                if said and len(PREFIX + said) <= MAX_LINE:
+                if said:
                     return said
         except (KeyError, IndexError, ValueError, AttributeError):
             pass
@@ -151,11 +154,34 @@ def _r(x) -> str:
     return f"{abs(D(str(x))).quantize(D('0.01'))}R"
 
 
+#: EVERY RULE-HORIZON OF THE VALIDATED TABLE (99-pre-order-review-s5 `metric/rows.py`, Vincent 2026-12-21: « oui je
+#: valide. »), D4S apart (a new rule, not built)
+VALIDATED = {(f, h) for f, hs in {
+    "I1": "is", "I2": "is", "I3": "is", "I5": "is", "I6": "is", "T1": "is", "T2": "is", "T3": "i", "T5": "is",
+    "T6": "is", "D1": "is", "D4": "is", "D5": "i", "D8": "is", "D9": "is", "D10": "is", "D11": "is", "G3": "is",
+    "G4": "is", "G2": "is", "G13": "is", "D2": "is", "D6": "is", "D7": "is", "G10": "is", "G5": "is", "I7": "is",
+    "G12": "s", "I8": "is", "D3": "is", "G6": "is", "G11": "is", "UR-2": "is", "G7": "s", "G8": "is", "G9": "i",
+    "Y1": "is", "G1": "s", "UR-1": "is", "UR-3": "is", "UR-4": "is", "PROFILE": "is"}.items()
+    for h in (("intraday",) if "i" in hs else ()) + (("swing",) if "s" in hs else ())}
+
+
+def _fact_of(unit: str) -> tuple:
+    """`(fact, horizon)` of a unit, I2's band dropped (`I2:red@swing` is I2's)."""
+    fid, h = split(unit)
+    return fid.split(":")[0], h
+
+
 def askable(p: dict) -> bool:
-    """A proposal the bot can ask: its (fact, horizon) in the table, every figure it prints."""
-    return (isinstance(p, dict) and p.get("kind") in KINDS and split(p.get("unit", ""))[1] in ("intraday", "swing")
-            and split(p["unit"]) in TABLE
-            and all(p.get(k) is not None for k in ("kept", "n1", "n0", "w1", "w0", "diff", "since_ms")))
+    """A proposal the bot can ask, every figure it prints: its (fact, horizon) in the former table (`TABLE`, its line
+    the fallback), or in the validated table with his last trade and every value its lines read (no fallback line: its
+    values missing, it is not asked that week, never shown partial; the next week's night proposes it again)."""
+    if not (isinstance(p, dict) and p.get("kind") in KINDS and split(p.get("unit", ""))[1] in ("intraday", "swing")
+            and all(p.get(k) is not None for k in ("kept", "n1", "n0", "w1", "w0", "diff", "since_ms"))):
+        return False
+    if split(p["unit"]) in TABLE:
+        return True
+    return (_fact_of(p["unit"]) in VALIDATED and last_line(p.get("last")) is not None
+            and metric(p) is not None)
 
 
 def question_line(p: dict, colour: str) -> str:
@@ -195,11 +221,11 @@ def body(p: dict) -> list:
     """The lines under the title. With his last trade (`p["last"]`, the night's): « Your last: <coin> <side>, <Mon D>,
     <R> », the values the rule read on it (`metric`; any value missing, the whole former line of `TABLE`), a blank
     line, the four validated lines. Without it (a proposal of an older night): the former line, then the four."""
-    fid, h = split(p["unit"])
+    former = [x for x in (TABLE.get(split(p["unit"])),) if x]
     head = last_line(p.get("last"))
     if head is None:
-        return [TABLE[(fid, h)], *stats(p)]
-    return [head, *(metric(p) or [TABLE[(fid, h)]]), "", *stats(p)]
+        return [*former, *stats(p)]
+    return [head, *(metric(p) or former), "", *stats(p)]
 
 
 # -- his last trade and the values the rule read on it (99-pre-order-review-s5 `metric/rows.py`, Vincent 2026-12-21:

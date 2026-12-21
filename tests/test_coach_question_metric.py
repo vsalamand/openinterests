@@ -309,11 +309,13 @@ def test_the_title_is_the_ticket_s_label_for_his_side_by_the_row_s_kind():
     assert title("T1", "intraday", kind="node") == "Busy prices before target"
     assert title("T1", "swing", "short") == "Low before target"
     assert title("Y1", "swing", figures={"nth": "3rd"}) == "3rd order that day"
-    #: LONGER THAN 36 WITH « Review · »: the question's both-sides title
-    assert title("G11", "swing") == "Liquidation behind stop"
-    assert title("T2", "swing", kind="average", figures={"days": "200"}) == "Obstacle on the way"
-    #: WITHOUT HIS TRADE: the former title
+    #: THE BOLD TITLE IN FULL, never bound to 36 characters (the validated capture's own holds 37)
+    assert title("G11", "swing") == "Liquidation right behind stop"
+    assert title("T2", "swing", kind="average", figures={"days": "200"}) == "200-day average before target"
+    assert title("T2", "swing", kind="average", figures={}) == "Obstacle on the way"
+    #: WITHOUT HIS TRADE: the former title; I2 by its fact, never its band (the journal's chip too)
     assert q.title_of(_proposal("D1", "swing")) == "Other side piling in"
+    assert q.title("I2:amber", "swing") == "Stop likely hit"
 
 
 def test_a_value_missing_says_the_whole_former_line_never_a_partial_one():
@@ -335,16 +337,40 @@ def test_an_older_night_s_proposal_reads_as_the_validated_capture():
     assert q.title_of(p) == "BTC against you"
 
 
-def test_every_line_of_every_message_holds_36_characters():
+def test_every_line_of_every_message_but_its_title_holds_36_characters():
     for (fid, h), (values, extra, _lines) in SPEC.items():
-        if (fid, h) not in q.TABLE:
-            continue
         for side in ("long", "short"):
             for kind in ("trace costs", "to trace"):
                 p = _proposal(fid, h, _last(fid, h, values, extra, side=side, r="-12.34"), kind)
                 for answer in (None, "y"):
-                    for line in q.plain(q.text(p, "amber", answer=answer, at_ms=CLOSED)).split("\n"):
+                    for line in q.plain(q.text(p, "amber", answer=answer, at_ms=CLOSED)).split("\n")[1:]:
                         assert len(line) <= q.MAX_LINE, (fid, h, line)
+
+
+def test_every_rule_horizon_of_the_validated_table_is_askable_with_its_values():
+    """I2, I5, I6, T3, T6, D5, D10, D11, G13, I8, G7, G8 and G9 included (no former line): asked with his last trade
+    and every value; D4S not built."""
+    assert set(SPEC) == q.VALIDATED and not NOT_BUILT & q.VALIDATED
+    for (fid, h), (values, extra, _lines) in SPEC.items():
+        unit = "I2:red" if fid == "I2" else fid
+        p = dict(_proposal(fid, h, _last(fid, h, values, extra)), unit=f"{unit}@{h}")
+        assert q.askable(p), (fid, h)
+        assert q.split(p["unit"]) in q.TABLE or q.body(p)[1:len(_lines) + 1] == _lines
+
+
+def test_a_fact_without_a_former_line_and_its_values_missing_is_not_asked_that_week_never_partial(tmp_path):
+    from tests.test_coach_question import MONDAY, Bot, _ask, _week
+    values = {"wall_price": "183.40"}                              # T3's wall dollars not recorded
+    missing = _proposal("T3", "intraday", _last("T3", "intraday", values, {}))
+    whole = _proposal("T3", "intraday", _last("T3", "intraday", dict(values, wall_usd="1100000"), {}))
+    assert not q.askable(missing) and not q.askable(_proposal("T3", "intraday")) and q.askable(whole)
+    #: A FACT OF THE FORMER TABLE STAYS ASKED WITH ITS FORMER LINE
+    assert q.askable(_proposal("T5", "intraday", _last("T5", "intraday", {}, {})))
+    _week(tmp_path, MONDAY, [missing])
+    bot = Bot()
+    assert _ask(tmp_path, bot, MONDAY)["asked"] == 0 and bot.sent == [] and q.asked(tmp_path) == []
+    #: THE NEXT WEEK'S NIGHT PROPOSES IT AGAIN, WHOLE: asked
+    assert q.due([whole], q.asked(tmp_path), {"decisions": {}}, "2027-W10") == [whole]
 
 
 # -- the record and the night ---------------------------------------------------------------------------------------
