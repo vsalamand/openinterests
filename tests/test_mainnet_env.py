@@ -22,8 +22,8 @@ MAINNET = DEPLOY / "mainnet"
 SHA = "a" * 40
 #: THE UNITS MAINNET RENDERS: 23 SINCE SPOTTING'S SERVICE AND TIMER (epic-spotting-notifications, S1), 25 WITH ITS DAY
 #: COUNTERS' (S3), 22 SINCE THE BREAK / BOUNCE ENGINE LEFT (Vincent, 2026-12-18), 24 WITH THE PRE-ORDER REVIEW'S
-#: NIGHT (AD-81)
-UNITS = 24
+#: NIGHT (AD-81), 25 WITH HYPERLIQUID'S OWN FLOW COLLECTOR (AD-117, on Mainnet since 2026-12-21)
+UNITS = 25
 APP, SIGNER = "https://app.openinterests.trade", "https://sign.openinterests.trade"
 #: THE LANDING (mandate, amendment 3.7): the bare domain, static; the app on `app.`, never behind a password
 HOME = "https://openinterests.trade"
@@ -77,8 +77,9 @@ def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_
                                                       "openinterests-mainnet-ssh-keys.service",
                                                       "openinterests-mainnet-spotting.service",
                                                       "openinterests-mainnet-spotting-counters.service",
-                                                      "openinterests-mainnet-night.service"):
-            continue                    # the alert, the heartbeat, the keys, spotting, the night: own sandboxes
+                                                      "openinterests-mainnet-night.service",
+                                                      "openinterests-mainnet-hl-flow.service"):
+            continue                    # the alert, the heartbeat, the keys, spotting, the night, the flow: own sandboxes
         service = text.split("[Service]\n", 1)[1]
         for line in ("User=oi-mainnet", "Slice=openinterests-mainnet.slice", "ProtectSystem=strict",
                      "ReadWritePaths=/var/lib/openinterests-mainnet",
@@ -120,6 +121,10 @@ def _started():
 
 def _retired():
     return (DEPLOY / "mainnet-env.sh").read_text().split("RETIRED=(", 1)[1].split(")", 1)[0].split()
+
+
+def _collectors():
+    return (DEPLOY / "mainnet-env.sh").read_text().split("COLLECTORS=(", 1)[1].split(")", 1)[0].split()
 
 
 def _local_ports():
@@ -187,6 +192,29 @@ def test_the_night_runs_on_mainnet_at_00_20_writing_the_engine_s_folder_only_wit
     assert not [x for x in lines if x.startswith("EnvironmentFile=") or "OI_SPOTTING_OPERATOR" in x]
     assert "OnCalendar=*-*-* 00:20:00 UTC" in timer and "Unit=openinterests-mainnet-night.service" in timer
     assert "night.timer" in _started() and "night.service" not in _started()
+
+
+def test_hyperliquid_s_flow_collector_runs_on_mainnet_writing_the_engine_s_folder_only_never_checked():
+    """AD-117 on Mainnet (Vincent, 2026-12-21: everything the product needs on Mainnet): the collector with Mainnet's
+    network, code and root, the engine's folder its only writable one, Mainnet's settings and the accounts' folders out
+    of reach, its failure alerted; started with the release among the COLLECTORS, never among the units `check` reads
+    (STARTED), so that no state of it ever stops a switch nor ends a swap with trading closed."""
+    r = _rendered()
+    unit = r["openinterests-mainnet-hl-flow.service"]
+    lines = unit.splitlines()
+    code = "/srv/openinterests-mainnet/current"
+    for line in ("Environment=OI_NETWORK=mainnet", f"ExecStart={code}/.venv/bin/python {code}/scripts/machine/hl_flow.py "
+                 "collect", "OnFailure=openinterests-mainnet-alert@%n.service", f"ReadWritePaths={MAINNET_ROOT}",
+                 "User=oi-mainnet", "Restart=always"):
+        assert line in lines, line
+    assert set(re.findall(r"^Environment=.*\bOI_MOMENTUM_DIR=(\S+)", unit, re.M)) == {MAINNET_ROOT}
+    hidden = next(x for x in lines if x.startswith("InaccessiblePaths=")).split("=", 1)[1].split()
+    for path in ("/etc/openinterests-mainnet", "/var/lib/openinterests-mainnet/approval",
+                 "/var/lib/openinterests-mainnet/agents", "/var/lib/openinterests-mainnet/paper", *U.TESTNET_PATHS):
+        assert f"-{path}" in hidden, path
+    assert not [x for x in lines if x.startswith("EnvironmentFile=")]
+    assert "openinterests-hl-flow.service" in U.RENDERED and "openinterests-hl-flow.service" not in U.LEFT_OUT
+    assert _collectors() == ["hl-flow.service"] and not set(_collectors()) & set(_started())
 
 
 def test_spotting_s_day_counters_run_on_mainnet_as_narrow_as_spotting():
@@ -404,8 +432,9 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
     failing = {n: re.findall(r"^OnFailure=.*$", t, re.M) for n, t in r.items() if re.search(r"^OnFailure=", t, re.M)}
     #: THIRTEEN SINCE THE BREAK / BOUNCE ENGINE'S PASS AND ITS ADMIN (2026-12-01), TWELVE SINCE THE BUILDER'S SCAN LEFT
     #: (framing 91, lot 4), THIRTEEN AGAIN WITH SPOTTING (epic-spotting-notifications, S1), FOURTEEN WITH ITS DAY
-    #: COUNTERS (S3), TWELVE SINCE THE ENGINE'S PASS AND ADMIN LEFT (2026-12-18), THIRTEEN WITH THE NIGHT (AD-81)
-    assert len(failing) == 13 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
+    #: COUNTERS (S3), TWELVE SINCE THE ENGINE'S PASS AND ADMIN LEFT (2026-12-18), THIRTEEN WITH THE NIGHT (AD-81),
+    #: FOURTEEN WITH HYPERLIQUID'S FLOW COLLECTOR (AD-117)
+    assert len(failing) == 14 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
@@ -718,6 +747,8 @@ fi
 old=$IFS; IFS=,; set -- $FAKE_TRIGGER_JOB; IFS=$old
 for u in "${names[@]}"; do
   if [ "$verb" = restart ] || [ "$verb" = start ] || { [ "$verb" = enable ] && [ -n "$now" ]; }; then
+    #: A UNIT WHOSE START FAILS (`FAKE_START_FAILS=<unit>`): failed, and systemctl says it
+    if [ -n "$FAKE_START_FAILS" ] && [ "$u" = "$FAKE_START_FAILS" ]; then printf failed > "$d/$u"; exit 1; fi
     printf active > "$d/$u"
     #: A TRIGGER STARTED LAUNCHES ITS JOB (dossier 80, §10.5): `FAKE_TRIGGER_JOB=markets-facts` — its service
     #: `activating`, as a facts pass of up to 54 min on the machine, until it is stopped
@@ -2146,6 +2177,68 @@ def test_a_switch_sets_each_permanent_service_s_start_count_back_before_starting
         assert calls[at - 1] == f"systemctl reset-failed {unit}", calls[at - 2:at + 1]
 
 
+HL_FLOW = "openinterests-mainnet-hl-flow.service"
+
+
+@pytest.mark.parametrize("state", ["activating", "failed"])
+def test_the_flow_collector_never_refuses_a_switch_nor_its_check_and_is_started_again_best_effort(box, state):
+    """The risk the adversarial review of 3f0fea0a named (« caught in its daily restart, could end a swap with trading
+    closed »): the collector in its daily restart (`activating`) or failed, then its start refused — `check` reads A
+    served, the switch to B ends 0 and checked, the collector stopped before `current` names B (its hour resumed by its
+    next start, `market.hl_flow`), started after B's permanent services, its start count set back first, its refusal
+    said; the swap names no collector; a rollback disables it with the rest."""
+    _served_a(box)
+    (box.path / "state" / HL_FLOW).write_text(state)
+    assert box.run("check").returncode == 0
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_START_FAILS=HL_FLOW)
+    assert done.returncode == 0, done.stdout + done.stderr
+    _served_as_checked(box, SHA2)
+    assert f"{HL_FLOW} not started" in done.stdout, done.stdout
+    calls = box.calls()
+    rename = calls.index(f"rename {_rel(box, SHA2)} {box.path / 'srv' / 'current'}")
+    if state == "activating":
+        assert calls.index(f"systemctl stop {HL_FLOW}") < rename
+    start = calls.index(f"systemctl enable --now {HL_FLOW}", rename)
+    assert calls[start - 1] == f"systemctl reset-failed {HL_FLOW}"
+    assert start > calls.index("systemctl enable --now openinterests-mainnet-approval.service", rename)
+    assert (box.path / "state" / HL_FLOW).read_text() == "failed"
+    #: SAID BY `check`, NEVER A FAILURE (adversarial review of b4bb2335)
+    checked = box.run("check")
+    assert checked.returncode == 0 and f"warning: {HL_FLOW} failed" in checked.stdout, checked.stdout
+    assert "hl-flow" not in (DEPLOY / "mainnet-swap.sh").read_text()
+    assert box.run("rollback").returncode == 0 and f"systemctl disable --now {HL_FLOW}" in box.calls()
+
+
+@pytest.mark.parametrize("refused", ["", HL_FLOW])
+def test_a_switch_refused_after_stopping_the_jobs_starts_the_collector_again_its_exit_unchanged(box, refused):
+    """Adversarial review of b4bb2335: the refusal « a job of the served release did not stop » started its triggers
+    again, never the collector it had stopped with the jobs — left inactive, unsaid. Started again, best effort: its
+    start refused changes nothing of the exit (1, A intact)."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    (box.path / "state" / JOB).write_text("activating")
+    done = box.run("replace", SHA2, FAKE_STUCK=JOB, FAKE_START_FAILS=refused)
+    assert done.returncode == 1 and "did not stop" in done.stderr and "still served" in done.stderr, done.stderr
+    calls = box.calls()
+    stop = calls.index(f"systemctl stop {HL_FLOW}")
+    assert calls.index(f"systemctl start {HL_FLOW}", stop) > stop
+    assert (box.path / "state" / HL_FLOW).read_text() == ("failed" if refused else "active")
+
+
+def test_a_way_back_that_fails_after_stopping_the_jobs_starts_the_collector_again(box):
+    """The same for every exit of a switch past its jobs stopped: B failing its check, the way back refused by B's job
+    that does not stop (exit 4, `replace` 3) — the collector `current` has installed started again, best effort."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2, FAKE_TRIGGER_JOB="markets-facts", FAKE_STUCK=JOB)
+    assert done.returncode == 3 and "NO LONGER SERVED" in done.stderr, done.stdout + done.stderr
+    calls = box.calls()
+    last_stop = max(i for i, c in enumerate(calls) if c == f"systemctl stop {HL_FLOW}")
+    assert f"systemctl start {HL_FLOW}" in calls[last_stop:], calls[last_stop:]
+    assert (box.path / "state" / HL_FLOW).read_text() == "active"
+
+
 @pytest.mark.parametrize("busy", ["activating", "deactivating", "active"])
 def test_a_job_of_the_served_release_still_running_is_stopped_before_any_gesture_of_the_new_one(box, busy):
     """Dossier 80, constat 4, and the machine read on 2026-11-30 (a facts pass from :50 to :43 the next hour, a capture
@@ -2307,10 +2400,11 @@ def test_a_permanent_service_that_falls_after_the_switch_is_never_read_served(bo
 #: THE GESTURES OF THE SWITCH TO B, counted by a run that fails none (`test_the_switch_has_the_gestures_the_per_gesture_test_covers`):
 #: one test per gesture instead of one loop of them (lot D, 2026-12-06: the loop alone took 282 to 351 s of the proof's part 1,
 #: on one worker; each gesture is now its own test, spread by `--shard` and played in parallel)
-GESTURES = 60                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
+GESTURES = 63                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
 #: spotting's service and timer installed (epic-spotting-notifications, S1), 50 with its day counters' (S3), then 63
 #: with each unit's start count set back before its start (incident of 2026-12-17, 13:17 UTC), 57 once the engine's
-#: timer and Admin were no longer stopped and started (2026-12-18), 60 with the pre-order review's night (AD-81)
+#: timer and Admin were no longer stopped and started (2026-12-18), 60 with the pre-order review's night (AD-81), 63 with
+#: Hyperliquid's flow collector stopped, its count set back and started (AD-117) — its own two never a refusal
 
 
 def test_the_switch_has_the_gestures_the_per_gesture_test_covers(box):
