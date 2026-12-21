@@ -1,0 +1,15 @@
+{
+ "rule": "Every edit of the week's question the approval service makes (src/openinterests/execution/l4/service.py::_question at his press, ::_since once the night applied his answer) Vincent validated, by its sha256: its text, then its keyboard's labels. A visible change changes a hash: it waits for his validation.",
+ "states": {
+  "answered": "426407468445294c4cc0dca6dd48709a75a2f6389633cae89f5071ff1ae31f1c",
+  "applied": "b316ecadd2b9d3a31cac9a07abe2d599b21c49bb3f3f255c65c4a3258e81cb88",
+  "change-answer": "a18fa2d73961e90289fc2b74448270799fbf5e3bf3e9ba403b0b8a0d26ee6e3a",
+  "two-answered": "fb729ecec2d1a4e5b1f288224b5ddde1481583aa3060f69c05513f31e55e935c"
+ },
+ "validated": {
+  "by": "Vincent",
+  "at": "2026-12-20",
+  "words": "« Oui je valide »",
+  "from": "openinterests-reviews 99-pre-order-review-s5, VALIDATION.md: screen 3 redrawn on Telegram (commit ea176e5d, artifact Xs8j3aigj6zLqsfWamQmbD version 3), captures shots/session-tg-400-answered, -two-answered, -applied and -ask (the question redrawn by « Change answer »), with the build's two additions he asked for: « Open journal » in every state and « Change answer » until the next question"
+ }
+}

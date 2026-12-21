@@ -45,6 +45,7 @@
       "Edit(/tests/fixtures/momentum/web/**)",
       "Edit(/tests/fixtures/outside_watch/ux/**)",
       "Edit(/tests/fixtures/strategies/telegram/**)",
+      "Edit(/tests/fixtures/question/telegram/**)",
       "Edit(/tests/fixtures/strategies/web/**)",
       "Edit(/tests/fixtures/strategies_ideas/web/**)",
       "Edit(/tests/fixtures/ux/**)"

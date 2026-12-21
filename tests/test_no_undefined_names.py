@@ -25,8 +25,10 @@ def undefined(text: str, name: str) -> list:
 
     def walk(t):
         if t.get_type() != "module":
+            #: NEVER A NAME THE FUNCTION BINDS ITSELF (`is_local`): `symtable` reads every bound name of a function
+            #: called `top`, its module table's own name, as a global too
             out.extend((t.get_lineno(), t.get_name(), s.get_name()) for s in t.get_symbols()
-                       if s.is_global() and s.is_referenced() and s.get_name() not in defined
+                       if s.is_global() and not s.is_local() and s.is_referenced() and s.get_name() not in defined
                        and s.get_name() not in KNOWN)
         for c in t.get_children():
             walk(c)
@@ -41,6 +43,15 @@ def test_the_check_sees_a_name_imported_only_in_a_sibling_method():
             "    def b(self):\n        return tg.no_order_reason(1)\n")
     assert undefined(text, "web_decide.py") == [(5, "b", "tg")]
     assert undefined("import json\ndef f():\n    return json.dumps(len([]))\n", "ok.py") == []
+
+
+def test_a_parameter_of_a_function_named_top_is_never_read_as_a_global():
+    """FULL PROOF OF ca66f832 (run 50842925283): `coach.question._Read.top(share)` was reported as reading `share`.
+    Python's `symtable` names the module's own table « top » and takes every bound name of a function called `top` for
+    a module-level one (3.12: `Symbol.is_global` true for its parameter). A parameter is always defined."""
+    text = "class R:\n    @staticmethod\n    def top(share):\n        return share\n"
+    assert undefined(text, "q.py") == []
+    assert undefined("def top():\n    return share\n", "q.py") == [(1, "top", "share")]
 
 
 def test_no_function_in_src_reads_a_name_nothing_defines():
