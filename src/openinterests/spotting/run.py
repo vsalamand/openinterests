@@ -64,6 +64,9 @@ class Inputs:
     #: S5 (design 2.6.0, AD-108): THE WEEK'S QUESTIONS, `(until_ms) -> said`, after the close's alerts (Monday at or
     #: after 08:04:30 UTC, `coach.question.ask`, none sent from `until_ms`); None: none asked (Testnet sends nothing)
     question: object = None
+    #: EACH PHASE OF THE RUN SAID AS IT STARTS, `(words) -> None` (incident of 2026-12-21: three runs stopped at :15 had
+    #: printed nothing): the journal names where a run that hangs stands; the runs log's line too (`phase`)
+    say: object = lambda words: None
     notes: list = field(default_factory=list)
 
 
@@ -118,6 +121,8 @@ def run(root, x: Inputs, *, net: str, base: str) -> dict:
             return line
         try:
             _run(root, x, line, net=net, base=base)
+            #: A RUN THAT ENDS KEEPS NO PHASE: only a run stopped on its way says where it stood
+            line.pop("phase", None)
         except BaseException as exc:
             line["failed"] = f"{type(exc).__name__}: {exc}"[:300]
             raise
@@ -129,11 +134,19 @@ def run(root, x: Inputs, *, net: str, base: str) -> dict:
     return line
 
 
+def _phase(x: Inputs, line: dict, words: str) -> None:
+    """THE PHASE THE RUN ENTERS, said at once and kept on its line until it ends."""
+    line["phase"] = words
+    x.say(words)
+
+
 def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
     close_ms = line["close_ms"]
+    _phase(x, line, "watchlist")
     operator = x.operator()
     coins = sorted(set(x.watchlist(operator))) if operator else []
     line["coins"] = coins
+    _phase(x, line, f"detection of {len(coins)} markets")
     x.watched(coins)
     for coin in coins:
         x.want(coin)
@@ -143,8 +156,13 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
               if c in coins or int(s.get("last_close_ms") or 0) > close_ms - KEPT_MS}
     found, now_events = [], []
     for coin in coins:
+        #: ITS MARKET KEPT ON THE LINE, NOT SAID (one line a market would fill the journal)
+        line["phase"] = f"detection of {len(coins)} markets: {coin}"
         st = dict(states.get(coin) or {})
         todo = _closes(st, close_ms)
+        if todo and st.get("sign") is not None and "flip_sign" not in st:
+            #: STORY 7.7: A STATE WRITTEN BEFORE IT, IN A COOLDOWN AT ITS FIRST CLOSE JUDGED, SEEDED FROM THE LAST FLIP
+            st = dt.seeded(st, store.events_of(root, coin, close_ms - 2 * KEPT_MS, close_ms), todo[0])
         if not todo:
             #: THIS CLOSE ALREADY DETECTED (a rerun): nothing read again
             states[coin] = st
@@ -185,8 +203,10 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
         states[coin] = st
     #: THE COINBASE COLLECTOR'S RUN AFTER THE CLOSE, FOR AN EVENT COIN IT COLLECTS, UNTIL :08 AT MOST
     if any(x.coinbase(e["coin"]) for e in now_events):
+        _phase(x, line, "the Coinbase collector's run awaited")
         while not x.coinbase_done(close_ms) and x.now() < close_ms + COINBASE_WAIT_MS:
             x.sleep(5)
+    _phase(x, line, f"readings of {len(now_events)} events")
     _enrich(root, now_events, x, now_ms=x.now())
     store.write_events(root, found)
     store.save_markets(root, states)
@@ -198,6 +218,7 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
         #: its fate, dropped late, at the next run that sends
         known = {e["id"] for e in found}
         stored = [e for c in range(close_ms - (CATCH_UP - 1) * H, close_ms + 1, H) for e in store.events_at(root, c)]
+        _phase(x, line, "sends")
         _send(root, x, found + [e for e in stored if e["id"] not in known], close_ms, base, line)
     elif net == "mainnet":
         #: MAINNET SENDS: its bot's settings or its address missing is said, and the run fails so that it alerts
@@ -218,6 +239,7 @@ def _question(x: Inputs, line: dict) -> None:
     run."""
     if x.question is None:
         return
+    _phase(x, line, "the week's questions")
     try:
         said = x.question(line["close_ms"] + QUESTION_UNTIL_MS)
         if said and said.get("asked") != "not monday 08:04:30":
@@ -232,6 +254,7 @@ def _review(root, x: Inputs, events: list, line: dict) -> None:
     close, PO-REQ-101); a review that fails is a note, never a failed run. Shown to no one (PO-REQ-100)."""
     if x.review is None or not events:
         return
+    _phase(x, line, f"review of {len(events)} events")
     t0 = x.now()
     try:
         line["reviewed"] = len(store.write_typical(root, x.review(events)))

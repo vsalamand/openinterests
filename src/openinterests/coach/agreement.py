@@ -38,8 +38,8 @@ def shares(events, lines, start_ms: int, end_ms: int, catalogue) -> dict:
     lines; `catalogue` gives the facts' order and titles (the tie between two facts, the line's title)."""
     from openinterests.coach import week
     by = {(x.get("event_id"), x.get("side")): x for x in lines}
-    kinds = {k: {"orders": 0, "no_order": 0, "reviewed": 0, "not_reviewed": 0, "would_show": 0, "facts": {}}
-             for k in KINDS}
+    kinds = {k: {"orders": 0, "no_order": 0, "reviewed": 0, "not_reviewed": 0, "would_show": 0, "facts": {},
+                 "unread": Counter()} for k in KINDS}
     doc = {"v": V, "start_ms": int(start_ms), "end_ms": int(end_ms), "events": 0, "orders": 0, "no_order": 0,
            "reviewed": 0, "not_reviewed": 0, "would_show": 0, "kinds": kinds, "disagreements": [], "top": None}
     on: Counter = Counter()
@@ -58,12 +58,18 @@ def shares(events, lines, start_ms: int, end_ms: int, catalogue) -> dict:
                 continue
             doc["orders"] += 1
             k["orders"] += 1
-            if x is None or skipped is not None:
+            #: THE FACTS IT DID NOT READ (a series past the review's bound, adversarial review of #1801): A REVIEW THAT
+            #: SHOWED NOTHING WITH ONE OF THEM UNREAD IS NOT REVIEWED — nothing says the unread fact would not have shown
+            #: a row; one that showed a row is reviewed, the rows it showed read; each fact's shares only over the
+            #: reviews that read it
+            unread = {f["id"] for f in (x or {}).get("facts") or () if f.get("unread")}
+            if x is None or skipped is not None or (unread and not x.get("flagged")):
                 unreviewed = True
                 k["not_reviewed"] += 1
                 continue
             doc["reviewed"] += 1
             k["reviewed"] += 1
+            k["unread"].update(unread)
             shown = [r["id"] for r in x.get("shown") or () if r.get("colour") in FLAGS]
             for fid in {f["id"] for f in x.get("facts") or () if f.get("fired")}:
                 k["facts"].setdefault(fid, {"fired": 0, "shown": 0})["fired"] += 1
@@ -79,8 +85,9 @@ def shares(events, lines, start_ms: int, end_ms: int, catalogue) -> dict:
         doc["not_reviewed"] += unreviewed
         on.update(showed)
     for k in kinds.values():
-        k["facts"] = {fid: dict(f, fired_share=_share(f["fired"], k["reviewed"]),
-                                shown_share=_share(f["shown"], k["reviewed"]))
+        unread = k.pop("unread")
+        k["facts"] = {fid: dict(f, fired_share=_share(f["fired"], k["reviewed"] - unread[fid]),
+                                shown_share=_share(f["shown"], k["reviewed"] - unread[fid]))
                       for fid, f in sorted(k["facts"].items())}
     if on:
         order = {fid: i for i, fid in enumerate(catalogue.ids)}

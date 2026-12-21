@@ -373,6 +373,27 @@ def test_a_fact_without_a_former_line_and_its_values_missing_is_not_asked_that_w
     assert q.due([whole], q.asked(tmp_path), {"decisions": {}}, "2027-W10") == [whole]
 
 
+def test_i2_s_band_is_asked_in_its_colour_from_spotting_s_run(tmp_path):
+    """I2 asked by its band (`I2:red@intraday`): the run's colour that band's (red, « Keep red »), never the row's."""
+    from openinterests.coach import person
+    from openinterests.spotting import send as sd
+    from tests.test_coach_question import DAY, MONDAY, Telegram, _script, _week
+    values, extra, lines = SPEC[("I2", "intraday")]
+    p = dict(_proposal("I2", "intraday", _last("I2", "intraday", values, extra), kind="to trace"),
+             unit="I2:red@intraday")
+    folder = tmp_path / "testnet" / "coach" / person.read()["person"]
+    _week(folder, MONDAY, [p])
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_NETWORK": "testnet", sd.OPERATOR_ENV: "0x" + "ab" * 20,
+           sd.TOKEN_ENV: "123:abc", sd.CHAT_ENV: "4242"}
+    tg = Telegram()
+    assert _script().main(env, ["--ask-now"], clock=lambda: (MONDAY + DAY) / 1000, call=tg) == 0
+    [(method, body)] = tg.calls
+    assert q.plain(body["text"]).split("\n")[:5] == ["Review · Stop likely hit", "",
+                                                    "Your last: SOL long, Feb 25, −1.0R", *lines]
+    assert [b["text"] for b in body["reply_markup"]["inline_keyboard"][0]] == ["Hide", "Keep red"]
+    assert q.asked(folder)[-1]["colour"] == "red"
+
+
 # -- the record and the night ---------------------------------------------------------------------------------------
 
 def _fired_rows():

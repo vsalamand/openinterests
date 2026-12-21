@@ -35,6 +35,19 @@ ORIGINS = {"mainnet": "https://app.openinterests.trade", "testnet": "https://tes
 STATUS, WATCHED = "coinbase/trades/status.json", "coinbase/trades/watched.json"
 #: THE DAILY CANDLES THE KEY LEVELS NEED: the month before the current one, from its first day
 DAILY_DAYS = 70
+#: THE REVIEW'S BOUNDS (incident of 2026-12-21: from 02:04 to 04:15, three runs held until systemd's stop at :15 by the
+#: review's whole read of 5m candles, weight 88, that never found room under the background's ceiling of 192 while
+#: Markets' pass read 130 to 190 a minute; the run printed nothing): a read waits REVIEW_WAIT_S at most for its room,
+#: none starts REVIEW_UNTIL_MS after the close; its series is then « not read » and the review ends well before :15
+REVIEW_WAIT_S, REVIEW_UNTIL_MS = 30, 11 * 60_000
+#: ONE PAGE OF BINANCE OR DERIBIT IN THE REVIEW: a public page of 60 kB answers in under a second (Mainnet, 2026-12-21:
+#: 0.5 to 0.7 s); the decisions service keeps `outside.TIMEOUT_S`
+REVIEW_OUTSIDE_TIMEOUT_S = 10
+#: THE RUN'S OWN READS (adversarial review of #1801): the detection's and the readings' reads wait RUN_WAIT_S at most
+#: for their room and none starts RUN_UNTIL_MS after the close — a market skipped is unread, judged at the next run (its
+#: events then dropped late), the reads skipped kept on the run's line (`late_reads`); the day counters read before a
+#: message wait until COUNTERS_UNTIL_MS at most (their read then unread). Every send leaves by :15 (`send.WINDOW_MS`)
+RUN_WAIT_S, RUN_UNTIL_MS, COUNTERS_UNTIL_MS = 60, 9 * 60_000, 13 * 60_000
 
 
 def _inputs(root, environ, net: str, *, clock, sleep, call):
@@ -47,11 +60,40 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
     from openinterests.spotting import facts as sf, run as sr, send as sd
 
     now = lambda: int(clock() * 1000)                                       # noqa: E731
-    pacer = cd.pacer_for(root, "spotting", clock=clock, sleep=sleep)
-    count = {"tails": 0}
+    started = clock()
+
+    def say(words):
+        """ONE LINE A PHASE IN THE JOURNAL, its time since the run started; a line not written never stops the run."""
+        try:
+            print(f"spotting: {words} (+{clock() - started:.1f} s)", file=sys.stderr, flush=True)
+        except Exception:                               # noqa: BLE001 — the journal's pipe closed or full: the run goes on
+            pass
+    close_s = now() // H * H / 1000
+
+    class Late(cd.Unavailable):
+        """A read the run's own bounds skipped: unavailable to every reader of `cd.Unavailable`."""
+
+    def until(ms):
+        """A pacer's sleep that never carries past `close + ms`: refused, its read skipped."""
+        def bounded(s):
+            if clock() + s > close_s + ms / 1000:
+                raise Late("the run's time for reads is over")
+            sleep(s)
+        return bounded
+    pacer = cd.pacer_for(root, "spotting", clock=clock, sleep=until(RUN_UNTIL_MS), within=RUN_WAIT_S)
+    count = {"tails": 0, "late": []}
 
     def rest(coin, iv, start, end, **_k):
-        return cd.read(coin, iv, start, end, pacer=pacer)
+        try:
+            if clock() >= close_s + RUN_UNTIL_MS / 1000:
+                raise Late("the run's time for reads is over")
+            try:
+                return cd.read(coin, iv, start, end, pacer=pacer)
+            except cd.Deferred:
+                raise Late(f"no room in the background's minute within {RUN_WAIT_S} s") from None
+        except Late:
+            count["late"].append(f"{coin} {iv}")
+            raise
     shadow = candle_tails.shadowed(root, rest)
 
     def tails(coin, iv, start, end, **k):
@@ -115,6 +157,8 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
                "served_share": round(served / count["tails"], 3) if count["tails"] else None}
         if "pacer" in reviewing:
             got["review_weight"] = reviewing["pacer"].total
+        if count["late"]:
+            got["late_reads"] = list(count["late"])
         return got
     send = None
     base = environ.get("OI_PUBLIC_ORIGIN") or ORIGINS.get(net, "")
@@ -126,7 +170,7 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
                               gate=gate)
         #: S3: THE DAY COUNTERS READ BEFORE A CLOSE'S MESSAGE, AS « spotting-counters » (AD-9, AD-12)
         from openinterests.spotting import counters as ct
-        info, mark_00, _measures = ct.hyperliquid(root, net, clock=clock, sleep=sleep)
+        info, mark_00, _measures = ct.hyperliquid(root, net, clock=clock, sleep=until(COUNTERS_UNTIL_MS))
 
         def counters(address, folder):
             return ct.read(folder, address, now_ms=now(), info=info, mark_00=mark_00)
@@ -135,17 +179,20 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         here from the files the run and the facts pass keep, as the decisions service's worker reads them, but as
         « spotting » (its reader and its kept files' writer role) and with no capture after the close; on the
         catalogue of the followed account's person (the packaged one when the night wrote none). No map-cache, no
-        spent state written."""
+        spent state written. Its reads bounded (REVIEW_WAIT_S, REVIEW_UNTIL_MS): a series they miss is « not read »."""
         from openinterests.coach import person
         from openinterests.preorder import catalogue as cm, map as pmap, worker
         from openinterests.spotting import typical
-        reads = worker.Reads(root, clock=clock, sleep=sleep, who="spotting", not_after=True)
+        close = max(int(e["close_ms"]) for e in events)
+        reads = worker.Reads(root, clock=clock, sleep=sleep, who="spotting", not_after=True, within=REVIEW_WAIT_S,
+                             until=(close + REVIEW_UNTIL_MS) / 1000, timeout=REVIEW_OUTSIDE_TIMEOUT_S)
         reviewing["pacer"] = reads.pacer
         w = worker.Worker(root, reads=reads, clock=clock, sleep=sleep)
         address = sd.operator(root, environ, net)
         catalogue = cm.load(person_dir=person.folder(root, net, address) if address else None)
 
         def map_of(coin, close_ms):
+            say(f"review: the map of {coin}")
             return pmap.build(coin, close_ms, w.series(coin, close_ms))
         #: THE PREDICTED FUNDING AT THE EVENT'S CLOSE, its newest capture at or before it (design 2.5.0, AD-94)
         return typical.review_events(events, map_of, catalogue, now(), live_of=w.live)
@@ -159,7 +206,7 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         want=lambda coin: series.want(root, coin, now_ms=now()), watched=watched, measures=measures,
         now=now, sleep=sleep, send=send, chat=lambda address: sd.chat_of(root, address, environ, net),
         account_dir=lambda address: account_files.account_root(root, address, net), counters=counters,
-        review=review,
+        review=review, say=say,
         question=_question(root, environ, net, now=now, call=call, sleep=sleep) if send is not None else None), base
 
 
@@ -179,8 +226,11 @@ def _question(root, environ, net: str, *, now, call, sleep=time.sleep, force: bo
     folder = Path(root) / net / person.COACH / name
 
     def colour_of(unit):
+        #: I2 BY ITS BAND (`I2:amber@swing`): the band's colour in the person's version, its red band fixed
         fid, horizon = q.split(unit)
-        return (cm.load(person_dir=folder).row(fid, horizon) or {}).get("colour")
+        fid, _, band = fid.partition(":")
+        row = cm.load(person_dir=folder).row(fid, horizon) or {}
+        return (row.get("band_colours") or {}).get(band, band) if band else row.get("colour")
 
     def ask(until_ms=None):
         return q.ask(folder, now_ms=now(), chat=chat, base=base, colour_of=colour_of, force=force,
