@@ -48,6 +48,9 @@ REVIEW_OUTSIDE_TIMEOUT_S = 10
 #: events then dropped late), the reads skipped kept on the run's line (`late_reads`); the day counters read before a
 #: message wait until COUNTERS_UNTIL_MS at most (their read then unread). Every send leaves by :15 (`send.WINDOW_MS`)
 RUN_WAIT_S, RUN_UNTIL_MS, COUNTERS_UNTIL_MS = 60, 9 * 60_000, 13 * 60_000
+#: `--ask-now` REFUSED FROM A MINUTE BEFORE THE TIMER'S :04:30 TO SYSTEMD'S STOP AT :15 (TimeoutStartSec), each hour;
+#: outside, its questions stop at the next :03:30
+ASK_NOW_FROM_MS, ASK_NOW_TO_MS = (3 * 60 + 30) * 1000, 15 * 60_000
 
 
 def _inputs(root, environ, net: str, *, clock, sleep, call):
@@ -306,12 +309,21 @@ def main(environ=None, argv=None, *, clock=time.time, sleep=time.sleep, call=Non
                   file=sys.stderr)
             return 2
         from openinterests.spotting import store
+        #: NEVER IN THE HOURLY RUN'S WINDOW (adversarial review of #1792 c7225082): holding the run's lock when the
+        #: timer starts made the hourly run stop at once, its alerts skipped
+        now_ms = int(clock() * 1000)
+        into = now_ms % H
+        if ASK_NOW_FROM_MS <= into < ASK_NOW_TO_MS:
+            print("refused: inside the hourly spotting run's window (:03:30 to :15), try after :15", file=sys.stderr)
+            return 2
+        #: ITS LAST QUESTION LEAVES BEFORE THE NEXT RUN'S WINDOW OPENS
+        until_ms = now_ms - into + ASK_NOW_FROM_MS + (H if into >= ASK_NOW_FROM_MS else 0)
         #: UNDER THE RUN'S LOCK (adversarial review of d78c39e0): never beside an hourly run or another `--ask-now`
         with store.run_lock(root) as mine:
             if not mine:
                 print("refused: a spotting run is in progress", file=sys.stderr)
                 return 2
-            print(f"question: {json.dumps(ask(), sort_keys=True)}", flush=True)
+            print(f"question: {json.dumps(ask(until_ms), sort_keys=True)}", flush=True)
         return 0
     #: SYSTEMD'S STOP AT :15 (TimeoutStartSec) AS AN EXIT: the run's line is written in its `finally`
     import signal

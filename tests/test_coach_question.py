@@ -27,6 +27,8 @@ def _ms(*a) -> int:
 MONDAY = _ms(2027, 3, 1, 8, 4, 30)
 PRESS = _ms(2027, 3, 1, 8, 4, 50)
 SINCE = _ms(2026, 12, 18, 15)
+#: `--ask-now` OUTSIDE THE HOURLY RUN'S WINDOW (:03:30 to :15): the next day at 08:19:30
+ASK_NOW = MONDAY + DAY + 15 * 60_000
 BASE = "https://app.openinterests.trade"
 T5I = {"kind": "trace costs", "unit": "T5@intraday", "kept": "-0.35", "n1": 103, "n0": 17, "w1": 40, "w0": 9,
        "diff": "-0.70", "since_ms": SINCE}
@@ -207,11 +209,14 @@ def test_an_unreadable_decisions_file_or_no_week_file_asks_nothing(tmp_path):
     assert _ask(tmp_path, bot, MONDAY)["asked"].startswith("decisions unreadable") and bot.sent == []
 
 
-def test_spotting_s_run_asks_after_its_alerts_until_10_past_and_a_failure_never_fails_it(tmp_path):
-    """Adversarial review of d78c39e0: the close's events, state and alerts first; the questions stop at :10."""
+def test_spotting_s_run_asks_after_its_alerts_and_its_review_until_12_past_and_a_failure_never_fails_it(tmp_path):
+    """Adversarial review of d78c39e0: the close's events, state and alerts first; adversarial review of #1792
+    (c7225082), issue 4: the typical orders' review before the questions, which never eat its window; none sent at or
+    after :12."""
     from tests.test_spotting_run import CLOSE, MIN, _inputs
     from openinterests.spotting import run as sr
-    x, tg, _c = _inputs(tmp_path, at=CLOSE + 5 * MIN)
+    said = []
+    x, tg, _c = _inputs(tmp_path, at=CLOSE + 5 * MIN, say=said.append, review=lambda events: [])
     seen = {}
 
     def question(until_ms):
@@ -220,11 +225,52 @@ def test_spotting_s_run_asks_after_its_alerts_until_10_past_and_a_failure_never_
     x.question = question
     line = sr.run(tmp_path, x, net="mainnet", base=BASE)
     assert line["question"]["sent"] == 1 and line["sent"] == seen["alerts"] == 1
-    assert seen["until"] == CLOSE + 10 * MIN
+    assert seen["until"] == CLOSE + 12 * MIN
+    assert said[-3:] == ["sends", "review of 1 events", "the week's questions"]
     x, _tg, _c = _inputs(tmp_path, at=CLOSE + 65 * MIN)
     x.question = lambda until_ms: (_ for _ in ()).throw(KeyError("proposals"))
     line = sr.run(tmp_path, x, net="mainnet", base=BASE)
     assert "question" not in line and any(n.startswith("question failed: KeyError") for n in line["notes"])
+
+
+def test_a_review_that_ends_past_12_leaves_the_questions_to_the_next_hour(tmp_path):
+    from tests.test_spotting_run import CLOSE, MIN, _inputs
+    from openinterests.spotting import run as sr
+    x, _tg, clock = _inputs(tmp_path, at=CLOSE + 5 * MIN)
+    asked = []
+
+    def review(events):
+        clock["now"] = CLOSE + 12 * MIN
+        return []
+    x.review = review
+    x.question = lambda until_ms: asked.append(until_ms)
+    line = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert asked == [] and "question" not in line
+    assert "the week's questions left for the next hour" in line["notes"]
+
+
+def test_ask_now_is_refused_inside_the_hourly_run_s_window_and_stops_before_the_next(tmp_path, capsys):
+    """Adversarial review of #1792 (c7225082), issue 4: `--ask-now` holding the run's lock at :04:30 made the hourly run
+    stop at once (« another run in progress »), its alerts skipped. Refused from :03:30 to :15; outside, its questions
+    stop a minute before the next run."""
+    from openinterests.coach import person
+    from openinterests.spotting import send as sd
+    folder = tmp_path / "testnet" / "coach" / person.read()["person"]
+    _week(folder, MONDAY, [T5I, G10])
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_NETWORK": "testnet", sd.OPERATOR_ENV: "0x" + "ab" * 20,
+           sd.TOKEN_ENV: "123:abc", sd.CHAT_ENV: "4242"}
+    hour = (MONDAY + DAY) // H_ * H_
+    script, tg = _script(), Telegram()
+    for at in (hour + 3 * 60_000 + 30_000, hour + 4 * 60_000 + 30_000, hour + 14 * 60_000 + 59_000):
+        assert script.main(env, ["--ask-now"], clock=lambda: at / 1000, call=tg) == 2 and tg.calls == []
+    assert "the hourly spotting run's window" in capsys.readouterr().err
+    #: AT :03:29.2, ONE QUESTION A SECOND: the first leaves, the second would leave at :03:30.2, left
+    clock = {"ms": hour + 3 * 60_000 + 29_200}
+
+    def sleep(s):
+        clock["ms"] += int(s * 1000)
+    assert script.main(env, ["--ask-now"], clock=lambda: clock["ms"] / 1000, sleep=sleep, call=tg) == 0
+    assert len(tg.calls) == 1 and '"left": 1' in capsys.readouterr().out
 
 
 def test_the_questions_stop_at_their_deadline_one_a_second(tmp_path):
@@ -271,9 +317,9 @@ def test_ask_now_sends_the_week_s_questions_on_testnet_and_testnet_s_hourly_run_
     #: UNDER THE RUN'S LOCK: refused while a run holds it
     from openinterests.spotting import store
     with store.run_lock(tmp_path) as mine:
-        assert mine and script.main(env, ["--ask-now"], clock=lambda: (MONDAY + DAY) / 1000, call=tg) == 2
+        assert mine and script.main(env, ["--ask-now"], clock=lambda: ASK_NOW / 1000, call=tg) == 2
     assert tg.calls == []
-    assert script.main(env, ["--ask-now"], clock=lambda: (MONDAY + DAY) / 1000, call=tg) == 0
+    assert script.main(env, ["--ask-now"], clock=lambda: ASK_NOW / 1000, call=tg) == 0
     assert [(m, p["text"]) for m, p in tg.calls] == [("sendMessage", ASK_T5)]
     assert '"sent": 1' in capsys.readouterr().out
     #: TESTNET'S HOURLY RUN: no question (it sends nothing)

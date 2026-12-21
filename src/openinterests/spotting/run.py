@@ -225,19 +225,25 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
         line["sending"] = "not configured"
     else:
         line["sending"] = "off: this network detects and logs only"
-    _question(x, line)
+    #: THE TYPICAL ORDERS' REVIEW BEFORE THE WEEK'S QUESTIONS (adversarial review of #1792 c7225082): the questions never
+    #: eat its window, and have their own bound
     _review(root, x, now_events, line)
+    _question(x, line)
 
 
-#: THE WEEK'S QUESTIONS STOP HERE, past the close (adversarial review of d78c39e0): the run's events, state and alerts are
-#: written before them, and its last calls leave well before systemd's stop at :15; the rest is asked at the next hour
-QUESTION_UNTIL_MS = 10 * 60_000
+#: THE WEEK'S QUESTIONS STOP HERE, past the close (adversarial review of d78c39e0): the run's events, state, alerts and
+#: typical orders' review come before them; none starts at or after :12 (adversarial review of #1792 c7225082), its
+#: last call leaving well before systemd's stop at :15; the rest is asked at the next hour
+QUESTION_UNTIL_MS = 12 * 60_000
 
 
 def _question(x: Inputs, line: dict) -> None:
-    """THE WEEK'S QUESTIONS (S5, design 2.6.0, AD-108), AFTER THE CLOSE'S ALERTS: a failure is a note, never a failed
-    run."""
+    """THE WEEK'S QUESTIONS (S5, design 2.6.0, AD-108), AFTER THE CLOSE'S ALERTS AND ITS REVIEW: a failure is a note,
+    never a failed run; none past their bound."""
     if x.question is None:
+        return
+    if x.now() >= line["close_ms"] + QUESTION_UNTIL_MS:
+        x.notes.append("the week's questions left for the next hour")
         return
     _phase(x, line, "the week's questions")
     try:

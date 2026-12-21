@@ -411,7 +411,7 @@ def test_an_older_night_s_i2_band_proposal_is_never_sent_from_spotting_s_run(tmp
     """A week file written before the fix (an `I2:red@intraday` proposal): spotting's run sends nothing for it."""
     from openinterests.coach import person
     from openinterests.spotting import send as sd
-    from tests.test_coach_question import DAY, MONDAY, Telegram, _script, _week
+    from tests.test_coach_question import ASK_NOW, MONDAY, Telegram, _script, _week
     values, extra, _lines = SPEC[("I2", "intraday")]
     p = dict(_proposal("I2", "intraday", _last("I2", "intraday", values, extra), kind="to trace"),
              unit="I2:red@intraday")
@@ -420,7 +420,7 @@ def test_an_older_night_s_i2_band_proposal_is_never_sent_from_spotting_s_run(tmp
     env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_NETWORK": "testnet", sd.OPERATOR_ENV: "0x" + "ab" * 20,
            sd.TOKEN_ENV: "123:abc", sd.CHAT_ENV: "4242"}
     tg = Telegram()
-    assert _script().main(env, ["--ask-now"], clock=lambda: (MONDAY + DAY) / 1000, call=tg) == 0
+    assert _script().main(env, ["--ask-now"], clock=lambda: ASK_NOW / 1000, call=tg) == 0
     assert tg.calls == [] and q.asked(folder) == []
 
 
