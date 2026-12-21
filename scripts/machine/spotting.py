@@ -39,6 +39,14 @@ DAILY_DAYS = 70
 #: Markets' pass read 130 to 190 a minute; the run printed nothing): a read waits REVIEW_WAIT_S at most for its room,
 #: none starts REVIEW_UNTIL_MS after the close; its series is then « not read » and the review ends well before :15
 REVIEW_WAIT_S, REVIEW_UNTIL_MS = 30, 11 * 60_000
+#: ONE PAGE OF BINANCE OR DERIBIT IN THE REVIEW: a public page of 60 kB answers in under a second (Mainnet, 2026-12-21:
+#: 0.5 to 0.7 s); the decisions service keeps `outside.TIMEOUT_S`
+REVIEW_OUTSIDE_TIMEOUT_S = 10
+#: THE RUN'S OWN READS (adversarial review of #1801): the detection's and the readings' reads wait RUN_WAIT_S at most
+#: for their room and none starts RUN_UNTIL_MS after the close — a market skipped is unread, judged at the next run (its
+#: events then dropped late), the reads skipped kept on the run's line (`late_reads`); the day counters read before a
+#: message wait until COUNTERS_UNTIL_MS at most (their read then unread). Every send leaves by :15 (`send.WINDOW_MS`)
+RUN_WAIT_S, RUN_UNTIL_MS, COUNTERS_UNTIL_MS = 60, 9 * 60_000, 13 * 60_000
 
 
 def _inputs(root, environ, net: str, *, clock, sleep, call):
@@ -54,13 +62,37 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
     started = clock()
 
     def say(words):
-        """ONE LINE A PHASE IN THE JOURNAL, its time since the run started."""
-        print(f"spotting: {words} (+{clock() - started:.1f} s)", file=sys.stderr, flush=True)
-    pacer = cd.pacer_for(root, "spotting", clock=clock, sleep=sleep)
-    count = {"tails": 0}
+        """ONE LINE A PHASE IN THE JOURNAL, its time since the run started; a line not written never stops the run."""
+        try:
+            print(f"spotting: {words} (+{clock() - started:.1f} s)", file=sys.stderr, flush=True)
+        except Exception:                               # noqa: BLE001 — the journal's pipe closed or full: the run goes on
+            pass
+    close_s = now() // H * H / 1000
+
+    class Late(cd.Unavailable):
+        """A read the run's own bounds skipped: unavailable to every reader of `cd.Unavailable`."""
+
+    def until(ms):
+        """A pacer's sleep that never carries past `close + ms`: refused, its read skipped."""
+        def bounded(s):
+            if clock() + s > close_s + ms / 1000:
+                raise Late("the run's time for reads is over")
+            sleep(s)
+        return bounded
+    pacer = cd.pacer_for(root, "spotting", clock=clock, sleep=until(RUN_UNTIL_MS), within=RUN_WAIT_S)
+    count = {"tails": 0, "late": []}
 
     def rest(coin, iv, start, end, **_k):
-        return cd.read(coin, iv, start, end, pacer=pacer)
+        try:
+            if clock() >= close_s + RUN_UNTIL_MS / 1000:
+                raise Late("the run's time for reads is over")
+            try:
+                return cd.read(coin, iv, start, end, pacer=pacer)
+            except cd.Deferred:
+                raise Late(f"no room in the background's minute within {RUN_WAIT_S} s") from None
+        except Late:
+            count["late"].append(f"{coin} {iv}")
+            raise
     shadow = candle_tails.shadowed(root, rest)
 
     def tails(coin, iv, start, end, **k):
@@ -124,6 +156,8 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
                "served_share": round(served / count["tails"], 3) if count["tails"] else None}
         if "pacer" in reviewing:
             got["review_weight"] = reviewing["pacer"].total
+        if count["late"]:
+            got["late_reads"] = list(count["late"])
         return got
     send = None
     base = environ.get("OI_PUBLIC_ORIGIN") or ORIGINS.get(net, "")
@@ -135,7 +169,7 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
                               gate=gate)
         #: S3: THE DAY COUNTERS READ BEFORE A CLOSE'S MESSAGE, AS « spotting-counters » (AD-9, AD-12)
         from openinterests.spotting import counters as ct
-        info, mark_00, _measures = ct.hyperliquid(root, net, clock=clock, sleep=sleep)
+        info, mark_00, _measures = ct.hyperliquid(root, net, clock=clock, sleep=until(COUNTERS_UNTIL_MS))
 
         def counters(address, folder):
             return ct.read(folder, address, now_ms=now(), info=info, mark_00=mark_00)
@@ -150,7 +184,7 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
         from openinterests.spotting import typical
         close = max(int(e["close_ms"]) for e in events)
         reads = worker.Reads(root, clock=clock, sleep=sleep, who="spotting", not_after=True, within=REVIEW_WAIT_S,
-                             until=(close + REVIEW_UNTIL_MS) / 1000)
+                             until=(close + REVIEW_UNTIL_MS) / 1000, timeout=REVIEW_OUTSIDE_TIMEOUT_S)
         reviewing["pacer"] = reads.pacer
         w = worker.Worker(root, reads=reads, clock=clock, sleep=sleep)
         address = sd.operator(root, environ, net)

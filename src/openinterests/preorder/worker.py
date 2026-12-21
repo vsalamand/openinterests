@@ -123,15 +123,18 @@ class Reads:
     `within` and `until` (spotting's run, incident of 2026-12-21: three runs held 10 minutes by a review whose 5m read,
     weight 88, never found room under the background's ceiling while Markets' pass read 130 to 190 a minute): a
     Hyperliquid read waits `within` seconds at most for its room (`cd.Deferred` past it), and no read outside the files
-    starts once the clock reaches `until`; either way that series is « not read », never a wait without end. None, the
-    decisions service's worker: as before."""
+    starts once the clock reaches `until`; either way that series is « not read », never a wait without end — a read
+    refused by `until` never recorded as Binance's or Deribit's failure (`outside.Refused`). `timeout`: one outside
+    page's socket timeout (`outside.TIMEOUT_S` when None). All None, the decisions service's worker: as before."""
 
     def __init__(self, root, *, clock=time.time, sleep=time.sleep, post=None, who: str = WHO,
-                 not_after: bool = False, get=None, within: "float | None" = None, until: "float | None" = None):
+                 not_after: bool = False, get=None, within: "float | None" = None, until: "float | None" = None,
+                 timeout: "float | None" = None):
         from openinterests.market import candle_tails, candles as cd, daily_cache
         from openinterests.market.kept_candles import composing
         #: S7'S READS OUTSIDE HYPERLIQUID (Binance's ratio, Deribit's DVOL): `outside`'s GET, a double in tests
         self._get = get
+        self.timeout = timeout
         self.root = Path(root)
         self.who, self.not_after = who, not_after
         self._clock, self.until = clock, until
@@ -167,13 +170,20 @@ class Reads:
         return str(exc)
 
     def _outside_get(self):
-        """`outside`'s GET (a double in tests), refused once `until` is reached: the kept file then stands."""
+        """`outside`'s GET (a double in tests) at this reader's timeout, refused once `until` is reached: the kept file
+        then stands as it is, nothing recorded (`outside.Refused`)."""
         from openinterests.preorder import outside
-        get = self._get if self._get is not None else outside._get
+        if self._get is not None:
+            get = self._get
+        elif self.timeout is not None:
+            def get(url):
+                return outside._get(url, timeout=self.timeout)
+        else:
+            get = outside._get
 
         def bounded(url):
             if self._past():
-                raise TimeoutError("the review's time is over")
+                raise outside.Refused("the review's time is over")
             return get(url)
         return bounded
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
+import pytest
+
 from openinterests.preorder import catalogue as cm
 from openinterests.preorder import facts as fx
 from openinterests.preorder import map as pm
@@ -179,10 +181,10 @@ class _Held(BaseException):
 def _review_world(tmp_path, monkeypatch):
     """xyz:GOLD and BTC's 1h, 4h and Daily kept current by spotting's run and Markets' pass, their 5m and 15m never kept
     (Mainnet on 2026-12-21: no `markets-facts/candles/5m`); Hyperliquid a double that answers, Binance refused."""
+    from openinterests.data import http
     from openinterests.market import candles as cd, kept_candles
-    from openinterests.preorder import outside
     from openinterests.spotting import send as sd
-    from tests.test_preorder_worker import Venue, _keep, _outside
+    from tests.test_preorder_worker import Venue, _keep
     from tests.test_spotting_run import _script
     monkeypatch.setenv("OI_NETWORK", "mainnet")
     truth = _keep(tmp_path, ("xyz:GOLD", "BTC"), hours_behind=0)
@@ -191,7 +193,12 @@ def _review_world(tmp_path, monkeypatch):
     venue, gets = Venue(truth), []
     real = cd.read
     monkeypatch.setattr(cd, "read", lambda *a, post=None, **k: real(*a, post=venue, **k))
-    monkeypatch.setattr(outside, "_get", lambda url: gets.append(url) or _outside(url))
+
+    def refused(url, headers=None, timeout=25):
+        """Binance's and Deribit's GET: each asked with its timeout, refused."""
+        gets.append((url.split("?")[0], timeout))
+        raise http.HttpError("no outside read in this test")
+    monkeypatch.setattr(http, "get_json", refused)
     env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_NETWORK": "testnet", sd.OPERATOR_ENV: "0x" + "ab" * 20}
     script = _script()
     last = truth[("xyz:GOLD", "1h")][-1]
@@ -216,7 +223,7 @@ def test_a_review_whose_reads_find_no_room_ends_within_its_bound_its_profile_not
     review ends, the event's typical order reviewed, its profile « not read »."""
     from tests.test_preorder_worker import Clock, NOW
     clock = Clock(NOW)
-    script, env, e, venue, _gets = _review_world(tmp_path, monkeypatch)
+    script, env, e, venue, gets = _review_world(tmp_path, monkeypatch)
     stop = (MAP_CLOSE + 15 * 60_000) / 1000
 
     def sleep(s):
@@ -234,11 +241,16 @@ def test_a_review_whose_reads_find_no_room_ends_within_its_bound_its_profile_not
     assert line["inputs"][pm.CANDLES]["state"] == "read"
     #: NOTHING WRITTEN BEYOND THE CEILING: the fine candles never asked of Hyperliquid
     assert venue.calls == [] and x.measures()["review_weight"] == 0
+    #: BINANCE'S PAGE AT THE REVIEW'S OWN TIMEOUT, 10 s (adversarial review of #1801: the decisions service keeps 25 s)
+    assert gets == [("https://fapi.binance.com/futures/data/globalLongShortAccountRatio",
+                     script.REVIEW_OUTSIDE_TIMEOUT_S)]
 
 
-def test_a_review_past_its_time_starts_no_read_outside_the_files(tmp_path, monkeypatch):
+def test_a_review_past_its_time_starts_no_read_outside_the_files_and_records_no_failure(tmp_path, monkeypatch):
     """No read starts REVIEW_UNTIL_MS after the close (11 minutes): Hyperliquid and Binance are not asked, their series
-    « not read », the review ends at once — whatever the room."""
+    « not read », the review ends at once — whatever the room. ITS OWN REFUSAL IS NEVER BINANCE'S FAILURE (adversarial
+    review of #1801): nothing recorded, the decisions service's worker reads that close's ratio before a real order."""
+    from openinterests.preorder import worker
     from tests.test_preorder_worker import Clock
     script, env, e, venue, gets = _review_world(tmp_path, monkeypatch)
     clock = Clock(MAP_CLOSE + script.REVIEW_UNTIL_MS)
@@ -249,6 +261,59 @@ def test_a_review_past_its_time_starts_no_read_outside_the_files(tmp_path, monke
     assert line["inputs"][pm.PROFILE]["state"] == pm.NOT_READ
     assert line["inputs"][pm.PROFILE]["why"].endswith("candles not read: the review's time is over")
     assert line["inputs"][pm.CANDLES]["state"] == "read" and line["order"] is not None
+    assert not (tmp_path / "preorder" / "outside").exists()
+    worker.Reads(tmp_path).ratio("xyz:GOLD", MAP_CLOSE)
+    assert gets == [("https://fapi.binance.com/futures/data/globalLongShortAccountRatio", 25)]
+
+
+def test_the_run_s_own_reads_find_no_room_the_market_unread_its_read_kept_late(tmp_path, monkeypatch):
+    """ADVERSARIAL REVIEW OF #1801: the detection's reads waited without end too. Now a read waits RUN_WAIT_S at most
+    and none starts RUN_UNTIL_MS after the close: the market unread (judged at the next run, its events dropped late),
+    the read kept on the run's line; the run always ends before systemd's stop."""
+    from openinterests.market import kept_candles
+    from openinterests.spotting import run as sr
+    from tests.test_preorder_worker import Clock, NOW, _keep
+    script, env, _e, venue, _gets = _review_world(tmp_path, monkeypatch)
+    _keep(tmp_path, ("xyz:CRCL",), hours_behind=1)
+    clock = Clock(NOW)
+    stop = (MAP_CLOSE + 15 * 60_000) / 1000
+
+    def sleep(s):
+        clock.sleep(s)
+        if clock() > stop:
+            raise _Held(f"held {clock() - NOW / 1000:.0f} s, past systemd's stop at :15")
+        _busy(tmp_path / "reads", clock())
+    x, _base = script._inputs(tmp_path, env, "testnet", clock=clock, sleep=sleep, call=None)
+    _busy(tmp_path / "reads", clock())
+    with pytest.raises(sr.Unread, match=f"^no room in the background's minute within {script.RUN_WAIT_S} s$"):
+        x.candles("xyz:CRCL")
+    assert clock() - NOW / 1000 <= script.RUN_WAIT_S + 1 and venue.calls == []
+    assert x.measures()["late_reads"] == ["xyz:CRCL 1h"]
+    #: PAST ITS TIME, NOT EVEN ASKED
+    late = Clock(MAP_CLOSE + script.RUN_UNTIL_MS)
+    y, _base = script._inputs(tmp_path, env, "testnet", clock=late, sleep=late.sleep, call=None)
+    with pytest.raises(sr.Unread, match="^the run's time for reads is over$"):
+        y.candles("xyz:CRCL")
+    assert venue.calls == [] and y.measures()["late_reads"] == ["xyz:CRCL 1h"]
+    assert kept_candles.stored(tmp_path, "xyz:CRCL", "1h")[-1]["t"] < MAP_CLOSE - H
+
+
+def test_a_phase_line_not_written_never_stops_the_run(tmp_path, monkeypatch):
+    """The journal's pipe closed: `say` writes nothing and the run goes on (adversarial review of #1801)."""
+    import sys
+
+    class Closed:
+        def write(self, _s):
+            raise BrokenPipeError("the journal's pipe is closed")
+
+        def flush(self):
+            raise BrokenPipeError("the journal's pipe is closed")
+    from tests.test_preorder_worker import Clock
+    script, env, _e, _venue, _gets = _review_world(tmp_path, monkeypatch)
+    clock = Clock(MAP_CLOSE + 300_000)
+    x, _base = script._inputs(tmp_path, env, "testnet", clock=clock, sleep=clock.sleep, call=None)
+    monkeypatch.setattr(sys, "stderr", Closed())
+    assert x.say("review of 1 events") is None
 
 
 def test_at24_the_open_interest_and_the_premium_never_read_a_capture_after_the_close(tmp_path):
