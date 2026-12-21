@@ -537,6 +537,27 @@ def test_a_replayed_original_is_never_his_last_trade():
     assert "fx.lasts(acc[\"rows\"], combined=combined)" in inspect.getsource(night.person_pass)
 
 
+def test_his_last_trade_comes_from_an_account_whose_insights_pass_is_complete_only(tmp_path, monkeypatch):
+    """Adversarial review of #1792 (c7225082): an account whose pass read part of it (its rows old or none) never
+    gives « Your last »; a complete one does."""
+    from openinterests.coach import night
+    seen = {}
+
+    def next_version(*a, lasts=None, **k):
+        seen["lasts"] = lasts
+        return None, []
+    monkeypatch.setattr(versions, "next_version", next_version)
+    monkeypatch.setattr(night, "files", lambda *a, **k: [])
+
+    def acc(status, rows):
+        return {"rows": rows, "profiles": None, "lines": [], "entries": [], "said": {"insights": status}}
+    accounts = {"0xa": acc("complete", [_row(CLOSED)]),
+                "0xb": acc("pass partial", [_row(CLOSED + 86_400_000, coin="ETH")])}
+    night.person_pass(tmp_path, accounts, now_ms=CLOSED + 2 * 86_400_000, read=None,
+                      readers_of=lambda *a: ((lambda *x: []), (lambda *x: [])))
+    assert seen["lasts"]["D1@swing"]["coin"] == "SOL"
+
+
 def test_the_night_s_proposal_carries_his_last_trade():
     doc = cm.load().doc
     effects = {"D1@swing": {"kept": D("0.3"), "diff": D("0.5"), "n": D(10), "n1": 40, "n0": 20, "w1": 20, "w0": 9,

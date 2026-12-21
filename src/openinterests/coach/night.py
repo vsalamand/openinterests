@@ -224,8 +224,10 @@ def person_pass(person_dir, accounts: dict, *, now_ms: int, read, readers_of=Non
     #: A SIMPLE FACT COUNTED APART FROM ITS COMBINED FACT (technical design 2.6.0, AD-106): the packaged version's rule
     combined = cm.load().combined
     for address, acc in accounts.items():
-        #: EACH UNIT'S LAST REAL TRADE (the week's question's « Your last »), never a replayed original
-        last_of[address] = fx.lasts(acc["rows"], combined=combined)
+        #: EACH UNIT'S LAST REAL TRADE (the week's question's « Your last »), never a replayed original; from a COMPLETE
+        #: pass only, its rows else old or none (adversarial review of #1792 c7225082)
+        if acc["said"].get("insights") == "complete":
+            last_of[address] = fx.lasts(acc["rows"], combined=combined)
         mine = fx.samples(acc["rows"], outcomes.effect_replays(everything, address), combined=combined)
         kept_samples += mine
         per[address] = fx.observe(mine)

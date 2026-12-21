@@ -333,7 +333,10 @@ def test_markup_removes_a_keyboard_by_edit_message_reply_markup():
     from openinterests.spotting import send as sd
     tg = Telegram()
     sd.markup("123:abc", 4242, 101, None, call=tg)
-    assert tg.calls == [("editMessageReplyMarkup", {"chat_id": 4242, "message_id": 101})]
+    #: AN EMPTY KEYBOARD, NEVER THE FIELD LEFT OUT (adversarial review of #1792 c7225082): the Bot API documents
+    #: `reply_markup` as optional without saying its absence removes one, and `TransportTelegram` found it changes nothing
+    assert tg.calls == [("editMessageReplyMarkup", {"chat_id": 4242, "message_id": 101,
+                                                    "reply_markup": {"inline_keyboard": []}})]
 
 
 # -- the journal -------------------------------------------------------------------------------------------------------

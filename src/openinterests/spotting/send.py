@@ -120,10 +120,11 @@ def call(token: str, payload: dict, *, timeout: float = TIMEOUT_S, opener=urllib
 
 def markup(token: str, chat: int, message_id: int, reply_markup: "dict | None", *, call=call):
     """`editMessageReplyMarkup`: a message's keyboard replaced, or removed when `reply_markup` is None (the week's
-    question asked again removes the old one's answers, technical design 2.6.0, AD-108)."""
-    body = {"chat_id": chat, "message_id": message_id}
-    if reply_markup is not None:
-        body["reply_markup"] = reply_markup
+    question asked again removes the old one's answers, technical design 2.6.0, AD-108) — by an EMPTY keyboard, never
+    the field left out: the Bot API does not say its absence removes one, and `TransportTelegram` found it changes
+    nothing (adversarial review of #1792 c7225082)."""
+    body = {"chat_id": chat, "message_id": message_id,
+            "reply_markup": reply_markup if reply_markup is not None else {"inline_keyboard": []}}
     return call(token, body, method="editMessageReplyMarkup")
 
 
