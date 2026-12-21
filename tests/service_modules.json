@@ -240,7 +240,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/admin.py"
@@ -486,7 +488,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/momentum_unit_alert.py"
@@ -728,7 +732,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/approval.py"
@@ -980,7 +986,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/disk_watch.py"
@@ -1251,7 +1259,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/hypotheses_admin.py"
@@ -1496,7 +1506,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/hypotheses_pass.py"
@@ -1738,7 +1750,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/markets_facts.py"
@@ -1983,7 +1997,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/markets_ws_shadow.py"
@@ -2228,7 +2244,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/momentum_capture.py"
@@ -2473,7 +2491,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/momentum_charts.py"
@@ -2720,7 +2740,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/momentum_follow.py"
@@ -2963,7 +2985,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/momentum_trader.py"
@@ -3210,7 +3234,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/momentum_trader_watch.py"
@@ -3455,7 +3481,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/live.py",
    "spotting/store.py",
+   "spotting/texts.py",
    "spotting/typical.py"
   ],
   "scripts": [
@@ -3702,7 +3730,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/outside_watch.py"
@@ -3959,7 +3989,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/paper.py"
@@ -4205,7 +4237,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/recommendations_notify.py"
@@ -4470,7 +4504,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/spot_trades.py"
@@ -4715,6 +4751,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/live.py",
    "spotting/quiet.py",
    "spotting/send.py",
    "spotting/store.py",
@@ -4964,6 +5001,7 @@
    "spotting/detect.py",
    "spotting/facts.py",
    "spotting/limits.py",
+   "spotting/live.py",
    "spotting/quiet.py",
    "spotting/run.py",
    "spotting/send.py",
@@ -5215,7 +5253,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/strategies_engine.py"
@@ -5461,7 +5501,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/strategies_engine.py"
@@ -5716,7 +5758,9 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
-   "spotting/store.py"
+   "spotting/live.py",
+   "spotting/store.py",
+   "spotting/texts.py"
   ],
   "scripts": [
    "scripts/machine/strategy_editor.py"
