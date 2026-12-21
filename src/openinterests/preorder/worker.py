@@ -51,6 +51,14 @@ OI_BEFORE_MS = {"1h": H, "4h": 4 * H, "24h": DAY}
 PREDICTED_WITHIN_MS = 10 * 60_000
 
 
+def reads_profiles() -> bool:
+    """WHETHER THE PACKAGED CATALOGUE VERSION READS THE PROFILES (design 2.8.0, AD-111: `reads.profiles`, as
+    `reads.predicted_funding`): the fine candles are read only then; a person's version is built on the packaged one
+    and reads what it reads."""
+    from openinterests.preorder import catalogue
+    return catalogue.load().reads("profiles")
+
+
 def nearest_capture(root, target_ms: int, *, not_after: bool = False) -> "dict | None":
     """THE ONE CAPTURE NEAREST `target_ms` within ±10 minutes (`capture.ADMITTED_MS`; the earlier at equal distance),
     the times compared before any line is decoded — one decode. `not_after` (design 2.4.0, AD-87: a spotted event's
@@ -438,7 +446,10 @@ class Worker:
         events = self.reads.spotting_events(coin, close_ms)
         if events is None:
             events = own_events(self.root, coin, close_ms, hours, daily)
-        return {"1h": hours, "4h": four, "1d": daily, "events": events,
+        #: S6'S FINE CANDLES (design 2.8.0, AD-111), only for a packaged version that reads the profiles
+        fine = {interval: self.reads.candles(coin, interval, now_ms) for interval in pmap.FINE} if reads_profiles() \
+            else None
+        return {"1h": hours, "4h": four, "1d": daily, "events": events, "fine": fine,
                 "funding": self.reads.funding(coin, close_ms),
                 "btc": None if coin == "BTC" else self._btc_series(close_ms, now_ms),
                 "sessions": self.reads.sessions(coin, now_ms),

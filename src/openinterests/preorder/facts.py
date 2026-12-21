@@ -11,6 +11,7 @@ the levels are the map's, a level firing in one fact never fires in a later one 
 catalogue's, filled (`catalogue.words`)."""
 from __future__ import annotations
 
+import statistics
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 
 from openinterests.account import profiles
@@ -67,6 +68,14 @@ def price_text(x) -> str:
     x = D(str(x))
     q = D(1).scaleb(-price_decimals(x))
     return f"${x.quantize(q, rounding=ROUND_HALF_UP):,}"
+
+
+def range_text(x) -> str:
+    """A range's end as I6 writes it (design 2.8.0, AD-113: the catalogue's « $658 to $664 today »): `price_text`, its
+    trailing zeros dropped, so two prices and their session hold the row's 40 characters on the catalogue's figures:
+    « $658 », « $664.5 », « $97,120 »."""
+    t = price_text(x)
+    return t.rstrip("0").rstrip(".") if "." in t else t
 
 
 def money_text(x, *, cents: bool = True) -> str:
@@ -386,7 +395,9 @@ def _path(ctx: Ctx, price) -> "D | None":
 
 
 def t1(ctx: Ctx) -> dict:
-    """The first unswept key level of the horizon on the target's side in the first half of the path."""
+    """The first unswept key level of the horizon on the target's side in the first half of the path; from a version
+    that reads the profiles (S6, design 2.8.0, AD-114), its node obstacles too (`t1_nodes`), each « Busy prices before
+    target ». A level ahead fires whatever the profile; none ahead and the profile not read: « Profile » not read."""
     fid, row = "T1", ctx.cat.row("T1", ctx.h)
     if ctx.target is None:
         return _na(ctx, fid, "no target")
@@ -395,16 +406,24 @@ def t1(ctx: Ctx) -> dict:
     if unread:
         return _fact(ctx, fid, row, unread=unread)
     found, unknown = pools(ctx, spec, high=ctx.long)
+    found = [dict(p, left="level") for p in found]
+    session, node_unread = _session(ctx)
+    if session is not None:
+        found += [p for p in t1_nodes(ctx, session) if p["key"] not in ctx.used]
     ahead = sorted(((s, p) for p in found if (s := _path(ctx, p["price"])) is not None and s <= rules.PATH_SHARE),
                    key=lambda x: x[0])
     if not ahead:
         if any((s := _path(ctx, u["price"])) is not None and s <= rules.PATH_SHARE for u in unknown):
             return _fact(ctx, fid, row, unread=[CANDLES])
+        if node_unread:
+            #: A NODE COULD BE THE OBSTACLE, ITS PROFILE NOT READ: never silent (UNKNOWN is never FLAT, AD-114)
+            return _fact(ctx, fid, row, unread=node_unread)
         return _fact(ctx, fid, row, values={"obstacles": len(found)})
     s, p = ahead[0]
+    node = p["left"] == "node"
     return _fact(ctx, fid, row, fired=True, figures={"price": price_text(p["price"]), "along": share_text(s)},
                  values={"obstacle": p["price"], "obstacle_key": p["key"], "along": s}, unit="share of the path",
-                 levels=[p["key"]])
+                 levels=[p["key"]], left_kind="node" if node else None)
 
 
 def t2(ctx: Ctx) -> dict:
@@ -426,6 +445,12 @@ def t2(ctx: Ctx) -> dict:
         return _fact(ctx, fid, row, unread=sorted(set(unread), key=unread.index))
     found, _unknown = pools(ctx, spec, high=ctx.long)
     obstacles = [dict(p, left="level") for p in found]
+    node_unread = []
+    if ctx.h == hz.INTRADAY:
+        #: S6 (design 2.8.0, AD-114): today's heavy nodes, its VAH (VAL) and its TPO POC, from a version that reads them
+        session, node_unread = _session(ctx)
+        if session is not None:
+            obstacles += [p for p in t2_nodes(ctx, session) if p["key"] not in ctx.used]
     if ctx.h == hz.SWING:
         for av in ctx.map.get("averages") or ():
             if av["name"] in rules.T2_SWING_AVERAGES and f"avg:{av['name']}" not in ctx.used:
@@ -440,6 +465,8 @@ def t2(ctx: Ctx) -> dict:
             continue
         near.append((s, p))
     if not near:
+        if node_unread:
+            return _fact(ctx, fid, row, unread=node_unread)
         return _fact(ctx, fid, row, values={"obstacles": len(obstacles)})
     s, p = min(near, key=lambda x: x[0])
     figures = {"price": price_text(p["price"]), "along": share_text(s)}
@@ -456,6 +483,125 @@ def average_days(name: str) -> str:
     30."""
     import re
     return re.search(r"\d+", name).group(0)
+
+
+# -- S6: the volume and TPO profiles (design 2.8.0, AD-111 to AD-114) ---------------------------------------------------
+
+#: THE MAP'S PROFILES (`preorder.map.PROFILE`), by the name the « Not read » row says
+PROFILE = "Profile"
+#: THE HORIZON'S SESSION (AD-111): today's for intraday, this week's for swing
+SESSION_OF = {hz.INTRADAY: "day", hz.SWING: "week"}
+SESSION_WORDS = {hz.INTRADAY: "today", hz.SWING: "this week"}
+SESSION_S = {"day": 86_400, "week": 604_800}
+
+
+def _session(ctx: Ctx) -> "tuple[dict | None, list]":
+    """`(session, unread)`: the map's profile of the horizon's session (`{start_s, current, previous, naked_poc}`,
+    `current` None in its first unit), from a version that reads the profiles only (`reads.profiles`); `(None, [])`
+    for a version that does not, so a served fact reads as before."""
+    if not ctx.cat.reads("profiles"):
+        return None, []
+    if ctx.unread(PROFILE):
+        return None, [PROFILE]
+    s = (ctx.map.get("profiles") or {}).get(SESSION_OF[ctx.h])
+    return (s, []) if s else (None, [PROFILE])
+
+
+def _px(x) -> D:
+    return D(str(x))
+
+
+def _node(tag: str, start: int, price) -> dict:
+    """A NODE OBSTACLE, KEYED BY ITS SESSION AND ITS PRICE (finding 3 of the 2.8.0 review): a heavy node's peak at the
+    POC's row is the POC, one obstacle, so T2 never says again the price T1 said (PO-REQ-15)."""
+    p = _px(price)
+    return {"key": f"node:{tag}@{start}@{p}", "price": p, "left": "node"}
+
+
+def t1_nodes(ctx: Ctx, s: dict) -> list:
+    """T1'S NODE OBSTACLES (AD-114; `CATALOGUE.md`'s T1 rows): intraday today's and yesterday's volume POC; swing the
+    week's POC and the week's VAH with the entry under it (VAL over it for a short)."""
+    tag, start = SESSION_OF[ctx.h], s["start_s"]
+    cur = (s.get("current") or {}).get("volume")
+    prev = (s.get("previous") or {}).get("volume")
+    out = [] if cur is None else [_node(tag, start, cur["poc"])]
+    if ctx.h == hz.INTRADAY and prev is not None:
+        out.append(_node(tag, start - SESSION_S[tag], prev["poc"]))
+    if ctx.h == hz.SWING and cur is not None:
+        if ctx.long and ctx.entry < _px(cur["vah"]):
+            out.append(_node(tag, start, cur["vah"]))
+        if not ctx.long and ctx.entry > _px(cur["val"]):
+            out.append(_node(tag, start, cur["val"]))
+    return out
+
+
+def t2_nodes(ctx: Ctx, s: dict) -> list:
+    """T2 INTRADAY'S NODE OBSTACLES (AD-114; `CATALOGUE.md`'s T2 intraday row: heavy node, POC, VAH, TPO POC): today's
+    volume and TPO heavy nodes, each at its fullest row's middle, the volume POC, its VAH (VAL for a short), the TPO
+    POC."""
+    if not s.get("current"):
+        return []
+    tag, start = SESSION_OF[ctx.h], s["start_s"]
+    vol, tp = s["current"]["volume"], s["current"].get("tpo")
+    out = [_node(tag, start, n[2]) for n in vol.get("heavy") or ()]
+    out += [_node(tag, start, vol["poc"]), _node(tag, start, vol["vah"] if ctx.long else vol["val"])]
+    if tp:
+        out += [_node(tag, start, n[2]) for n in tp.get("heavy") or ()]
+        out.append(_node(tag, start, tp["poc"]))
+    return out
+
+
+def i6(ctx: Ctx) -> dict:
+    """I6 (AD-113; `CATALOGUE.md`: « inside today's value area or a heavy node of today's volume or TPO profile, its far
+    edge beyond the stop »): the stop strictly inside the session's busiest prices, the first of its volume value area,
+    a volume heavy node, a TPO heavy node. Not applicable in the session's first unit (« no profile yet »)."""
+    fid, row = "I6", ctx.cat.row("I6", ctx.h)
+    if row is None:
+        return _na(ctx, fid, f"no {ctx.h} row")
+    if ctx.stop is None:
+        return _na(ctx, fid, "no stop")
+    s, unread = _session(ctx)
+    if s is None:
+        return _fact(ctx, fid, row, unread=unread or [PROFILE])
+    if not s.get("current"):
+        return _na(ctx, fid, "no profile yet")
+    vol, tp = s["current"]["volume"], s["current"].get("tpo") or {}
+    ranges = [("value area", vol["val"], vol["vah"]),
+              *(("heavy node", n[0], n[1]) for n in vol.get("heavy") or ()),
+              *(("TPO heavy node", n[0], n[1]) for n in tp.get("heavy") or ())]
+    for kind, low, high in ranges:
+        low, high = _px(low), _px(high)
+        if low < ctx.stop < high:
+            return _fact(ctx, fid, row, fired=True, figures={"low": range_text(low), "high": range_text(high)},
+                         values={"range": kind, "low": low, "high": high, "session_start_s": s["start_s"]},
+                         unit="price")
+    return _fact(ctx, fid, row, values={"ranges": len(ranges)}, unit="price")
+
+
+def t6(ctx: Ctx) -> dict:
+    """T6 (AD-113): the share of the path from the entry to the target inside the session's volume heavy nodes, at
+    `rules.T6_SHARE` or more."""
+    fid, row = "T6", ctx.cat.row("T6", ctx.h)
+    if row is None:
+        return _na(ctx, fid, f"no {ctx.h} row")
+    if ctx.target is None:
+        return _na(ctx, fid, "no target")
+    s, unread = _session(ctx)
+    if s is None:
+        return _fact(ctx, fid, row, unread=unread or [PROFILE])
+    if not s.get("current"):
+        return _na(ctx, fid, "no profile yet")
+    low, high = min(ctx.entry, ctx.target), max(ctx.entry, ctx.target)
+    if high <= low:
+        return _fact(ctx, fid, row, values={"path": "none"})
+    inside = D(0)
+    for n in s["current"]["volume"].get("heavy") or ():
+        a, z = max(low, _px(n[0])), min(high, _px(n[1]))
+        if z > a:
+            inside += z - a
+    share = inside / (high - low)
+    return _fact(ctx, fid, row, fired=share >= rules.T6_SHARE, figures={"pct": share_text(share)},
+                 values={"share": share, "session_start_s": s["start_s"]}, unit="share of the path")
 
 
 def t5(ctx: Ctx) -> dict:
@@ -1325,6 +1471,8 @@ def i5(ctx: Ctx) -> dict:
     row, done = _book_row(ctx, fid)
     if done is not None:
         return done
+    if ctx.h == hz.SWING:
+        return i5_swing(ctx, row, size)
     zone = rules.I5_ZONE_ATR_1H * ctx.atr["1h"]
     far = ctx.stop - zone if ctx.long else ctx.stop + zone
     read, values = _book(ctx, lambda r: [ctx.stop, far], step_at_most=rules.I5_STEP_OF_ZONE * zone)
@@ -1341,6 +1489,72 @@ def i5(ctx: Ctx) -> dict:
                  values={**values, "resting_usd": resting, "order_usd": order, "zone_far": far, "side": side,
                          "bound": bound},
                  unit="dollars resting beyond the stop")
+
+
+#: I5 SWING'S KEPT DEPTH (`preorder.depth`), by the name the « Not read » row says (AD-116)
+BOOK_DEPTH = "Book depth"
+#: TWO KEPT READS THIS CLOSE ARE ONE ROUND OF THE KEEPER (its n3 and its n2)
+ROUND_MS = 60_000
+
+
+def _rounds(reads: list) -> list:
+    """The kept reads grouped by the keeper's round, oldest first, each round finest first."""
+    out = []
+    for r in sorted(reads, key=lambda r: int(r["t_ms"])):
+        if out and int(r["t_ms"]) - int(out[-1][0]["t_ms"]) < ROUND_MS:
+            out[-1].append(r)
+        else:
+            out.append([r])
+    return [sorted(g, key=lambda r: -(r["nsig"] or 99)) for g in out]
+
+
+def i5_swing(ctx: Ctx, row: dict, size: D) -> dict:
+    """I5 SWING (design 2.8.0, AD-116): the zone AD-97 judges, placed on each read the keeper kept over the last 24
+    hours relative to its own mid (the stop's offset from the entry kept), on the finest of its round that reaches it;
+    the median of the dollars resting there over the reads that reach, below the order's size at its stop. Fewer than
+    `DEPTH_MIN_READS` rounds kept: not applicable (« without it, intraday only »); kept, but fewer than that many
+    reaching the zone, or the newest read `DEPTH_STALE_S` old or more: « Book depth » not read."""
+    fid = "I5"
+    if ctx.at_ms is None:
+        return _na(ctx, fid, "no instant")
+    kept = [r for r in (ctx.live.get("depth") or {}).get("reads") or ()
+            if -bk.CLOCK_SLACK_MS <= ctx.at_ms - int(r["t_ms"]) < 24 * 3_600_000]
+    if not kept:
+        return _na(ctx, fid, "no depth kept")
+    newest = max(int(r["t_ms"]) for r in kept)
+    if ctx.at_ms - newest >= rules.DEPTH_STALE_S * 1000:
+        return _fact(ctx, fid, row, unread=[BOOK_DEPTH], values={"depth_age_ms": ctx.at_ms - newest})
+    zone = rules.I5_ZONE_ATR_1H * ctx.atr["1h"]
+    offset = ctx.stop - ctx.entry
+    side = "bids" if ctx.long else "asks"
+    sizes, bounds = [], {"zone": 0, "upper": 0}
+    rounds = _rounds(kept)
+    if len(rounds) < rules.DEPTH_MIN_READS:
+        #: WITHOUT ITS 12 HOURS, INTRADAY ONLY (Mary, round 28): not applicable on swing
+        return _na(ctx, fid, f"{len(rounds)} depth rounds kept")
+    for group in rounds:
+        for r in group:
+            m = bk.mid(r)
+            if m is None:
+                continue
+            stop = m + offset
+            far = stop - zone if ctx.long else stop + zone
+            if not (bk.reaches(r, stop) and bk.reaches(r, far)):
+                continue
+            upper = bk.read_step(r) > rules.I5_STEP_OF_ZONE * zone
+            sizes.append(_usd(bk.within(r, side, min(far, stop), max(far, stop), whole_step=upper)))
+            bounds["upper" if upper else "zone"] += 1
+            break
+    if len(sizes) < rules.DEPTH_MIN_READS:
+        #: KEPT BUT TOO SHALLOW FOR THIS STOP (AD-97's « not deep enough »): not read, never silent (finding 10)
+        return _fact(ctx, fid, row, unread=[BOOK_DEPTH], values={"book": "not deep enough", "reaching": len(sizes),
+                                                                 "rounds": len(rounds)})
+    resting = statistics.median(sizes)
+    order = size * ctx.stop
+    return _fact(ctx, fid, row, fired=resting < order, figures={"usd": usd_text(resting), "order": usd_text(order)},
+                 values={"resting_usd": resting, "order_usd": order, "reads": len(sizes), "bounds": bounds,
+                         "side": side, "depth_age_ms": ctx.at_ms - newest},
+                 unit="median dollars resting beyond the stop over 24 hours")
 
 
 def d5(ctx: Ctx) -> dict:
@@ -1424,7 +1638,9 @@ def book_needs(order: dict, m: dict, horizon: tuple, catalogue) -> "dict | None"
     read — the entry ± D5's zone (the mid's proxy), the stop's zone's far end, the target — and `stop`, I5's zone alone,
     read at its own finer aggregation; None when the version holds no book row for the horizon, or the hour's ATR is
     not in the map (the facts then read no book)."""
-    if not any(catalogue.row(f, horizon[0]) for f in BOOK_FACTS):
+    #: I5 SWING READS THE KEPT DEPTH, never the live book (design 2.8.0, AD-116)
+    live_ids = [f for f in BOOK_FACTS if not (f == "I5" and horizon[0] == hz.SWING)]
+    if not any(catalogue.row(f, horizon[0]) for f in live_ids):
         return None
     a = _d((m.get("atr") or {}).get("1h"))
     entry = _d(order.get("entry"))
@@ -1438,7 +1654,7 @@ def book_needs(order: dict, m: dict, horizon: tuple, catalogue) -> "dict | None"
     if target is not None:
         prices.append(target)
     needs = {"low": str(min(prices)), "high": str(max(prices))}
-    if stop is not None and catalogue.row("I5", horizon[0]):
+    if stop is not None and "I5" in live_ids and catalogue.row("I5", horizon[0]):
         #: I5'S ZONE, READ AT ITS OWN FINER AGGREGATION (its step at most half the zone, `rules.I5_STEP_OF_ZONE`)
         needs["stop"] = {"low": str(stop - zone), "high": str(stop + zone)}
     return needs
@@ -1451,10 +1667,11 @@ FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET"
          "UR-2": ur2, "UR-3": ur3, "UR-4": ur4,
          "D1": d1, "D4": d4, "D8": d8, "D9": d9, "G3": g3, "G4": g4, "D2": d2, "D6": d6, "G2": g2,
          "PROFILE": profile_fact, "D11": d11,
-         "G7": g7, "G9": g9, "I5": i5, "D5": d5, "T3": t3}
-#: BUILT AHEAD OF THEIR VERSION (AD-62): a fact no packaged version names yet runs nowhere. None since v0004 (design
-#: 2.7.0, S5.5, AD-100: S5's facts joined it)
-AHEAD = ()
+         "G7": g7, "G9": g9, "I5": i5, "D5": d5, "T3": t3,
+         "I6": i6, "T6": t6}
+#: BUILT AHEAD OF THEIR VERSION (AD-62): a fact no packaged version names yet runs nowhere. S6's I6 and T6 (design
+#: 2.8.0, AD-113) until v0005 (AD-121)
+AHEAD = ("I6", "T6")
 
 
 #: NOT APPLICABLE ON A SPOTTED EVENT'S TYPICAL ORDER (PRD 4.5 « The spotting link », PO-REQ-100; design 2.4.0, AD-86):

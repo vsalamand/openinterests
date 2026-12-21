@@ -96,3 +96,18 @@ D5_TIMES = Decimal("2")
 #: T3: A LEVEL BETWEEN THE ENTRY AND THE TARGET HOLDING THIS MANY TIMES THE MEDIAN SIZE OF ITS SIDE'S LEVELS READ, on
 #: two reads 25 to 35 seconds apart at the same aggregation (phantom walls filtered)
 T3_TIMES = Decimal("5")
+#: S6'S PROFILES (design 2.8.0, AD-112), the review's own (no tile judges a profile node): A HEAVY NODE, a run of rows
+#: each at this many times the session's mean row or more; A THIN NODE, a run at this many times or less between two
+#: heavy ones
+HEAVY_NODE_X = Decimal("1.5")
+THIN_NODE_X = Decimal("0.5")
+#: T6: THIS SHARE OF THE PATH OR MORE INSIDE THE SESSION'S HEAVY NODES (AD-113)
+T6_SHARE = Decimal("0.5")
+#: I5 SWING'S DEPTH KEPT OVER 24 HOURS (AD-115, AD-116): a read every this many seconds, the median over this many
+#: reads reaching the zone at least (12 hours), « Book depth » not read when the newest is this many seconds old
+DEPTH_EVERY_S = 900
+DEPTH_MIN_READS = 48
+DEPTH_STALE_S = 1_800
+#: THE DEPTH MARKETS AT MOST, and how long a coin whose map was built stays one
+DEPTH_MARKETS = 24
+DEPTH_WANTED_S = 7 * 86_400

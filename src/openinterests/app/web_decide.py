@@ -653,6 +653,9 @@ class Desk:
     #: THE BOOKS THE TICKET'S QUOTE READ, kept a minute, and their refresh while a review wants them (S5.4, AD-96):
     #: built at the first note or review (`_books`), its thread at the first want
     books = None
+    #: THE BOOK'S DEPTH KEPT 24 HOURS FOR I5 SWING (S6, design 2.8.0, AD-115): built and started with the service when
+    #: the packaged catalogue version holds an I5 swing row (`serve`), else never
+    depth = None
 
     def __init__(self, service, sessions: Sessions):
         self.service, self.sessions = service, sessions
@@ -1765,6 +1768,28 @@ class Desk:
                 if self.books is None:
                     self.books = book.Books(service._momentum, post=raw)
         return self.books
+
+    def _raw_info(self):
+        """The order network's raw info reader, resolved at each read (`_books`' own): the pages' share never pays."""
+        service = self.service
+
+        def raw(body):
+            reader = service._reader
+            return getattr(reader, "__wrapped__", reader)(body)
+        return raw
+
+    def _depth(self):
+        """THE KEPT DEPTH (S6, AD-115), built and its thread started once, only when the packaged catalogue version holds
+        an I5 swing row; None otherwise (I5 swing then reads no depth: not applicable)."""
+        if self.depth is None:
+            from openinterests.preorder import catalogue as cm, depth
+            if cm.load().row("I5", "swing") is None:
+                return None
+            with _BOOKS_START:
+                if self.depth is None:
+                    self.depth = depth.Depth(self.service._momentum, post=self._raw_info())
+            self.depth.start()
+        return self.depth
 
     def _noting(self, coin, read):
         """`read`, each `l2Book` answer of `coin` it gives kept in the desk's books (S5.4: the review's book is the
@@ -3259,9 +3284,12 @@ class Desk:
             from openinterests.coach import person
             #: THE BOOK AS KEPT AT THIS INSTANT (S5.4, AD-96): the quote's reads and the refresh's, no read here
             books = self._books()
+            #: AND THE DEPTH KEPT 24 HOURS (S6, AD-116), from memory, no read here
+            kept = self._depth()
+            live = {"book": books.of(coin, now_ms), **({"depth": kept.of(coin, now_ms)} if kept is not None else {})}
             got = rv.run(order, now_ms, maps=self._preorder_worker(), account=acc,
                          catalogue=cm.load(person_dir=person.folder(root, net, account)),
-                         said=record.said_today(lines, coin, journal, now_ms), live={"book": books.of(coin, now_ms)})
+                         said=record.said_today(lines, coin, journal, now_ms), live=live)
             if got["pending"]:
                 return 200, {"base": base, "pending": True}
             if got.get("book_needs") is not None:
@@ -5766,6 +5794,9 @@ def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
     #: A DISPLAY READ SHOWN AT ONCE UP TO 60 S, READ AGAIN ON THE WEB'S THREADS (Vincent, 2026-11-17)
     desk.service.spawn = desk._background
     desk.service.warm_lock = threading.Lock()                      # ONE WARM READ PER ANSWER, WARM_JOBS AT MOST
+    #: THE DEPTH KEPT FROM THE SERVICE'S START (S6, AD-115): I5 swing asks 12 hours of it; never for a version without
+    #: an I5 swing row
+    desk._depth()
     server = Server(("127.0.0.1", port), _handler(desk))
     threading.Thread(target=server.serve_forever, name="web-decide", daemon=True).start()
     log.info("web decisions on 127.0.0.1:%s", port)

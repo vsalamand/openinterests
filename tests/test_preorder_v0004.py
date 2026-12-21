@@ -84,7 +84,7 @@ def test_at41_i7_fires_at_a_volatility_of_2_from_v0004_the_tile_s_expanding_unch
 # -- AT-42: the version's rows ------------------------------------------------------------------------------------------
 
 def test_at42_v0004_is_v0003_with_the_s5_rows_g7_and_t3_trace_only_i5_intraday():
-    assert cm.PACKAGED == cb.VERSION == "v0004" and fx.AHEAD == ()
+    assert cm.PACKAGED == cb.VERSION == "v0004" and not set(fx.AHEAD) & {r["id"] for r in cm.load().rows}
     ids3 = {(r["id"], tuple(r["horizons"])) for r in V3.rows}
     ids4 = {(r["id"], tuple(r["horizons"])) for r in V4.rows}
     assert ids4 - ids3 == {("G7", ("swing",)), ("G9", ("intraday",)), ("D11", ("intraday", "swing")),
