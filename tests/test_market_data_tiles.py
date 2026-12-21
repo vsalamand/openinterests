@@ -6,7 +6,7 @@ import re
 from decimal import Decimal as D
 from html import unescape
 
-from openinterests.app import columns, market_data
+from openinterests.app import asset_page, columns, market_data
 from openinterests.ideas.strategies import divergence
 from openinterests.market import readings
 
@@ -42,10 +42,14 @@ def test_each_tile_shows_markets_figure_for_the_asset():
     for tile, metric, window in (("svol", "volume_spot", "24h"), ("act", "volume_usd", "24h"),
                                  ("cvs", "spot_cvd", "24h"), ("cvs", "spot_cvd_pct", "24h"),
                                  ("prs", "cvd_perps", "24h"), ("prs", "cvd_perps_pct", "24h"),
-                                 ("pos", "oi_change", "24h"), ("pos", "oi", None),
-                                 ("fund", "funding", "%/h"), ("vol", "volatility", "1D"), ("rsi", "rsi", "1h")):
+                                 ("pos", "oi_change", "24h")):
         markets = columns.value_text(metric, columns.value(f, metric, window), window)
         assert markets in _shown(_tile(html, tile)), (tile, metric, markets)
+    #: THE FUNDING AS THE HEADER WRITES IT, ITS APR BESIDE IT (framing 106: one funding string everywhere); the open
+    #: interest's total is the header's, its row the period's change (framing 106)
+    rate, apr = asset_page.funding_text(f["funding"])
+    assert f"{rate} {apr} APR" in " ".join(_shown(_tile(html, "fund")).split())
+    assert columns.value_text("oi", columns.value(f, "oi", None), None) not in _shown(_tile(html, "pos"))
 
 
 def test_a_figure_not_read_says_not_available():
@@ -60,10 +64,10 @@ def test_each_pill_is_its_rules_words_neutral_when_the_word_is():
     html = market_data.column("AVAX", f, period="24h", pair="AVAXUSDT", series="/s?coin=avax")
     for tile, r in (("svol", readings.spot_activity(f, "24h")), ("act", readings.perps_activity(f, "24h")),
                     ("cvs", readings.spot_pressure(f, "24h")), ("prs", readings.perps_pressure(f, "24h")),
-                    ("pos", readings.oi_quadrant(f, "24h")), ("fund", readings.funding(f)),
-                    ("vol", readings.volatility(f)), ("rsi", readings.rsi(f, "1D"))):
+                    ("pos", readings.oi_quadrant(f, "24h")), ("fund", readings.funding(f))):
         pill = re.search(r'<span class="(mdp[^"]*)"(?: data-p="24h")?>([^<]*)</span>', _shown_pills(_tile(html, tile)))
-        assert pill and unescape(pill.group(2)) == r["words"], (tile, r["words"])
+        #: ONE STATUS WORD GROUP (framing 106): the rule's words, a usual volume silent, the funding's side alone
+        assert pill and unescape(pill.group(2)) == market_data.status(r["words"]), (tile, r["words"])
         sided = r["tone"] == readings.HOT and (r["words"].startswith(market_data.POS + market_data.NEG) or bool(r.get("side")))
         assert (" pos" in pill.group(1) or " neg" in pill.group(1)) == sided, (tile, pill.group(1))
     #: OPEN INTEREST'S PILL: Coinglass's quadrant (C9, `test_c9_…` below)
@@ -172,9 +176,9 @@ def test_c19_the_oi_badge_names_a_side_only_with_the_perps_flow_on_it():
     got = readings.perps_pressure(_facts(cvd_perps_volume={"24h": D("900000")}), "24h")
     assert (got["words"], got["read"]) == ("Perps volume too thin to read", False)
     assert readings.spot_pressure(_facts(volume_spot={"24h": D("900000")}), "24h")["words"] == readings.THIN_SPOT
-    #: THE PERIOD'S PRICE CHANGE AT THE HEAD OF THE OI TILE (§4: « OI % · 4h · Price +2.0% »), the figure the line reads
+    #: THE PRICE CHANGE NO LONGER REPEATED IN THE OPEN INTEREST'S ROW (framing 106, DIRECTION §4.1): the header says it
     html = market_data.column("AVAX", _facts(oi_change={"24h": D("3.2")}, price_change={"24h": D("1.5")}))
-    assert "Price +1.5%" in _shown(_tile(html, "pos"))
+    assert "Price" not in _shown(_tile(html, "pos"))
 
 
 def test_c13_each_volume_tile_one_reference_its_usual_the_figure_and_the_pill_alike():

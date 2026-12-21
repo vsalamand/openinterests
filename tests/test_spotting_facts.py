@@ -70,12 +70,15 @@ def test_the_alert_s_readings_are_the_page_s_not_usual_pills_in_the_tiles_order(
     cap = _capture()
     row = columns.facts(cap, {}, {"markets": {COIN: _got(rsi_div={"1h": "1"})}, "at": {COIN: NOW}}, now_ms=NOW)[COIN]
     words = sf.readings(row, "reclaim")
-    page = [w.replace("Bullish divergence", market_data.ALERT_DIVERGENCE)
-            for w in _hot_pills(market_data.column(COIN, row, period="1h"), "1h")]
-    assert words and words == [w for w in page if w in words]
+    page = _hot_pills(market_data.column(COIN, row, period="1h"), "1h")
+    #: THE ALERT'S WORDS AS THE COLUMN'S STATUS SAYS THEM (framing 106: one word group, `market_data.status`)
+    said = [market_data.status(w) for w in words]
+    assert words and [w for w in said if w in page] == [w for w in page if w in said]
     assert words[0] == "Heavy volume" and words[-1] == "RSI divergence"
-    #: Vol Spot and OB ±5% are no alert reading; every hot pill of the other tiles is in the line
-    assert set(page) - set(words) <= {"Heavy spot volume", "Thin spot volume"}
+    #: Vol Spot is no alert reading; every hot status of the other rows is in the line. RSI 14 and Volatility left the
+    #: column for the chart's indicators (framing 106): still the alert's readings, their own words
+    assert set(page) - set(said) <= {"Heavy spot volume", "Thin spot volume"}
+    assert set(said) - set(page) <= {market_data.ALERT_DIVERGENCE, readings.volatility(row)["words"]}
 
 
 def test_an_rsi_zone_the_page_shows_hot_is_in_the_alert_a_divergence_said_once():

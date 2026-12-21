@@ -9,8 +9,8 @@ maquettes »; openinterests-reviews 90-home-watchlist):
   que c'est plutôt des petits points, et tu peux la faire de la même couleur que la candle en cours »: the live price
   line dotted (LineStyle.Dotted), coloured by the library as the last candle.
 - C26 « sur desktop, les infos de position, toutes les positions ouvertes, order, c'est history […] on les déplace
-  sous le bloc de trade dans la colonne de droite »: on a desktop the three tabs sit under the ticket; the chart takes
-  the height they leave when no pane is open; the phone keeps them as they are."""
+  sous le bloc de trade dans la colonne de droite »: on a desktop the three tabs sat under the ticket; framing 106
+  (2026-12-21) put them back under the chart, Hyperliquid's plan."""
 from __future__ import annotations
 
 import re
@@ -54,7 +54,7 @@ def _no_spot(**over):
 def test_a_market_without_spot_nor_book_has_no_such_tiles_on_any_period():
     for w in PERIODS:
         html = market_data.column("xyz:NVDA", _no_spot(), period=w, pair=None, books=None, series="/s?coin=xyz-nvda")
-        assert _tiles(html) == ["act", "prs", "pos", "fund", "vol", "rsi"], w
+        assert _tiles(html) == ["act", "prs", "pos", "fund"], w
 
 
 def test_a_figure_read_is_never_hidden_even_without_a_listed_venue():
@@ -81,14 +81,13 @@ def test_a_pane_the_market_has_not_is_not_offered():
 
 # -- C26: Positions, Orders and History under the ticket on a computer --------------------------------------------
 
-def test_on_a_computer_the_tabs_sit_under_the_ticket_in_one_scroll_and_the_chart_takes_the_centre_s_height():
+def test_on_a_computer_the_ticket_s_column_scrolls_alone_and_the_chart_takes_the_centre_s_height():
+    """C26's tabs under the ticket moved under the chart by framing 106 (Vincent, 2026-12-21, the mock-ups validated:
+    « j'adore, bravo. Je valide ! »; `tests/test_asset_page_106_frame.py`): the ticket's column keeps its own scroll."""
     from openinterests.app import asset_page
     css = asset_page.CSS
-    assert '"pos side"' not in css and '"chart pos"' not in css, "no row of tabs under the chart, nor a second row"
-    assert css.count('grid-template-areas:"chart side"') == 2, "on every computer screen, short or tall"
-    #: THE RIGHT COLUMN ONE SCROLL (review of bd317f9c, finding 1): the ticket then the tabs in its flow, never a tabs'
-    #: area squeezed to its bar by a tall ticket
-    assert ".tri .v6 .dright{align-self:stretch;min-height:0;overflow:auto;" in css
+    assert 'grid-template-areas:"head head side" "chart md side" "pos pos side"' in css
+    assert ".tri .v6 .dright{overflow:auto}" in css
     assert ".dright{display:contents}" in css, "on a phone the wrapper is no box: its order unchanged"
     #: panes open, the candles keep the height they had above the tabs' former row; the frame its whole height, the
     #: freed height the panes' (review of bd317f9c, I2)

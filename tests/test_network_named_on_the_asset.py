@@ -95,9 +95,12 @@ def test_no_list_of_ideas_names_a_network_on_either(tmp_path, monkeypatch):
 
 
 def test_the_header_names_its_mark_testnet_s_and_a_market_testnet_does_not_trade_keeps_mark():
+    """Mainnet's Mark bare in the header strip, as Hyperliquid's (framing 106, the mock-ups validated on 2026-12-21);
+    Testnet's still named."""
     f = {"mark": "10.5", "volume": "1", "oi": "1", "funding": None, "price_change": {}}
     assert "<em>Testnet mark</em>" in asset_page.head("SOL", f, live_mark=True)
-    assert "<em>Mark</em>" in asset_page.head("SOL", f, live_mark=False)
+    said = asset_page.head("SOL", f, live_mark=False)
+    assert "Testnet" not in said and '<div class="kmk"><b class="big"><span data-px>$10.500</span>' in said
 
 
 @pytest.mark.render
