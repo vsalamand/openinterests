@@ -267,7 +267,7 @@ body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-
    margin collapsed with the next block's own) */
 @media(max-width:899px){body.detail .tape~.page>.backbtn,body.detail .tape~.page :not(.brow)>.backbtn{top:calc(env(safe-area-inset-top,0px) + 50px);transform:translateY(calc(-1*var(--oi-tape)))}
  /* the way back in the logo's place */
- body.detail:has(.page .backbtn) .oilogo{visibility:hidden}}
+ body.detail:has(.page .backbtn) .oilogo{visibility:hidden;margin-right:8px}}
 .grow{flex:1}
 .stratrow{display:flex;align-items:center;gap:10px;margin:12px 16px 0}
 .sub .by{color:var(--oi-sub)}.sub .vol:not(:empty)+.by::before{content:" · "}
@@ -2517,17 +2517,13 @@ def level_words(f: dict) -> "list | None":
 
 def search_rows(capture, *, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
     """THE PALETTE'S TABLE (N4): every market of the capture by 24h volume, as Markets shows it (`columns.facts`, one
-    source) — its price, its 24h change (the facts pass's, else Hyperliquid's previous day price), its nearest level within
-    1 %, its page; a value not read None, « N/A » on the screen, never 0."""
+    source) — its price, its 24h change, its nearest level within 1 %, its page; a value not read None, « N/A » on the
+    screen, never 0."""
     from openinterests.app import columns
-    from openinterests.market.capture import day_change
     facts = columns.facts(capture, bases=bases, extra=extra, now_ms=now_ms)
     rows = []
     for coin, f in sorted(facts.items(), key=lambda kv: -(kv[1].get("volume") or 0)):
         ch = columns.value(f, "price_change", "24h")
-        if ch is None and f.get("volume") is not None:            # read, not stale: Hyperliquid's previous day price
-            got = day_change(capture, coin)
-            ch = None if got is None else got * 100
         rows.append({"c": coin, "n": short(coin), "x": coin.split(":")[0] if ":" in coin else "",
                      "p": price_text(f["mark"]) if f.get("mark") is not None else None,
                      "d": None if ch is None else signed_pct(ch), "t": "" if ch is None else tone_of(ch),

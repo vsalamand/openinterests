@@ -10,7 +10,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.app import columns, market_data, web_decide
-from openinterests.market import readings
+from openinterests.market import capture, readings
 from openinterests.spotting import detect as dt
 from openinterests.spotting import facts as sf
 
@@ -45,6 +45,18 @@ def test_spotting_s_row_is_the_asset_page_s_row_at_one_instant(tmp_path):
                              now_ms=NOW)[COIN]
     sf.keep(tmp_path, {COIN: (got, NOW)}, now_ms=NOW)
     assert _page_row(tmp_path, cap, NOW) == spotting
+
+
+def test_an_alert_s_readings_follow_the_change_of_the_price_shown(tmp_path):
+    """The row an alert reads and the page's take the price's change from the capture (defect of 2026-12-21), never the
+    closed hour's +1.5 % beside a price that has since fallen."""
+    capture.append(tmp_path, dict(_capture(NOW - 3 * 60_000 - H), ctx={COIN: ["2000000", "10.7", "10.7", "0", "1"]}))
+    cap = dict(_capture(), prev_day={COIN: "10"})
+    row = columns.facts(cap, columns.bases(tmp_path, cap), {"markets": {COIN: _got()}, "at": {COIN: NOW}},
+                        now_ms=NOW)[COIN]
+    assert row["price_change"]["1h"] == (D("10.5") / D("10.7") - 1) * 100 and row["price_change"]["24h"] == D(5)
+    sf.keep(tmp_path, {COIN: (_got(), NOW)}, now_ms=NOW)
+    assert _page_row(tmp_path, cap, NOW) == row
 
 
 def test_the_page_shows_the_newer_of_spotting_s_row_and_markets_row(tmp_path):

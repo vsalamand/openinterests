@@ -17,6 +17,7 @@ import pytest
 from openinterests.app import columns, ui
 from tests.ports import free_port
 from tests.test_markets_columns_browser import ICON, SVG, browser  # noqa: F401
+from tests.price_scene import priced
 from tests.test_markets_themes import BASES, CAP, FACTS, T, mk
 
 pytestmark = pytest.mark.part_unwaited
@@ -101,6 +102,7 @@ def _many(n=80):
     """`n` liquid gainers: more rows than a column's first fifty."""
     cap = dict(CAP, ctx=dict(CAP["ctx"], **{f"C{i:02d}": ["1000000", "10", "10", "0.00001", "50000000"] for i in range(n)}))
     facts = dict(FACTS, markets=dict(FACTS["markets"], **{f"C{i:02d}": mk(1 + i / 10) for i in range(n)}))
+    cap, _ = priced(cap, {}, facts["markets"])
     return cap, facts
 
 
