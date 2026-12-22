@@ -96,12 +96,12 @@ class Hyperliquid:
 
     @staticmethod
     def _row(oid, o):
-        return {"coin": "AVAX", "oid": oid, "cloid": o["c"], "side": "B" if o["b"] else "A", "limitPx": o["px"],
+        return {"coin": "AVAX", "oid": oid, "cloid": o["c"], "side": "B" if o["b"] else "A", "limitPx": o.get("lim") or o["px"],
                 "timestamp": 0, **({"isTrigger": False, "isPositionTpsl": False, "reduceOnly": False,
                                     "orderType": "Limit", "sz": o["sz"], "origSz": o["orig"], "triggerPx": "0.0"}
                                    if "orig" in o else
                                    {"isTrigger": True, "isPositionTpsl": o.get("pos", True), "reduceOnly": True,
-                                    "orderType": "Stop Market" if o["tpsl"] == "sl" else "Take Profit Market",
+                                    "orderType": ("Stop " if o["tpsl"] == "sl" else "Take Profit ") + ("Limit" if o.get("lim") else "Market"),
                                     "sz": o.get("sz", "0.0"), "triggerPx": o["px"]})}
 
     def exchange(self, payload):

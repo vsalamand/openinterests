@@ -227,7 +227,7 @@
  },
  "chart_library_sha256": "c46c8cf0ece6dbb2c827220ac3c4f530b839766b3f87ec604c6e4a4587f48cbd",
  "states": {
-  "connect": "af0775877f14d6af57f26a5199896d10d85f049e7dfa6b75aefa9e6dc69c1130",
+  "connect": "d35c126bf3f979032eb73f4362fa605576d5dd86c67f189982bf963c26b48a02",
   "journal": "2b85a53e6eb800bcbd9d32ce1f094289f56d1abb45fd5350473b95f1f7670de6",
   "performance": "0151f5b3b0ea5fb939eea8132261a8a0911de5f6cf48ffc0414b8bf1ce197d01",
   "plan-after-the-fill": "a12029f7af366612171d1a27ae51b9fd87d4d8128ace5768c2e069d68c343bc1",
@@ -1284,6 +1284,17 @@
   ],
   "from": "framing 107-app-pages, group 3: Settings (the Revoke row)",
   "head": "6bb2a89b4f89a23ff1311fc9283ab8267fe97bd2",
+  "status": "validated by Vincent, 2026-12-22"
+ },
+ "order-shown-107": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« oiu j'accepte tout »",
+  "pages": [
+   "connect"
+  ],
+  "from": "framing 107-app-pages, group 2 (Portfolio's stops and Targets, each with its gestures): inline scripts and styles only, no visible text moved",
+  "head": "46589968d2788e6e81e77a4f2cfb3c205f74adbd",
   "status": "validated by Vincent, 2026-12-22"
  }
 }

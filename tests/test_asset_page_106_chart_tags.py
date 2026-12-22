@@ -66,7 +66,7 @@ def test_a_ticket_without_a_size_says_its_words_alone():
     assert "Liquidation" not in by and p["boxlab"] is None
 
 
-def _held(stop=44400.0, direction="long", size="0.05"):
+def _held(stop=44400.0, direction="long", size="0.05", shown=None):
     lines = [{"price": 44907.0, "title": "Entry", "color": "#58a6ff", "name": "Filled"},
              {"price": stop, "title": "Stop", "color": "#FB7185"},
              {"price": 46800.0, "title": "Target", "color": "#4ADE80"},
@@ -74,7 +74,7 @@ def _held(stop=44400.0, direction="long", size="0.05"):
     state = {"coin": "BTC", "panel": "filled", "now": "45143",
              "trade": {"direction": direction, "kind": "limit", "limit": "44907", "stop": "44400", "target": "46800"},
              "held": {"lines": lines, "held": {"entry": "44907", "size": size if direction == "long" else "-" + size,
-                                               "liq": "40928"}}}
+                                               "liq": "40928"}, "block": {"shown": shown or {}}}}
     return asset_page.chart_payload("BTC", state, [], now_ms=1_766_000_000_000, net="main")
 
 
@@ -90,6 +90,17 @@ def test_a_position_s_lines_say_the_block_s_p_and_l_and_its_size_held():
     assert asset_page.level_hat("0.05", "44907", "44400", short=False).endswith(">−$25.35</em>")
     #: ITS BOX TO THE STOP AND THE TARGET IN FORCE
     assert (p["stop"], p["target"], p["entry"]) == (44400.0, 46800.0, 44907.0)
+
+
+def test_a_position_s_level_of_a_fixed_size_says_the_p_and_l_of_that_size():
+    """The order the block names (`block.shown`) covers part of the position: its tag, drawn and dragged, counts that
+    size, the block's own figure; one over what is held, the size held."""
+    state = lambda sz: _held(shown={"stop": {"oid": 7, "px": "44400", "sz": sz}, "target": None})       # noqa: E731
+    p = state("0.02")
+    assert _by(p)["Stop"]["tag"] == "Stop \u2212$10.14" and _by(p)["Target"]["tag"] == "Target +$94.65"
+    assert p["pnl"]["qty"] == 0.05 and p["pnl"]["of"] == {"Stop": 0.02}
+    assert _by(state("0.09"))["Stop"]["tag"] == "Stop \u2212$25.35" and "of" not in state("0.09")["pnl"]
+    assert "of" not in state("0")["pnl"]                       # the position's own TP/SL: its whole size
 
 
 def test_a_position_s_stop_past_its_entry_is_a_gain_and_a_short_counts_the_other_way():

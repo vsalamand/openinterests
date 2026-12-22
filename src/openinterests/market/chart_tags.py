@@ -63,7 +63,7 @@ function oiTagWord(c, key, price, l) {
   if (l && typeof l.tag === "string" && Math.abs(l.price - price) < 1e-12 && (!q || Math.abs(at - q.at) < 1e-12)) return l.tag;
   if (key === "Liquidation") return "Liq. price";
   if (key !== "Stop" && key !== "Target") return "";
-  var m = q ? oiTagPnl(Object.assign({}, q, {at: at}), key, price) : "";
+  var m = q ? oiTagPnl(Object.assign({}, q, {at: at, qty: (q.of || {})[key] || q.qty}), key, price) : "";
   return m ? key + " " + m : key;
 }
 //: THE BOX'S LEFT EDGE (the mock-up's `boxX`): 4 px past the last bar, or 140 px from the plot's edge, the further right

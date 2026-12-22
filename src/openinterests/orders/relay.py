@@ -366,6 +366,12 @@ def _tp(o: dict) -> bool:
     return bool(o.get("isTrigger") and o.get("reduceOnly") and str(o.get("orderType", "")).startswith("Take Profit"))
 
 
+def at_limit(o: dict) -> bool:
+    """A « STOP LIMIT », A « TAKE PROFIT LIMIT »: once triggered it rests at its own limit. « Move » places at market: never
+    offered on one (`order_shown`), never sent (`_manage`, `sequences.ready`)."""
+    return bool(o.get("isTrigger") and str(o.get("orderType", "")).endswith("Limit"))
+
+
 def _chained(xs: list) -> list:
     """FILLS IN THE ORDER THEY HAPPENED (Codex adversarial review of c2299037: `tid` is a hash, never a sequence): by
     time, and at one instant by their positions — each the one whose `startPosition` is where the last one ended; a
@@ -521,8 +527,18 @@ def held_positions(states: dict, book: list) -> list:
                         "roe": num("returnOnEquity"), "liq": num("liquidationPx"),
                         "lev": (p.get("leverage") or {}).get("value"),
                         "stop": D(str(stops[0]["triggerPx"])) if stops else None,
-                        "target": D(str(tps[0]["triggerPx"])) if tps else None})
+                        "target": D(str(tps[0]["triggerPx"])) if tps else None,
+                        "stop_shown": order_shown(stops[0] if stops else None),
+                        "target_shown": order_shown(tps[0] if tps else None)})
     return out
+
+
+def order_shown(o: "dict | None") -> "dict | None":
+    """WHAT A PAGE NAMES OF THE ORDER WHOSE PRICE IT SHOWS — `shown` of « Move stop », « Move Target » —: its id, its
+    trigger and its size as Hyperliquid lists them (`o`, a row of `frontendOpenOrders`); `limit`, one never moved
+    (`at_limit`)."""
+    return {"oid": int(o["oid"]), "px": str(o["triggerPx"]), "sz": str(o["sz"]),
+            **({"limit": True} if at_limit(o) else {})} if o and o.get("oid") is not None else None
 
 
 def line_gestures(rec: "dict | None", book: list, coin: "str | None" = None) -> dict:
@@ -1440,7 +1456,7 @@ class Trading:
             raise TypeError("frontendOpenOrders malformed")
         return {int(o["oid"]): {"cloid": o.get("cloid"), "pos": bool(o.get("isPositionTpsl")), "sl": _stop(o),
                                 "b": {"B": True, "A": False}.get(o.get("side")),
-                                "tp": _tp(o), "sz": str(o.get("sz")),
+                                "tp": _tp(o), "sz": str(o.get("sz")), **({"limit": True} if at_limit(o) else {}),
                                 "px": str(o["triggerPx"] if o.get("isTrigger") else o.get("limitPx"))}
                 for o in listed if o.get("coin") == coin}
 
@@ -1503,7 +1519,11 @@ class Trading:
             born = {} if rec.get("stop") or rec.get("risk") or held is None or not stop_optional() else {
                 "stop": was["stop"], "risk": f"{max(D(0), abs(held) * ((at - sl) if held > 0 else (sl - at))):f}"}
             opened = (was["coin"], dict(rec, stop_cloid=was["cloids"]["stop"], **born))
-        elif seq is None and was["kind"] == "remove" and say == S.REMOVED[was["role"]] and own.opened(was["coin"]):
+        elif seq is None and was["kind"] == "remove" and say == S.REMOVED[was["role"]] and own.opened(was["coin"]) \
+                and not (was.get("named") and f is not None and any(
+                    o["sl" if was["role"] == "stop" else "tp"] and (o["pos"] or D(o["px"]) == D(own.opened(was["coin"]).get(was["role"]) or 0))
+                    for o in f["listed"].values())):
+            #: (THE ONE ITS PAGE SHOWED REMOVED, THE TRADE'S OWN STILL RESTING: its record unchanged)
             #: « STOP REMOVED », « TARGET REMOVED »: its record without it — a stop's risk with it (a stop set later names
             #: its own, R8)
             gone = {"stop": None, "risk": None, "stop_cloid": None} if was["role"] == "stop" else {"target": None}
@@ -1932,7 +1952,8 @@ class Trading:
         elif gesture in ("stop", "target", "remove_stop", "remove_target"):
             seq, why = (self._set_stop(f, coin, quote.get("price"), now) if gesture == "stop"
                         else self._set_target(f, rest, coin, quote.get("price"), now) if gesture == "target"
-                        else self._remove(f, rec, rest, coin, gesture[len("remove_"):], now, quote.get("price")))
+                        else self._remove(f, rec, rest, coin, gesture[len("remove_"):], now, quote.get("price"),
+                                          quote.get("shown")))
             if seq is None:
                 return None, why
             seq = dict(seq, confirmed=[f"{f['position']}", f"{f['entry']}"])
@@ -2082,13 +2103,13 @@ class Trading:
             return None, "The stop is past the price"
         return S.stop(coin, not short, f"{px.normalize():f}", now), ""
 
-    @staticmethod
-    def _remove(f, rec, rest, coin, role, now, shown=None) -> tuple:
+    def _remove(self, f, rec, rest, coin, role, now, price=None, shown=None) -> tuple:
         """« REMOVE STOP », « REMOVE TARGET » ON A POSITION HELD (Vincent, 2026-11-29; R8 §1.2 corrected: « voir son stop
         et sa Target posés, déplacés ou retirés par les gestes de l'utilisateur — le stop d'un trade de stratégie jamais
         retiré »): any position, whatever its origin; the stop only under R8 (R7 requires one), never a strategy's; not
         while the limit it came from still fills. The trigger Hyperliquid lists for the position (`find`: the position's
-        stop; its Target), cancelled by its oid."""
+        stop; its Target), cancelled by its oid — THE ONE ITS PAGE SHOWED when it names it (`shown`, `_picked`: « Move »'s
+        own check), else, a page from before, by the `price` it shows."""
         from openinterests.app.asset_page import AFTER_ENTRY
         from .revision import stop_optional
         if not f["position"]:
@@ -2099,12 +2120,15 @@ class Trading:
             return None, STRATEGY_STOP
         if rest is not None:
             return None, AFTER_ENTRY
-        got = S.find(f, role)
-        if shown not in (None, ""):
+        got = self._picked(f, role, shown, f["position"])
+        if shown is not None:
+            return (S.remove(coin, f["position"] > 0, role, got[0], now) | {"named": True}, "") if got else (
+                None, S.CHANGED[role])
+        if price not in (None, ""):
             #: THE ONE ITS PAGE SHOWED (adversarial review of these gestures, finding 5: of several Targets, another
             #: cancelled): its role's order at the price shown — the position's first —, else changed, nothing sent
             try:
-                px = D(str(shown))
+                px = D(str(price))
             except ArithmeticError:
                 raise ValueError("shown") from None
             same = sorted((x for x in f["listed"].items() if (x[1]["sl"] if role == "stop" else x[1].get("tp"))
@@ -2148,6 +2172,24 @@ class Trading:
         if why:
             return None, why[:1].upper() + why[1:]
         return S.target(coin, not short, f"{px.normalize():f}", now), ""
+
+    @staticmethod
+    def _picked(f, role, shown, held) -> "tuple | None":
+        """THE ORDER « MOVE STOP », « MOVE TARGET » AND THEIR « REMOVE » ACT ON: the one its page showed (`shown`, `order_shown`) — listed now
+        under its id, of its role, closing the position held, at the trigger and size shown —, else None: never another.
+        None shown (a page from before): `find`'s."""
+        if shown is None:
+            return S.find(f, role)
+        try:
+            oid, px, sz = shown["oid"], D(str(shown["px"])), D(str(shown["sz"]))
+        except (ArithmeticError, KeyError, TypeError):
+            raise ValueError("shown") from None
+        if type(oid) is not int or not px.is_finite() or not sz.is_finite():
+            raise ValueError("shown")
+        o = f["listed"].get(oid)
+        same = o is not None and o["sl" if role == "stop" else "tp"] and o["b"] is (held < 0) \
+            and D(o["px"]) == px and D(o["sz"]) == sz
+        return (oid, o) if same else None
 
     def _manage(self, account, f, rec, rest, gesture, ask, coin, now) -> tuple:
         """THE MANAGEMENT GESTURES (lot L4; mandate §6.3, §6.4), `(sequence, "")` or `(None, why)`, on what Hyperliquid
@@ -2205,8 +2247,15 @@ class Trading:
         removing = gesture == "modify" and bool(ask.get("remove"))
         if px is None and not removing:
             return None, "Give a price."
+        shown = ask.get("shown") if gesture != "modify" else None
+        picked = self._picked(f, k, shown, held) if gesture != "modify" else None
+        if shown is not None and picked is None:
+            return None, S.CHANGED[k]
+        if picked is not None and picked[1].get("limit"):
+            #: A « STOP LIMIT », A « TAKE PROFIT LIMIT » (`at_limit`): never sent again as one at market — nothing sent
+            return None, S.MOVED[k][1]
         if gesture == "move_stop":
-            if S.find(f, "stop") is None:
+            if picked is None:
                 return None, "No stop resting"
             from .revision import stop_optional
             risk = rec.get("risk") or (abs(held) * abs(f["entry"] - D(rec["stop"])) if rec.get("stop") else None)
@@ -2217,26 +2266,37 @@ class Trading:
             why = "The risk per trade is not read" if risk is None else moves.stop_refusal(
                 short=not long, qty=held, entry=f["entry"], new=px, mark=f["mark"], max_loss=risk)
         elif gesture == "move_target":
-            why = moves.target_refusal(short=not long, new=px, mark=f["mark"]) if S.find(f, "target") else \
+            why = moves.target_refusal(short=not long, new=px, mark=f["mark"]) if picked else \
                 S.MOVED["target"][1]
         if gesture != "modify":
             if why:
                 return None, why[:1].upper() + why[1:]
-            seq = S.change(coin, long, [{"role": k, "px": f"{px.normalize():f}", "sz": None}], now, says=S.MOVED[k])
-            if gesture == "move_target":
+            oid, o = picked
+            size = None
+            if shown is not None and not o["pos"] and D(o["sz"]):
+                #: A FIXED SIZE KEPT, ITS OWN, ABOVE THE POSITION LEFT OR NOT: reduce-only, Hyperliquid caps what it closes
+                size = o["sz"]
+            seq = S.change(coin, long, [{"role": k, "px": f"{px.normalize():f}", "sz": size}], now, says=S.MOVED[k])
+            if gesture == "move_target" and shown is None:
                 #: WHAT THE PRESS CONFIRMED (Codex adversarial review of 8e90c1ee): the position its Target protects
                 seq = dict(seq, confirmed=[f"{held}", f"{f['entry']}"])
-            if gesture == "move_stop":
-                #: WHAT THE PRESS CONFIRMED (O2): the position and its stop — its id, trigger and size
-                oid, o = S.find(f, "stop")
+            else:
+                #: WHAT THE PRESS CONFIRMED (O2): the position and its stop — its id, trigger and size; THE ORDER ITS PAGE
+                #: SHOWED (`named`), a Target's too: that id only, and those beside it, never taken for it (`S.moving`)
                 seq = dict(seq, held=f"{held}", held_entry=f"{f['entry']}",
-                           stop_was={"oid": oid, "cloid": o.get("cloid"), "px": o["px"], "sz": o["sz"]})
+                           stop_was={"oid": oid, "cloid": o.get("cloid"), "px": o["px"], "sz": o["sz"],
+                                     **({"named": True, "pos": o["pos"], "beside": sorted(set(f["listed"]) - {oid})}
+                                        if shown is not None else {})})
             return seq, ""
         e, s, t = (S.find(f, r, rest["cloids"]["entry"]) for r in ("entry", "stop", "target"))
         #: A LIMIT ENTERED WITHOUT A STOP (framing 74, lot 4B, R8) has none to find; one entered with a stop and none
         #: resting now is not modified, as before
-        if e is None or s is None and rest.get("stop"):
+        if e is None or s is None and rest.get("stop") or any(o.get("limit") and o.get("cloid") and o["cloid"] in (
+                rest["cloids"].get("stop"), rest["cloids"].get("target")) for o in f["listed"].values()):
+            #: ITS OWN LEVEL OF THE LIMIT KIND (`at_limit`): never sent again as one at market
             return None, S.MOVED["order"][1]
+        #: ONE OF THE LIMIT KIND PLACED ELSEWHERE ON THE MARKET IS NOT ITS TARGET (`find` gives it only when there is no other)
+        t = None if t and t[1].get("limit") else t
         lim, qty, stop = D(e[1]["px"]), D(e[1]["sz"]), (D(s[1]["px"]) if s else None)
         risk = D(str(rest.get("risk") or qty * abs(lim - stop))) if stop is not None else None
         #: ITS TARGET AS IT RESTS, ELSE ITS RECORD'S — NONE WHEN IT CARRIES NONE (lot 4A)
@@ -2321,6 +2381,7 @@ class Trading:
         """« CANCEL », THEN THE LIMIT PLACED AGAIN AT `figures` — the checks of « Place order » first, nothing cancelled
         before they pass."""
         from openinterests.execution import margin
+        from openinterests.execution.testnet import ONE_PER_MARKET
         from . import moves
         from .revision import stop_optional
         if figures["stop"] is None and not stop_optional():
@@ -2365,6 +2426,10 @@ class Trading:
             return None, f"Beyond the liquidation at the order's {lev}× leverage — cancel the order and place a new one."
         if self.paused(account):
             return None, PAUSED
+        if any(o.get("cloid") not in rest["cloids"].values() for o in f["listed"].values()):
+            #: AN ORDER PLACED ELSEWHERE ON ITS MARKET: its placement would be refused (`_begin`, one trade per market) once
+            #: its limit is cancelled, the limit lost — refused before, in the same words
+            return None, f"{ONE_PER_MARKET} · an order is live on {coin}"
         #: ITS IDEA KEPT (adversarial review of these gestures, finding 2: re-placed, a strategy's order lost its idea —
         #: its stop then removable, R8 §1.2)
         plan = dict(figures, long=long, leverage=lev, gtc=True, quote=None,
@@ -2974,7 +3039,12 @@ class Trading:
         return "", None
 
     @staticmethod
-    def _check_round(account: str, p, seq) -> list:
+    def _was_id(was: dict):
+        """THE ID AN ORDER MOVED IS CHECKED BY BEFORE IT IS SENT: the oid its page named — its cloid may name one that
+        replaced it since —, else its cloid's."""
+        return int(was["oid"]) if was.get("named") or not was.get("cloid") else was["cloid"]
+
+    def _check_round(self, account: str, p, seq) -> list:
         """THE READS `_refusal` MAKES FOR AN EXIT'S STEP, EXACTLY (Testnet journey of 2026-11-24: one after another, 0.26 s
         each — Move Target's checks three rounds): a close's position alone (one read, nothing to group); a stop moved,
         its position and its stop by its id (`_confirmed`); any other exit's step, its position and its book (`_facts`)
@@ -2989,8 +3059,7 @@ class Trading:
             return []
         position = {"type": "clearinghouseState", "user": account, **on}
         if S.moving_stop(seq):
-            was = seq["stop_was"]
-            return [position, {"type": "orderStatus", "user": account, "oid": was.get("cloid") or int(was["oid"])}]
+            return [position, {"type": "orderStatus", "user": account, "oid": self._was_id(seq["stop_was"])}]
         if S.fixed(seq):
             return []
         listed = [{"type": "frontendOpenOrders", "user": account, **on}] if p["step"] in (S.REST, S.UNPROTECT, S.MODIFY,
@@ -3115,6 +3184,31 @@ class Trading:
             open_ += [o for o in listed if isinstance(o, dict) and o.get("cloid") in unsure]
         return self._listed(open_, coin)
 
+    def _replaced_by(self, account: str, coin: str, seq: dict, oid: "int | None", f: dict) -> None:
+        """A STOP OR A TARGET WITHOUT A CLOID, MOVED, ACCEPTED: what `sequences.after` decides on (`f["listed"]`), read in
+        this request, never waited for. The order that replaces it BY THE ID ITS ANSWER GIVES (`oid`; `orderStatus`, 2);
+        no id, or not open under it yet: the orders listed, and, still as they were (`sequences.unlisted`), ONE MORE LOOK
+        (`frontendOpenOrders`, 20) as `_stops` takes; as they were still, the answer itself: Hyperliquid took the change
+        and replaces the order at once — never « not updated » on an old listing, never a later one waited for."""
+        by_id = self._stops(account, coin, [oid]) if oid is not None else None
+        if by_id:
+            f["listed"] = by_id
+        elif S.unlisted(seq, f):
+            body, memo = {"type": "frontendOpenOrders", "user": account, **_on(dex_of(coin))}, getattr(self._tl, "memo", None)
+            if memo is not None:
+                memo.pop(json.dumps(body, sort_keys=True), None)
+            rows = self._read([body], urgent=True)()[0]
+            f["listed"] = self._listed(rows, coin)
+            if S.unlisted(seq, f):
+                m, was = seq["mods"][seq["i"]], seq["stop_was"]["oid"]
+                o = f["listed"][was]
+                f["listed"] = {**f["listed"], was: dict(o, px=m["px"], sz=m["sz"] or o["sz"])}
+                if memo is not None:
+                    #: AND THE LISTING KEPT FOR THE VIEW ASKED NEXT (`_keep_read_back`): never the old line under « updated »
+                    late = memo[json.dumps(body, sort_keys=True)] = Future()
+                    late.set_result(([dict(x, oid=oid if oid is not None else was, triggerPx=str(m["px"]),
+                                           sz=str(m["sz"] or x["sz"])) if x["oid"] == was else x for x in rows], 0.0))
+
     def _confirmed(self, account: str, p, seq) -> str:
         """"" when the step acts on what its press confirmed, read now; else why not. A CLOSE: the position its order
         was sized on, side and size (`clearinghouseState`) — flat, "Changed.": the next step decided on that read
@@ -3138,9 +3232,12 @@ class Trading:
         was = seq["stop_was"]
         if held != D(seq["held"]) or entry != D(seq.get("held_entry") or entry):
             return S.POSITION_CHANGED
-        now = self._stops(account, p["coin"], [was.get("cloid") or int(was["oid"])])
-        same = [o for o in now.values() if o["sl"] and o["pos"] and D(o["px"]) == D(was["px"]) and D(o["sz"]) == D(was["sz"])]
-        return "" if same else S.STOP_CHANGED
+        role = seq["mods"][0]["role"]
+        now = self._stops(account, p["coin"], [self._was_id(was)])
+        same = [o for o in now.values() if o["sl" if role == "stop" else "tp"] and not o.get("limit")
+                and o["pos"] == was.get("pos", True)
+                and D(o["px"]) == D(was["px"]) and D(o["sz"]) == D(was["sz"])]
+        return "" if same else S.CHANGED[role]
 
     def _entry_refusal(self, p, seq) -> tuple:
         """An entry's checks replayed now (`_refusal`): the desk's, its protections, its leverage, one per market, the
@@ -3266,6 +3363,8 @@ class Trading:
                 #: A STOP MOVED READ BACK BY ITS CLOID (`orderStatus`, 2; Hyperliquid may give the modified order another
                 #: oid, never another cloid) — what `after` decides on: that stop, at its new trigger
                 f["listed"] = self._stops(account, p["coin"], [cloid])
+            elif S.moving_stop(sent) and got and got[0]["outcome"] == "accepted":
+                self._replaced_by(account, p["coin"], sent, got[0].get("oid"), f)
             elif sent["kind"] == "entry" and p["step"] == S.PROTECT:
                 #: AN ENTRY'S PROTECTIONS READ BACK BY THEIR CLOIDS (`orderStatus`, 2 each, its answer the order whole —
                 #: `isPositionTpsl` among it, Hyperliquid's « info endpoint »; the architecture review, G-d): what `after`
@@ -3293,7 +3392,8 @@ class Trading:
         """What a relay's read-back reads beside its facts (`_stops`, `_continuous`), known before them."""
         cloid = (sent.get("stop_was") or {}).get("cloid") if S.moving_stop(sent) else None
         ids = [cloid] if cloid else [sent["cloids"][k] for k in S.guard(sent)] if (
-            sent["kind"] == "entry" and p["step"] == S.PROTECT) else []
+            sent["kind"] == "entry" and p["step"] == S.PROTECT) else [got[0]["oid"]] if (
+            S.moving_stop(sent) and got and got[0].get("oid") is not None) else []
         bodies = [{"type": "orderStatus", "user": account, "oid": i} for i in ids]
         if sent["kind"] == "entry" and p["step"] == S.LEVERAGE:
             bodies.append({"type": "activeAssetData", "user": account, "coin": sent["coin"]})   # what `after` reads
