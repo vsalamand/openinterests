@@ -363,12 +363,20 @@ def test_keep_double_pressed_never_lands_on_close_position(stack, browser):
     assert sent == [] and stack.hl.sent == []
 
 
-@pytest.mark.parametrize("width", (1280, 400))
+#: A WIDE FONT (full proof 51132800345: on the runner's Linux fonts the Stop row's price stood 16.5 px out of the block):
+#: Verdana on a Mac, DejaVu Sans on Linux — the row holds on any font the page falls back to, not on the Mac's alone
+WIDE = 'Verdana, "DejaVu Sans", sans-serif'
+
+
+@pytest.mark.parametrize("width,font", ((1280, None), (400, None), (1280, WIDE), (400, WIDE)))
 @STACK
-def test_the_stop_row_s_figures_each_hold_on_one_line(stack, browser, width):
+def test_the_stop_row_s_figures_each_hold_on_one_line(stack, browser, width, font):
     """Review of #1837, finding 7 (`position-stop-1280`): the P&L struck and the new one beside the stop's price, each on
     one line — never « − » alone over « $0.96 » —: the lines its text's own boxes stand on, one for each."""
     p, _, _, _ = _offered(stack, browser, width)
+    if font:
+        p.evaluate("f => document.documentElement.style.setProperty('--oi-font', f)", font)
+        p.wait_for_timeout(300)
     h = p.evaluate("""() => [...document.querySelectorAll('#oiprep [data-row="stop"] .hat')].map(x => {
       const r = document.createRange(); r.selectNodeContents(x);
       return [x.textContent, new Set([...r.getClientRects()].map(b => Math.round(b.top))).size]; })""")
@@ -381,5 +389,5 @@ def test_the_stop_row_s_figures_each_hold_on_one_line(stack, browser, width):
     out = p.evaluate("""() => { const P = document.getElementById('oiprep'), f = s => P.querySelector(s).getBoundingClientRect();
       return [f('[data-row="stop"] [data-menu="stop"]').right, f('[data-row="target"] [data-menu="target"]').right]; }""")
     assert out[0] <= out[1] + 0.5, out
-    _shot(p, f"position-stop-{width}.png")
+    _shot(p, f"position-stop-{width}{'-wide' if font else ''}.png")
 
