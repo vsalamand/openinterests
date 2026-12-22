@@ -88,7 +88,8 @@ def test_the_unit_read_is_kept_when_a_price_is_set(tmp_path, sdk_types, browser)
     p.route("https://api.hyperliquid*.xyz/info", lambda r: r.fulfill(status=200, content_type="application/json",
                                                                        headers={"Access-Control-Allow-Origin": "*"},
                                                                        body=_json.dumps(bars)))
-    p.tap('#oitf [data-tf="1h"]')
+    p.tap('.tvb .tfdd')                                         # a phone: the interval's one button, then its menu
+    p.tap('.cpop [data-tfl="1h"]')
     p.wait_for_function("() => document.querySelector('#oitf button.on').dataset.tf === '1h'")
     p.tap('[data-menu="stop"]')
     p.fill(".pm.full .pin", "10")
