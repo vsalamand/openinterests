@@ -383,7 +383,8 @@ def tally(reviews: list, catalogue) -> dict:
         ids = [r["id"] for r in sel["rows"]]
         flags = sum(1 for r in sel["rows"] if r["colour"] in ("red", "amber"))
         flags_per.append(flags)
-        shapes["no new row: ✓ Nothing flagged" if ids == [cm.NOTHING] else
+        #: THE TICK, ALONE OR WITH C1 UNDER IT (round 29): no flag either way
+        shapes["no new row: ✓ Nothing flagged" if ids[:1] == [cm.NOTHING] else
                "no new row: nothing shown (already said)" if not ids else
                "no new row: status rows alone" if not flags else f"{flags} flag(s)"] += 1
         shapes["with « Not read »"] += cm.NOT_READ in ids
