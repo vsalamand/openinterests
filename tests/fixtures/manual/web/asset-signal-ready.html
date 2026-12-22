@@ -618,7 +618,9 @@ if(window.MutationObserver){new MutationObserver(regrip).observe(P,{childList:tr
 var PROP=null;
 function unpropose(){PROP=null;if(window.oiPropose)oiPropose(null);}
 //: ITS CONDITIONS READ AGAIN AT THE RELEASE (adversarial review of framing 84, finding 4: a view drawn during the drag)
-function propose(k,v){var b=rowBtn(k);if(!b||!mayDrag(k))return unpropose();
+//: FULLSCREEN LEFT FIRST, ITS WINDOW AND CONFIRM ALWAYS SEEN (review of #1818, `oiFullLeave`)
+function propose(k,v){if(window.oiFullLeave&&oiFullLeave(function(){propose(k,v);}))return;
+  var b=rowBtn(k);if(!b||!mayDrag(k))return unpropose();
   var me=PROP={v:v,k:k,role:RN[k],gesture:P.dataset.kind==="held"?"move_stop":"modify"};
   menu(b,k,{quiet:true,draw:{move:drawMove,line:function(px){if(PROP!==me||me.pending)return;
       var x=px===null||px===undefined?null:+(window.oiPlain||String)(String(px));
