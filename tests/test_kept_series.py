@@ -208,6 +208,28 @@ def test_funding_reads_only_what_the_budget_admits_and_a_page_s_market_first(tmp
     assert post.asked[-1]["coin"] == "SOL" and post.asked[-1]["startTime"] == now // H * H + H
 
 
+def test_the_market_furthest_behind_is_read_first_and_an_hour_costs_an_hour(tmp_path):
+    """Mainnet, 2026-12-22, 02:00 to 08:00: 4 to 6 reads an hour for ten asked markets, the largest first, each booked 45
+    for one row; xyz:MINIMAX, the smallest watched, stayed hours behind and spotting judged no funding flip on it."""
+    now, coins = ms("2026-12-22T04:03:00"), ["BTC", "ETH", "SOL", "ENA", "xyz:MINIMAX"]
+    at = now // H * H
+    post = Funding({c: {at - k * H: "1e-6" for k in range(100)} for c in coins})
+    assert ks.fill(tmp_path, post=post, spend=lambda w: True, now_ms=now, coins=coins, calls=5) == 5
+    for c in coins:
+        ks.want(tmp_path, c, now_ms=now)
+        post.rates[c].update({at + k * H: "1e-6" for k in (1, 2, 3)})
+    #: FOUR HOUR-LONG READS IN THE WEIGHT OF TWO FULL ONES: the smallest waits, one hour behind
+    del post.asked[:]
+    weights = []
+    assert ks.fill(tmp_path, post=post, spend=lambda w: weights.append(w) or True, now_ms=now + H, coins=coins) == 4
+    assert [b["coin"] for b in post.asked] == coins[:4] and weights == [21] * 4
+    #: ROOM FOR ONE READ ONLY THE NEXT HOUR: the one two hours behind, never the largest again
+    del post.asked[:]
+    room = [True, False]
+    assert ks.fill(tmp_path, post=post, spend=lambda w: room.pop(0), now_ms=now + 2 * H, coins=coins) == 1
+    assert [b["coin"] for b in post.asked] == ["xyz:MINIMAX"]
+
+
 def test_an_answer_not_understood_keeps_nothing(tmp_path):
     now = ms("2026-12-08T04:10:00")
     assert ks.fill(tmp_path, post=lambda b: {"error": 1}, spend=lambda w: True, now_ms=now, coins=["BTC"]) == 1
