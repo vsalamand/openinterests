@@ -191,6 +191,22 @@ function oiFull() {
   if (!go || !(document.fullscreenEnabled || document.webkitFullscreenEnabled)) return overlay();
   try { var pr = go.call(card); if (pr && pr.catch) pr.catch(overlay); } catch (e) { overlay(); }
 }
+//: A PRICE WINDOW ASKED WHILE THE CHART IS FULLSCREEN (review of #1818: a dragged stop drawn, its window and Confirm out of
+//: sight, nothing sent): fullscreen left first. The overlay at once (false: go on); the browser's own asynchronously,
+//: `then` run once the page is back (true: wait for it)
+function oiFullLeave(then) {
+  if (document.querySelector(".chartcard.oifull")) { oiFullOff(); return false; }
+  if (!(document.fullscreenElement || document.webkitFullscreenElement)) return false;
+  var done = false;
+  function go() { if (done) return; done = true;
+    document.removeEventListener("fullscreenchange", go); document.removeEventListener("webkitfullscreenchange", go);
+    requestAnimationFrame(function () { then(); }); }
+  document.addEventListener("fullscreenchange", go); document.addEventListener("webkitfullscreenchange", go);
+  setTimeout(go, 800);
+  try { var r = (document.exitFullscreen || document.webkitExitFullscreen).call(document); if (r && r.catch) r.catch(go); }
+  catch (e) { go(); }
+  return true;
+}
 //: THE BAR'S GESTURES, ONE LISTENER (build rule 1: none while a field is being typed in)
 //: `first`, the interval the page opens on (an idea's own, or the one restored), kept in the bar even when no favourite
 //: (review of #1818: a Daily idea, 1d unstarred, drew no chart)
@@ -235,7 +251,7 @@ function oiBarInit(el, first) {
     oiScaleMarks(); }
   tick(); setInterval(tick, 1000);
 }
-window.oiFavsBar = oiFavsBar; window.oiTfButton = oiTfButton; window.oiTfMark = oiTfMark; window.oiFavToggle = oiFavToggle;
+window.oiFullLeave = oiFullLeave; window.oiFavsBar = oiFavsBar; window.oiTfButton = oiTfButton; window.oiTfMark = oiTfMark; window.oiFavToggle = oiFavToggle;
 window.oiCtIcon = oiCtIcon; window.oiBarInit = oiBarInit; window.oiShotCanvas = oiShotCanvas; window.oiRange = oiRange;
 """.replace("%(favs)s", json.dumps(list(FAVOURITES))).replace(
     "%(ranges)s", json.dumps([list(r) for r in RANGES])).replace("%%", "%")

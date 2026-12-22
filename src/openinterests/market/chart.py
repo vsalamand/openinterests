@@ -1646,7 +1646,8 @@ function oiTimeframes(el, bar, p) {
   //: AN INTERVAL'S BUTTON, ADDED TO THE ASSET PAGE'S BAR WHEN IT IS NO FAVOURITE (`oiTfButton`, review of #1818)
   function tab(tf) { return (window.oiTfButton && window.oiTfButton(tf)) || bar.querySelector('[data-tf="' + tf + '"]'); }
   var drawnTab = bar.querySelector('[data-tf="4h"]');
-  function back(b) { b.classList.remove("on"); if (drawnTab) { drawnTab.classList.add("on"); if (window.oiTfMark) window.oiTfMark(drawnTab.dataset.tf); } }
+  function back(b) { b.classList.remove("on"); if (drawnTab && !drawnTab.isConnected) drawnTab = tab(drawnTab.dataset.tf) || drawnTab;
+    if (drawnTab) { drawnTab.classList.add("on"); if (window.oiTfMark) window.oiTfMark(drawnTab.dataset.tf); } }
   //: EACH UNIT'S CANDLES READ ONCE (Vincent's test, 2026-11-06: « le chart met plusieurs secondes à se mettre à jour
   //: quand on change de timeframe »): a unit read is drawn again at once, the minute's read bringing it up to date —
   //: `{tf: {info, at, bars}}`, its network's
