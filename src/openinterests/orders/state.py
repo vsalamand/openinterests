@@ -48,7 +48,10 @@ class State:
         with _LOCK:
             doc = self._load()
             doc["agent"] = record
-            doc.pop("asking", None)                    # approved one at a time (`relay._approving`): those before are over
+            #: THOSE ASKED BEFORE IT ARE OVER, approved one at a time (`relay._approving`). LIMIT: one of them, its answer
+            #: lost, that Hyperliquid would apply after this one is not looked for — « Enable trading » again; kept, a list
+            #: read late would undo this one
+            doc.pop("asking", None)
             self._save(doc)
 
     def asking(self) -> list:

@@ -12,6 +12,7 @@ import pytest
 
 from openinterests.account import agent as AG
 from openinterests.account import sessions as S
+from openinterests.orders import budget as B_
 from openinterests.orders import relay as RL
 from openinterests.orders import signer as SG
 from openinterests.orders import state as ST
@@ -411,6 +412,83 @@ def test_the_former_agent_signs_until_the_new_one_is_approved(t, case):
     ident = prepared(t)["id"]
     assert fetch(t, ident)[1]["agent"] == KEY_A
     assert call(t, RL.RELAY_PATH, {"id": ident, "signature": sign(t, ident, by=KEY_A)})[0] == 200
+
+
+def _in_doubt(t):
+    """A's renewal applied by nobody, its answer lost: asked after."""
+    enable(t)
+    t.hl_.drop = {"approveAgent"}
+    assert enable(t, agent=KEY_N, n=8)[1][0] == 502
+    t.hl_.drop = set()
+
+
+def _agent(t):
+    return call(t, RL.AGENT_PATH, method="GET")[1]["agent"]["address"]
+
+
+@pytest.mark.parametrize("busy", (B_.Busy, B_.RateLimited))
+def test_an_approval_not_sent_or_refused_for_want_of_room_is_never_in_doubt(t, busy):
+    enable(t)
+
+    def full(payload):
+        raise busy(10)
+    t.hl_.exchange = full
+    status, got, _ = enable(t, agent=KEY_N, n=8)[1]
+    assert (status, got.get("unknown")) == (409, None) and got["say"].startswith("Busy")
+    assert ST.State(t.root, A, "testnet").asking() == [] and _agent(t) == KEY_A
+
+
+def test_a_listing_that_is_no_list_is_unread_and_ends_with_the_five_minutes(t):
+    _in_doubt(t)
+    own, t.hl_.info = ST.State(t.root, A, "testnet"), lambda body: {"error": "?"}
+    assert _agent(t) == KEY_A and len(own.asking()) == 1
+    t.clock_.t += 301
+    assert _agent(t) == KEY_A and own.asking() == []
+
+
+def test_the_listing_asked_after_never_holds_a_gesture_nor_is_read_twice_at_once(t, monkeypatch):
+    """Hyperliquid slow: the key check answers the agent recorded within its limit; one read an account at a time, one
+    every fifteen seconds; its answer, come late, settles it all the same."""
+    import threading
+    import time
+    _in_doubt(t)
+    monkeypatch.setattr(RL, "ASKED_WAIT_S", 0.2)
+    go, reads = threading.Event(), []
+
+    def slow(body):
+        reads.append(body["type"])
+        go.wait(10)
+        return [{"name": "openinterests", "address": KEY_N, "validUntil": 7}]
+    t.hl_.info = slow
+    start = time.monotonic()
+    assert [_agent(t) for _ in range(3)] == [KEY_A] * 3 and time.monotonic() - start < 3
+    t.clock_.t += 60
+    assert _agent(t) == KEY_A and reads == ["extraAgents"]          # still under way: never a second one
+    go.set()
+    for _ in range(100):
+        if ST.State(t.root, A, "testnet").agent()["address"] == KEY_N:
+            break
+        time.sleep(0.02)
+    assert _agent(t) == KEY_N and reads == ["extraAgents"]
+
+
+def test_a_listing_refused_429_holds_back_no_other_account_and_is_asked_again_after_15_s_only(t):
+    _in_doubt(t)
+    reads, info = [], t.hl_.info
+
+    def full(body):
+        reads.append(body["type"])
+        raise B_.RateLimited(10)
+    t.hl_.info = full
+    assert [_agent(t), _agent(t)] == [KEY_A, KEY_A] and reads == ["extraAgents"]
+    t.hl_.info = info
+    with B_.low():
+        t._info({"type": "meta"})                                   # another account's entry: read, never « Busy »
+    t.clock_.t += 14
+    t.hl_.info = full
+    assert _agent(t) == KEY_A and len(reads) == 1
+    t.clock_.t += 2
+    assert _agent(t) == KEY_A and len(reads) == 2
 
 
 def test_a_listing_read_before_a_later_approval_never_undoes_it(t):
