@@ -11,6 +11,8 @@ import sys
 from decimal import Decimal as D
 from pathlib import Path
 
+import pytest
+
 from openinterests.coach import measure, night, outcomes, week
 from openinterests.preorder import record
 
@@ -266,6 +268,293 @@ def test_the_night_s_read_weights_are_the_budget_s():
     bodies += [{"type": "fundingHistory", "coin": "BTC", "startTime": T, "endTime": T + n} for n in (DAY, 30 * DAY)]
     bodies += [{"type": "candleSnapshot", "req": {"interval": "15m"}}, {"type": "fundingHistory", "startTime": "x"}]
     assert [night.cost(b) for b in bodies] == [budget.weight(b) + budget.most(b) for b in bodies]
+
+
+class _Minute:
+    """A FAKE CLOCK AND ITS SLEEP, ONE SECOND A STEP, WITH THE MARKETS PASS READING BESIDE THE NIGHT (Mainnet,
+    2026-12-17 to 2026-12-22: the background at 186 a minute all night): « markets-facts » wants 20 every 60 × 20 / 186
+    s on the same reads folder, asks again each second while refused, never more than the pacer admits. `capture`: a
+    capture asking all along. Past `most` simulated seconds, a sleep raises: a night that never reads fails the test,
+    never hangs it."""
+
+    def __init__(self, folder, *, most: float = 600.0, capture: bool = False):
+        from openinterests.market import candles as cd
+        self.t, self.most, self.capture, self.folder = 1_800_000_000.0, most, capture, folder
+        self.start = self.t
+        self.facts = cd.SharedPacer(folder, "markets-facts", clock=self.clock, sleep=self.sleep)
+        self.next_at = self.t
+
+    def clock(self) -> float:
+        return self.t
+
+    def tick(self) -> None:
+        from openinterests.market import candles as cd
+        self.t += 1.0
+        if self.capture:
+            cd.touch_capturing(self.folder, self.t)
+        if self.t >= self.next_at and self.facts.admit(20):
+            self.next_at += 60 * 20 / 186
+
+    def sleep(self, seconds: float) -> None:
+        if self.t - self.start > self.most:
+            raise TimeoutError(f"the night still waits after {self.most} simulated seconds")
+        end = self.t + seconds
+        while self.t < end:
+            self.tick()
+
+
+def _answering(body):
+    return {"userFills": [], "historicalOrders": [], "userFunding": []}[body["type"]]
+
+
+def test_the_night_reads_its_account_within_minutes_beside_a_background_at_186_a_minute(tmp_path, monkeypatch):
+    """Mainnet, 2026-12-17 to 2026-12-22: the night's reads of 120 (20 and an answer's 100) fit the background's 192 only
+    when the others spent 72 at most in the minute; the Markets pass at 186 a minute all night, one read admitted in 29
+    minutes, the rest never — every account's history review unwritten. The night now has its own slice: the other
+    background readers stand aside while it reads, the minute drains, its three reads are made within minutes."""
+    from openinterests.account import insights
+    from openinterests.execution import network
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    monkeypatch.setattr(network, "reader", lambda net=None, **kw: _answering)
+    root = tmp_path / "root"
+    (root / "mainnet" / "accounts" / A).mkdir(parents=True)
+    m = _Minute(root / "reads")
+    for _ in range(120):                                # two minutes of the Markets pass before the night starts
+        m.tick()
+    assert sum(s[1] for s in m.facts._minute(m.t)) >= 180
+    read, measures = night.paced(root, "mainnet", clock=m.clock, sleep=m.sleep)
+    got = night.account_pass(root, "mainnet", A, now_ms=int(m.t * 1000), read=read)
+    assert got["said"]["insights"] == "complete", (got["said"], m.t - m.start)
+    from openinterests.account import files as account_files
+    with account_files.account(A):
+        assert insights.record(root, "mainnet")["last"]["status"] == insights.COMPLETE
+    #: ITS FILLS AND ITS ORDERS 120 EACH, ITS FUNDING 45, WITHIN FOUR SIMULATED MINUTES
+    assert measures()["weight"] == 120 + 120 + 45 and m.t - m.start < 120 + 4 * 60, m.t - m.start
+    #: THE NIGHT DONE, THE MARKETS PASS READS AGAIN ONCE ITS MARKER IS OLD
+    for _ in range(60):
+        m.tick()
+    assert any(s[2] == "markets-facts" for s in m.facts._minute(m.t))
+
+
+def test_a_night_past_its_end_says_incomplete_what_it_did_not_read_and_exits_1(tmp_path, monkeypatch, capsys):
+    """Mainnet, 2026-12-21: the unit killed at its hour (TimeoutStartSec=3600), the kill counted a success
+    (SuccessExitStatus=143), nothing printed. A capture holding the background all along: the night ends at its own end,
+    short of the hour, says « incomplete » and the read it did not make, and exits 1."""
+    from openinterests.execution import network
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "machine"))
+    import importlib
+    script = importlib.import_module("night")
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    monkeypatch.setattr(network, "reader", lambda net=None, **kw: _answering)
+    monkeypatch.setattr(night, "END_S", 300)
+    root = tmp_path / "root"
+    (root / "mainnet" / "accounts" / A).mkdir(parents=True)
+    (root / "mainnet" / "accounts" / A / "trading.json").write_text("{}")
+    m = _Minute(root / "reads", most=900, capture=True)
+    m.tick()
+    code = script.main({"OI_NETWORK": "mainnet", "OI_MOMENTUM_DIR": str(root)}, clock=m.clock, sleep=m.sleep)
+    err = capsys.readouterr().err
+    assert code == 1, err
+    assert f"incomplete, not read: userFills {A[:10]}" in err
+    assert 300 <= m.t - m.start < 900
+
+
+def _complete_with_g1(tmp_path):
+    """Account A after a complete pass (two BTC trades, profiles formed), its rows each « target under a day's move »
+    as a pass with known targets leaves them: `(the double, the record)`."""
+    from openinterests.account import context as C, files as af, history as AH, insights as I
+    from tests.test_history_profiles import NOW, T0, Hyperliquid, long_trade, market
+    hl = Hyperliquid()
+    market(hl, "BTC")
+    hl.fills[A] = long_trade(T0, oid=1, exit="90") + long_trade(T0 + DAY, oid=3)
+    hl.orders[A] = []
+    with af.account(A):
+        first = I.run(tmp_path, NET, A, now_ms=NOW, read=hl)
+        assert first["last"]["context"]["status"] == C.COMPLETE
+        path = AH.folder(tmp_path, NET) / I.FILE
+        rec = json.loads(path.read_text())
+        rec["trades"] = [dict(r, target_near=True) for r in rec["trades"]]
+        path.write_text(json.dumps(rec))
+    return hl, rec
+
+
+def _record(tmp_path) -> dict:
+    from openinterests.account import files as af, insights as I
+    with af.account(A):
+        return I.record(tmp_path, NET)
+
+
+def test_a_read_refused_stops_the_night_as_a_kill_its_account_s_record_untouched_and_no_later_account(tmp_path):
+    """Reviews of #1825 (36d84c98, 84a013bc): a refusal the insights pass caught wrote a part over the last pass (the
+    orders refused, the funding read: every R « not read », G1 emptied). A read the night refuses now stops it as a kill:
+    no handler of the pass catches it, the account's record stays byte for byte, no later account nor person's part is
+    run, and the night fails « incomplete »."""
+    from openinterests.account import files as af, history as AH, insights as I
+    from tests.test_history_profiles import NOW, T0, long_trade
+    hl, _rec = _complete_with_g1(tmp_path)
+    hl.fills[B], hl.orders[B] = long_trade(T0, oid=11), []
+    with af.account(B):
+        I.run(tmp_path, NET, B, now_ms=NOW, read=hl)
+
+    def raw(a):
+        with af.account(a):
+            return (AH.folder(tmp_path, NET) / I.FILE).read_bytes()
+    before = {a: raw(a) for a in (A, B)}
+    hl.fills[A] += long_trade(NOW + 60_000, oid=5, hold=60_000)          # a new fill: A's orders read again
+    unread = []
+
+    def refusing(body):
+        """The night's reader (`paced`) refusing A's orders (120), its funding (45) still within room."""
+        if body["type"] == "historicalOrders":
+            unread.append(f"historicalOrders {body['user'][:10]}")
+            raise night.Incomplete("no room before the night's end: historicalOrders not read")
+        return hl(body)
+    refusing.unread = unread
+    (tmp_path / "person.json").write_text(json.dumps({"person": "vincent", "accounts": [A, B]}))
+    asked = len(hl.asked)
+    got = night.run(tmp_path, NET, now_ms=NOW + 10 * 60_000, read=refusing, person_path=tmp_path / "person.json",
+                    log=None)
+    assert {a: raw(a) for a in (A, B)} == before
+    #: A'S FILLS READ, ITS ORDERS REFUSED: NOTHING MORE — neither its funding nor B
+    assert [b["type"] for b in hl.asked[asked:]] == ["userFillsByTime"]
+    assert A not in got["accounts"] and B not in got["accounts"] and got["persons"] == {}
+    assert night.failures(got) == [f"incomplete, not read: historicalOrders {A[:10]}"]
+
+
+def test_a_night_refused_mid_context_keeps_the_chunks_read_and_the_next_night_reads_only_the_rest(tmp_path):
+    """Fable's third read of #1825 (095a4133): the context's store was written once, after all its reads, so a refusal
+    (a BaseException) dropped every chunk read; an account whose context needs more than one night's room was never
+    finished, and held every account after it. The chunks read are kept, nothing else of the record written after S1."""
+    import math
+    from openinterests.account import context as C, files as af, history as AH, insights as I
+    from tests.test_history_profiles import H4, T0, Hyperliquid, long_trade, series
+    now = (T0 // H4 - C.BEFORE) * H4 + 2500 * H4
+    hl = Hyperliquid()
+    f = lambda i: 100 + 0.3 * i + 3 * math.sin(i / 5)                    # noqa: E731
+    d0, h0 = T0 // DAY * DAY - 400 * DAY, T0 // H4 * H4 - 400 * 6 * H4
+    hl.candles[("BTC", "1d")] = series("BTC", "1d", d0, (now - d0) // DAY, f)
+    hl.candles[("BTC", "4h")] = series("BTC", "4h", h0, (now - h0) // H4, lambda i: f(i / 6))
+    hl.fills[A], hl.orders[A] = long_trade(T0, oid=1) + long_trade(now - 10 * H, oid=3), []
+    seen = {}
+
+    def at_first_market():
+        with af.account(A):
+            seen["record"] = (AH.folder(tmp_path, NET) / I.FILE).read_bytes()
+    hl.at_first_market = at_first_market
+
+    def four(bodies):
+        return [b["req"] for b in bodies if b["type"] == "candleSnapshot" and b["req"]["interval"] == "4h"]
+
+    def refusing(body):
+        """The night's reader refusing the second 4h chunk."""
+        if body["type"] == "candleSnapshot" and body["req"]["interval"] == "4h" and len(four(hl.market)) >= 1:
+            raise night.Incomplete("no room before the night's end: candleSnapshot not read")
+        return hl(body)
+    with af.account(A), pytest.raises(night.Incomplete):
+        I.run(tmp_path, NET, A, now_ms=now, read=refusing)
+    with af.account(A):
+        assert (AH.folder(tmp_path, NET) / I.FILE).read_bytes() == seen["record"]     # S1's, nothing after it
+        kept = C.load(tmp_path, NET)["candles"]["BTC"]
+    [first] = four(hl.market)
+    assert kept["4h"]["to_ms"] == first["endTime"] and len(kept["4h"]["rows"]) == C.CHUNK and kept["1d"]["rows"]
+    #: THE NEXT NIGHT: ONLY THE 4h CHUNKS MISSING, THEN THE CONTEXT COMPLETE
+    asked = len(hl.market)
+    with af.account(A):
+        got = I.run(tmp_path, NET, A, now_ms=now + 60_000, read=hl)
+    more = [b for b in hl.market[asked:] if b["type"] == "candleSnapshot"]
+    assert [b["req"]["interval"] for b in more] == ["4h", "4h"] and more[0]["req"]["startTime"] == kept["4h"]["to_ms"]
+    assert got["last"]["context"]["status"] == C.COMPLETE
+
+
+def test_a_night_stopped_between_s1_and_its_context_leaves_g1_s_rows_on_its_record(tmp_path):
+    """Adversarial review of #1825 (36d84c98): S1's rows were written without « target under a day's move »; a night
+    stopped before its context left them without it. S1's write carries it now (`join.carried`)."""
+    from openinterests.account import files as af, insights as I
+    from tests.test_history_profiles import NOW
+    from openinterests.account import context as C, history as AH
+    hl, _rec = _complete_with_g1(tmp_path)
+    with af.account(A):
+        (AH.folder(tmp_path, NET) / C.FILE).unlink()   # its markets' candles kept no longer: read again
+
+    class Killed(BaseException):
+        """The unit's stop, between S1's write and the context's first read."""
+
+    def killed(body):
+        if body["type"] in ("candleSnapshot", "fundingHistory"):
+            raise Killed()
+        return hl(body)
+    with af.account(A), pytest.raises(Killed):
+        I.run(tmp_path, NET, A, now_ms=NOW + 10 * 60_000, read=killed)
+    assert [r.get("target_near") for r in _record(tmp_path)["trades"]] == [True, True]
+
+
+def test_the_capture_s_funding_and_the_reads_a_person_waits_on_never_stand_aside_for_the_night(tmp_path, monkeypatch):
+    """Review of #1825 (e3b5fbb9): the capture's own « series » reads (the predicted funding, AD-94, and the funding
+    kept per hour), the pre-order review's map worker and the strategy editor read beside the night; the Markets pass
+    and the other background readers stand aside."""
+    from openinterests.market import candles as cd
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    now = 1_800_000_000.0
+
+    def admitted(who):
+        """One read of `who` on its own reads folder (never smoothed behind another's), the night's marker fresh."""
+        folder = tmp_path / who
+        folder.mkdir()
+        cd.touch_night(folder, now - 5)
+        return cd.SharedPacer(folder, who, clock=lambda: now).admit(20)
+    got = {who: admitted(who)
+           for who in ("series", "preorder", "strategy-editor", "spotting", "markets-facts", "spotting-counters",
+                       "hypotheses")}
+    assert got == {"series": True, "preorder": True, "strategy-editor": True, "spotting": True, "markets-facts": False,
+                   "spotting-counters": False, "hypotheses": False}
+
+
+def test_the_day_counters_give_up_short_of_their_unit_s_stop_behind_the_night(tmp_path, monkeypatch):
+    """Review of #1825 (e3b5fbb9): the day counters' unit is stopped at 240 s (TimeoutStartSec, its kill counted a
+    success); behind a night that holds the background, a read gives up first — its line « can't be checked »."""
+    from openinterests.execution import network
+    from openinterests.market import candles as cd
+    from openinterests.spotting import counters as ct
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    monkeypatch.setattr(network, "reader", lambda net=None, **kw: lambda body: [])
+    folder = tmp_path / "reads"
+    folder.mkdir()
+    t = [1_800_000_000.0]
+
+    def sleep(s):
+        if t[0] - start > 600:
+            raise TimeoutError("the day counters still wait after 600 simulated seconds")
+        t[0] += s
+        cd.touch_night(folder, t[0])                    # the night reads all along
+    start = t[0]
+    cd.touch_night(folder, t[0])
+    info, _mark_00, _measures = ct.hyperliquid(tmp_path, "mainnet", clock=lambda: t[0], sleep=sleep)
+    with pytest.raises(cd.Deferred):
+        info({"type": "clearinghouseState", "user": A}, 2)
+    assert t[0] - start < 240
+
+
+def test_on_testnet_a_night_read_heavier_than_the_ceiling_is_refused_at_once_never_holding_the_others(tmp_path,
+                                                                                                       monkeypatch):
+    """Review of #1825 (e3b5fbb9): a signed asset page open on Testnet, the background's ceiling 61 — a read of 120 can
+    never fit. Refused at once, not read and said; the night's marker never written for it, so the others read on."""
+    from openinterests.execution import network
+    from openinterests.market import candles as cd
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    monkeypatch.setattr(network, "reader", lambda net=None, **kw: _answering)
+    root = tmp_path / "root"
+    folder = root / "reads"
+    folder.mkdir(parents=True)
+    t = [1_800_000_000.0]
+    slept = []
+    cd.touch_present(folder, t[0])
+    assert cd.background_share(folder, t[0]) < 120
+    read, _measures = night.paced(root, "testnet", clock=lambda: t[0], sleep=slept.append)
+    with pytest.raises(night.Incomplete):
+        read({"type": "userFills", "user": A})
+    assert slept == [] and read.unread == [f"userFills {A[:10]}"]
+    assert not cd.night_running(folder, t[0])
+    assert cd.SharedPacer(folder, "markets-facts", clock=lambda: t[0]).admit(20)
 
 
 def test_the_night_imports_no_order_path(tmp_path):
