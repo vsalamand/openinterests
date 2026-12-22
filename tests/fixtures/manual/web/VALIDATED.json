@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "5177e220ba420f9e6d1ad462f7d9aae3c0bb7414edb08ebab1141cc381d16726",
-  "asset-empty": "5177e220ba420f9e6d1ad462f7d9aae3c0bb7414edb08ebab1141cc381d16726",
-  "asset-history": "deb091102cc0946e18b34d4c7924a39f38a60800bcf0c9c26bc18a8d721a3f38",
-  "asset-order-on-the-book": "cb2b136b9b0cf0c11a6757157689099851d972b8062197f41e9fc9ec50deb127",
-  "asset-position": "9409d433f35b0bff559256387cbed37652fb5b235fbb82fa55a495716156fe44",
-  "asset-prepared": "5177e220ba420f9e6d1ad462f7d9aae3c0bb7414edb08ebab1141cc381d16726",
-  "asset-signal-ready": "c092a008b4676dd56991c20034c0bdde3d90e0b4fb348a09c80289b37e2a58da",
-  "asset-signal-watching": "ffb033e61a337b69f42f4e37f79aecb37836ea7bab7869deceec18131248827e"
+  "asset-confirm": "38493435bc3249369a0c531f0be47e218ca5a5352b77918ad6e14a0f002efa30",
+  "asset-empty": "38493435bc3249369a0c531f0be47e218ca5a5352b77918ad6e14a0f002efa30",
+  "asset-history": "ec937cfb4e53c444a4102e1c25a11df43579a1222d8fa87c7a81adb5defb136d",
+  "asset-order-on-the-book": "fa351adccb6a521a08db31a70b85cfc41cd022e80e069bc33425a5347a678b24",
+  "asset-position": "1bf32247d0221d132607bfdad5922d06076d5b4ed911ce1c369a2c450b11d5b7",
+  "asset-prepared": "38493435bc3249369a0c531f0be47e218ca5a5352b77918ad6e14a0f002efa30",
+  "asset-signal-ready": "097b5db453aa1cf7ac99278ae46955a3fb5d1d1027f2757e7b9ce6c87163f14e",
+  "asset-signal-watching": "f8ab23c4ac8ca9697a9e7846b2ce0f3c1d080d63234ab9dd5daf1414c1987725"
  },
  "validated": {
   "by": "Vincent",
@@ -1105,8 +1105,8 @@
    "asset-signal-ready",
    "asset-signal-watching"
   ],
-  "from": "PR (lot 6), 106 shots",
-  "head": "3b6e2f3468196ce4abb00e6f01cdce1e5d38a26c",
+  "from": "PR #1826 (lot 6, review of c66b352d), 106 shots",
+  "head": "95683a2b0c0426cf7d2eba4237358aaa3204dbe1",
   "status": "validated by Vincent, 2026-12-22"
  }
 }
