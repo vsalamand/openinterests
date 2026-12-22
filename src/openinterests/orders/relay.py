@@ -615,7 +615,7 @@ class Trading:
         #: EACH SESSION'S AGENT AS ITS SIGNER REGISTERED IT (`REGISTER_PATH`), until its approval asks it, five minutes
         self._registered = {}
         #: EACH ACCOUNT'S LAST READ OF ITS APPROVALS IN DOUBT (`_settled`): when it began, and it
-        self._settling = {}
+        self._doubts = {}
         #: A REQUEST'S READS, KEPT FOR THAT REQUEST ONLY (`reading`) and forgotten at each send
         self._tl = threading.local()
         #: THE MACHINE'S ONE READ BUDGET (`orders.budget`), every request to Hyperliquid written in it; EACH ACCOUNT'S PAGE'S
@@ -1226,10 +1226,10 @@ class Trading:
         one every ASKED_EVERY_MS; no approval in doubt, none."""
         if own.asking():
             with self._lock:
-                at, job = self._settling.get(account) or (None, None)
+                at, job = self._doubts.get(account) or (None, None)
                 if job is None or job.done() and self._ms() - at >= ASKED_EVERY_MS:
                     job = _READS.submit(self._settle_asked, account)
-                    self._settling[account] = self._ms(), job
+                    self._doubts[account] = self._ms(), job
             with contextlib.suppress(Unanswered):
                 job.result(timeout=ASKED_WAIT_S)
         return own.agent()
