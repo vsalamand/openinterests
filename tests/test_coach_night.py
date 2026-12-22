@@ -421,6 +421,51 @@ def test_a_read_refused_stops_the_night_as_a_kill_its_account_s_record_untouched
     assert night.failures(got) == [f"incomplete, not read: historicalOrders {A[:10]}"]
 
 
+def test_a_night_refused_mid_context_keeps_the_chunks_read_and_the_next_night_reads_only_the_rest(tmp_path):
+    """Fable's third read of #1825 (095a4133): the context's store was written once, after all its reads, so a refusal
+    (a BaseException) dropped every chunk read; an account whose context needs more than one night's room was never
+    finished, and held every account after it. The chunks read are kept, nothing else of the record written after S1."""
+    import math
+    from openinterests.account import context as C, files as af, history as AH, insights as I
+    from tests.test_history_profiles import H4, T0, Hyperliquid, long_trade, series
+    now = (T0 // H4 - C.BEFORE) * H4 + 2500 * H4
+    hl = Hyperliquid()
+    f = lambda i: 100 + 0.3 * i + 3 * math.sin(i / 5)                    # noqa: E731
+    d0, h0 = T0 // DAY * DAY - 400 * DAY, T0 // H4 * H4 - 400 * 6 * H4
+    hl.candles[("BTC", "1d")] = series("BTC", "1d", d0, (now - d0) // DAY, f)
+    hl.candles[("BTC", "4h")] = series("BTC", "4h", h0, (now - h0) // H4, lambda i: f(i / 6))
+    hl.fills[A], hl.orders[A] = long_trade(T0, oid=1) + long_trade(now - 10 * H, oid=3), []
+    seen = {}
+
+    def at_first_market():
+        with af.account(A):
+            seen["record"] = (AH.folder(tmp_path, NET) / I.FILE).read_bytes()
+    hl.at_first_market = at_first_market
+
+    def four(bodies):
+        return [b["req"] for b in bodies if b["type"] == "candleSnapshot" and b["req"]["interval"] == "4h"]
+
+    def refusing(body):
+        """The night's reader refusing the second 4h chunk."""
+        if body["type"] == "candleSnapshot" and body["req"]["interval"] == "4h" and len(four(hl.market)) >= 1:
+            raise night.Incomplete("no room before the night's end: candleSnapshot not read")
+        return hl(body)
+    with af.account(A), pytest.raises(night.Incomplete):
+        I.run(tmp_path, NET, A, now_ms=now, read=refusing)
+    with af.account(A):
+        assert (AH.folder(tmp_path, NET) / I.FILE).read_bytes() == seen["record"]     # S1's, nothing after it
+        kept = C.load(tmp_path, NET)["candles"]["BTC"]
+    [first] = four(hl.market)
+    assert kept["4h"]["to_ms"] == first["endTime"] and len(kept["4h"]["rows"]) == C.CHUNK and kept["1d"]["rows"]
+    #: THE NEXT NIGHT: ONLY THE 4h CHUNKS MISSING, THEN THE CONTEXT COMPLETE
+    asked = len(hl.market)
+    with af.account(A):
+        got = I.run(tmp_path, NET, A, now_ms=now + 60_000, read=hl)
+    more = [b for b in hl.market[asked:] if b["type"] == "candleSnapshot"]
+    assert [b["req"]["interval"] for b in more] == ["4h", "4h"] and more[0]["req"]["startTime"] == kept["4h"]["to_ms"]
+    assert got["last"]["context"]["status"] == C.COMPLETE
+
+
 def test_a_night_stopped_between_s1_and_its_context_leaves_g1_s_rows_on_its_record(tmp_path):
     """Adversarial review of #1825 (36d84c98): S1's rows were written without « target under a day's move »; a night
     stopped before its context left them without it. S1's write carries it now (`join.carried`)."""

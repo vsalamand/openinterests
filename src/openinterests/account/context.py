@@ -90,6 +90,8 @@ class _Reader:
 
     def __init__(self, read, warm=None, *, patience: float = 0.0, sleep=None, clock=None):
         self.read, self.stopped, self.error, self.count = read, None, None, 0
+        #: WHAT A STOP THAT IS NOT A FAILURE KEEPS BEFORE IT GOES ON (`read`: the chunks read so far)
+        self.on_stop = None
         self.warm = warm or contextlib.nullcontext
         self.sleep, self.clock = sleep or time.sleep, clock or time.monotonic
         self.until = self.clock() + patience if patience > 0 else None
@@ -116,6 +118,13 @@ class _Reader:
                         self.sleep(min(left, max(WAIT_FLOOR_S, getattr(exc, "seconds", 0) or 0)))
                         continue
                     self.stopped = f"{type(exc).__name__}: {exc}"
+                raise
+            except BaseException:
+                #: A STOP THAT IS NOT A FAILURE (the night's refusal, `coach.night.Incomplete`; Fable's third read of
+                #: #1825: the store written only after every read, each chunk read was lost and an account whose context
+                #: needs more than one night's room never finished): the chunks read kept, then it goes on as it was
+                if self.on_stop is not None:
+                    self.on_stop()
                 raise
 
     def why(self, exc) -> str:
@@ -187,6 +196,12 @@ def read(root, net: str, trades: list, *, now_ms: int, read, warm=None, patience
     store = load(root, net)
     reader = _Reader(read, warm, patience=patience, sleep=sleep, clock=clock)
     missing, changed = {}, [False]
+
+    def keep() -> None:
+        """The store as read so far (each chunk kept as read, its end the store's `to_ms`): its file only."""
+        if changed[0]:
+            AH._keep(AH.folder(root, net) / FILE, store)
+    reader.on_stop = keep
 
     def stop(what, exc) -> None:
         if reader.stopped is not None:
