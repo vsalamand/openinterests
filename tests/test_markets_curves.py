@@ -34,10 +34,10 @@ def read(root, doc, bases=None, times=10):
 def test_a_curve_goes_from_the_change_s_base_to_the_price_shown(tmp_path):
     doc = days(tmp_path)
     doc["prev_day"] = {"BIG": "50", "THIN": "50"}
-    got = read(tmp_path, doc, {"4h": {"BIG": ["1", "200", "200", "0", "1"]}})
+    got = read(tmp_path, doc, {"4h": {"BIG": ["1", "300", "300", "0", "1"]}})
     #: 24h: from Hyperliquid's previous day price (50, its lowest) to the mark (its highest), a point an hour between
     assert got["BIG"]["24h"][0] == "0" and got["BIG"]["24h"][-1] == "z" and len(got["BIG"]["24h"]) == 25
-    #: 4h: from its base (200) down to the mark: a curve and its figure cannot disagree
+    #: 4h: from its base (300) down to the mark: a curve and its figure cannot disagree
     assert got["BIG"]["4h"][0] > got["BIG"]["4h"][-1]
     #: NO BASE, NO CURVE; under $5M a day, none
     assert set(got["BIG"]) == {"24h", "4h"} and "THIN" not in got
