@@ -1531,7 +1531,8 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     if view in ALL_LISTS:
         rows[-1] = in_all(table, view, real, scope, cats)
     at = -1 if view in ALL_LISTS else drawn[landing([len(rows[i]) for i in drawn])] if drawn else 0
-    spec = dict(ALL_LISTS[view], window=None) if at < 0 else lists[at]
+    #: A THEME WHOSE EVERY LIST IS SET ASIDE (ideas alone, Strategies mandate §6) keeps the table's shape, no row
+    spec = dict(ALL_LISTS[view], window=None) if at < 0 else lists[at] if drawn else dict(PROPOSED[view][0])
     order, tf = spec.get("order", "highest"), "24h" if scope.get("fixed") else scope.get("tf") or "24h"
     late = '<span class="mlate">Data delayed</span>' if stale else ""
     name = "All" if at < 0 else list_name(spec)
@@ -1547,7 +1548,7 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     pills = "".join(pill(i) for i in ([-1] if view in ALL_LISTS else []) + drawn)
     new = (f'<button type="button" class="micb" data-g="new" aria-label="New list">{ICONS["plus"]}</button>'
            if len(lists) < THEME_COLUMNS else "")
-    conds = mf.conditions(real, at if at < 0 else drawn.index(at), config.get("scope"), fixed=fixed)
+    conds = mf.conditions(real, at if at < 0 or not drawn else drawn.index(at), config.get("scope"), fixed=fixed)
     n = len(conds) + (1 if (config.get("scope") or {}).get("types") else 0)
     bars = (f'<div class="mtop{wait}"><div class="mtabs" id="oithemes" role="tablist">{tabs}</div><span class="grow"></span>'
             f'<div class="mctl" id="oictl">{late}{"" if fixed else periods(tf)}</div></div>'
@@ -1764,6 +1765,7 @@ CSS = """
  .mt tr.no{display:block;height:auto;min-height:60px;padding:12px 16px}.mt .no td{display:block;height:auto;padding:0}.mnone{flex-wrap:wrap;gap:6px 12px}.mnone span{width:100%}.mnone b,.mfoot b{display:block}
  .mk .mbtn{height:36px;margin:0}.mk .mmore{border-top:0;border-bottom:1px solid var(--oi-line)}.mfoot{flex-direction:column;gap:6px;padding:14px 16px 24px;border-top:0}
 }
+@media(max-width:374px){.mcb{overflow-x:auto;scrollbar-width:none}.mcb .mtf button{padding:0 6px}.mcb .micb{min-width:28px;padding:0 5px}}
 """
 
 
@@ -1847,7 +1849,7 @@ function rowsIn(i,scope){return i===-1?inAll(scope):real(C.columns[i])?ranked(C.
 var NEAR={};
 function nearest(){var out={};if(C.view!=="levels")return out;K.groups.slice().reverse().forEach(function(g){C.columns.forEach(function(s){
   if(!real(s)||s.level!==g)return;ranked(s).forEach(function(c){var x=F[c].lv[g].x;if(!out[c]||x<out[c][0])out[c]=[x,g];});});});return out;}
-function spec(){return C.phone===-1?K.all[C.view]:C.columns[C.phone];}
+function spec(){var s=C.columns[C.phone];return C.phone===-1?K.all[C.view]:real(s)?s:D.proposed[C.view][0];}
 function group(c){return C.view!=="levels"?null:spec().level||(NEAR[c]||[])[1]||null;}
 function order(){var s=spec();return SORT||{m:s.metric,o:s.order||"highest"};}
 function sort(r){if(!SORT)return r;var m=SORT.m,k=m==="level"?null:fkey(m);return sorted(r.slice(),SORT.o,function(c){
