@@ -1229,7 +1229,7 @@ def test_settings_is_each_account_s_own_rendered_now_by_its_session(dashboard, d
     for watchlist alerts on 2026-12-21). B, signed in, gets its own; nobody, the Connect window."""
     status, text = _page(dashboard.port, "/portfolio/settings/", dashboard.cookies["B"])
     assert status == 200 and "page of A" not in text, (status, text[:200])
-    assert not [m for m in _marks_of_a() if m in text] and 'class="pset" href="profile/notifications/"' in text
+    assert not [m for m in _marks_of_a() if m in text] and 'class="arow" href="profile/notifications/"' in text
     assert profile.short_address(B) in text                             # its own account's frame
     status, text = _page(dashboard.port, "/portfolio/settings/")
     assert status == 401 and A not in text
@@ -1245,32 +1245,35 @@ def test_b_s_settings_asked_of_the_desk_gives_nothing_of_a_and_writes_nothing(de
     before = _tree(s.base, but=but)
     status, text = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings", cookie=s.cookies["B"])
     assert status == 200 and not [m for m in _marks_of_a() if m in text], text[:400]
-    assert 'class="pset" href="profile/notifications/"' in text                         # its own row (story 7.4)
+    assert 'class="arow" href="profile/notifications/"' in text                         # its own row (story 7.4)
     assert _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings")[0] == 401
     assert _tree(s.base, but=but) == before
 
 
 def test_settings_says_a_session_s_trading_and_its_three_gestures_under_the_enforced_policy(desk_scene):
     """UX-B1 MOCKUP 12 (trading plan, lot L6): B, trading by its browser's signature, reads its agent's end with
-    « Renew », « Disable trading », « Revoke on Hyperliquid ↗ », its session with « Sign out », « Withdraw on Hyperliquid
-    ↗ »; its agent ended, only what lasts in every state. A, the trader's account, nothing of an agent. The pages that
+    « Renew », « Disable trading », « Revoke » and « Withdraw on Hyperliquid »; its agent ended, « Not enabled » and
+    « Enable ». A, the trader's account, nothing of an agent. The pages that
     sign — Settings, the asset's — are served with their policy enforced; Risk is not."""
     s, t = desk_scene, desk_scene.tn.sc.service.web.trading
     until = t._ms() + 86_400_000 * 40
     t._state(B).set_agent({"address": "0x" + "c3" * 20, "valid_until": until})
     status, text, r = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings", cookie=s.cookies["B"], full=True)
-    rows = [x for x in ("Trading · Enabled until ", "data-oi-renew>Renew<", "data-oi-disable><span>Disable trading",
-                        'href="https://app.hyperliquid-testnet.xyz/API"', "Revoke on Hyperliquid ↗",
-                        "This browser · Signed in", f'data-oi-signout data-account="{B}">Sign out<',
-                        'href="https://app.hyperliquid-testnet.xyz/portfolio"', "Withdraw on Hyperliquid ↗") if x in text]
-    assert status == 200 and len(rows) == 9 and text.index("Revoke") < text.index("This browser"), rows
+    rows = [x for x in ("<b>Trading</b><small>Enabled until ", 'data-oi-renew="Trading renewed">Renew<',
+                        "<b>Disable trading</b><small>Signs you out</small>", "data-oi-disable>Disable<",
+                        'href="https://app.hyperliquid-testnet.xyz/API"', "Revoke on Hyperliquid",
+                        'href="https://app.hyperliquid-testnet.xyz/portfolio"', "Withdraw on Hyperliquid") if x in text]
+    assert status == 200 and len(rows) == 8, rows
+    #: « SIGN OUT » IS THE ACCOUNT MENU'S ALONE (framing 107)
+    assert text.count("data-oi-signout") == 1 and f'data-oi-signout data-account="{B}" data-close>' in text and "This browser" not in text
     assert "script-src 'self' 'unsafe-hashes' 'sha256-" in r.getheader("Content-Security-Policy")
     assert "frame-src 'self' http://localhost:8785" in r.getheader("Content-Security-Policy")
     t._state(B).set_agent({"address": "0x" + "c3" * 20, "valid_until": t._ms() - 1})
     text = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings", cookie=s.cookies["B"])[1]
-    assert "Enabled until" not in text and "Disable trading" not in text and "Revoke on Hyperliquid ↗" in text
+    assert "Enabled until" not in text and "Disable trading" not in text and "Revoke on Hyperliquid" in text
+    assert '<b>Trading</b><small>Not enabled</small>' in text and 'data-oi-renew="Trading enabled">Enable<' in text
     text = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings", cookie=s.cookies["A"])[1]
-    assert "Revoke" not in text and "Enabled until" not in text and "Withdraw on Hyperliquid ↗" in text
+    assert "Revoke" not in text and "<b>Trading</b>" not in text and "Withdraw on Hyperliquid" in text
     risk = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=risk", cookie=s.cookies["B"], full=True)[2]
     assert risk.getheader("Content-Security-Policy") is None
     from openinterests.market import capture

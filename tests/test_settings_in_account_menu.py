@@ -18,6 +18,8 @@ def test_the_account_menu_leads_to_settings_before_sign_out():
     with ui.account(ADDR, 3):
         menu = _menu(ui.shell("Markets", "Markets", "", network="Testnet"))
     assert '<a class="srow aset" href="portfolio/settings/"><span>Settings</span></a>' in menu
+    #: ITS COPY CLOSES IT; no chevron, no label (framing 107)
+    assert re.search(rf'data-copy="{ADDR}" data-close><svg.*?</svg>Copy</button>', menu) and "›" not in menu and "Address" not in menu
 
 
 def test_portfolio_s_tabs_and_phone_menu_no_longer_name_settings():
@@ -31,5 +33,5 @@ def test_settings_and_notifications_draw_no_portfolio_tab():
         notes = notifications_page.page(prefs={"mode": "off", "times": [], "days": []})
     for page in (settings, notes):
         assert 'class="btabs pnav"' not in page
-    assert '<div class="ptitle">Settings</div>' in settings
+    assert '<h1>Settings</h1>' in settings
     assert 'href="portfolio/settings/"' in notes          # its way back to Settings

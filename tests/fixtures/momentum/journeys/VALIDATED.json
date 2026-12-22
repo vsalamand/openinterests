@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "96644dbf77932aca98e48e23fd09a7d477188762c1f214a92cc2d01296c7d94b",
-  "journeys-wait-page-b": "9c979e67a42c4a1b4a81bbb98c890e97e6cb4ef3085a9002fb3024041cf62040",
-  "journeys-wait-page-c": "4f1713bb02e182dbefa20b98ac48c3827f90018dc00ed5920815442765fe99fb"
+  "journeys-positions-orders": "0d1073ebe391f53ca5148c068a39bd7d210b5605edf7132d3e21ac1129ac4f67",
+  "journeys-wait-page-b": "abf6b7a8433a3e32ad40d5e4343e2d1ef32b03b8a93fcdb03286c13b78193b40",
+  "journeys-wait-page-c": "e0d08e2a93c791986618978c54b033dba59c021bb4888758b3a8f52d870045da"
  },
  "validated": {
   "by": "Vincent",
@@ -376,6 +376,19 @@
   ],
   "from": "framing 107-app-pages, group 2, mock-ups a25f46e2 of openinterests-reviews: Portfolio's own page, its position sheet and windows, the page at zero signed out; Risk moves by the common sheet only",
   "head": "a660e0146",
+  "status": "validated by Vincent, 2026-12-22"
+ },
+ "redesign-107-profile": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« Ok »",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "from": "framing 107-app-pages, group 3 of openinterests-reviews (2026-12-22): Settings, Notifications, the account menu carried by every page, the signed-out pages",
+  "head": "0ed176aa1",
   "status": "validated by Vincent, 2026-12-22"
  }
 }

@@ -216,6 +216,17 @@ def since(doc: dict) -> int:
     return max(int(x) for x in (tg.get("linked_at_ms"), spot.get("on_at_ms"), 0) if type(x) is int)
 
 
+def last_of(account_dir, doc: dict, now_ms: int) -> "dict | None":
+    """THE ALERT ITS PAGE SAYS: the latest since the last switch (`since`); none, the latest since the chat was linked when
+    it was REFUSED: alerts off then on never hide a bot still blocked, nor its « Reconnect »."""
+    got = last_alert(account_dir, since(doc), now_ms)
+    if got is None:
+        at = (telegram(doc) or {}).get("linked_at_ms")
+        got = last_alert(account_dir, at if type(at) is int else 0, now_ms)
+        got = got if got and got["fate"] == REFUSED else None
+    return got
+
+
 def reason_words(description) -> str:
     """`notif.refused`'s reason: « bot blocked », « chat not found », else « refused »."""
     low = str(description or "").lower()

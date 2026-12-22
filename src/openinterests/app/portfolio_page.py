@@ -55,8 +55,8 @@ def frame(name: str, body: str, numbers=(), *, book=None) -> str:
     return over + f'{nav(name)}<div class="pfo{WIDE.get(name, "")}">{body}</div>'
 
 
-#: RISK AND SETTINGS, THEIR CARDS ON THE PAGE'S WIDTH (`profile_page.RISK_CSS`)
-WIDE = {"Risk": " pfr", "Settings": " pfs", "Trade journal": " pfj"}
+#: THE PAGES ON THE WHOLE WIDTH
+WIDE = {"Risk": " pfr", "Trade journal": " pfj"}
 
 
 def former(path: str) -> str:
