@@ -1295,7 +1295,7 @@ def range_drawing(lv: "dict | None") -> str:
         return ""
     x, high = lv["p"], lv["l"].endswith("High")
     e = 0.76 if high else 0.24
-    return (f'<span class="rng"><s style="left:{_per(min(x, e))};width:{_per(abs(x - e))}"></s><i{"" if high else " class=on"}></i>'
+    return (f'<span class="oigauge"><s style="left:{_per(min(x, e))};width:{_per(abs(x - e))}"></s><i{"" if high else " class=on"}></i>'
             f'<i class="hi{" on" if high else ""}"></i><b style="left:{_per(x)}"></b></span>')
 
 
@@ -1303,7 +1303,7 @@ def gauge(x) -> str:
     """AN RSI BETWEEN 0 AND 100, its two extremes marked."""
     if x is None:
         return ""
-    return (f'<span class="rng rs"><i{" class=on" if x <= 30 else ""}></i><i class="hi{" on" if x >= 70 else ""}"></i>'
+    return (f'<span class="oigauge rs"><i{" class=on" if x <= 30 else ""}></i><i class="hi{" on" if x >= 70 else ""}"></i>'
             f'<b style="left:{_per(x / 100)}"></b></span>')
 
 
@@ -1604,7 +1604,7 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
             if len(shown) > TOP else "")
     cls = view + (" ex" if any(c[0] == "m-ex" for c in cols) else "") + (" one" if spec.get("trend") else "") \
         + (" nc" if view == "flows" and spec["metric"] not in ("spot_cvd_pct", "cvd_perps_pct") else "")
-    return (f'<div class="mk">{bars}<div class="mtw{wait}" id="oitable"><table class="mt {cls}"><thead><tr><th class="m-st"></th>{heads}'
+    return (f'<div class="oi-markets">{bars}<div class="mtw{wait}" id="oitable"><table class="mt {cls}"><thead><tr><th class="m-st"></th>{heads}'
             f'</tr></thead><tbody>{body}</tbody></table>{more}{f"<div class=mfoot>{foot_}</div>" if foot_ and shown else ""}</div></div>'
             + data(per, config, states=states or {}, hrefs=hrefs or {}, stale=stale, late_at=late_at(capture), at=at)
             + f'<script>{mf.SCRIPT}</script>')
@@ -1673,13 +1673,42 @@ CSS = """
  .rfoot .fn{display:none}.rfoot .fn+span::before{content:none}
  .board{margin-top:0}
 }
+"""
+#: THE PRICE IN A RANGE AND THE RSI BETWEEN ITS EXTREMES (`range_drawing`, `gauge`): the one drawing Markets and the Home share
+GAUGE_CSS = """.oigauge{position:relative;display:block;width:100%;max-width:260px;height:12px}.m-ga .oigauge{max-width:130px}
+.oigauge{--a:24%;--b:76%}.oigauge.rs{--a:30%;--b:70%}
+.oigauge::before{content:"";position:absolute;left:var(--a);right:var(--a);top:5px;height:2px;background:var(--oi-field)}.oigauge.rs::before{left:0;right:0}
+.oigauge s{position:absolute;top:5px;height:2px;background:var(--oi-sub)}.oigauge i{position:absolute;left:var(--a);top:0;width:2px;height:12px;margin-left:-1px;border-radius:1px;background:var(--oi-dim)}
+.oigauge .hi{left:var(--b)}.oigauge i.on{background:var(--oi-text)}
+.oigauge b{position:absolute;top:2px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--oi-text);box-shadow:0 0 0 2px var(--oi-bg)}
+"""
+
+
+def scoped(css: str, *roots: str) -> str:
+    """A PAGE'S RULES UNDER ITS OWN ROOTS (review of 19065e315): the common sheet goes to every page, and a short class of
+    Markets (`.mk`, `.rng`) moved the journal's rows and the asset page's range. Each selector that names no root is put
+    under one, at no weight (`:where`), so that the rules keep their order among themselves."""
+    under = f":where({','.join(roots)}) "
+
+    def rule(m):
+        sels = re.split(r",(?![^(]*\))", m[1].strip())
+        return ",".join(x if any(r in x for r in roots) else under + x.strip() for x in sels) + m[2]
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    frames = re.findall(r"@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*\}", css)
+    css = re.sub(r"@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*\}", "", css)
+    return "".join(frames) + re.sub(r"([^{}@;]+)(\{[^{}]*\})", rule, css)
+
+
+#: MARKETS' ROOTS: its page, its menus, its toast
+ROOTS = (".oi-markets", ".mpop", ".mtoast")
+CSS += GAUGE_CSS + scoped("""
 /* MARKETS, ONE TABLE (framing 107, validated by Vincent on 2026-12-22): the themes, the open theme's lists, the conditions,
    then the table; its widths follow the window up to 1440 px, the drawings take what is left */
-.page.wide:has(>.mk){padding:0}
-.mk{max-width:1440px;margin:0 auto;padding-top:16px;font-size:var(--oi-fs-xs);--u:clamp(1px,calc(100vw/1280),1.125px)}
-.mk button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.page.wide:has(>.oi-markets){padding:0}
+.oi-markets{max-width:1440px;margin:0 auto;padding-top:16px;font-size:var(--oi-fs-xs);--u:clamp(1px,calc(100vw/1280),1.125px)}
+.oi-markets button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
 .mi{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.mk .lab,.mpop .lab{color:var(--oi-sub)}.mk .na{color:var(--oi-dim)}.mk .grow{flex:1}
+.oi-markets .lab,.mpop .lab{color:var(--oi-sub)}.oi-markets .na{color:var(--oi-dim)}.oi-markets .grow{flex:1}
 .mlb.oi-part,.mtop.oi-part,.mcb.oi-part,.mtw.oi-part{filter:none}.mtw.oi-part tbody,.mtw.oi-part .mfoot{filter:blur(4px)}.mlb.oi-part b,.mcb.oi-part b{visibility:hidden}
 .mtop{height:40px;display:flex;align-items:stretch;padding:0 12px 0 20px;border-bottom:1px solid var(--oi-line)}
 .mtabs{display:flex;gap:20px}
@@ -1694,12 +1723,12 @@ CSS = """
 .mpl .mi{width:14px;height:14px;margin:0 -3px;color:var(--oi-sub)}
 .mlb{min-height:44px;display:flex;align-items:center;flex-wrap:wrap;gap:0 16px;margin:16px 0 24px;padding:0 12px}
 .mls,.mfs{display:inline-flex;align-items:center;gap:2px;min-height:43px}.mfs{gap:6px;flex-wrap:wrap;margin-left:auto}
-.mk .micb{height:28px;min-width:28px;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 6px;border-radius:var(--oi-r-sm);color:var(--oi-sub);white-space:nowrap}
-.mk .micb:hover{background:var(--oi-raise);color:var(--oi-text)}
-.mk .mf{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 8px 0 10px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);color:var(--oi-sub);white-space:nowrap}
-.mf .mi{width:14px;height:14px}.mk .mf:hover{color:var(--oi-text);background:var(--oi-raise)}
-.mk .mf.set{color:var(--oi-text);background:var(--oi-chip);border-color:var(--oi-chip)}.mk .mf.add{padding:0 10px 0 7px}
-.mk span.mf.set{gap:2px;padding:0 3px 0 10px}.mf.set>[data-edit]{height:100%;padding:0}.mf.set>[data-edit]:last-child{padding-right:7px}
+.oi-markets .micb{height:28px;min-width:28px;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 6px;border-radius:var(--oi-r-sm);color:var(--oi-sub);white-space:nowrap}
+.oi-markets .micb:hover{background:var(--oi-raise);color:var(--oi-text)}
+.oi-markets .mf{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 8px 0 10px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);color:var(--oi-sub);white-space:nowrap}
+.mf .mi{width:14px;height:14px}.oi-markets .mf:hover{color:var(--oi-text);background:var(--oi-raise)}
+.oi-markets .mf.set{color:var(--oi-text);background:var(--oi-chip);border-color:var(--oi-chip)}.oi-markets .mf.add{padding:0 10px 0 7px}
+.oi-markets span.mf.set{gap:2px;padding:0 3px 0 10px}.mf.set>[data-edit]{height:100%;padding:0}.mf.set>[data-edit]:last-child{padding-right:7px}
 .mf .cx,.mtwo .cx{width:20px;height:20px;padding:0;display:inline-flex;align-items:center;justify-content:center;color:var(--oi-sub);border-radius:var(--oi-r-tag)}
 .mf .cx:hover,.mtwo .cx:hover{color:var(--oi-text)}
 .mcb{display:none}
@@ -1715,31 +1744,26 @@ CSS = """
 .m-mk .lk{display:flex;align-items:center;min-width:0;line-height:34px}.m-mk .tk{overflow:hidden;text-overflow:ellipsis;font-feature-settings:"tnum" 0,"ss01" 1}
 .m-mk .logo{width:18px;height:18px;margin-right:8px}.m-mk .dex,.m-mk .pill{flex:none;margin-left:6px}
 .lk::after{content:"";position:absolute;inset:0}.lk:focus-visible{outline:none}.lk:focus-visible::after{outline:1px solid var(--oi-text);outline-offset:-1px}
-.mk .mstar{position:relative;z-index:1;display:block;width:28px;height:28px;padding:6px;border-radius:var(--oi-r-sm);color:var(--oi-dim)}
+.oi-markets .mstar{position:relative;z-index:1;display:block;width:28px;height:28px;padding:6px;border-radius:var(--oi-r-sm);color:var(--oi-dim)}
 .mstar::before{content:"";display:block;width:16px;height:16px;background:currentColor;-webkit-mask:var(--st);mask:var(--st);
  --st:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M12 3.8l2.5 5.1 5.6.8-4.05 3.95.96 5.6L12 16.6l-5.01 2.65.96-5.6L3.9 9.7l5.6-.8z'/%3E%3C/svg%3E")}
 .mstar[aria-pressed=true]{color:var(--oi-sub)}.mstar[aria-pressed=true]::before{--st:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M12 3.8l2.5 5.1 5.6.8-4.05 3.95.96 5.6L12 16.6l-5.01 2.65.96-5.6L3.9 9.7l5.6-.8z'/%3E%3C/svg%3E")}
-.mk .mstar:hover,.mt tr:hover .mstar{color:var(--oi-text)}
-.mk .mii{position:absolute;right:-10px;top:0;height:28px;padding:0 4px;color:var(--oi-dim)}.mii:hover{color:var(--oi-text)}.mii .mi{width:12px;height:12px;vertical-align:-2px}
+.oi-markets .mstar:hover,.mt tr:hover .mstar{color:var(--oi-text)}
+.oi-markets .mii{position:absolute;right:-10px;top:0;height:28px;padding:0 4px;color:var(--oi-dim)}.mii:hover{color:var(--oi-text)}.mii .mi{width:12px;height:12px;vertical-align:-2px}
 .pms{margin-left:3px}.mar{display:inline-flex;margin-left:2px;vertical-align:-1px}.mar .mi{width:11px;height:11px}.mar.asc{transform:rotate(180deg)}
 .mt .m-dr{padding:0 12px 0 28px}.mt td.m-rg{padding-left:8px}.mt .m-ga,.mt .m-fs,.mt .m-fp{padding-left:14px}.mt .mo{display:none}
 .crv{display:block;width:100%;max-width:120px;height:22px}.crv polyline{fill:none;stroke:var(--oi-sub);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .crv.pos polyline{stroke:var(--oi-up)}.crv.neg polyline{stroke:var(--oi-down)}
-.rng,.flw{position:relative;display:block;width:100%;max-width:260px;height:12px}.m-ga .rng,.flw{max-width:130px}
-.rng{--a:24%;--b:76%}.rng.rs{--a:30%;--b:70%}
-.rng::before{content:"";position:absolute;left:var(--a);right:var(--a);top:5px;height:2px;background:var(--oi-field)}.rng.rs::before{left:0;right:0}
-.rng s{position:absolute;top:5px;height:2px;background:var(--oi-sub)}.rng i{position:absolute;left:var(--a);top:0;width:2px;height:12px;margin-left:-1px;border-radius:1px;background:var(--oi-dim)}
-.rng .hi{left:var(--b)}.rng i.on{background:var(--oi-text)}
-.rng b{position:absolute;top:2px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--oi-text);box-shadow:0 0 0 2px var(--oi-bg)}
-.mt tr:hover .rng s{background:var(--oi-text)}.mt tr:hover .rng b{box-shadow:0 0 0 2px var(--oi-raise)}
+.flw{position:relative;display:block;width:100%;max-width:130px;height:12px}.m-ga .oigauge{max-width:130px}
+.mt tr:hover .oigauge s{background:var(--oi-text)}.mt tr:hover .oigauge b{box-shadow:0 0 0 2px var(--oi-raise)}
 .flw::before{content:"";position:absolute;left:50%;top:1px;width:1px;height:10px;background:var(--oi-check)}
 .flw i{position:absolute;top:4px;height:4px;border-radius:1px}.flw .pos{left:calc(50% + 2px);background:var(--oi-up)}.flw .neg{right:calc(50% + 1px);background:var(--oi-down)}
 .wt{filter:blur(4px);opacity:.5;user-select:none}.mt .no td{height:44px;padding-left:48px;border-top:0;text-align:left;color:var(--oi-sub)}
 .mnone{display:flex;align-items:center;gap:0 28px}.mnone b,.mfoot b{font-weight:500;color:var(--oi-text);margin-right:4px}
-.mk .mbtn{height:32px;margin-left:-16px;padding:0 14px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);color:var(--oi-text)}
-.mk .mmore{display:block;width:100%;height:44px;border-top:1px solid var(--oi-line)}.mk .mmore:hover{background:var(--oi-raise)}
+.oi-markets .mbtn{height:32px;margin-left:-16px;padding:0 14px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);color:var(--oi-text)}
+.oi-markets .mmore{display:block;width:100%;height:44px;border-top:1px solid var(--oi-line)}.oi-markets .mmore:hover{background:var(--oi-raise)}
 .mfoot{display:flex;gap:28px;padding:14px 20px 24px 48px;border-top:1px solid var(--oi-line);color:var(--oi-sub)}
-.mk button,.mt td,.mpop button{transition:background-color 80ms}
+.oi-markets button,.mt td,.mpop button{transition:background-color 80ms}
 @media(min-width:900px){
  .mt.trend:not(.one) .m-ga{display:none}
  .mt.levels.ex .m-rg{display:none}
@@ -1752,13 +1776,13 @@ CSS = """
 @media(min-width:900px) and (max-width:1233px){.mt.trend.ex:not(.one) .m-ga{display:none}}
 @media(min-width:1124px){.mt.levels.ex .m-rg{display:table-cell}}
 @media(max-width:899px){
- .mk{padding-top:0;font-size:var(--oi-fs-phsm)}
+ .oi-markets{padding-top:0;font-size:var(--oi-fs-phsm)}
  .mtop{padding:0 16px;overflow-x:auto;scrollbar-width:none}.mtabs{gap:20px}.mtop .grow,.mctl,.mfs{display:none}
  .mlb{flex-wrap:nowrap;margin:0;padding:0 8px;overflow-x:auto;scrollbar-width:none}.mtop::-webkit-scrollbar,.mlb::-webkit-scrollbar{display:none}
  .mpl button,.mtf button{position:relative;isolation:isolate;height:44px;padding:0 10px}.mpl [aria-pressed=true],.mpl button:hover,.mpl [aria-pressed=true]:hover{background:none}
  .mpl [aria-pressed=true]::before{content:"";position:absolute;inset:6px 0;border-radius:var(--oi-r-sm);background:var(--oi-chip);z-index:-1}
  .mcb{height:44px;display:flex;align-items:center;padding:0 8px 0 6px;border-bottom:1px solid var(--oi-line)}.m24{padding-left:10px;color:var(--oi-sub);font-size:var(--oi-fs-xs)}
- .mk .micb{height:44px;min-width:40px;color:var(--oi-text)}.mcb [data-g=sort]{gap:0}.micb>.mi{width:18px;height:18px}
+ .oi-markets .micb{height:44px;min-width:40px;color:var(--oi-text)}.mcb [data-g=sort]{gap:0}.micb>.mi{width:18px;height:18px}
  .mcb .mii{position:static;width:32px;height:44px}.mcb .mii .mi{width:14px;height:14px}.mcb .mlate{margin-right:6px;font-size:var(--oi-fs-xs)}
  .mcb:has(.mlate) .mtf button{padding:0 8px}.mcb:has(.mlate) .micb{min-width:32px;padding:0 4px}.mcb .mlate~.mii,.mcb .mlate~[data-g=sheet] span{display:none}
  .mt,.mt tbody{display:block}.mt thead,.mt td{display:none}
@@ -1774,10 +1798,10 @@ CSS = """
  .mt td.fa{grid-area:1/5/2/6;margin:0;font-size:var(--oi-fs-ph);line-height:20px}.mt td.fb{grid-area:2/5/3/6;margin:0}.mt td.fb::before{content:attr(data-n) " ";color:var(--oi-sub)}
  .mt td.fa,.mt td.fb,.mt td.m-lv{text-align:right}.mt .wait td.m-oc{display:block;grid-area:1/5/2/6;height:auto;border:0;padding:0}
  .mt tr.no{display:block;height:auto;min-height:60px;padding:12px 16px}.mt .no td{display:block;height:auto;padding:0}.mnone{flex-wrap:wrap;gap:6px 12px}.mnone span{width:100%}.mnone b,.mfoot b{display:block}
- .mk .mbtn{height:36px;margin:0}.mk .mmore{border-top:0;border-bottom:1px solid var(--oi-line)}.mfoot{flex-direction:column;gap:6px;padding:14px 16px 24px;border-top:0}
+ .oi-markets .mbtn{height:36px;margin:0}.oi-markets .mmore{border-top:0;border-bottom:1px solid var(--oi-line)}.mfoot{flex-direction:column;gap:6px;padding:14px 16px 24px;border-top:0}
 }
 @media(max-width:374px){.mcb{overflow-x:auto;scrollbar-width:none}.mcb .mtf button{padding:0 6px}.mcb .micb{min-width:28px;padding:0 5px}}
-"""
+""", *ROOTS)
 
 
 #: WHAT THE SCRIPT DRAWS WITH, THE SERVER'S OWN: the names, the columns, the icons
@@ -1789,7 +1813,7 @@ _K = {"say": SAY, "changed": "Changed on another page", "fn": FIGURES, "short": 
 SCRIPT = r"""(function(){
 var E=document.getElementById("oidata");if(!E)return;var D=JSON.parse(E.textContent),C=null,F=D.facts,M=D.metrics,K=@K@,I=K.icons;
 function el(i){return document.getElementById(i);}
-var PG=document.querySelector(".mk"),B=el("oitable");if(!PG||!B)return;
+var PG=document.querySelector(".oi-markets"),B=el("oitable");if(!PG||!B)return;
 //: THE THEMES (M2): a theme as the user changed it, else as the product proposes it; Overview is Movers (framing 93), a
 //: retired view's name the first theme. « ALL » (framing 107) is a view of the theme's lists, its place −1, never saved
 function vid(v){v=D.renamed[v]||v;return D.proposed[v]?v:D.first;}
@@ -1876,8 +1900,8 @@ function href(c){var i=C.phone,h="/asset/"+slug(c)+"/"+(i>=0?"?from="+i:"");
 //: THE DRAWINGS, as `columns.range_drawing`, `gauge`, `flow_bar`, `curve_drawing` write them
 function per(x){var n=Math.floor(x*1000+.5);return Math.floor(n/10)+(n%10?"."+n%10:"")+"%";}
 function range(l){if(!l||l.p==null)return "";var x=l.p,hi=/High$/.test(l.l),e=hi?.76:.24;
-  return '<span class="rng"><s style="left:'+per(Math.min(x,e))+";width:"+per(Math.abs(x-e))+'"></s><i'+(hi?"":" class=on")+'></i><i class="hi'+(hi?" on":"")+'"></i><b style="left:'+per(x)+'"></b></span>';}
-function gauge(x){return x==null?"":'<span class="rng rs"><i'+(x<=30?" class=on":"")+'></i><i class="hi'+(x>=70?" on":"")+'"></i><b style="left:'+per(x/100)+'"></b></span>';}
+  return '<span class="oigauge"><s style="left:'+per(Math.min(x,e))+";width:"+per(Math.abs(x-e))+'"></s><i'+(hi?"":" class=on")+'></i><i class="hi'+(hi?" on":"")+'"></i><b style="left:'+per(x)+'"></b></span>';}
+function gauge(x){return x==null?"":'<span class="oigauge rs"><i'+(x<=30?" class=on":"")+'></i><i class="hi'+(x>=70?" on":"")+'"></i><b style="left:'+per(x/100)+'"></b></span>';}
 function flow(x){return x==null?"":'<span class="flw"><i class="'+(x<0?"neg":"pos")+'" style="width:'+per(Math.max(.015,Math.min(.48,Math.abs(x)/16*.48)))+'"></i></span>';}
 function curve(t,cl){if(!t)return "";var n=t.length-1,p=[];for(var i=0;i<=n;i++)p.push(Math.floor(i*1200/n+.5)/10+","
   +(20+Math.floor((61-K.ab.indexOf(t.charAt(i)))*180/61+.5))/10);

@@ -1229,8 +1229,12 @@ def home(root, cap, bases, extra, *, now_ms: int) -> str:
     from openinterests.app import columns, home_page
     from openinterests.market import home_oi
     late = columns.is_stale(cap, now_ms) or not cap
-    table = columns.facts(cap, bases, extra, now_ms=now_ms) if cap else {}
-    win, changes, oi_late = {}, {}, False
+    win, changes, oi_late, table = {}, {}, False, {}
+    try:
+        table = columns.facts(cap, bases, extra, now_ms=now_ms) if cap else {}
+    except Exception:                                   # noqa: BLE001 — unread: the lists' blurred places
+        import logging
+        logging.getLogger(__name__).exception("home facts not read")
     try:
         win = home_oi.window(root, "24H")
         #: THE STRIP'S OWN AGE: its sums come from a file of their own, which can stop while the capture goes on
@@ -1239,7 +1243,7 @@ def home(root, cap, bases, extra, *, now_ms: int) -> str:
     except Exception:                                   # noqa: BLE001 — unread: « N/A », never a page unrendered
         import logging
         logging.getLogger(__name__).exception("home open interest not read")
-    return home_page.page(win, table, cats=columns.categories_read(cap), late=late, read=not late, oi_late=oi_late,
+    return home_page.page(win, table, cats=columns.categories_read(cap), late=late, read=bool(table) and not late, oi_late=oi_late,
                           changes=changes)
 
 

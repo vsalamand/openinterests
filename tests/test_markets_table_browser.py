@@ -174,7 +174,7 @@ def test_the_script_draws_exactly_what_the_server_writes(tmp_path, browser):  # 
           D.config = d.config; D.stale = d.stale; C.view = d.config.view; C.custom = d.config.custom; C.scope = d.config.scope;
           C.v = C.scope_v = C.views_v = 0; C.phone = null; d.config.v = d.config.scope_v = d.config.views_v = 9;
           oiColumns.setView(C.view); oiColumns.refresh(d);
-          return [box(new DOMParser().parseFromString(html, "text/html").querySelector(".mk")), box(document.querySelector(".mk"))]; }""",
+          return [box(new DOMParser().parseFromString(html, "text/html").querySelector(".oi-markets")), box(document.querySelector(".oi-markets"))]; }""",
                                [page, doc])
         assert got == want, config
         rows += got.count("<tr data-net")
@@ -196,7 +196,7 @@ def test_an_address_opens_what_it_names_only_known_words_nothing_saved(tmp_path,
     assert p.get_attribute("#oithemes .on", "data-view") == view
     assert name is None or _open_list(p) == name
     assert p.locator('#oictl [aria-pressed="true"]').all_inner_texts() == ([tf] if tf else [])
-    assert scene.asked == [] and p.errors == [] and p.locator('.mk img[src="x"]').count() == 0
+    assert scene.asked == [] and p.errors == [] and p.locator('.oi-markets img[src="x"]').count() == 0
     if "Crypto" in query:
         assert "Crypto" == p.inner_text('#oifilters [data-g="types"]').strip() and not [c for c in _coins(p) if ":" in c]
 

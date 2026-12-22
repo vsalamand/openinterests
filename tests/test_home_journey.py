@@ -269,6 +269,27 @@ def test_the_account_s_watchlist_and_lists_are_markets_own(browser, home_site):
     assert "xyz:NVDA" not in json.dumps(home)                  # Crypto only, as B's Markets
 
 
+def test_back_from_the_browser_s_cache_the_curves_are_read_with_the_figures(browser, home_site):
+    s, base, cookies = home_site
+    p = _page(browser, base, 400, s.now_ms(), cookies["B"])
+    _home(p, base)
+    p.get_by_role("tab", name="Movers").click()
+    one = "document.querySelector('#hmkc [data-view=movers] .hl .md polyline')?.getAttribute('points')"
+    was = p.evaluate(one)
+    assert was
+    back = "window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))"
+    page = p.request.get(base + "/home/").text()
+    new = re.sub(r'(<template id="hcv">)(.*?)(</template>)', lambda m: m[1] + re.sub(r"(?<=&quot;)[0-9A-Za-z]{2,}(?=&quot;[,\]])", "0z0z", m[2]) + m[3], page)
+    p.route(base + "/home/", lambda r: r.fulfill(body=new, content_type="text/html"))
+    p.evaluate(back)
+    p.wait_for_function(f"({one} || '').split(' ').length === 4")
+    #: NOT READ: no curve older than its figures
+    p.route(base + "/home/", lambda r: r.abort())
+    p.evaluate(back)
+    p.wait_for_function(f"!document.querySelector('#hmkc.hwait') && !({one})")
+    assert p.locator('#hmkc [data-view="movers"] .hl .hr').count() > 0
+
+
 @pytest.mark.parametrize("width", (1280, 400))
 def test_a_watched_row_s_cells_stand_on_its_line(browser, home_site, width):
     """A class of the Home met by another page's style (Markets' `.mk`) put a name under its row."""

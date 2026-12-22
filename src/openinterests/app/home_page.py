@@ -21,6 +21,7 @@ rows of the ten sent. A list behind its title travels inert (`<template>`): open
 from __future__ import annotations
 
 import json
+import logging
 import re
 from decimal import ROUND_HALF_UP, Decimal
 from urllib.parse import urlencode
@@ -152,6 +153,16 @@ def total_changes(cap: "dict | None", bases: "dict | None") -> dict:
     return out
 
 
+def _block(name: str, draw, missing):
+    """ONE BLOCK OF THE PAGE; failed, logged and drawn as not read (`missing`): the others and Markets, rendered in the same
+    pass, never stop with it."""
+    try:
+        return draw()
+    except Exception:                                   # noqa: BLE001
+        logging.getLogger(__name__).exception("home block not drawn: %s", name)
+        return missing()
+
+
 def curve_map(table: dict) -> dict:
     """`{coin: [a curve per period]}`: MARKETS' CURVES (`columns.curves`, from the marks this app kept), in the common page
     once for every list a phone may show — the account's and a visitor's other period come from the desk without them."""
@@ -217,8 +228,11 @@ def list_rows(table: dict, spec: dict, *, scope: dict, cats: bool) -> tuple:
     rows, unknown = cl.ranked(table, spec, scope=scope, cats_read=cats)
     if rows:
         return rows, True
-    judged = sum(1 for f in table.values() if cl.admit(f, scope, cats_read=cats) != "failed")
-    return [], judged > len(unknown)
+    seen = [f for f in table.values() if cl.admit(f, scope, cats_read=cats) != "failed"]
+    #: A LEVEL'S LIST, on a market whose level was read: one out by its open interest says nothing of the levels
+    if spec.get("level") and all(spec["level"] in f.get("lvl_unread", ()) for f in seen):
+        return [], False
+    return [], len(seen) > len(unknown)
 
 
 def all_rows(table: dict, view: str, got: list, *, scope: dict, cats: bool) -> tuple:
@@ -343,7 +357,9 @@ def near_of(coin: str, f: dict, holds: dict) -> "str | None":
 def cards(table: dict, config: dict, *, cats: bool, read: bool = True, most: int = ROWS) -> str:
     """THE FIVE THEMES AT A SETTING (`config`: Markets' own, `columns.load` or `default`), a column of ideas set aside as
     Markets does. `read`: a capture to rank — else each list its blurred places."""
-    return "".join(_theme(table, config, v, name, cats=cats, read=read, most=most) for v, name in cl.VIEWS)
+    return "".join(_block(v, lambda v=v, name=name: _theme(table, config, v, name, cats=cats, read=read, most=most),
+                          lambda v=v, name=name: _theme({}, config, v, name, cats=cats, read=False, most=most))
+                   for v, name in cl.VIEWS)
 
 
 def markets_block(table: dict, config: dict, *, cats: bool, late: bool, read: bool) -> str:
@@ -459,9 +475,11 @@ def visitor_markets(table: dict, tf: str, *, cats: bool, read: bool = True) -> d
 def body(win: dict, table: dict, *, config: dict, cats: bool, late: bool, read: bool, changes: "dict | None" = None,
          oi_late: bool = False) -> str:
     tf = ((config or {}).get("scope") or {}).get("tf") or "24h"
-    return (CSS + f'<main class="hm{" late" if late else ""}" id="hm" data-tf="{tf}">' + oi_block(win, changes=changes, tf=tf, late=late or oi_late)
+    old, lines = late or oi_late, _block("curves", lambda: curve_map(table), dict) if read else {}
+    return (CSS + f'<main class="hm{" late" if late else ""}" id="hm" data-tf="{tf}">'
+            + _block("open interest", lambda: oi_block(win, changes=changes, tf=tf, late=old), lambda: oi_block({}, tf=tf, late=old))
             + '<section class="hwl" id="hwl" hidden></section>' + HOLD
-            + f'<template id="hcv">{h(json.dumps(curve_map(table) if read else {}, separators=(",", ":")))}</template>'
+            + f'<template id="hcv">{h(json.dumps(lines, separators=(",", ":")))}</template>'
             + markets_block(table, config, cats=cats, late=late, read=read) + f"</main><script>{JS}</script>")
 
 
@@ -616,8 +634,9 @@ window.oiInPlace=function(nw){var o=nw.querySelector("#hoi"),l=nw.querySelector(
     if(y&&!x.matches(".htf,button,template"))x.innerHTML=y.innerHTML,x.className=y.className;});}
   CV=map(nw);late(nw.querySelector("#hm.late"));press(tf);if(!VIS)part(!PEND);else if(VTF==="24h"){if(l)lists(l.innerHTML,false,true);}else asked(VTF,null,true);return true;};
 part();
-//: BACK ON THE PAGE FROM THE BROWSER'S CACHE: read again
-window.addEventListener("pageshow",function(e){if(e.persisted&&!VIS)part();});
+//: BACK ON THE PAGE FROM THE BROWSER'S CACHE: the page itself read again, its curves with its figures; not read, no curve
+window.addEventListener("pageshow",function(e){if(!e.persisted)return;CV={};curves();fetch("/home/",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();})
+  .then(function(t){var d=new DOMParser().parseFromString(t,"text/html");if(!d.querySelector("#hm"))throw 0;window.oiInPlace(d);}).catch(function(){if(!VIS)part();});});
 })();"""
 JS = JS.replace("@AB@", json.dumps(cl.CURVE_ALPHABET)).replace("@TFS@", json.dumps(TIMEFRAMES)).replace("@VIEWS@", json.dumps(cl.VIEW_IDS))
 
@@ -676,10 +695,7 @@ CSS = """<style>
 .pc em,.hr .fg .lab,.md,.fs{display:none}
 .hth[data-view=levels] .hr:has(.lw){grid-template-columns:calc((100cqw - 48px)*var(--mp) - 92px) 80px 186px minmax(0,1fr) 84px}
 .lw{padding-left:20px;text-align:left}.hrg{position:relative;display:block;width:calc(100% - 20px);max-width:260px;height:12px;margin-left:8px}
-.rng{position:relative;display:block;height:12px}.rng::before{content:"";position:absolute;left:24%;right:24%;top:5px;height:2px;background:var(--oi-field)}
-.rng s{position:absolute;top:5px;height:2px;background:var(--oi-sub)}.rng i{position:absolute;left:24%;top:0;width:2px;height:12px;margin-left:-1px;border-radius:1px;background:var(--oi-dim)}.rng i.hi{left:76%}.rng i.on{background:var(--oi-text)}
-.rng b{position:absolute;top:2px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--oi-text);box-shadow:0 0 0 2px var(--oi-bg)}.hr:hover .rng s{background:var(--oi-text)}.hr:hover .rng b{box-shadow:0 0 0 2px var(--oi-raise)}
-.rng.rs::before{left:0;right:0}.rng.rs i{left:30%}.rng.rs i.hi{left:70%}
+.hr:hover .oigauge s{background:var(--oi-text)}.hr:hover .oigauge b{box-shadow:0 0 0 2px var(--oi-raise)}
 .hfl{position:relative;display:block;width:60px;height:12px}.hfl::before{content:"";position:absolute;left:50%;top:1px;width:1px;height:10px;background:var(--oi-check)}.hfl i{position:absolute;top:4px;height:4px;border-radius:1px}.hfl i.pos{left:calc(50% + 2px);background:var(--oi-up)}.hfl i.neg{right:calc(50% + 1px);background:var(--oi-down)}
 .hnone{display:flex;align-items:center;height:40px;padding:0 20px;border-top:1px solid var(--oi-line);color:var(--oi-sub)}
 /* a list's rows: eight without a watchlist, five with one and in the lower three */

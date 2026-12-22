@@ -355,6 +355,36 @@ def test_a_watched_market_says_its_nearest_level_within_one_percent():
     assert cell({k: v for k, v in market("99.3", "100", "80").items() if k != "lvl"}) == "N/A"
 
 
+@pytest.mark.parametrize("broken", ("facts", "curve_map", "oi_block", "_theme"))
+def test_a_block_that_fails_is_not_read_and_never_stops_the_pages(tmp_path, monkeypatch, caplog, broken):
+    from openinterests.app import pages
+    cap, bases, facts = S.real()
+    owner = columns if broken == "facts" else home_page
+    real = getattr(owner, broken)
+
+    def fail(*a, **k):
+        if broken == "_theme" and a[2] != "movers" or broken == "oi_block" and not a[0] or not k.get("read", True):
+            return real(*a, **k)
+        raise RuntimeError("broken block")
+    monkeypatch.setattr(owner, broken, fail)
+    with S.history(False):
+        S.write_history(tmp_path, 48, cap["t_ms"])
+        html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
+    assert "broken block" in caplog.text
+    movers, levels = (html.split(f'id="hth-{v}"')[1].split("</section>")[0] for v in ("movers", "levels"))
+    assert ("$" in _strip(html)) is (broken != "oi_block")
+    assert ('data-coin="' in movers) is (broken in ("curve_map", "oi_block"))
+    assert ('data-coin="' in levels) is (broken != "facts")
+
+
+def test_levels_not_read_are_n_a_never_none_right_now():
+    """The facts pass late: a market under the list's open interest is out of it, which says nothing of the levels."""
+    cap, bases, _facts = S.real()
+    html = home_page.cards(columns.facts(cap, bases, {}, now_ms=cap["t_ms"]), columns.default(), cats=True)
+    levels = html.split('id="hth-levels"')[1].split("</section>")[0]
+    assert "None right now" not in levels and '<div class="hnone">' in levels
+
+
 def test_a_level_that_does_not_exist_is_no_level_unread():
     """The facts pass keeps them apart (`markets_facts.period_levels_of`): no candle in the period, or `period_unread`."""
     cap, bases, facts = S.real()

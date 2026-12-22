@@ -179,7 +179,7 @@ def test_an_open_menu_is_never_closed_by_the_minute(tmp_path, browser):
     p.click('#oifilters [data-g="add"]')
     p.wait_for_selector(".cpop")
     index = scene.site / "markets" / "index.html"
-    index.write_text(index.read_text().replace('<div class="mk">', '<div class="mk"><!-- the next minute -->', 1))
+    index.write_text(index.read_text().replace('<div class="oi-markets">', '<div class="oi-markets"><!-- the next minute -->', 1))
     p.clock.run_for(62_000)
     p.wait_for_timeout(800)
     assert p.evaluate("window.oiSamePage") == 1 and p.locator(".cpop").count() == 1

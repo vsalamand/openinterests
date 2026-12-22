@@ -162,6 +162,8 @@ CSS = """
 .gch.on{border-color:var(--oi-up);color:var(--oi-up);background:rgba(61,214,140,.08)}
 .gck button{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .gck .ck{color:var(--oi-up);font-weight:600;min-width:14px;text-align:right}
+"""
+CSS += cl.scoped("""
 /* MARKETS' MENUS: one panel under its button, a phone's sheet (framing 107); the toast of a change not saved */
 .cpop.mpop{width:316px;max-width:calc(100vw - 16px);padding:4px 0;overflow-y:auto;font-size:var(--oi-fs-xs);animation:mrise 120ms ease-out}
 .mpop button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
@@ -192,13 +194,13 @@ CSS = """
  .mtoast{left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));font-size:var(--oi-fs-phsm)}.mtoast button{margin-left:auto}
 }
 @media(prefers-reduced-motion:reduce){.mpop,.mtoast{animation:none!important}}
-"""
+""", *cl.ROOTS)
 
 _W = {"dollars": DOLLARS, "signed": SIGNED, "groups": GROUPS, "pre": PRESETS, "source": SOURCES, "max": cl.MAX_SCOPE}
 #: THE PILLS AND THE MENUS: drawn as `pills` writes them, applied at once, kept on the server; a reply older than the last
 #: change is dropped
 SCRIPT = r"""(function(){
-var O=window.oiColumns,G=document.getElementById("oifilters"),PG=document.querySelector(".mk");if(!O||!G||!PG)return;
+var O=window.oiColumns,G=document.getElementById("oifilters"),PG=document.querySelector(".oi-markets");if(!O||!G||!PG)return;
 var K=O.K,I=K.icons,W=@W@,D=O.ctx().D,M=D.metrics,esc=O.esc,num=O.num,cp=O.cp;
 function S(){return O.config().scope||{tf:"24h",types:[],where:[]};}
 //: A CONDITION IN WORDS, as `markets_filters.limits` and `subject` write it
@@ -389,7 +391,7 @@ PG.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)r
 //: THE OPEN LIST'S PILL OPENS ITS MENU; one just chosen by this tap only opens the list
 var OPEN=null;PG.addEventListener("click",function(e){var b=e.target.closest("[data-l]");OPEN=b&&b.getAttribute("aria-pressed")==="true"?b:null;},true);
 document.addEventListener("keydown",function(e){if(e.key==="Escape"&&P){e.stopPropagation();close(true);}});
-document.addEventListener("click",function(e){if(P&&e!==EV&&e.target.isConnected&&!P.contains(e.target)&&!e.target.closest(".mk [data-g],.mk [data-edit],.mk [data-l]"))close();});
+document.addEventListener("click",function(e){if(P&&e!==EV&&e.target.isConnected&&!P.contains(e.target)&&!e.target.closest(".oi-markets [data-g],.oi-markets [data-edit],.oi-markets [data-l]"))close();});
 window.oiFilters={draw:draw,count:function(){return conds().length+((S().types||[]).length?1:0);},busy:function(){return BUSY||!!WANT;},close:close,sheet:sheet,
   //: AN OUTLOOK TILE'S UNIVERSE (M2): the asset type chosen as the menu chooses it, kept
   types:function(t){scope(function(n){n.types=t.slice();});}};
