@@ -134,12 +134,14 @@ def _daily(root, now_ms, low="9.0", high="12.0", yesterday=("10.2", "11.2")):
     daily_cache._save(root, "AVAX", from_day=today - 70, to_day=today, full_day=today, rows=rows)
 
 
-def _spot(s, *, at=None, candles=(), kind=dt.RECLAIM, low="10.15", high="10.45", mean=None, live_too=True):
+def _spot(s, *, at=None, candles=(), kind=dt.RECLAIM, low="10.15", high="10.45", mean=None, live_too=True,
+          move=dt.UP):
     """An event of AVAX at the close `at` (this hour's by default), its candle kept, written to the store and, unless
     said, to `live.json` as the run writes them."""
     root, now = s.root, s.now_ms()
     close = now // H * H if at is None else at
-    e = _event(kind, close, coin="AVAX", level=("PDL", "10.2"), extreme=low, move=dt.UP, mean=mean)
+    e = _event(kind, close, coin="AVAX", level=("PDL", "10.2"), extreme=low if move == dt.UP else high,
+               move=None if kind == dt.FUNDING_FLIP else move, mean=mean)
     store.write_events(root, [e])
     kept = [_k(close - H, "10.4", high, low, "10.3"), *candles]
     kept_candles._save(root, "AVAX", "1h", kept, close - 30 * DAY)
@@ -228,6 +230,92 @@ def test_an_event_the_close_undid_refuses_ended_before_the_run_rewrites_live(sc)
     assert "data-spotfill" not in view["panel"]
 
 
+def _hl_candles(monkeypatch, rows, asked=None):
+    """Hyperliquid's double for `candleSnapshot`: AVAX's 1h `rows` in its own shape, every span asked noted; `rows` an
+    exception: raised."""
+    from openinterests.market import hl_info
+
+    def post(body, timeout=20):
+        if asked is not None:
+            asked.append(body)
+        if isinstance(rows, Exception):
+            raise rows
+        req = body["req"]
+        return [{"t": k["t"], "T": k["t"] + H - 1, "s": "AVAX", "i": "1h", "o": str(k["o"]), "h": str(k["h"]),
+                 "l": str(k["l"]), "c": str(k["c"]), "v": str(k["v"]), "n": 1}
+                for k in rows if req["startTime"] <= k["t"] <= req["endTime"]]
+    monkeypatch.setattr(hl_info, "post_json", post)
+
+
+def test_the_close_that_undid_the_event_is_read_at_the_press_before_the_run_keeps_it(sc, monkeypatch):
+    """AD-16 step 2, AD-21 (review of 9a06df9a): the sweep at the close before last, the kept 1h file one hour short
+    (spotting's run keeps it minutes after the close) — the last close, back under PDL, read from Hyperliquid at the
+    press: `ended`, nothing written."""
+    now = sc.now_ms()
+    close = now // H * H - H
+    e = _spot(sc, at=close)
+    kept = kept_candles.stored(sc.root, "AVAX", "1h")
+    asked = []
+    _hl_candles(monkeypatch, kept + [_k(close, "10.3", "10.35", "10.0", "10.1")], asked)
+    status, out = _press(sc, e)
+    assert (status, out) == (200, {"refused": "ended", "end": f"Ended {sf.end_text(close + H, now)}"})
+    assert asked and manual.draft(sc.root, "AVAX") is None
+
+
+@pytest.mark.parametrize("why", ("unread", "not served yet"))
+def test_a_close_that_cannot_be_read_fills_nothing(sc, monkeypatch, why):
+    """Review of 9a06df9a: the last close neither kept nor read — never a fill on a blind judgement: « Not available »,
+    nothing written, the button kept."""
+    from openinterests.market import candles as cd
+    close = sc.now_ms() // H * H - H
+    e = _spot(sc, at=close)
+    _hl_candles(monkeypatch, cd.Unavailable("down") if why == "unread" else kept_candles.stored(sc.root, "AVAX", "1h"))
+    assert _press(sc, e) == (200, {"ok": False, "say": "Not available"})
+    assert manual.draft(sc.root, "AVAX") is None
+
+
+def test_a_funding_flip_whose_24_hour_mean_is_not_kept_fills_nothing(sc):
+    """Review of 9a06df9a: a funding flip judged on no 24-hour mean — nothing filled."""
+    e = _spot(sc, kind=dt.FUNDING_FLIP, mean="0.00002")
+    assert _press(sc, e) == (200, {"ok": False, "say": "Not available"})
+    assert manual.draft(sc.root, "AVAX") is None
+
+
+@pytest.mark.parametrize("side,entry,low,high,stop", (("long", "10.10", "10.15", "10.45", "$10.149"),
+                                                     ("short", "10.90", "10.15", "10.62", "$10.621")))
+def test_a_limit_s_stop_on_the_wrong_side_of_its_entry_refuses_stop_passed(sc, side, entry, low, high, stop):
+    """Review of 9a06df9a: a kept Limit — a Long at $10.10 under the event's stop $10.149, a Short at $10.90 over its
+    stop $10.621: the ticket's own rule (`manual.build`) would refuse that stop — `stop_passed`, nothing written."""
+    e = _spot(sc, low=low, high=high, move=dt.UP if side == "long" else dt.DOWN)
+    manual.save_draft(sc.root, "AVAX", {"direction": side, "kind": "limit", "entry": entry}, now_ms=sc.now_ms())
+    before = manual.draft(sc.root, "AVAX")
+    assert _press(sc, e) == (200, {"refused": "stop_passed", "say": f"Price passed the stop {stop}"})
+    assert manual.draft(sc.root, "AVAX") == before
+
+
+def test_a_blank_ticket_takes_the_side_its_button_says(sc):
+    """Review of 9a06df9a: a sweep that turned down, a blank ticket — the button reads « Set Short stop & target » and
+    its press writes a Short, never the Long a dead idea's default would give."""
+    e = _spot(sc, low="10.15", high="10.62", move=dt.DOWN)
+    panel = sc.desk.asset_view("AVAX")["panel"]
+    assert 'data-side="short" data-spotfill>Set Short stop &amp; target<' in panel
+    status, out = _press(sc, e, side="short", idea="dead-idea")
+    assert status == 200 and out["ok"] is True, out
+    d = manual.draft(sc.root, "AVAX")
+    assert (d["direction"], D(d["stop"]), D(d["target"])) == ("short", D("10.621"), D("10.2"))
+
+
+def test_the_button_is_back_once_the_draft_it_filled_is_gone(sc):
+    """Review of 9a06df9a: a press, then the visit left (its draft dropped) — the blank ticket shows the button again,
+    no « None above »."""
+    e = _spot(sc)
+    assert _press(sc, e, side="long")[1]["ok"] is True
+    assert "data-spotfill hidden" in sc.desk.asset_view("AVAX")["panel"]
+    manual.drop_draft(sc.root, "AVAX")
+    panel = sc.desk.asset_view("AVAX")["panel"]
+    assert 'data-side="long" data-spotfill>Set Long' in panel and "None above" not in panel
+
+
 def test_a_passed_stop_refuses_with_its_one_line_and_writes_nothing(sc):
     """SP-REQ-31: the Short's stop one step over $10.45 is under the price $10.5."""
     e = _spot(sc)
@@ -237,33 +325,116 @@ def test_a_passed_stop_refuses_with_its_one_line_and_writes_nothing(sc):
     assert manual.draft(sc.root, "AVAX") == before
 
 
-def test_a_funding_flip_with_no_level_under_the_price_refuses_no_stop_level(tmp_path, sdk_types):
+def _funding_kept(monkeypatch, rate):
+    """The kept funding as `_spot_kept` reads it: every hour of the last three days paid at `rate`."""
+    real = W.Desk._spot_kept
+
+    def kept(self, root, coin, record, now_ms):
+        candles, _funding, daily = real(self, root, coin, record, now_ms)
+        last = int(now_ms) // H * H
+        return candles, {"paid": {last - i * H: D(rate) for i in range(72)}, "in_force": {}}, daily
+    monkeypatch.setattr(W.Desk, "_spot_kept", kept)
+
+
+def test_a_funding_flip_with_no_level_under_the_price_refuses_no_stop_level(tmp_path, sdk_types, monkeypatch):
     """SP-REQ-30: every level over $10.5, a Long: « No previous high or low under $10.500 », nothing written."""
     s = scene(tmp_path)
     _daily(s.root, s.now_ms(), low="10.8", high="12.0", yesterday=("10.9", "11.5"))
+    _funding_kept(monkeypatch, "0.00002")
     e = _spot(s, kind=dt.FUNDING_FLIP, mean="0.00002")
-    got = _press(s, e)
+    #: A FUNDING FLIP HAS NO SIDE OF ITS OWN: the button the blank ticket's drawn side, Long
+    assert 'data-side="long" data-spotfill>' in s.desk.asset_view("AVAX")["panel"]
+    got = _press(s, e, side="long")
     assert got[0] == 200 and got[1]["refused"] == "no_stop_level"
     assert got[1]["say"].startswith("No previous high or low under $10.5")
     assert manual.draft(s.root, "AVAX") is None
 
 
+#: CONTRACT `account_log_line` (arch-epic-spotting-notifications/contract.yaml): its keys; `direction` filled only
+LOG_LINE_KEYS = {"t_ms", "event_id", "fate", "reason", "coin", "kind", "agrees", "msg_id", "position_open_ms",
+                 "direction"}
+
+
 def test_a_press_logs_filled_once_its_alert_left(sc):
-    """AD-8: `filled` with the event, the coin, the side and the time — written only once the alert's own send is done
-    (a fate already logged): a line logged first would keep that alert from leaving (`send.deliver`)."""
+    """AD-8: `filled` with the event, the coin, the ticket's side as `direction` and the time — its keys the contract's
+    `account_log_line` (review of 9a06df9a: `side` is no key of it) — once the alert's own send is done."""
     e = _spot(sc)
     folder = af.account_root(sc.root, sc.desk._account())
     store.log(folder, {"t_ms": sc.now_ms(), "event_id": e["id"], "fate": "sent", "coin": "AVAX", "kind": e["kind"]})
     assert _press(sc, e)[1]["ok"] is True
     [filled] = [x for x in store.fates(folder, e["id"], sc.now_ms()) if x["fate"] == "filled"]
-    assert (filled["coin"], filled["side"], filled["t_ms"]) == ("AVAX", "long", sc.now_ms())
+    assert set(filled) <= LOG_LINE_KEYS, set(filled) - LOG_LINE_KEYS
+    assert (filled["coin"], filled["direction"], filled["t_ms"], filled["event_id"]) == (
+        "AVAX", "long", sc.now_ms(), e["id"])
 
 
-def test_a_press_before_its_alert_left_never_logs_first(sc):
+def test_a_press_before_an_alert_due_to_this_account_left_never_logs_first(sc, monkeypatch):
     e = _spot(sc)
+    monkeypatch.setattr(W.Desk, "_spot_alert_due", lambda self, root, who, record: True)
+    sc.tn.sc.t = (e["close_ms"] + 6 * 60_000) / 1000
     folder = af.account_root(sc.root, sc.desk._account())
     assert _press(sc, e)[1]["ok"] is True
     assert store.fates(folder, e["id"], sc.now_ms()) == []
+
+
+def test_an_account_the_alert_never_reaches_logs_filled_at_once(sc):
+    """Review of 9a06df9a: an account with no chat linked is never sent the alert — no fate would ever come: its press at
+    :06 logs `filled` at once, never lost."""
+    e = _spot(sc)
+    sc.tn.sc.t = (e["close_ms"] + 6 * 60_000) / 1000
+    folder = af.account_root(sc.root, sc.desk._account())
+    assert _press(sc, e)[1]["ok"] is True
+    assert [x["fate"] for x in store.fates(folder, e["id"], sc.now_ms())] == ["filled"]
+
+
+def test_the_alert_is_due_only_where_the_run_sends_it(sc, monkeypatch):
+    """The run's own tests (`run._send`): Mainnet with its bot, the account checked, its alerts on, a chat, the coin
+    watched — a chat missing, not due."""
+    from openinterests.app import watchlist as wl
+    from openinterests.execution import network
+    from openinterests.spotting import link, live as lv, send as sd
+    e = _spot(sc)
+    who = sc.desk._account()
+    monkeypatch.setattr(network, "current", lambda: network.MAINNET)
+    monkeypatch.setenv(sd.TOKEN_ENV, "t")
+    monkeypatch.setattr(lv, "checked", lambda root, address: True)
+    monkeypatch.setattr(link, "on", lambda doc, followed=False: True)
+    monkeypatch.setattr(link, "since", lambda doc: 0)
+    monkeypatch.setattr(wl, "load", lambda root: {"coins": ["AVAX"]})
+    monkeypatch.setattr(sd, "chat_of", lambda *a, **k: None)
+    assert sc.desk._spot_alert_due(sc.root, who, e) is False
+    monkeypatch.setattr(sd, "chat_of", lambda *a, **k: 42)
+    assert sc.desk._spot_alert_due(sc.root, who, e) is True
+    monkeypatch.setattr(wl, "load", lambda root: {"coins": ["SOL"]})
+    assert sc.desk._spot_alert_due(sc.root, who, e) is False
+
+
+def test_a_filled_line_not_written_never_turns_the_saved_ticket_into_a_refusal(sc, monkeypatch):
+    """Review of 9a06df9a: the draft saved, `store.log` failing — the route answers what `prepare` answered, its rev."""
+    e = _spot(sc)
+    folder = af.account_root(sc.root, sc.desk._account())
+    store.log(folder, {"t_ms": sc.now_ms(), "event_id": e["id"], "fate": "sent", "coin": "AVAX", "kind": e["kind"]})
+
+    def broken(*a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(store, "log", broken)
+    status, out = _press(sc, e)
+    assert status == 200 and out["ok"] is True and out["rev"] == manual.revision(sc.root, "AVAX")
+    assert D(manual.draft(sc.root, "AVAX")["stop"]) == D("10.149")
+
+
+def test_the_link_s_open_is_logged_whatever_the_page_draws(sc):
+    """AD-17, review of 9a06df9a: `?spot=` naming an alert sent to this account, a newer event live on the coin — the
+    card shows the newer one, `opened` is logged for the alert's event, once."""
+    old = _spot(sc, at=sc.now_ms() // H * H - H)
+    folder = af.account_root(sc.root, sc.desk._account())
+    store.log(folder, {"t_ms": sc.now_ms(), "event_id": old["id"], "fate": "sent", "coin": "AVAX", "kind": old["kind"]})
+    newer = _spot(sc, low="10.16")
+    assert newer["id"] != old["id"]
+    for _ in range(2):
+        with W.spot_link(old["id"]):
+            sc.desk.shown_view("AVAX")
+    assert [x["fate"] for x in store.fates(folder, old["id"], sc.now_ms())] == ["sent", "opened"]
 
 
 def test_the_card_says_the_live_event_and_the_ticket_s_side(sc):
@@ -279,12 +450,20 @@ def test_the_card_says_the_live_event_and_the_ticket_s_side(sc):
 
 
 def test_no_card_without_a_live_event_and_an_ended_one_by_its_link(sc):
-    """AD-21: nothing live, no card; `?spot=` naming an event no longer live, ended, no button nor text in its place."""
-    e = _spot(sc, live_too=False)
+    """AD-21: nothing live, no card; `?spot=` naming an event no longer live, ended at the close that undid it, no button
+    nor text in its place; its end not known from the closes kept, no card — never the view's own time (review of
+    9a06df9a: « Ended » with the minute of the view)."""
+    now = sc.now_ms()
+    close = now // H * H - H
+    e = _spot(sc, at=close, live_too=False)
     assert "spc" not in sc.desk.asset_view("AVAX")["panel"]
     with W.spot_link(e["id"]):
+        assert "spc" not in sc.desk.asset_view("AVAX")["panel"]
+    e = _spot(sc, at=close, live_too=False, candles=[_k(close, "10.3", "10.35", "10.0", "10.1")])
+    with W.spot_link(e["id"]):
         panel = sc.desk.asset_view("AVAX")["panel"]
-    assert "Ended" in text(panel) and "data-spotfill" not in panel and "gap" not in panel
+    assert f"Ended {sf.end_text(close + H, now)}" in text(panel)
+    assert "data-spotfill" not in panel and "gap" not in panel
 
 
 # -- the target rule (AD-16) ----------------------------------------------------------------------------------------------

@@ -91,17 +91,26 @@ def _adverse(event: dict, candles: list, long: bool) -> "Decimal | None":
     return None
 
 
-def fill(event: dict, side: str, mid: Decimal, levels: list, sz_decimals: int, candles: list) -> dict:
+def fill(event: dict, side: str, mid: Decimal, levels: list, sz_decimals: int, candles: list,
+         entry: "Decimal | None" = None) -> dict:
     """AD-16 STEPS 4 AND 5: `{stop, target}` (Decimal; `target` None when no key level lies beyond the price on the side,
     SP-REQ-29), or `{refused: no_stop_level}` (a funding flip with no key level against the side, SP-REQ-30), or
     `{refused: stop_passed, stop}` (the price at or beyond the stop, SP-REQ-31), or `{unread: True}` (a level event
     whose candles are not kept: nothing to measure the stop from). `levels`: the key levels in force now
-    (`levels.key_levels`), `[{name, price}]`; `mid`: the price the ticket reads."""
+    (`levels.key_levels`), `[{name, price}]`; `mid`: the price the ticket reads; `entry`: a Limit ticket's own price —
+    the stop then on the right side of both (a Long's under the price and the entry, a Short's over both: the ticket's
+    own rule, `manual.build`, refuses any other), the target beyond both."""
     long = side == "long"
     mid = Decimal(str(mid))
+    if entry is not None:
+        #: A LIMIT'S LEVELS JUDGED FROM ITS FURTHEST PRICE ON THE STOP'S SIDE AND ON THE TARGET'S (review of 9a06df9a)
+        entry = Decimal(str(entry))
+        near, far = (min(mid, entry), max(mid, entry)) if long else (max(mid, entry), min(mid, entry))
+    else:
+        near = far = mid
     prices = [Decimal(str(x["price"])) for x in levels or ()]
     if event["kind"] == dt.FUNDING_FLIP:
-        against = [p for p in prices if (p < mid if long else p > mid)]
+        against = [p for p in prices if (p < near if long else p > near)]
         if not against:
             return {"refused": NO_STOP_LEVEL}
         stop = max(against) if long else min(against)
@@ -111,7 +120,7 @@ def fill(event: dict, side: str, mid: Decimal, levels: list, sz_decimals: int, c
             return {"unread": True}
         step = price_step(extreme, sz_decimals)
         stop = extreme - step if long else extreme + step
-    if (mid <= stop) if long else (mid >= stop):
+    if (near <= stop) if long else (near >= stop):
         return {"refused": STOP_PASSED, "stop": stop}
-    beyond = [p for p in prices if (p > mid if long else p < mid)]
+    beyond = [p for p in prices if (p > far if long else p < far)]
     return {"stop": stop, "target": (min(beyond) if long else max(beyond)) if beyond else None}

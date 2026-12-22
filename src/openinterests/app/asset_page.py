@@ -640,16 +640,20 @@ def spot_card(spot: "dict | None") -> str:
     press found it ended, the button's place kept empty at its height (`spot-ended-at-press`). Nothing on the chart."""
     if not spot:
         return ""
-    side = spot.get("side") or "long"
+    side = spot.get("side")
     coin = spot.get("coin")
     who = f'{ui.logo(coin)}<b class="spn">{ui.name(coin)}</b>' if coin else ""
     head = (f'<div class="spr"><span class="spw">{who}</span><span class="spt">{h(spot["time"])}</span></div>'
             f'<div class="spl">{h(spot["line"])}</div>')
     if spot.get("ended"):
         act = '<span class="spb gap" aria-hidden="true"></span>' if spot.get("gap") else ""
+    elif side not in ("long", "short"):
+        #: NO SIDE KNOWN (a funding flip on a ticket that draws none): no button, never a side made up
+        act = ""
     else:
+        #: THE SIDE THE BUTTON SAYS IS THE SIDE ITS PRESS WRITES (`data-side`, review of 9a06df9a)
         word = "Short" if side == "short" else "Long"
-        act = (f'<button type="button" class="spb {"s" if side == "short" else "l"}" data-spotfill'
+        act = (f'<button type="button" class="spb {"s" if side == "short" else "l"}" data-side="{side}" data-spotfill'
                f'{" hidden" if spot.get("set") else ""}>Set {word} stop &amp; target</button>')
     return (f'<div class="spc{" ended" if spot.get("ended") else ""}" data-spot="{h(spot["id"])}">'
             f'{head}{act}</div>')
@@ -2810,8 +2814,7 @@ function note(title){var t=document.createElement("div");t.className="oitoast in
 //: the side: one neutral line, the button kept; `changed`: as a change another page made. Never an order
 function spotFill(b){if(inflight||Object.keys(pending).length||b.disabled||!FILLED||NOBODY)return;
   var card=b.closest(".spc"),id=card&&card.dataset.spot;if(!id)return;b.disabled=true;inflight=true;var my=++gen;
-  var u=new URLSearchParams(location.search),body={coin:coin,event_id:id,base:+BASE};if(SPOT)body.spot=SPOT;
-  if(u.get("idea"))body.idea=u.get("idea");
+  var body={coin:coin,event_id:id,base:+BASE,side:b.dataset.side};if(SPOT)body.spot=SPOT;
   fetch("/api/asset/spotting-fill",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){inflight=false;
     if(j.refused==="ended"){var tm=card.querySelector(".spt");if(tm&&j.end)tm.textContent=j.end;card.classList.add("ended");
