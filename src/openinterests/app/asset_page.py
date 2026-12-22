@@ -641,8 +641,10 @@ def spot_card(spot: "dict | None") -> str:
     if not spot:
         return ""
     side = spot.get("side") or "long"
-    head = (f'<div class="spr"><span class="spl">{h(spot["line"])}</span>'
-            f'<span class="spt">{h(spot["time"])}</span></div>')
+    coin = spot.get("coin")
+    who = f'{ui.logo(coin)}<b class="spn">{ui.name(coin)}</b>' if coin else ""
+    head = (f'<div class="spr"><span class="spw">{who}</span><span class="spt">{h(spot["time"])}</span></div>'
+            f'<div class="spl">{h(spot["line"])}</div>')
     if spot.get("ended"):
         act = '<span class="spb gap" aria-hidden="true"></span>' if spot.get("gap") else ""
     else:
@@ -3208,11 +3210,14 @@ html:has(.page.tri) body{background:var(--oi-bg)}
 /* THE LIVE EVENT'S CARD ABOVE LONG / SHORT (spotting story 7.3; validated `asset-event`, restyled in 106's rows): its line
    and its time on one row, the button under it in the side's colour; ended, its place kept at the button's height after
    a press (`spot-ended-at-press`) */
-.tri .v6 .spc{margin:0 0 10px;padding:0 0 10px;border-bottom:1px solid var(--oi-line)}
-.tri .v6 .spc .spr{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:28px}
-.tri .v6 .spc .spl{color:var(--oi-text);font-size:var(--oi-fs-md);font-weight:500;min-width:0}
+.tri .v6 .spc{margin:0 0 12px;padding:12px 14px 14px;border:1px solid var(--oi-line);border-radius:12px}
+.tri .v6 .spc .spr{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:24px}
+.tri .v6 .spc .spw{display:flex;align-items:center;gap:8px;min-width:0}
+.tri .v6 .spc .spw .logo{width:22px;height:22px;border-radius:50%}
+.tri .v6 .spc .spn{color:var(--oi-text);font-size:var(--oi-fs-md);font-weight:600}
+.tri .v6 .spc .spl{margin:8px 0 0;color:var(--oi-text);font-size:var(--oi-fs-md);font-weight:400}
 .tri .v6 .spc .spt{flex:none;color:var(--oi-sub);font-size:var(--oi-fs-xs);font-variant-numeric:tabular-nums}
-.tri .v6 .spc .spb{display:block;box-sizing:border-box;width:100%;height:36px;margin:6px 0 0;border-radius:8px;
+.tri .v6 .spc .spb{display:block;box-sizing:border-box;width:100%;height:38px;margin:12px 0 0;border-radius:8px;
  font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .tri .v6 .spc .spb[hidden]{display:none}
 .tri .v6 .spc .spb.l{background:rgba(61,214,140,.12);border:1px solid rgba(61,214,140,.55);color:var(--oi-up)}

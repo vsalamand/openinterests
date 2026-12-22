@@ -3552,7 +3552,7 @@ class Desk:
             level = record.get("levels") or []
             line = texts.mark(record) + ("" if record["kind"] == dt.FUNDING_FLIP or not level
                                          else " " + ui.price_text(Decimal(str(level[0]["price"]))))
-            card = {"id": record["id"], "line": line, "time": f"{texts.close_time(int(record['close_ms']))} UTC"}
+            card = {"id": record["id"], "coin": coin, "line": line, "time": f"{texts.close_time(int(record['close_ms']))} UTC"}
             ended = self._per_account("spot_ended").get(coin)
             if ended and ended.get("id") == record["id"]:
                 #: A PRESS AFTER THE END (SP-REQ-33, `spot-ended-at-press`): « Ended » with its end, the button's place

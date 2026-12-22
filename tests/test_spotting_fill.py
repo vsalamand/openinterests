@@ -272,7 +272,7 @@ def test_the_card_says_the_live_event_and_the_ticket_s_side(sc):
     panel = sc.desk.asset_view("AVAX")["panel"]
     t = text(panel)
     from openinterests.spotting import texts
-    assert f"Swept PDL $10.200 {texts.close_time(e['close_ms'])} UTC" in t
+    assert f"AVAX {texts.close_time(e['close_ms'])} UTC Swept PDL $10.200 Set Long stop & target Long Short" in t
     assert "Set Long stop & target" in t and t.index("Set Long stop & target") < t.index("Long Short")
     manual.save_draft(sc.root, "AVAX", {"direction": "short"}, now_ms=sc.now_ms())
     assert "Set Short stop & target" in text(sc.desk.asset_view("AVAX")["panel"])
