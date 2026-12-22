@@ -416,6 +416,30 @@ def test_an_accepted_move_is_never_said_not_updated_because_its_listing_is_late(
         assert [p["action"]["type"] for p in s.hl_.sent] == ["batchModify"]
 
 
+@SIDES
+@ROLES
+def test_an_accepted_move_gone_from_the_listing_is_not_waited_for(s, long, role):
+    """Triggered or cancelled at once: the id it replaced listed no more, the listing is not late — ended at that read."""
+    scene(s, long, (201, role, None, "0.5", False))
+    real, t0 = s.hl_.exchange, s.clock_.t
+
+    def exchange(payload):
+        out = real(payload)
+        s.hl_.resting.clear()
+        return out
+    s.hl_.exchange = exchange
+    assert play(s, "move_" + role, **ask(long, role, shown(s, 201)))[1]["say"] == SQ.MOVED[role][1] and s.clock_.t == t0
+
+
+def test_the_position_s_own_stop_moved_since_its_entry_keeps_its_record_when_another_is_removed(s):
+    held(s)
+    assert play(s, "move_stop", price="10.2")[1]["say"] == "Stop updated"
+    s.hl_.resting[301] = order(True, 301, "stop", "9.8", "1")
+    was = own(s).opened("AVAX")
+    assert play(s, "remove_stop", price="9.8", shown=shown(s, 301))[1]["say"] == "Stop removed"
+    assert own(s).opened("AVAX") == was and was["stop"] == "10"
+
+
 # -- the trade's record, the pages from before, what is no order ------------------------------------------------------
 
 @pytest.mark.parametrize("which,kept", (("the position's", "13"), ("a fixed one beside it", "12")))

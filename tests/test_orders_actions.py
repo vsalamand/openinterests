@@ -280,11 +280,12 @@ def test_the_wiring_guard_sees_every_form_of_import():
 #: the simulated load (`scripts/load/serve.py`, mandate §11.3.4): the Mac's Testnet scene behind the bench's guard, its
 #: Hyperliquid the fake on loopback — no key, nothing beyond loopback; the Mainnet environment's settings check
 #: (`scripts/machine/mainnet_settings_check.py`): `signer.origin` and `relay.network` read on a settings file, to refuse
-#: trading — no builder, no key, no request
+#: trading — no builder, no key, no request; the Testnet trial of « Move » and « Remove » (`scripts/machine/testnet_moves.py`):
+#: the relay itself and a third hand's orders, on Testnet alone, $20 an order at most, launched by hand with `--send`
 WIRED = {"openinterests.app.web_decide", "scripts.wallet.serve_local",
          "openinterests.execution.l4.service", "openinterests.app.pages",
          "openinterests.app.portfolio_page", "scripts.machine.signer_server", "scripts.load.serve",
-         "scripts.machine.mainnet_settings_check"}
+         "scripts.machine.mainnet_settings_check", "scripts.machine.testnet_moves"}
 
 
 def test_the_builders_are_wired_to_the_desk_s_routes_only():
