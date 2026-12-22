@@ -185,16 +185,41 @@ def followed(root) -> "str | None":
     return str(got).lower() if isinstance(got, str) and got.startswith("0x") else None
 
 
-def note_followed(root, address: "str | None") -> None:
-    """Written by the run and the counters job when it changes (atomic replace)."""
+def every(root) -> bool:
+    """WHETHER THE HOURLY RUN READS EVERY ACCOUNT'S WATCHLIST (story 7.4, AD-1, AD-4), as it last wrote it: only while
+    its 1h serving switch is on; else the followed account alone, as before."""
+    try:
+        return json.loads((Path(root) / FOLLOWED).read_text()).get("every") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def s1(root) -> bool:
+    """WHETHER THE FOLLOWED ACCOUNT'S ALERTS GO TO THE S1 CHAT (`OI_TG_CHAT_AGENT`, story 7.4), as the spotting jobs,
+    which hold that chat, last wrote it: its card reads « Connected », its switch is live. Never the chat itself."""
+    try:
+        return json.loads((Path(root) / FOLLOWED).read_text()).get("s1") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def note_followed(root, address: "str | None", *, every: "bool | None" = None, s1: "bool | None" = None) -> None:
+    """Written by the run and the counters job when it changes (atomic replace). `every`: the run's own choice of
+    watchlists (`every`), written by the run alone; `s1`: whether the followed account's alerts go to the S1 chat,
+    written by the jobs that hold it; None keeps the one written."""
     import os
     path = Path(root) / FOLLOWED
     doc = {"address": address.lower() if address else None}
     try:
-        if json.loads(path.read_text()) == doc:
-            return
+        was = json.loads(path.read_text())
     except (OSError, ValueError):
-        pass
+        was = None
+    was_doc = was if isinstance(was, dict) else {}
+    for key, given in (("every", every), ("s1", s1)):
+        if (was_doc.get(key) is True) if given is None else bool(given):
+            doc[key] = True
+    if was == doc:
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(doc))

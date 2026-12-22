@@ -54,6 +54,7 @@ from decimal import Decimal as D
 import contextlib
 import json
 import logging
+import re
 import signal
 import time
 from contextvars import ContextVar
@@ -110,6 +111,9 @@ JETON, CHAT, APPROBATEUR, REPERTOIRE = (
 #: attend derrière ; borné : une boucle sans pause sur un service mort
 #: remplirait le journal en quelques secondes.
 PAUSE_PANNE_S = 5.0
+#: LE SEUL TEXTE QUE LA BRANCHE DE LIAISON PREND (repérage, story 7.4, AD-11) : `/start ` puis un jeton de 43 caractères
+#: base64url, rien d'autre — « /start » seul, ou suivi d'autre chose, reste un message ordinaire, filtré
+DEMARRER = re.compile(r"/start [A-Za-z0-9_-]{43}")
 #: LA PASSE « SINCE » DE LA QUESTION DE LA SEMAINE (AD-102) regardée toutes les dix minutes au plus : une nuit en
 #: retard ou en échec est vue à la passe suivante (revue adverse de #1792, c7225082)
 SINCE_EVERY_MS = 10 * 60_000
@@ -872,11 +876,27 @@ class Service:
     def _commande(self, message) -> "dict | None":
         """/scan, de la personne admise dans le chat admis : la dernière passe
         datée du moteur des stratégies ; /web : le lien qui permet à son
-        téléphone de décider sur le tableau de bord. Tout autre message est
-        ignoré."""
+        téléphone de décider sur le tableau de bord ; `/start <jeton>` d'un
+        chat privé : ce chat lié au compte du jeton, et sa réponse de liaison
+        à ce chat seul. Tout autre message est ignoré."""
         texte = message.get("text")
         auteur = (message.get("from") or {}).get("id")
         chat = (message.get("chat") or {}).get("id")
+        if isinstance(texte, str) and DEMARRER.fullmatch(texte):
+            #: LIER UN CHAT (repérage, story 7.4, AD-11) : AVANT le filtre de l'approbateur et du chat admis, une seule
+            #: branche, qui n'appelle que `bind` — jamais un verbe d'approbation ; tout autre message garde ce filtre
+            lie = self._lier(message, texte.split(" ", 1)[1])
+            if lie is None:
+                return None
+            from openinterests.spotting import texts as spot_texts
+            compte, ident = lie
+            try:
+                #: `tg.linked` (COPY.md §1), la réponse de la commande, au chat lié seul
+                self._transport.send_message(self._jeton, ident, spot_texts.linked(compte), html=True)
+            except TelegramError as exc:
+                log.warning("/start : message de liaison impossible — %s", exc)
+            log.info("/start : chat lié au compte %s", spot_texts.short(compte))
+            return {"verdict": "linked"}
         if (auteur != self._approbateur or chat != self._chat or not isinstance(texte, str)
                 or not texte.strip()):
             return None
@@ -899,6 +919,37 @@ class Service:
             return None
         log.info("/scan : %s", dernier["close"] if dernier else "aucune passe")
         return {"verdict": "scan"}
+
+    def _lier(self, message, jeton_lien) -> "tuple | None":
+        """`/start <jeton>` D'UN CHAT PRIVÉ (AD-11) : le compte dont le lien est en attente lié à ce chat
+        (`spotting.link.bind`, écrit DANS ce compte) ; `(compte, chat)`, ou None : un jeton inconnu, déjà servi ou
+        expiré, un chat qui n'est pas privé — rien de lié. Une panne ne s'arrête jamais au service."""
+        from openinterests.spotting import link
+        chat = message.get("chat") or {}
+        ident = chat.get("id")
+        if chat.get("type") != "private" or type(ident) is not int:
+            return None
+        try:
+            compte = link.bind(self._momentum, jeton_lien, ident, self._now_ms(),
+                               username=(message.get("from") or {}).get("username"))
+        except Exception:                               # noqa: BLE001 — un lien raté ne s'arrête jamais au service
+            log.exception("/start : liaison non faite")
+            return None
+        if compte is None:
+            log.info("/start : aucun lien en attente pour ce jeton")
+            return None
+        return compte, ident
+
+    def noter_le_bot(self) -> "str | None":
+        """AU DÉMARRAGE (AD-11) : le nom du bot, lu par `getMe`, écrit dans `<racine>/spotting/bot.json` pour le lien de
+        la page Notifications ; sans réponse, rien d'écrit (la page n'offre alors aucun lien), le service démarre."""
+        from openinterests.spotting import link
+        try:
+            nom = (self._transport.get_me(self._jeton) or {}).get("username")
+            return nom if link.note_bot(self._momentum, nom) else None
+        except Exception as exc:                        # noqa: BLE001 — jamais un départ empêché
+            log.warning("getMe : nom du bot non lu — %s", type(exc).__name__)
+            return None
 
     def _lien_web(self) -> dict:
         """THE PAIRING LINK, sent to the approver's own chat only: one use,
@@ -1041,6 +1092,7 @@ class Service:
         try:
             self.demarrer()
             log.info("service prêt — lecture des appuis")
+            self.noter_le_bot()
             if self._web_port:
                 from openinterests.app import web_decide
                 web_decide.serve(self.web, self._web_port)
