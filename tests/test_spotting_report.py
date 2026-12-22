@@ -240,6 +240,16 @@ def test_no_opening_could_be_logged_no_opened_share_never_zero(tmp_path, folder)
     assert (tmp_path / "spotting" / "opened-since.jsonl").read_text() == f'{{"t_ms": {D16 + 29 * H + 1}}}\n'
 
 
+def test_the_first_alert_ever_opened_counts_in_the_opened_share(tmp_path, folder):
+    """Review of d39e15ca: alerts at 15:02, 16:02 and 17:02, the 15:02 one opened at 15:20, the first opening ever
+    logged: sent before that line, it was left out, 0 of 2 for 1 of 3."""
+    for h in (15, 16, 17):
+        log(folder, line(D16 + h * H + 2 * MIN, f"{h:016x}"))
+    log(folder, line(D16 + 15 * H + 20 * MIN, f"{15:016x}", "opened"))
+    update(tmp_path, folder, [])
+    assert R.load(folder, "2026-12")["alerts"]["opened"] == {"n": 1, "of": 3, "pct": "33.3"}
+
+
 def test_the_mean_r_of_the_trades_from_alerts_beside_the_others_each_with_its_sample(tmp_path, folder):
     log(folder, line(AT_16, ID_16))
     ours = [trade(D16 + 16 * H + 40 * MIN, D16 + 17 * H + 30 * MIN, r="1.20"),                            # by the window

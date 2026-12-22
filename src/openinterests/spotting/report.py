@@ -91,8 +91,9 @@ def _share(n: int, of: int) -> "dict | None":
 
 def _alerts(sent: list, opened: dict, traded: set, since: "int | None") -> dict:
     """SP-REQ-56: the alerts sent; the share opened within the hour, of those sent once an opening could be logged; the
-    share traded."""
-    seen = [x for x in sent if since is not None and x["t_ms"] >= since]
+    share traded. An alert with its own `opened` line counts too: the first one ever opened was sent before that line,
+    which is the first instant an opening is known to be logged (review of d39e15ca)."""
+    seen = [x for x in sent if since is not None and (x["t_ms"] >= since or x["event_id"] in opened)]
     in_time = sum(1 for x in seen if x["event_id"] in opened and 0 <= opened[x["event_id"]] - x["t_ms"] <= OPENED_MS)
     return {"sent": len(sent), "opened": _share(in_time, len(seen)),
             "traded": _share(sum(1 for x in sent if x["event_id"] in traded), len(sent))}
