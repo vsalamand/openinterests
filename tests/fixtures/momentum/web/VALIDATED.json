@@ -242,8 +242,8 @@
   "profile-notifications-close": "e8ecb84973c55ae40409c4722618b8f01edf29116a0aef47563cf13a56c7350d",
   "profile-notifications-times": "5b2099004bd76fb851d096cd3c1637b9aa1c65577e250284f4722c95845acf4f",
   "scan-0600": "67628062af71ea498dc16166450ee087e75a62199da821d084ad86d7ef9792a8",
-  "screener-0601": "8d5471800fc8d547b5424da494f644cbda14c81105229542719289d4ae4b9df1",
-  "screener": "cbed492f678a4ed76a5d0082dabea0e8954df6aa3693fda76806a29eb220953f",
+  "screener-0601": "4945dca9735a68c2ddf6b10bb5682f1268207ef5f82a9e1dd38410519c05b782",
+  "screener": "b9ee8610bb5489b153dda6bc08d59c7047a81d18bd1d6cf31af4f53670e9cfdb",
   "search": "9591d197c8f77a65e02d16ec3b30241793e656824f198da6f1ec52d5fa6a8404",
   "trade-closed": "b6670667c8c7b971182fece75b2922119edcda0ff1f1b7ce97a0fae024f3e39c"
  },
@@ -1189,5 +1189,17 @@
   "from": "S5 mock-ups 99-pre-order-review-s5, Style card on Risk and « daily move », https://claude.ai/artifact/Xs8j3aigj6zLqsfWamQmbD",
   "head": "2a5f2e846fb7f1c419512791bd350ca9b8f49ab6",
   "status": "validated by Vincent, 2026-12-20"
+ },
+ "change-from-shown-price": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« ok pour moi. La team valide aussi le tout ? »",
+  "pages": [
+   "screener",
+   "screener-0601"
+  ],
+  "from": "PR #1816: home-one, home-several, home-watching, screener, screener-0601, rec-markets",
+  "head": "21d85cfa37c6f56da23d2e979a98049438ae235b",
+  "status": "validated by Vincent, 2026-12-22"
  }
 }
