@@ -351,7 +351,13 @@ def test_another_account_s_lines_are_never_drawn_in_this_page_nor_acted_on_from_
     p.evaluate("window.firstDocument = true")
     assert p.evaluate(SIGN_IN, OTHER) == 200
     _forget(stack)
-    p.click(".wz .cl")
+    from playwright.sync_api import Error as PlaywrightError
+    #: THE PRESS AND THE PAGE'S OWN READ OF THE ACCOUNT RACE (full proof 51132800345, diagnosed by session 107): read
+    #: first, the window closed and the page read anew, the button gone — the assertions below admit both orders
+    try:
+        p.click(".wz .cl", timeout=3000)
+    except PlaywrightError:                              # the page read the account by itself first: closed, read anew
+        pass
     p.wait_for_function("!window.firstDocument", timeout=20000)                   # its end reads the account: another's
     p.wait_for_selector(".pfp", timeout=20000)
     assert stack.hl.sent == [] and stack.hl.position == 4
