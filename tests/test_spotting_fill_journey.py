@@ -65,11 +65,20 @@ def _open_ticket(p, width):
     if width < 900:
         p.locator('.pbar [data-pb="long"]').click()
         p.wait_for_function("document.documentElement.classList.contains('oisheet')")
+        #: THE SHEET TAKES TAPS: its 400 ms guard against the opening tap ended (framing 106, lot 6, `pguard`)
+        p.wait_for_function("!document.querySelector('.dright.pguard')")
 
 
 def _card(p, event_id, timeout=20000):
     p.wait_for_function("id => { const c = document.querySelector('#oiprep .spc'); return c && c.dataset.spot === id; }",
                         arg=event_id, timeout=timeout)
+
+
+def _tap(p, sel):
+    """A finger's press where the button is drawn — never Playwright's `click`, which first scrolls the sheet to bring
+    the button « into view », a move no tap makes, and the place measured under the card would be its own."""
+    box = p.locator(sel).bounding_box()
+    p.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
 
 
 def _top(p, sel):
@@ -94,7 +103,7 @@ def test_the_event_s_button_fills_the_ticket_says_a_passed_stop_and_an_end(stack
         before = manual.draft(root, "AVAX")
     under = _top(p, "#oiprep .lsx")
     _shot(p, "asset-event", width)
-    p.click(BUTTON)
+    _tap(p, BUTTON)
     p.wait_for_selector(".oitoast.info", timeout=15000)
     assert p.inner_text(".oitoast.info b") == "Price passed the stop $10.599"
     assert "unchanged" not in p.inner_text(".oitoast.info").lower()
@@ -107,7 +116,7 @@ def test_the_event_s_button_fills_the_ticket_says_a_passed_stop_and_an_end(stack
     p.reload()
     _card(p, usable["id"])
     _open_ticket(p, width)
-    p.click(BUTTON)
+    _tap(p, BUTTON)
     p.wait_for_function("(() => { const s = document.querySelector('#oiprep [data-menu=\"stop\"].eb');"
                         " return s && s.dataset.v === '10.149'; })", timeout=20000)
     assert p.get_attribute('#oiprep [data-menu="stop"]', "data-v") == "10.149"
@@ -130,7 +139,7 @@ def test_the_event_s_button_fills_the_ticket_says_a_passed_stop_and_an_end(stack
         before = manual.draft(root, "AVAX")
     height, under = p.locator(BUTTON).bounding_box()["height"], _top(p, "#oiprep .lsx")
     toasts = p.locator(".oitoast").count()
-    p.click(BUTTON)
+    _tap(p, BUTTON)
     p.wait_for_selector("#oiprep .spc .spb.gap", state="attached", timeout=15000)
     assert p.inner_text("#oiprep .spc .spt") == f"Ended {sf.end_text(close + H, int(time.time() * 1000))}"
     assert p.locator(BUTTON).count() == 0
