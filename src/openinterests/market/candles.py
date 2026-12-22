@@ -300,6 +300,8 @@ class SharedPacer(Pacer):
                 if self.who == "capture":
                     touch_capturing(self.folder, now)   # it runs: the other background readers stand aside
                     self.marked = repr(float(now))
+                if self.who == NIGHT:
+                    touch_night(self.folder, now)       # it runs: the other background readers stand aside
                 if self.who == PROPOSED:
                     #: PAST WHAT IS LENT, NO HOLD: the room the others would leave could not be lent (a page asking coin
                     #: after coin never keeps the pass aside)
@@ -325,7 +327,15 @@ class SharedPacer(Pacer):
                 #: (`PROPOSING`), the other background readers but the capture leave it to them
                 if self.who in BACKGROUND and self.who not in ("capture", PROPOSED) and proposing(self.folder, now):
                     return PROPOSING_ASK_S
-                wait = self._over_share(spends, w, now)
+                #: THE NIGHT'S OWN SLICE OF THE BACKGROUND (Mainnet, 2026-12-17 to 2026-12-22: its reads of 120 fit only
+                #: when the others spent 72 at most in the minute, the background at 186 a minute all night — one read
+                #: admitted in 29 minutes, the rest never, every account's history review unwritten five days): while it
+                #: runs (`NIGHT_RUNNING`), the other background readers but the capture and a ticket's proposed prices
+                #: leave it the ceiling
+                if self.who in BACKGROUND and self.who not in ("capture", PROPOSED, NIGHT) \
+                        and night_running(self.folder, now):
+                    return NIGHT_ASK_S
+                wait =self._over_share(spends, w, now)
                 if wait is None and self.who in BACKGROUND:
                     wait = self._over_background(spends, w, now)
                 if wait is not None:
@@ -662,6 +672,8 @@ class SharedPacer(Pacer):
                 raise Deferred(wait)                    # its bound reached: nothing written, the wait said
             if self.who == "capture":
                 wait = min(wait, CAPTURE_ASK_S)         # asked again within its marker's life
+            if self.who == NIGHT:
+                wait = min(wait, NIGHT_ASK_S)           # asked again within its marker's life
             self.yielded += wait
             before = self.clock()
             self.sleep(wait)
@@ -710,8 +722,10 @@ BACKGROUND = BACKGROUND | {"spotting-counters"}
 #: ceiling, waited for in its own thread
 BACKGROUND = BACKGROUND | {"preorder"}
 #: THE PRE-ORDER REVIEW'S NIGHT (epic-pre-order-review, AD-81): once a day at 00:20 UTC, each account's insights pass
-#: and the 15-minute candles and funding of the originals replayed, within the same ceiling
-BACKGROUND = BACKGROUND | {"night"}
+#: and the 15-minute candles and funding of the originals replayed, within the same ceiling — the others standing aside
+#: while it runs (`NIGHT_RUNNING`)
+NIGHT = "night"
+BACKGROUND = BACKGROUND | {NIGHT}
 #: A TICKET'S PROPOSED PRICES, WHAT THE BACKGROUND LENDS THEM (`ProposedPacer`; Mainnet, 2026-11-25 14:33–14:35Z: a cold
 #: opening reads 102, the pages' share leaves them 86 at most and 44 after a signed page's first view — every request
 #: deferred, the sheet empty): their reads past the pages' share, written under this name within the background's ONE
@@ -849,6 +863,34 @@ def touch_capturing(folder, now: float) -> None:
     except OSError:
         import logging
         logging.getLogger(__name__).warning("the capture's marker not written", exc_info=True)
+
+
+#: THE NIGHT RUNNING (`SharedPacer._try`), as the capture: the instant of its last ask in `<reads>/NIGHT_RUNNING`; the
+#: other background readers but the capture and the proposed prices stand aside while it is younger than NIGHT_S — a
+#: night killed, or computing without reading, holds them no longer. Its asks come every few seconds (NIGHT_ASK_S)
+NIGHT_RUNNING, NIGHT_S, NIGHT_ASK_S = "night-running", 20.0, 5.0
+
+
+def night_running(folder, now: float) -> bool:
+    """WHETHER THE NIGHT READS: `NIGHT_RUNNING` written within NIGHT_S. Absent, unreadable, not an instant or ahead of
+    now: no — a bad file never holds the pass."""
+    try:
+        at = float((Path(folder) / NIGHT_RUNNING).read_text())
+    except (OSError, ValueError):
+        return False
+    return math.isfinite(at) and 0 <= now - at < NIGHT_S
+
+
+def touch_night(folder, now: float) -> None:
+    """The night's ask, written under the window's lock (`SharedPacer._try`); never raises."""
+    try:
+        path = Path(folder) / NIGHT_RUNNING
+        tmp = path.with_name(f"{NIGHT_RUNNING}.{os.getpid()}.tmp")
+        tmp.write_text(repr(float(now)))
+        os.replace(tmp, path)
+    except OSError:
+        import logging
+        logging.getLogger(__name__).warning("the night's marker not written", exc_info=True)
 
 
 def present(folder, now: float) -> bool:

@@ -268,6 +268,95 @@ def test_the_night_s_read_weights_are_the_budget_s():
     assert [night.cost(b) for b in bodies] == [budget.weight(b) + budget.most(b) for b in bodies]
 
 
+class _Minute:
+    """A FAKE CLOCK AND ITS SLEEP, ONE SECOND A STEP, WITH THE MARKETS PASS READING BESIDE THE NIGHT (Mainnet,
+    2026-12-17 to 2026-12-22: the background at 186 a minute all night): « markets-facts » wants 20 every 60 × 20 / 186
+    s on the same reads folder, asks again each second while refused, never more than the pacer admits. `capture`: a
+    capture asking all along. Past `most` simulated seconds, a sleep raises: a night that never reads fails the test,
+    never hangs it."""
+
+    def __init__(self, folder, *, most: float = 600.0, capture: bool = False):
+        from openinterests.market import candles as cd
+        self.t, self.most, self.capture, self.folder = 1_800_000_000.0, most, capture, folder
+        self.start = self.t
+        self.facts = cd.SharedPacer(folder, "markets-facts", clock=self.clock, sleep=self.sleep)
+        self.next_at = self.t
+
+    def clock(self) -> float:
+        return self.t
+
+    def tick(self) -> None:
+        from openinterests.market import candles as cd
+        self.t += 1.0
+        if self.capture:
+            cd.touch_capturing(self.folder, self.t)
+        if self.t >= self.next_at and self.facts.admit(20):
+            self.next_at += 60 * 20 / 186
+
+    def sleep(self, seconds: float) -> None:
+        if self.t - self.start > self.most:
+            raise TimeoutError(f"the night still waits after {self.most} simulated seconds")
+        end = self.t + seconds
+        while self.t < end:
+            self.tick()
+
+
+def _answering(body):
+    return {"userFills": [], "historicalOrders": [], "userFunding": []}[body["type"]]
+
+
+def test_the_night_reads_its_account_within_minutes_beside_a_background_at_186_a_minute(tmp_path, monkeypatch):
+    """Mainnet, 2026-12-17 to 2026-12-22: the night's reads of 120 (20 and an answer's 100) fit the background's 192 only
+    when the others spent 72 at most in the minute; the Markets pass at 186 a minute all night, one read admitted in 29
+    minutes, the rest never — every account's history review unwritten. The night now has its own slice: the other
+    background readers stand aside while it reads, the minute drains, its three reads are made within minutes."""
+    from openinterests.account import insights
+    from openinterests.execution import network
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    monkeypatch.setattr(network, "reader", lambda net=None, **kw: _answering)
+    root = tmp_path / "root"
+    (root / "mainnet" / "accounts" / A).mkdir(parents=True)
+    m = _Minute(root / "reads")
+    for _ in range(120):                                # two minutes of the Markets pass before the night starts
+        m.tick()
+    assert sum(s[1] for s in m.facts._minute(m.t)) >= 180
+    read, measures = night.paced(root, "mainnet", clock=m.clock, sleep=m.sleep)
+    got = night.account_pass(root, "mainnet", A, now_ms=int(m.t * 1000), read=read)
+    assert got["said"]["insights"] == "complete", (got["said"], m.t - m.start)
+    from openinterests.account import files as account_files
+    with account_files.account(A):
+        assert insights.record(root, "mainnet")["last"]["status"] == insights.COMPLETE
+    #: ITS FILLS AND ITS ORDERS 120 EACH, ITS FUNDING 45, WITHIN FOUR SIMULATED MINUTES
+    assert measures()["weight"] == 120 + 120 + 45 and m.t - m.start < 120 + 4 * 60, m.t - m.start
+    #: THE NIGHT DONE, THE MARKETS PASS READS AGAIN ONCE ITS MARKER IS OLD
+    for _ in range(60):
+        m.tick()
+    assert any(s[2] == "markets-facts" for s in m.facts._minute(m.t))
+
+
+def test_a_night_past_its_end_says_incomplete_what_it_did_not_read_and_exits_1(tmp_path, monkeypatch, capsys):
+    """Mainnet, 2026-12-21: the unit killed at its hour (TimeoutStartSec=3600), the kill counted a success
+    (SuccessExitStatus=143), nothing printed. A capture holding the background all along: the night ends at its own end,
+    short of the hour, says « incomplete » and the read it did not make, and exits 1."""
+    from openinterests.execution import network
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "machine"))
+    import importlib
+    script = importlib.import_module("night")
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    monkeypatch.setattr(network, "reader", lambda net=None, **kw: _answering)
+    monkeypatch.setattr(night, "END_S", 300)
+    root = tmp_path / "root"
+    (root / "mainnet" / "accounts" / A).mkdir(parents=True)
+    (root / "mainnet" / "accounts" / A / "trading.json").write_text("{}")
+    m = _Minute(root / "reads", most=900, capture=True)
+    m.tick()
+    code = script.main({"OI_NETWORK": "mainnet", "OI_MOMENTUM_DIR": str(root)}, clock=m.clock, sleep=m.sleep)
+    err = capsys.readouterr().err
+    assert code == 1, err
+    assert f"incomplete at its end, not read: userFills {A[:10]}" in err
+    assert 300 <= m.t - m.start < 900
+
+
 def test_the_night_imports_no_order_path(tmp_path):
     """Story S3.5, « no order path imported »: the service's script runs a real night (the real insights pass, its
     account's history read as empty) in a fresh process (its own key refusal, never `simulation.pilot`, which loads
