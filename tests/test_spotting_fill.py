@@ -173,10 +173,10 @@ def test_a_press_on_a_blank_ticket_writes_its_side_stop_and_target_nothing_else(
     The answer is the ticket's own save's: its revision, its panel drawn, the card's button hidden for that side."""
     e = _spot(sc)
     assert manual.draft(sc.root, "AVAX") is None
-    status, out = _press(sc, e)
+    status, out = _press(sc, e, side="long")
     assert status == 200 and out["ok"] is True and out["rev"] == manual.revision(sc.root, "AVAX")
     d = manual.draft(sc.root, "AVAX")
-    want = min(D(x["price"]) for x in _levels(sc) if D(x["price"]) > D("10.5"))
+    want =min(D(x["price"]) for x in _levels(sc) if D(x["price"]) > D("10.5"))
     assert (D(d["stop"]), D(d["target"]), d["direction"], d["kind"]) == (D("10.149"), want, "long", "market")
     assert want == D("11.2")
     for k in ("entry", "size", "risk", "lev", "origin", "stop_from", "target_from"):
@@ -349,16 +349,29 @@ def test_a_limit_s_stop_on_the_wrong_side_of_its_entry_refuses_stop_passed(sc, s
     assert manual.draft(sc.root, "AVAX") == before
 
 
-def test_a_blank_ticket_takes_the_side_its_button_says(sc):
-    """Review of 9a06df9a: a sweep that turned down, a blank ticket — the button reads « Set Short stop & target » and
-    its press writes a Short, never the Long a dead idea's default would give."""
-    e = _spot(sc, low="10.15", high="10.62", move=dt.DOWN)
-    panel = sc.desk.asset_view("AVAX")["panel"]
+def test_a_blank_ticket_takes_the_side_it_draws_never_the_event_s_move(sc, monkeypatch):
+    """Contract `ticket_fill` (« the side is the ticket's own », « equal to the side drawn »; `move` « never shown »;
+    adversarial review of 9034205d, D2): an « up » event on a blank ticket drawn Short from its idea — the button reads
+    « Set Short stop & target » and its press writes a Short with a Short's stop and target. The ticket switched to
+    Long, the button follows. No side posted on a blank ticket: refused, nothing written."""
+    e = _spot(sc, low="10.15", high="10.62", move=dt.UP)
+    monkeypatch.setattr(W.Desk, "_born_of", lambda self, coin, idea: {"direction": "short", "unit": "1h"})
+    panel = sc.desk.asset_view("AVAX", idea="a-short-idea")["panel"]
     assert 'data-side="short" data-spotfill>Set Short stop &amp; target<' in panel
-    status, out = _press(sc, e, side="short", idea="dead-idea")
+    assert _press(sc, e) == (400, {"say": "Refused."}) and manual.draft(sc.root, "AVAX") is None
+    status, out = _press(sc, e, side="short")
     assert status == 200 and out["ok"] is True, out
     d = manual.draft(sc.root, "AVAX")
     assert (d["direction"], D(d["stop"]), D(d["target"])) == ("short", D("10.621"), D("10.2"))
+    manual.save_draft(sc.root, "AVAX", {"direction": "long"}, now_ms=sc.now_ms())
+    assert 'data-side="long" data-spotfill>Set Long stop &amp; target<' in sc.desk.asset_view("AVAX")["panel"]
+
+
+def test_a_down_event_on_a_blank_ticket_drawn_long_says_long(sc):
+    """D2: the blank ticket's default side (Long) drawn, a « down » event — the button « Set Long », never the move's
+    Short."""
+    _spot(sc, low="10.15", high="10.62", move=dt.DOWN)
+    assert 'data-side="long" data-spotfill>Set Long stop &amp; target<' in sc.desk.asset_view("AVAX")["panel"]
 
 
 def test_the_button_is_back_once_the_draft_it_filled_is_gone(sc):
@@ -417,52 +430,22 @@ def test_a_press_logs_filled_once_its_alert_left(sc):
     e = _spot(sc)
     folder = af.account_root(sc.root, sc.desk._account())
     store.log(folder, {"t_ms": sc.now_ms(), "event_id": e["id"], "fate": "sent", "coin": "AVAX", "kind": e["kind"]})
-    assert _press(sc, e)[1]["ok"] is True
+    assert _press(sc, e, side="long")[1]["ok"] is True
     [filled] = [x for x in store.fates(folder, e["id"], sc.now_ms()) if x["fate"] == "filled"]
     assert set(filled) <= LOG_LINE_KEYS, set(filled) - LOG_LINE_KEYS
     assert (filled["coin"], filled["direction"], filled["t_ms"], filled["event_id"]) == (
         "AVAX", "long", sc.now_ms(), e["id"])
 
 
-def test_a_press_before_an_alert_due_to_this_account_left_never_logs_first(sc, monkeypatch):
+@pytest.mark.parametrize("minute", (4, 6))
+def test_a_press_before_the_alert_left_logs_filled_at_once(sc, minute):
+    """Adversarial review of 9034205d, D1: `filled` at the press, whatever the send's turn — the send counts only its
+    own fates (`send.decided`), so the alert still leaves after it (tests/test_spotting_send.py)."""
     e = _spot(sc)
-    monkeypatch.setattr(W.Desk, "_spot_alert_due", lambda self, root, who, record: True)
-    sc.tn.sc.t = (e["close_ms"] + 6 * 60_000) / 1000
+    sc.tn.sc.t = (e["close_ms"] + minute * 60_000) / 1000
     folder = af.account_root(sc.root, sc.desk._account())
-    assert _press(sc, e)[1]["ok"] is True
-    assert store.fates(folder, e["id"], sc.now_ms()) == []
-
-
-def test_an_account_the_alert_never_reaches_logs_filled_at_once(sc):
-    """Review of 9a06df9a: an account with no chat linked is never sent the alert — no fate would ever come: its press at
-    :06 logs `filled` at once, never lost."""
-    e = _spot(sc)
-    sc.tn.sc.t = (e["close_ms"] + 6 * 60_000) / 1000
-    folder = af.account_root(sc.root, sc.desk._account())
-    assert _press(sc, e)[1]["ok"] is True
+    assert _press(sc, e, side="long")[1]["ok"] is True
     assert [x["fate"] for x in store.fates(folder, e["id"], sc.now_ms())] == ["filled"]
-
-
-def test_the_alert_is_due_only_where_the_run_sends_it(sc, monkeypatch):
-    """The run's own tests (`run._send`): Mainnet with its bot, the account checked, its alerts on, a chat, the coin
-    watched — a chat missing, not due."""
-    from openinterests.app import watchlist as wl
-    from openinterests.execution import network
-    from openinterests.spotting import link, live as lv, send as sd
-    e = _spot(sc)
-    who = sc.desk._account()
-    monkeypatch.setattr(network, "current", lambda: network.MAINNET)
-    monkeypatch.setenv(sd.TOKEN_ENV, "t")
-    monkeypatch.setattr(lv, "checked", lambda root, address: True)
-    monkeypatch.setattr(link, "on", lambda doc, followed=False: True)
-    monkeypatch.setattr(link, "since", lambda doc: 0)
-    monkeypatch.setattr(wl, "load", lambda root: {"coins": ["AVAX"]})
-    monkeypatch.setattr(sd, "chat_of", lambda *a, **k: None)
-    assert sc.desk._spot_alert_due(sc.root, who, e) is False
-    monkeypatch.setattr(sd, "chat_of", lambda *a, **k: 42)
-    assert sc.desk._spot_alert_due(sc.root, who, e) is True
-    monkeypatch.setattr(wl, "load", lambda root: {"coins": ["SOL"]})
-    assert sc.desk._spot_alert_due(sc.root, who, e) is False
 
 
 def test_a_filled_line_not_written_never_turns_the_saved_ticket_into_a_refusal(sc, monkeypatch):
@@ -474,7 +457,7 @@ def test_a_filled_line_not_written_never_turns_the_saved_ticket_into_a_refusal(s
     def broken(*a, **k):
         raise OSError("disk full")
     monkeypatch.setattr(store, "log", broken)
-    status, out = _press(sc, e)
+    status, out = _press(sc, e, side="long")
     assert status == 200 and out["ok"] is True and out["rev"] == manual.revision(sc.root, "AVAX")
     assert D(manual.draft(sc.root, "AVAX")["stop"]) == D("10.149")
 

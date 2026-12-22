@@ -3576,31 +3576,6 @@ class Desk:
                 Desk._SPOT_COOLING[key] = (now_ms // 60_000 + 1) * 60_000
                 raise
 
-    def _spot_alert_due(self, root, who, record) -> bool:
-        """WHETHER THE RUN WILL SEND THIS EVENT TO `who` (AD-8; review of 9a06df9a): its send only on Mainnet with the bot
-        configured, to an account whose watchlist the run checks, its alerts on since before the event's window, a chat
-        linked and the coin on its watchlist — the run's own tests (`run._send`). Unreadable: due (a `filled` logged
-        early would keep the alert from leaving, `send.deliver`)."""
-        import os
-        from openinterests.app import watchlist as wl
-        from openinterests.execution import network
-        from openinterests.spotting import limits as lm, link, live, send as sd
-        try:
-            net = network.current()
-            if net != network.MAINNET or not os.environ.get(sd.TOKEN_ENV) or not live.checked(root, who):
-                return False
-            doc = lm.profile_doc(account_files.account_root(root, who, net))
-            followed = str(who).lower() == (sd.operator(root, os.environ, net) or "")
-            if not link.on(doc, followed=followed) or int(record["close_ms"]) + sd.WINDOW_MS <= link.since(doc):
-                return False
-            if sd.chat_of(root, who, os.environ, net) is None:
-                return False
-            with account_files.acting(root, who):
-                return record["coin"] in (wl.load(root).get("coins") or [])
-        except Exception:                                   # noqa: BLE001 — unread: never logged before the alert
-            log.exception("web spotting fill: the alert's send unread")
-            return True
-
     def spot_opened(self, coin, now_ms=None) -> None:
         """AD-17: THE ALERT'S LINK OPENED (`?spot=<event_id>`) BY THE ACCOUNT IT REACHED — `opened`, once, whatever the
         page then draws (a position or an order held, the account quiet or held, the market not traded, a newer event
@@ -3626,12 +3601,6 @@ class Desk:
                                    "kind": record["kind"]})
         except Exception:                                   # noqa: BLE001 — the page drawn, its line not
             log.exception("web spotting opened %s", coin)
-
-    @staticmethod
-    def _event_side(record) -> "str | None":
-        """THE SIDE AN EVENT GIVES (its move: up, Long; down, Short); a funding flip has none."""
-        from openinterests.spotting import detect as dt
-        return {dt.UP: "long", dt.DOWN: "short"}.get(record.get("move"))
 
     def _spot_pressed(self, coin, record, side, draft) -> "dict | None":
         """THE PRESS STILL ON THE TICKET (SP-REQ-69; review of 9a06df9a): the account's last press for this event and
@@ -3688,10 +3657,11 @@ class Desk:
                 if end is None:
                     return None
                 return dict(card, time=f"Ended {sf.end_text(end, now_ms)}", ended=True)
-            #: THE SIDE THE BUTTON SAYS: the draft's; on a blank ticket the event's own, else the side the ticket draws
+            #: THE SIDE THE BUTTON SAYS IS THE TICKET'S OWN, AS DRAWN (contract `ticket_fill`: « the side is the ticket's
+            #: own »; adversarial review of 9034205d, D2): the draft's; on a blank ticket its idea's, else its default —
+            #: never the event's move (« never shown; spot agreement only »)
             saved = manual.draft(root, coin)
-            side = ((saved or {}).get("direction") or self._event_side(record)
-                    or (st.get("draft") or {}).get("direction") or st.get("side"))
+            side = ((saved or {}).get("direction") or st.get("side") or (st.get("draft") or {}).get("direction"))
             if side not in ("long", "short"):
                 return dict(card, side=None)
             done = self._spot_pressed(coin, record, side, saved)
@@ -3705,8 +3675,8 @@ class Desk:
     def spotting_fill(self, coin, body) -> "tuple[int, dict]":
         """THE ONE PRESS (AD-16, contract `ticket_fill`): `{event_id, base}`, the ticket's revision as the page holds it.
         In this order: `changed` (another page changed the ticket), `ended` (judged now on the kept 1h closes and funding
-        means, the 1h series read to the last closed hour first), the side (its draft's; on a blank ticket the button's,
-        `side`, the event's own), the stop and the target computed (`spotting.fill`, a Limit's entry judged too) —
+        means, the 1h series read to the last closed hour first), the side (its draft's; on a blank ticket the side it
+        drew, `side`, its button's), the stop and the target computed (`spotting.fill`, a Limit's entry judged too) —
         `stop_passed`, `no_stop_level` —, then `Desk.prepare` with `{base, stop, target}` (and `direction` on a blank
         ticket): what it answers, its own refusals included. Never `kind`, `entry`, `size`, `risk`, `lev` nor `origin`;
         never an order. Each refusal writes nothing; anything unread, « Not available », nothing written."""
@@ -3763,12 +3733,13 @@ class Desk:
             said = sf.end_text(end, now_ms)
             self._per_account("spot_ended")[coin] = {"id": event_id, "end": said}
             return 200, {"refused": sf.ENDED, "end": f"Ended {said}"}
-        #: 3. THE SIDE: the draft's; on a blank ticket the side the button drew (`side`, the event's own), else the
-        #: event's — never a default (review of 9a06df9a: a « Set Short » press wrote a Long)
+        #: 3. THE SIDE, THE TICKET'S OWN (contract `ticket_fill`): the draft's; on a blank ticket the side it drew and its
+        #: button said (`side`) — never the event's move, never a default (review of 9a06df9a: a « Set Short » press
+        #: wrote a Long; adversarial review of 9034205d, D2)
         d = manual.draft(root, coin)
         asked_side = b.get("side") if b.get("side") in ("long", "short") else None
         if d is None:
-            side = asked_side or self._event_side(record)
+            side = asked_side
             if side is None:
                 return 400, {"say": "Refused."}
         else:
@@ -3821,19 +3792,16 @@ class Desk:
                 if was is not None:
                     filled[coin] = was
         if out.get("ok"):
-            #: AD-8: `filled` IN THE ACCOUNT'S LOG, its line as contract `account_log_line` names it (`direction`, filled
-            #: only). Never before an alert the run will send this account left (a line logged first would keep it from
-            #: leaving: `send.deliver` sends only events with no fate yet); for an account it never sends to, at once.
-            #: A line not written never turns the ticket saved into a refusal (review of 9a06df9a)
+            #: AD-8: `filled` IN THE ACCOUNT'S LOG AT THE PRESS, its line as contract `account_log_line` names it
+            #: (`direction`, filled only). The alert still leaves after it: the send counts only its own fates
+            #: (`send.decided`; adversarial review of 9034205d, D1). A line not written never turns the ticket saved into
+            #: a refusal (review of 9a06df9a)
             try:
                 who = self._account()
                 if who:
-                    folder = account_files.account_root(root, who)
-                    if (store.fates(folder, event_id, int(record["close_ms"]))
-                            or now_ms >= int(record["close_ms"]) + sd.WINDOW_MS
-                            or not self._spot_alert_due(root, who, record)):
-                        store.log(folder, {"t_ms": now_ms, "event_id": event_id, "fate": "filled", "coin": coin,
-                                           "kind": record["kind"], "direction": side})
+                    store.log(account_files.account_root(root, who),
+                              {"t_ms": now_ms, "event_id": event_id, "fate": sd.FILLED, "coin": coin,
+                               "kind": record["kind"], "direction": side})
             except Exception:                               # noqa: BLE001 — the ticket saved, its line not
                 log.exception("web spotting fill %s: the filled line not written", coin)
         return 200, out

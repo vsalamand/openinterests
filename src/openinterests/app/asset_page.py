@@ -2471,7 +2471,10 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;
   .catch(function(){inflight=false;pending={};dones=[];unheld(false);tell("Not saved");later=false;view();});}
 function choose(btn){var v=btn.dataset.v;
   //: A SHORT'S ORDER TYPE RED AT ONCE, never green until the desk answers (independent review of #1223)
-  if(btn.dataset.set==="direction"){var sd=P.querySelector(".side");if(sd)sd.classList.toggle("sh",v==="short");}
+  if(btn.dataset.set==="direction"){var sd=P.querySelector(".side");if(sd)sd.classList.toggle("sh",v==="short");
+    //: THE EVENT'S BUTTON SAYS THE SIDE NOW DRAWN (contract `ticket_fill`, the ticket's own side), at once
+    var sb=P.querySelector("[data-spotfill]");if(sb){sb.dataset.side=v;sb.className="spb "+(v==="short"?"s":"l");
+      sb.textContent="Set "+(v==="short"?"Short":"Long")+" stop & target";}}
   btn.parentNode.querySelectorAll("button").forEach(function(x){
   if(btn.dataset.set==="direction")x.className=x===btn?(v==="short"?"s":"l"):"";
   else x.setAttribute("aria-pressed",x===btn?"true":"false");});}

@@ -116,6 +116,15 @@ def test_the_event_s_button_fills_the_ticket_says_a_passed_stop_and_an_end(stack
     p.reload()
     _card(p, usable["id"])
     _open_ticket(p, width)
+    #: THE BUTTON SAYS THE SIDE THE TICKET DRAWS (contract `ticket_fill`; adversarial review of 9034205d, D2): Short
+    #: chosen, « Set Short » at once and once saved; Long again, « Set Long »
+    for side, word in (("short", "Short"), ("long", "Long")):
+        with p.expect_response(lambda r: r.url.endswith("/api/asset/prepare")):
+            _tap(p, f'#oiprep .lsx [data-set="direction"][data-v="{side}"]')
+            assert p.inner_text(BUTTON) == f"Set {word} stop & target"
+        p.wait_for_function("w => { const b = document.querySelector('#oiprep .spc [data-spotfill]');"
+                            " return b && b.textContent === 'Set ' + w + ' stop & target'; }", arg=word)
+        assert p.get_attribute(BUTTON, "data-side") == side
     _tap(p, BUTTON)
     p.wait_for_function("(() => { const s = document.querySelector('#oiprep [data-menu=\"stop\"].eb');"
                         " return s && s.dataset.v === '10.149'; })", timeout=20000)
