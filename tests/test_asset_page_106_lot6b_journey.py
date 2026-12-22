@@ -175,7 +175,38 @@ def _offered(stack, browser, width):
     want = _drag(p, to=_y(p, 10.4), touch=width < 900)
     p.wait_for_selector("#oiprep [data-oi-move]", state="visible", timeout=5000)
     p.wait_for_timeout(500)                                     # a phone: the sheet opened takes no press for 400 ms
+    from playwright.sync_api import Error as PlaywrightError
+    try:
+        p.wait_for_function(SETTLED, arg="#oiprep [data-oi-move]", polling=100, timeout=8000)
+    except PlaywrightError:                     # never held 600 ms: `_press_point` finds it again at its press
+        print("SETTLE-MISS", p.evaluate("window.__oiSettleN"))
     return p, want, before, sent
+
+
+#: THE BLOCK REDRAWN UNDER THE TEST (full proof 51138573624, 400: « Move stop » found, then detached before its scroll):
+#: the proposal's button the same element for 600 ms — the block's redraws after the release over (its place is not
+#: watched: under a saturated CPU the phone's sheet settles slower than any fixed wait, `_press_point` reads it at press)
+SETTLED = """sel => {
+  const e = document.querySelector(sel);
+  if (!e || window.__oiSettleE !== e) { window.__oiSettleN = (window.__oiSettleN || 0) + 1; window.__oiSettleE = e; window.__oiSettleT = performance.now(); return false; }
+  return performance.now() - window.__oiSettleT > 600;
+}"""
+
+
+def _press_point(p, sel):
+    """The centre of `sel` scrolled into view, found again if the block was redrawn between the find and the scroll."""
+    from playwright.sync_api import Error as PlaywrightError
+    for _ in range(10):
+        try:
+            loc = p.locator(sel)
+            loc.scroll_into_view_if_needed(timeout=2000)
+            box = loc.bounding_box(timeout=2000)
+            if box:
+                return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        except PlaywrightError:
+            pass
+        p.wait_for_timeout(200)
+    raise AssertionError(f"{sel} never held still in the page")
 
 
 @pytest.mark.parametrize("width", (1280, 400))
@@ -216,10 +247,8 @@ def test_move_stop_goes_through_the_move_stop_window_and_its_confirm_once(stack,
     from tests.test_drag_position_stop import _prepares
     p, want, _, _ = _offered(stack, browser, width)
     sent = _prepares(p)
-    mv = p.locator("#oiprep [data-oi-move]")
-    mv.scroll_into_view_if_needed()
-    box = mv.bounding_box()
-    p.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, click_count=2, delay=40)
+    x, y = _press_point(p, "#oiprep [data-oi-move]")
+    p.mouse.click(x, y, click_count=2, delay=40)
     p.wait_for_selector(".pm .pin", state="visible", timeout=5000)
     assert p.input_value(".pm .pin") == _field(want) and p.inner_text(".pm h3").startswith("Stop")
     p.wait_for_timeout(700)
@@ -353,9 +382,8 @@ def test_keep_double_pressed_never_lands_on_close_position(stack, browser):
     """Review of #1837, finding 5: « Keep » pressed twice (a double click): the block back, the second press on nothing
     — never « Close position »'s review under it —, nothing sent."""
     p, _, before, sent = _offered(stack, browser, 1280)
-    kp = p.locator("#oiprep [data-oi-keep]")
-    box = kp.bounding_box()
-    p.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, click_count=2, delay=40)
+    x, y = _press_point(p, "#oiprep [data-oi-keep]")
+    p.mouse.click(x, y, click_count=2, delay=40)
     p.wait_for_function("!window.oiProposal", timeout=3000)
     p.wait_for_timeout(700)
     assert p.query_selector(".wz") is None and p.query_selector(".pm") is None
@@ -363,12 +391,20 @@ def test_keep_double_pressed_never_lands_on_close_position(stack, browser):
     assert sent == [] and stack.hl.sent == []
 
 
-@pytest.mark.parametrize("width", (1280, 400))
+#: A WIDE FONT (full proof 51132800345: on the runner's Linux fonts the Stop row's price stood 16.5 px out of the block):
+#: Verdana on a Mac, DejaVu Sans on Linux — the row holds on any font the page falls back to, not on the Mac's alone
+WIDE = 'Verdana, "DejaVu Sans", sans-serif'
+
+
+@pytest.mark.parametrize("width,font", ((1280, None), (400, None), (1280, WIDE), (400, WIDE)))
 @STACK
-def test_the_stop_row_s_figures_each_hold_on_one_line(stack, browser, width):
+def test_the_stop_row_s_figures_each_hold_on_one_line(stack, browser, width, font):
     """Review of #1837, finding 7 (`position-stop-1280`): the P&L struck and the new one beside the stop's price, each on
     one line — never « − » alone over « $0.96 » —: the lines its text's own boxes stand on, one for each."""
     p, _, _, _ = _offered(stack, browser, width)
+    if font:
+        p.evaluate("f => document.documentElement.style.setProperty('--oi-font', f)", font)
+        p.wait_for_timeout(300)
     h = p.evaluate("""() => [...document.querySelectorAll('#oiprep [data-row="stop"] .hat')].map(x => {
       const r = document.createRange(); r.selectNodeContents(x);
       return [x.textContent, new Set([...r.getClientRects()].map(b => Math.round(b.top))).size]; })""")
@@ -381,5 +417,5 @@ def test_the_stop_row_s_figures_each_hold_on_one_line(stack, browser, width):
     out = p.evaluate("""() => { const P = document.getElementById('oiprep'), f = s => P.querySelector(s).getBoundingClientRect();
       return [f('[data-row="stop"] [data-menu="stop"]').right, f('[data-row="target"] [data-menu="target"]').right]; }""")
     assert out[0] <= out[1] + 0.5, out
-    _shot(p, f"position-stop-{width}.png")
+    _shot(p, f"position-stop-{width}{'-wide' if font else ''}.png")
 

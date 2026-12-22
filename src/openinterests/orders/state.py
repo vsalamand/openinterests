@@ -44,10 +44,15 @@ class State:
         with _LOCK:
             return self._load().get("agent")
 
-    def set_agent(self, record: "dict | None") -> None:
+    def accepted_ms(self) -> int:
+        """When Hyperliquid accepted the approval of the agent recorded (`set_agent`), or its list showed it (`landed`); 0, not known."""
+        with _LOCK:
+            return int(self._load().get("accepted_ms") or 0)
+
+    def set_agent(self, record: "dict | None", *, accepted_ms: int = 0) -> None:
         with _LOCK:
             doc = self._load()
-            doc["agent"] = record
+            doc["agent"], doc["accepted_ms"] = record, int(accepted_ms)
             #: THOSE ASKED BEFORE IT ARE OVER, approved one at a time (`relay._approving`). LIMIT: one of them, its answer
             #: lost, that Hyperliquid would apply after this one is not looked for — « Enable trading » again; kept, a list
             #: read late would undo this one
@@ -74,7 +79,7 @@ class State:
             doc["asking"] = [w for w in doc.get("asking") or [] if w["agent"] not in agents]
             self._save(doc)
 
-    def landed(self, agent: str, record: "dict | None") -> None:
+    def landed(self, agent: str, record: "dict | None", *, accepted_ms: int = 0) -> None:
         """`agent`'s approval read in Hyperliquid's list: `record` is the account's agent, it and those before it over —
         nothing when it is no longer asked after (another approval recorded since that list was read)."""
         with _LOCK:
@@ -82,7 +87,7 @@ class State:
             asking = doc.get("asking") or []
             i = next((i for i, w in enumerate(asking) if w["agent"] == agent), None)
             if i is not None:
-                doc["agent"], doc["asking"] = record, asking[i + 1:]
+                doc["agent"], doc["asking"], doc["accepted_ms"] = record, asking[i + 1:], int(accepted_ms)
                 self._save(doc)
 
     def nonce(self, agent: str, now_ms: int) -> int:

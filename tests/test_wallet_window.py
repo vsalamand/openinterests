@@ -265,7 +265,7 @@ def test_no_wallet_lists_the_three_to_install(stack, browser):
     p.click("[data-oi-connect]")
     p.wait_for_timeout(1200)
     assert [t.strip() for t in p.locator(".oiconn .wrow .wn").all_inner_texts()] == ["Rabby", "MetaMask", "Phantom"]
-    assert p.locator(".oiconn .wrow .wi").all_inner_texts() == ["Install ↗"] * 3
+    assert p.locator(".oiconn .wrow .wi").all_inner_texts() == ["Install"] * 3
 
 
 def _on_set_my_risk(p):

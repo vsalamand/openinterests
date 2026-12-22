@@ -31,40 +31,182 @@ Nothing of an address is written in the browser's storage: only the wallet's id 
 from __future__ import annotations
 
 import functools
+import json
 from pathlib import Path
 
 FILE = "oi-wallet.js"
 VENDOR = Path(__file__).with_name("vendor") / "wagmi.js"
 
+#: THE THREE WALLETS' OWN ICONS, before « Install » (framing 107, group 3): data from the MIT package
+#: @rainbow-me/rainbowkit 2.1.6, drawn as an <img>, never as markup
+ICONS = {
+    "Rabby": (
+        "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20fill=%22none%22%20viewBox=%220%200%2028%2"
+        "028%22%3E%3Cg%20clip-path=%22url(%23a)%22%3E%3Cpath%20fill=%22%238697FF%22%20d=%22M28%200H0v28h28V0Z%22/%3E%3C"
+        "path%20fill=%22url(%23b)%22%20d=%22M22.54%2015.078c.677-1.514-2.673-5.744-5.874-7.506-2.017-1.365-4.12-1.178-4"
+        ".545-.579-.935%201.316%203.094%202.43%205.788%203.731-.58.252-1.125.703-1.446%201.28-1.004-1.096-3.209-2.04-5."
+        "796-1.28-1.743.513-3.191%201.721-3.751%203.546a1.097%201.097%200%201%200-.445%202.1c.112%200%20.463-.075.463-."
+        "075l5.612.041c-2.244%203.56-4.018%204.081-4.018%204.698s1.697.45%202.335.22c3.05-1.1%206.327-4.531%206.89-5.51"
+        "9%202.36.295%204.345.33%204.786-.657Z%22/%3E%3Cpath%20fill=%22url(%23c)%22%20fill-rule=%22evenodd%22%20d=%22m1"
+        "7.885%2010.713.025.01c.125-.049.105-.233.07-.378-.078-.333-1.438-1.676-2.715-2.277-1.743-.82-3.025-.777-3.212-"
+        ".398.356.726%201.998%201.408%203.714%202.12.723.3%201.46.606%202.118.923Z%22%20clip-rule=%22evenodd%22/%3E%3Cp"
+        "ath%20fill=%22url(%23d)%22%20fill-rule=%22evenodd%22%20d=%22M15.701%2018.036a10.296%2010.296%200%200%200-1.2-."
+        "37c.482-.862.583-2.138.128-2.945-.639-1.133-1.44-1.736-3.304-1.736-1.024%200-3.783.346-3.832%202.648-.005.242%"
+        "200%20.464.017.667l5.036.037a17.264%2017.264%200%200%201-1.871%202.483c.669.172%201.221.316%201.728.448.48.125"
+        ".92.24%201.38.357a21.003%2021.003%200%200%200%201.918-1.59Z%22%20clip-rule=%22evenodd%22/%3E%3Cpath%20fill=%22"
+        "url(%23e)%22%20d=%22M6.848%2016.063c.206%201.75%201.2%202.435%203.232%202.638%202.032.203%203.197.067%204.749."
+        "208%201.296.118%202.453.778%202.882.55.386-.205.17-.947-.347-1.423-.67-.617-1.597-1.046-3.229-1.199.325-.89.23"
+        "4-2.138-.27-2.817-.731-.982-2.079-1.426-3.785-1.232-1.782.202-3.49%201.08-3.232%203.275Z%22/%3E%3C/g%3E%3Cdefs"
+        "%3E%3ClinearGradient%20id=%22b%22%20x1=%2210.464%22%20x2=%2222.394%22%20y1=%2213.737%22%20y2=%2217.12%22%20gra"
+        "dientUnits=%22userSpaceOnUse%22%3E%3Cstop%20stop-color=%22%23fff%22/%3E%3Cstop%20offset=%221%22%20stop-color=%"
+        "22%23fff%22/%3E%3C/linearGradient%3E%3ClinearGradient%20id=%22c%22%20x1=%2220.386%22%20x2=%2211.779%22%20y1=%2"
+        "213.509%22%20y2=%224.879%22%20gradientUnits=%22userSpaceOnUse%22%3E%3Cstop%20stop-color=%22%237258DC%22/%3E%3C"
+        "stop%20offset=%221%22%20stop-color=%22%23797DEA%22%20stop-opacity=%220%22/%3E%3C/linearGradient%3E%3ClinearGra"
+        "dient%20id=%22d%22%20x1=%2215.94%22%20x2=%227.673%22%20y1=%2218.337%22%20y2=%2213.584%22%20gradientUnits=%22us"
+        "erSpaceOnUse%22%3E%3Cstop%20stop-color=%22%237461EA%22/%3E%3Cstop%20offset=%221%22%20stop-color=%22%23BFC2FF%2"
+        "2%20stop-opacity=%220%22/%3E%3C/linearGradient%3E%3ClinearGradient%20id=%22e%22%20x1=%2211.177%22%20x2=%2216.7"
+        "65%22%20y1=%2213.648%22%20y2=%2220.749%22%20gradientUnits=%22userSpaceOnUse%22%3E%3Cstop%20stop-color=%22%23ff"
+        "f%22/%3E%3Cstop%20offset=%22.984%22%20stop-color=%22%23D5CEFF%22/%3E%3C/linearGradient%3E%3CclipPath%20id=%22a"
+        "%22%3E%3Cpath%20fill=%22%23fff%22%20d=%22M0%200h28v28H0z%22/%3E%3C/clipPath%3E%3C/defs%3E%3C/svg%3E"),
+    "MetaMask": (
+        "data:image/svg+xml,%3Csvg%20width=%2228%22%20height=%2228%22%20viewBox=%220%200%2028%2028%22%20fill=%22none%22"
+        "%20xmlns=%22http://www.w3.org/2000/svg%22%3E%0A%3Crect%20width=%2228%22%20height=%2228%22%20fill=%22white%22/%"
+        "3E%0A%3Cpath%20d=%22M24.0891%203.1199L15.3446%209.61456L16.9617%205.7828L24.0891%203.1199Z%22%20fill=%22%23E27"
+        "61B%22%20stroke=%22%23E2761B%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin="
+        "%22round%22/%3E%0A%3Cpath%20d=%22M3.90207%203.1199L12.5763%209.67608L11.0383%205.7828L3.90207%203.1199Z%22%20f"
+        "ill=%22%23E4761B%22%20stroke=%22%23E4761B%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22round%22%20str"
+        "oke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M20.9429%2018.1745L18.6139%2021.7426L23.597%2023.1136L25.0295%20"
+        "18.2536L20.9429%2018.1745Z%22%20fill=%22%23E4761B%22%20stroke=%22%23E4761B%22%20stroke-width=%220.0878845%22%2"
+        "0stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M2.97929%2018.2536L4.40301%2023"
+        ".1136L9.38607%2021.7426L7.05713%2018.1745L2.97929%2018.2536Z%22%20fill=%22%23E4761B%22%20stroke=%22%23E4761B%2"
+        "2%20stroke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d="
+        "%22M9.10483%2012.1456L7.71626%2014.2461L12.6642%2014.4658L12.4884%209.14877L9.10483%2012.1456Z%22%20fill=%22%2"
+        "3E4761B%22%20stroke=%22%23E4761B%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linej"
+        "oin=%22round%22/%3E%0A%3Cpath%20d=%22M18.8864%2012.1456L15.4589%209.08725L15.3446%2014.4658L20.2837%2014.2461L"
+        "18.8864%2012.1456Z%22%20fill=%22%23E4761B%22%20stroke=%22%23E4761B%22%20stroke-width=%220.0878845%22%20stroke-"
+        "linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M9.38606%2021.7426L12.3566%2020.2925L9."
+        "79033%2018.2888L9.38606%2021.7426Z%22%20fill=%22%23E4761B%22%20stroke=%22%23E4761B%22%20stroke-width=%220.0878"
+        "845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M15.6347%2020.2925L18.6"
+        "139%2021.7426L18.2009%2018.2888L15.6347%2020.2925Z%22%20fill=%22%23E4761B%22%20stroke=%22%23E4761B%22%20stroke"
+        "-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M18.613"
+        "9%2021.7426L15.6347%2020.2925L15.8719%2022.2348L15.8456%2023.0521L18.6139%2021.7426Z%22%20fill=%22%23D7C1B3%22"
+        "%20stroke=%22%23D7C1B3%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22rou"
+        "nd%22/%3E%0A%3Cpath%20d=%22M9.38606%2021.7426L12.1544%2023.0521L12.1368%2022.2348L12.3566%2020.2925L9.38606%20"
+        "21.7426Z%22%20fill=%22%23D7C1B3%22%20stroke=%22%23D7C1B3%22%20stroke-width=%220.0878845%22%20stroke-linecap=%2"
+        "2round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M12.1984%2017.0056L9.72002%2016.2762L11.4689%2015"
+        ".4765L12.1984%2017.0056Z%22%20fill=%22%23233447%22%20stroke=%22%23233447%22%20stroke-width=%220.0878845%22%20s"
+        "troke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M15.7928%2017.0056L16.5223%2015.4"
+        "765L18.28%2016.2762L15.7928%2017.0056Z%22%20fill=%22%23233447%22%20stroke=%22%23233447%22%20stroke-width=%220."
+        "0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M9.38606%2021.7426L"
+        "9.80791%2018.1745L7.05712%2018.2536L9.38606%2021.7426Z%22%20fill=%22%23CD6116%22%20stroke=%22%23CD6116%22%20st"
+        "roke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M18"
+        ".1921%2018.1745L18.6139%2021.7426L20.9429%2018.2536L18.1921%2018.1745Z%22%20fill=%22%23CD6116%22%20stroke=%22%"
+        "23CD6116%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3"
+        "Cpath%20d=%22M20.2837%2014.2461L15.3446%2014.4658L15.8016%2017.0057L16.5311%2015.4765L18.2888%2016.2762L20.283"
+        "7%2014.2461Z%22%20fill=%22%23CD6116%22%20stroke=%22%23CD6116%22%20stroke-width=%220.0878845%22%20stroke-lineca"
+        "p=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M9.72002%2016.2762L11.4777%2015.4765L12.1984%"
+        "2017.0057L12.6642%2014.4658L7.71626%2014.2461L9.72002%2016.2762Z%22%20fill=%22%23CD6116%22%20stroke=%22%23CD61"
+        "16%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%"
+        "20d=%22M7.71626%2014.2461L9.79033%2018.2888L9.72002%2016.2762L7.71626%2014.2461Z%22%20fill=%22%23E4751F%22%20s"
+        "troke=%22%23E4751F%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%2"
+        "2/%3E%0A%3Cpath%20d=%22M18.2888%2016.2762L18.2009%2018.2888L20.2837%2014.2461L18.2888%2016.2762Z%22%20fill=%22"
+        "%23E4751F%22%20stroke=%22%23E4751F%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-lin"
+        "ejoin=%22round%22/%3E%0A%3Cpath%20d=%22M12.6642%2014.4658L12.1984%2017.0057L12.7784%2020.0025L12.9102%2016.056"
+        "5L12.6642%2014.4658Z%22%20fill=%22%23E4751F%22%20stroke=%22%23E4751F%22%20stroke-width=%220.0878845%22%20strok"
+        "e-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M15.3446%2014.4658L15.1073%2016.0477L"
+        "15.2128%2020.0025L15.8016%2017.0057L15.3446%2014.4658Z%22%20fill=%22%23E4751F%22%20stroke=%22%23E4751F%22%20st"
+        "roke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M15"
+        ".8016%2017.0056L15.2128%2020.0025L15.6347%2020.2925L18.2009%2018.2888L18.2888%2016.2762L15.8016%2017.0056Z%22%"
+        "20fill=%22%23F6851B%22%20stroke=%22%23F6851B%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22round%22%20"
+        "stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M9.72002%2016.2762L9.79033%2018.2888L12.3566%2020.2925L12.778"
+        "4%2020.0025L12.1984%2017.0056L9.72002%2016.2762Z%22%20fill=%22%23F6851B%22%20stroke=%22%23F6851B%22%20stroke-w"
+        "idth=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M15.8456%"
+        "2023.0521L15.8719%2022.2348L15.6522%2022.0414H12.339L12.1368%2022.2348L12.1544%2023.0521L9.38606%2021.7426L10."
+        "3528%2022.5336L12.3126%2023.8958H15.6786L17.6472%2022.5336L18.6139%2021.7426L15.8456%2023.0521Z%22%20fill=%22%"
+        "23C0AD9E%22%20stroke=%22%23C0AD9E%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-line"
+        "join=%22round%22/%3E%0A%3Cpath%20d=%22M15.6347%2020.2925L15.2128%2020.0025H12.7784L12.3566%2020.2925L12.1368%2"
+        "022.2348L12.339%2022.0414H15.6522L15.8719%2022.2348L15.6347%2020.2925Z%22%20fill=%22%23161616%22%20stroke=%22%"
+        "23161616%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3"
+        "Cpath%20d=%22M24.4583%2010.0364L25.2053%206.45072L24.0891%203.1199L15.6347%209.39485L18.8864%2012.1456L23.4827"
+        "%2013.4903L24.5022%2012.3038L24.0628%2011.9874L24.7658%2011.3459L24.221%2010.924L24.924%2010.3879L24.4583%2010"
+        ".0364Z%22%20fill=%22%23763D16%22%20stroke=%22%23763D16%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22r"
+        "ound%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M2.79472%206.45072L3.54174%2010.0364L3.06717%2010.3"
+        "879L3.77024%2010.924L3.23415%2011.3459L3.93722%2011.9874L3.4978%2012.3038L4.50847%2013.4903L9.10483%2012.1456L"
+        "12.3566%209.39485L3.90207%203.1199L2.79472%206.45072Z%22%20fill=%22%23763D16%22%20stroke=%22%23763D16%22%20str"
+        "oke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M23."
+        "4827%2013.4903L18.8864%2012.1456L20.2837%2014.2461L18.2009%2018.2888L20.9429%2018.2536H25.0295L23.4827%2013.49"
+        "03Z%22%20fill=%22%23F6851B%22%20stroke=%22%23F6851B%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22roun"
+        "d%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%20d=%22M9.10484%2012.1456L4.50848%2013.4903L2.97929%2018.2536"
+        "H7.05713L9.79033%2018.2888L7.71626%2014.2461L9.10484%2012.1456Z%22%20fill=%22%23F6851B%22%20stroke=%22%23F6851"
+        "B%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%0A%3Cpath%2"
+        "0d=%22M15.3446%2014.4658L15.6347%209.39485L16.9705%205.7828H11.0383L12.3566%209.39485L12.6642%2014.4658L12.769"
+        "6%2016.0653L12.7784%2020.0025H15.2128L15.2304%2016.0653L15.3446%2014.4658Z%22%20fill=%22%23F6851B%22%20stroke="
+        "%22%23F6851B%22%20stroke-width=%220.0878845%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%"
+        "0A%3C/svg%3E%0A"),
+    "Phantom": (
+        "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2228%22%20height=%2228%22%20fill=%"
+        "22none%22%3E%3Cg%20clip-path=%22url(%23a)%22%3E%3Cpath%20fill=%22%23AB9FF2%22%20d=%22M28%200H0v28h28V0Z%22/%3E"
+        "%3Cpath%20fill=%22%23FFFDF8%22%20fill-rule=%22evenodd%22%20d=%22M12.063%2018.128c-1.173%201.796-3.137%204.07-5"
+        ".75%204.07-1.236%200-2.424-.51-2.424-2.719%200-5.627%207.682-14.337%2014.81-14.337%204.056%200%205.671%202.813"
+        "%205.671%206.008%200%204.101-2.66%208.79-5.306%208.79-.84%200-1.252-.46-1.252-1.192%200-.19.032-.397.095-.62-."
+        "902%201.542-2.645%202.973-4.276%202.973-1.188%200-1.79-.747-1.79-1.797%200-.381.079-.778.222-1.176Zm9.63-7.089"
+        "c0%20.931-.549%201.397-1.163%201.397-.624%200-1.164-.466-1.164-1.397%200-.93.54-1.396%201.164-1.396.614%200%20"
+        "1.164.465%201.164%201.396Zm-3.49%200c0%20.931-.55%201.397-1.164%201.397-.624%200-1.164-.466-1.164-1.397%200-.9"
+        "3.54-1.396%201.164-1.396.614%200%201.164.465%201.164%201.396Z%22%20clip-rule=%22evenodd%22/%3E%3C/g%3E%3Cdefs%"
+        "3E%3CclipPath%20id=%22a%22%3E%3Cpath%20fill=%22%23fff%22%20d=%22M0%200h28v28H0z%22/%3E%3C/clipPath%3E%3C/defs%"
+        "3E%3C/svg%3E"),
+}
+
 WALLET_JS = r"""
 (function(){if(window.oiWallet||!window.oiWagmi)return;
 var W=window.oiWagmi,C=null,KEY="oi.wallet",ACCEPTED=[1,42161,999,8453],H=document.documentElement;
 var CH=window.BroadcastChannel?new BroadcastChannel("oi.session"):null;
-var INSTALL=[["Rabby","https://rabby.io/","#7084FF"],["MetaMask","https://metamask.io/download/","#F6851B"],
-  ["Phantom","https://phantom.com/download","#AB9FF2"]];
+var INSTALL=[["Rabby","https://rabby.io/"],["MetaMask","https://metamask.io/download/"],["Phantom","https://phantom.com/download"]],
+  ICONS=__ICONS__;
 function cfg(){return C||(C=W.config());}
 (function(){var s=document.createElement("style");s.textContent=
-  ".psheet.oiconn .scrim{z-index:200;background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}"+
-  ".psheet.oiconn .pbox{z-index:201;padding:20px 24px 24px;box-shadow:0 24px 60px rgba(0,0,0,.6);color:var(--oi-text)}"+
-  "@media (min-width:900px){.psheet.oiconn .pbox{width:440px;box-sizing:border-box}}"+
-  ".oiconn .whd{display:flex;align-items:center;justify-content:center;position:relative;min-height:32px;margin-bottom:14px}"+
-  ".oiconn .whd b{font-size:var(--oi-fs-lg);font-weight:600}"+
-  ".oiconn .x{position:absolute;right:-6px;top:0;width:32px;height:32px;border:0;background:none;color:var(--oi-sub);font-size:20px;line-height:1;cursor:pointer}"+
-  ".oiconn .wrow{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;margin-top:8px;padding:0 14px;box-sizing:border-box;"+
-  "border:1px solid var(--oi-line2);border-radius:12px;background:var(--oi-panel);color:var(--oi-text);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;"+
-  "text-align:left;text-decoration:none;cursor:pointer}"+
-  ".oiconn .wrow:disabled{cursor:default}.oiconn .wrow:active{opacity:.65}"+
-  ".oiconn .wrow i,.oiconn .wrow img{flex:none;width:26px;height:26px;border-radius:8px}"+
-  ".oiconn .wrow .wn{flex:1}.oiconn .wrow .wi{color:var(--oi-sub);font-size:var(--oi-fs-sm)}"+
-  ".oiconn .wrow .oisp{margin:0}"+
+  ".psheet.oiconn .scrim{z-index:200;background:var(--oi-scrim)}"+
+  ".psheet.oiconn .pbox{z-index:201;left:50%;top:22vh;bottom:auto;transform:none;box-sizing:border-box;width:400px;max-width:none;margin-left:-200px;padding:0 20px 16px;"+
+  "border:1px solid var(--oi-line2);border-radius:var(--oi-r-lg);background:var(--oi-panel);box-shadow:var(--oi-shadow);color:var(--oi-text)}.oiconn .pbox:focus{outline:0}"+
+  ".oiconn svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}"+
+  ".oiconn .whd{display:flex;align-items:center;justify-content:space-between;height:52px;margin-bottom:4px}.oiconn .whd b{font-size:var(--oi-fs-phsm);font-weight:600}"+
+  ".oiconn .x{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;margin-right:-6px;padding:0;border:0;border-radius:var(--oi-r-sm);background:none;color:var(--oi-sub);cursor:pointer}"+
+  ".oiconn .x:hover{background:var(--oi-hover);color:var(--oi-text)}.oiconn.busy .x{visibility:hidden}"+
+  ".oiconn .wlist{display:flex;flex-direction:column;gap:8px;padding-bottom:4px}"+
+  ".oiconn .wrow{display:flex;align-items:center;gap:12px;width:100%;height:48px;padding:0 14px;box-sizing:border-box;border:0;border-radius:var(--oi-r-md);background:var(--oi-chip);"+
+  "color:var(--oi-text);font:500 var(--oi-fs-sm) var(--oi-font);text-align:left;text-decoration:none;white-space:nowrap;cursor:pointer}.oiconn .wrow:hover{background:var(--oi-hover)}"+
+  ".oiconn .wrow img,.oiconn .wrow>i{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:var(--oi-r-sm);color:var(--oi-sub)}"+
+  ".oiconn .wrow .wn{overflow:hidden;text-overflow:ellipsis}.oiconn .wrow .wi{display:inline-flex;align-items:center;gap:8px;margin-left:auto;color:var(--oi-sub);font-size:var(--oi-fs-xs)}"+
+  ".oiconn .wrow .wi svg{width:14px;height:14px;margin-left:-4px}.oiconn.busy .wrow{background:var(--oi-chip);cursor:default}.oiconn.busy .wrow:not(.on){opacity:.4}"+
+  //: A WALLET HAS BEEN ASKED: the words and the turning ring, in either window and in Settings' row
+  ".oiask{display:inline-flex;align-items:center;gap:8px}.oiask i{flex:none;box-sizing:border-box;width:14px;height:14px;border:1.5px solid var(--oi-field);border-top-color:var(--oi-text);border-radius:50%;"+
+  "animation:oiaskt .8s linear infinite}@keyframes oiaskt{to{transform:rotate(360deg)}}.arow small .oiask{gap:6px}.arow small .oiask i{width:12px;height:12px}"+
+  //: WHAT FAILED, SAID OVER AN OPEN WINDOW: above its ground, and on a phone at the top, never on its button
+  ".oitoast.oitop{z-index:210}@media (max-width:899px){.oitoast.oitop{top:calc(12px + env(safe-area-inset-top,0px))!important;bottom:auto!important}}"+
   "html.oi-closed .page,html.oi-closed .top .achip,html.oi-closed .cpop,html.oi-closed .cscrim,html.oi-closed body>iframe{visibility:hidden}"+
-  ".oien .erows{border-top:1px solid var(--oi-line)}.oien .erows div{display:flex;justify-content:space-between;align-items:center;"+
-  "gap:12px;min-height:44px;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-md)}.oien .erows b{font-weight:600}"+
-  ".oien .ebtn{display:flex;gap:10px;margin-top:18px}.oien .ebtn .btn{flex:1}"+
-  "@media (max-width:899px){.psheet.oien .pbox{padding-left:16px;padding-right:16px}}"+
-  ".oien .erev{display:block;margin-top:14px;text-align:center;color:var(--oi-soft);font-size:var(--oi-fs-sm);text-decoration:none}";
+  ".oien .erows{margin:0;padding:4px 0 16px;list-style:none}.oien .erows li{display:flex;align-items:center;gap:10px;min-height:32px;font-size:var(--oi-fs-sm);line-height:17px}"+
+  ".oien .erows svg{color:var(--oi-sub)}.oien .erows span span{white-space:nowrap}"+
+  ".oien .eg{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:44px;padding:0;border:0;border-radius:var(--oi-r-md);background:var(--oi-up);color:var(--oi-bg);"+
+  "font:600 var(--oi-fs-md) var(--oi-font);cursor:pointer}.oien .eg:disabled{background:var(--oi-chip);color:var(--oi-sub);cursor:default}"+
+  ".oien .erev{display:flex;align-items:center;justify-content:center;gap:4px;height:40px;margin-top:8px;color:var(--oi-sub);font-size:var(--oi-fs-sm);text-decoration:none}"+
+  ".oien .erev:hover{color:var(--oi-text)}.oien.busy .erev{opacity:.4;pointer-events:none}"+
+  //: A PHONE: a sheet from the bottom, its handle, closed by its ground
+  "@media (max-width:899px){.psheet.oiconn .pbox{left:0;right:0;top:auto;bottom:0;width:auto;margin:0;padding:0 16px calc(24px + env(safe-area-inset-bottom,0px));border-width:1px 0 0;border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0}"+
+  ".psheet.oiconn .pbox::before{content:'';display:block;width:36px;height:4px;margin:8px auto 4px;border-radius:2px;background:var(--oi-field)}.oiconn .x{display:none}"+
+  ".oiconn .whd{height:48px}.oiconn .whd b,.oiconn .wrow,.oien .eg,.oien .erev{font-size:var(--oi-fs-ph)}.oiconn .wrow{height:56px}.oiconn .wrow img,.oiconn .wrow>i{width:28px;height:28px}"+
+  ".oiconn .wrow .wi,.oien .erows li{font-size:var(--oi-fs-phsm)}.oien .erows li{min-height:36px}.oien .eg{height:48px}.oien .erev{height:44px}}";
   document.head.appendChild(s);})();
-function toast(t){if(window.oiUI&&window.oiUI.toast)window.oiUI.toast(false,t,"");}
+function toast(t){if(!window.oiUI||!window.oiUI.toast)return;window.oiUI.toast(false,t,"");
+  if(M||EM){var n=document.querySelectorAll(".oitoast");n[n.length-1].classList.add("oitop");}}
+function svg(d){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"></path></svg>';}
+var CLOSE=svg("M6.5 6.5l11 11M17.5 6.5l-11 11"),OUT=svg("M8 16L17 7M9.5 7H17v7.5"),CHECK=svg("M5 12.5l4.5 4.5L19 7.5"),
+  ASK='<span class="oiask">Confirm in wallet<i role="status" aria-label="Waiting"></i></span>';
+//: THE KEYBOARD ENTERS THE WINDOW ITSELF (Tab reaches its first control, Enter presses nothing) and goes back, once it is
+//: closed, to what opened it. ESCAPE CLOSES THE WINDOW ALONE, nothing under it — neither while the wallet is asked
+function enter(w){var f=document.activeElement;w.tabIndex=-1;w.focus({preventScroll:true});
+  return function(){if(f&&f.isConnected&&f!==document.body)f.focus({preventScroll:true});};}
+document.addEventListener("keydown",function(e){if(e.key!=="Escape"||!(M||EM))return;e.preventDefault();e.stopPropagation();
+  if(EM)unsheet();else shut();},true);
 function post(path,body){return fetch(path,{method:"POST",cache:"no-store",credentials:"same-origin",
   headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(body)});}
 //: A WALLET'S ERROR CODE, wherever wagmi or viem put it (the error, its cause)
@@ -77,12 +219,11 @@ function unmark(m){if(!m)return;try{[localStorage,sessionStorage].forEach(functi
   if(m[i]===null)st.removeItem("oi.gen");else st.setItem("oi.gen",m[i]);});}catch(x){}}
 
 // -- Connect ---------------------------------------------------------------------------------------------------------
-var M=null,BUSY=false,UNW=null;
+var M=null,BUSY=false,UNW=null,BACK=null;
 //: CLOSED OVER A PERSONAL PAGE'S EMPTY FRAME (`ui.connect_page`, `data-oi-arrive`; the whole-product review of
 //: 2026-11-21: an empty black page left): nothing to show without a session — the Home, the default page
-function shut(){if(!M||BUSY)return;M.remove();M=null;if(UNW){UNW();UNW=null;}document.removeEventListener("keydown",esc);
+function shut(){if(!M||BUSY)return;M.remove();M=null;if(UNW){UNW();UNW=null;}BACK();
   if(H.hasAttribute("data-oi-arrive"))location.replace("/home/");}
-function esc(e){if(e.key==="Escape")shut();}
 //: THE WALLETS TO LIST: those announced (EIP-6963, one row per rdns, the first), else the lone window.ethereum as
 //: « Browser wallet », else none
 function wallets(){var seen={},out=[],plain=null;W.getConnectors(cfg()).forEach(function(c){
@@ -91,28 +232,30 @@ function wallets(){var seen={},out=[],plain=null;W.getConnectors(cfg()).forEach(
   if(!out.length&&plain&&window.ethereum)out.push({oiPlain:true,c:plain,id:"injected",name:"Browser wallet"});
   return out;}
 function icon(src){if(typeof src==="string"&&/^data:image\//.test(src)){var g=document.createElement("img");g.alt="";g.src=src;return g;}
-  var i=document.createElement("i");i.style.background="var(--oi-chip)";return i;}
-function draw(){if(!M||BUSY)return;var L=M.querySelector(".wlist");L.textContent="";var ws=wallets();
+  var i=document.createElement("i");i.innerHTML=svg("M5.5 6.5h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM3.5 10h17M16 14.5h1.5");return i;}
+function draw(){if(!M||BUSY)return;var L=M.querySelector(".wlist"),on=L.contains(document.activeElement)?document.activeElement.getAttribute("data-wallet"):null;
+  L.textContent="";var ws=wallets();
   if(!ws.length){INSTALL.forEach(function(w){var a=document.createElement("a");a.className="wrow";a.href=w[1];a.target="_blank";
-      a.rel="noopener noreferrer";var i=document.createElement("i");i.style.background=w[2];a.appendChild(i);
+      a.rel="noopener noreferrer";a.appendChild(icon(ICONS[w[0]]));
       var n=document.createElement("span");n.className="wn";n.textContent=w[0];a.appendChild(n);
-      var t=document.createElement("span");t.className="wi";t.textContent="Install ↗";a.appendChild(t);L.appendChild(a);});return;}
+      var t=document.createElement("span");t.className="wi";t.innerHTML="Install"+OUT;a.appendChild(t);L.appendChild(a);});return;}
   ws.forEach(function(w){var c=w.oiPlain?w.c:w,b=document.createElement("button");b.type="button";b.className="wrow";
     b.setAttribute("data-wallet",w.id);b.appendChild(icon(w.oiPlain?null:c.icon));
     var n=document.createElement("span");n.className="wn";n.textContent=String(w.name||c.name||"");b.appendChild(n);
-    b.onclick=function(){pick(c,w.id,b);};L.appendChild(b);});}
+    var t=document.createElement("span");t.className="wi";b.appendChild(t);
+    b.onclick=function(){pick(c,w.id,b);};L.appendChild(b);if(w.id===on)b.focus({preventScroll:true});});}
 function open(){if(M)return;M=document.createElement("div");M.className="psheet oiconn";
   M.innerHTML='<div class="scrim"></div><div class="pbox" role="dialog" aria-modal="true" aria-label="Connect">'+
-    '<div class="whd"><b>Connect</b><button type="button" class="x" aria-label="Close">✕</button></div><div class="wlist"></div></div>';
-  M.querySelector(".scrim").onclick=shut;M.querySelector(".x").onclick=shut;document.addEventListener("keydown",esc);
-  document.body.appendChild(M);draw();UNW=W.watchConnectors(cfg(),{onChange:draw});
+    '<div class="whd"><b>Connect</b><button type="button" class="x" aria-label="Close">'+CLOSE+'</button></div><div class="wlist"></div></div>';
+  M.querySelector(".scrim").onclick=shut;M.querySelector(".x").onclick=shut;
+  document.body.appendChild(M);BACK=enter(M.querySelector(".pbox"));draw();UNW=W.watchConnectors(cfg(),{onChange:draw});
   //: THE ANNOUNCEMENTS ARRIVE ON THEIR OWN TIME: drawn again as they come, and once after a second
   setTimeout(draw,1000);}
-function settle(b,say){BUSY=false;[].forEach.call(M?M.querySelectorAll(".wrow"):[],function(r){r.disabled=false;});
-  var s=b.querySelector(".oisp");if(s)s.remove();var i=b.oiIcon;if(i&&!i.parentNode)b.insertBefore(i,b.firstChild);
+//: THE WALLET ASKED (framing 107): its row says it, its icon kept, the others dimmed and off, nothing closes; then as it was
+function settle(b,say){BUSY=false;if(M){M.classList.remove("busy");M.querySelector(".pbox").focus({preventScroll:true});}
   if(say)toast("Not signed in");draw();}
-function pick(c,id,b){if(BUSY)return;BUSY=true;[].forEach.call(M.querySelectorAll(".wrow"),function(r){r.disabled=true;});
-  var sp=document.createElement("span");sp.className="oisp";b.oiIcon=b.firstChild;b.replaceChild(sp,b.firstChild);
+function pick(c,id,b){if(BUSY)return;BUSY=true;M.classList.add("busy");b.classList.add("on");
+  [].forEach.call(M.querySelectorAll(".wrow"),function(r){r.disabled=true;});b.querySelector(".wi").innerHTML=ASK;
   var addr=null,connected=false;
   W.connect(cfg(),{connector:c}).then(function(r){connected=true;addr=r.accounts[0];var chain=r.chainId;
     if(ACCEPTED.indexOf(chain)>=0)return chain;
@@ -204,7 +347,7 @@ function signOut(a,hard){if(!SHOWN){a=a||H.getAttribute("data-account");if(!a)re
 
 // -- trading (trading plan, lots L1, L2): the signer, « Enable trading » (sheet 03), the signed gestures -------------
 //: THE SIGNER, an invisible frame of its own origin (`orders/signer`): asked by message, answered to this origin only
-var SG=null,SO=null,SQ={},SN=0,J=null,JP=null,COIN=null,EM=null,EB=false,DONE=null;
+var SG=null,SO=null,SQ={},SN=0,J=null,JP=null,COIN=null,EM=null,EB=false,DONE=null,EW=null,EBACK=null;
 function signer(o){if(SG)return SG;SO=o;window.addEventListener("message",function(e){
     if(e.origin!==SO||!e.data)return;var f=SQ[e.data.id];if(f){delete SQ[e.data.id];f(e.data);}});
   return SG=new Promise(function(ok){var f=document.createElement("iframe");f.hidden=true;f.title="signer";
@@ -222,45 +365,50 @@ function approve(x){return PW.then(function(p){return p.request({method:"eth_sig
 function agent(){return JP||(JP=fetch("/api/orders/agent",{cache:"no-store"}).then(json).then(function(j){J=j;signer(j.signer);
   watch(j.account);return j;}).catch(function(e){JP=null;throw e;}));}
 //: « ENABLE TRADING » PRESSED (the ticket's, lot L2): its sheet; enabled, `done` — the page reads its ticket again
-function enableIn(coin,done){COIN=coin;DONE=done;agent().then(sheet).catch(function(){toast("Trading not enabled");});}
+//: SETTINGS' « RENEW » (`renew`): the same window and the same gesture, its own words
+function enableIn(coin,done,renew){var w=renew?["Renew trading","Renew","Trading not renewed"]:["Enable trading","Enable trading","Trading not enabled"];
+  COIN=coin;DONE=done;agent().then(function(){sheet(w);}).catch(function(){toast(w[2]);});}
 function day(ms){return new Date(ms).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});}
-function sheet(){if(EM)return;EM=document.createElement("div");EM.className="psheet oiconn oien";
-  EM.innerHTML='<div class="scrim"></div><div class="pbox" role="dialog" aria-modal="true" aria-label="Enable trading">'+
-    '<div class="whd"><b>Enable trading</b><button type="button" class="x" aria-label="Close">✕</button></div><div class="erows">'+
-    '<div>Trades on your whole account and its sub-accounts</div><div>Cannot withdraw or transfer</div>'+
-    '<div>Key kept in this browser</div><div><span>Valid until</span><b></b></div></div><div class="ebtn">'+
-    '<button type="button" class="btn ex">Cancel</button><button type="button" class="btn go eg">Enable trading</button></div>'+
-    '<a class="erev" target="_blank" rel="noopener noreferrer">Revoke on Hyperliquid ↗</a></div>';
-  EM.querySelector(".erows b").textContent=day(J.until);EM.querySelector(".erev").href=J.revoke;
-  [".scrim",".x",".ex"].forEach(function(s){EM.querySelector(s).onclick=unsheet;});
-  EM.querySelector(".eg").onclick=enable;document.body.appendChild(EM);}
-function unsheet(){if(EM&&!EB){EM.remove();EM=null;}}
+function sheet(w){if(EM)return;EW=w;EM=document.createElement("div");EM.className="psheet oiconn oien";
+  EM.innerHTML='<div class="scrim"></div><div class="pbox" role="dialog" aria-modal="true" aria-label="'+w[0]+'">'+
+    '<div class="whd"><b>'+w[0]+'</b><button type="button" class="x" aria-label="Close">'+CLOSE+'</button></div><ul class="erows">'+
+    ['Can trade on your whole account and <span>sub-accounts</span>','Cannot withdraw or transfer','Trading key, kept in this browser',
+     'Valid until '+day(J.until)].map(function(r){return "<li>"+CHECK+"<span>"+r+"</span></li>";}).join("")+
+    '</ul><button type="button" class="eg">'+w[1]+'</button>'+
+    '<a class="erev" target="_blank" rel="noopener noreferrer">Revoke on Hyperliquid'+OUT+'</a></div>';
+  EM.querySelector(".erev").href=J.revoke;[".scrim",".x"].forEach(function(s){EM.querySelector(s).onclick=unsheet;});
+  EM.querySelector(".eg").onclick=enable;document.body.appendChild(EM);EBACK=enter(EM.querySelector(".pbox"));}
+function unsheet(){if(EM&&!EB){EM.remove();EM=null;EBACK();}}
 //: « ENABLE TRADING »: A NEW KEY made in the signer, the one in use kept until the new agent is recorded (2026-12-22: a
 //: « Renew » refused left this browser unable to trade), then replaced (trading plan rev. 2 §3: a second
 //: browser enabling trading replaces the first one's agent, under the same name; an agent's address never approved again
 //: once replaced), its approval signed by the wallet, read back at Hyperliquid — then enabled, said at once (Codex
 //: adversarial review of 567ebbce: an approved agent is never hidden by what follows).
-//: Refused in the wallet (4001): the sheet stays, nothing said; any other failure: « Trading not enabled »
-function enable(){if(EB)return;EB=true;var g=EM.querySelector(".eg"),sp=document.createElement("span");sp.className="oisp";
-  g.disabled=true;g.insertBefore(sp,g.firstChild);
+//: Refused in the wallet (4001): the sheet stays, nothing said; any other failure: « Trading not enabled » (« renewed »)
+function enable(){if(EB)return;EB=true;var g=EM.querySelector(".eg"),v=EM.querySelector(".erev"),w=EW;
+  EM.classList.add("busy");v.inert=g.disabled=true;g.innerHTML=ASK;
   //: THE NEW KEY'S ADDRESS NEVER CARRIED BY THIS PAGE (security review 2026-11-18, I3): the signer registers it with our
   //: server itself, from its own origin with the session's cookie; the approval asked is of that agent alone
   ask({type:"renew",account:J.account}).then(function(){return post("/api/orders/agent/approval",{});})
   .then(json).then(approve).then(function(x){J.agent=x.agent;EB=false;unsheet();if(DONE)DONE();if(COIN)first();})
-  .catch(function(e){EB=false;sp.remove();g.disabled=false;if(window.console)console.info("oi-wallet: trading not enabled",e&&e.message);
-    if(code(e)!==4001)toast("Trading not enabled");});}
+  .catch(function(e){EB=false;EM.classList.remove("busy");v.inert=g.disabled=false;g.textContent=w[1];g.focus({preventScroll:true});
+    if(window.console)console.info("oi-wallet: trading not enabled",e&&e.message);
+    if(code(e)!==4001)toast(w[2]);});}
 //: « DISABLE TRADING » (lot L6; mandate §5, three gestures never confused): the main wallet approves, under the agent's
 //: name, an address our server made and no key exists for — the agent replaced, read back at Hyperliquid —; then this
 //: browser's key erased, then the session closed — never paused: the next connection signs. Refused in the wallet:
 //: nothing; failed: « Trading not disabled », nothing erased, the session kept. THE CLOSE ARMED FROM THE PRESS (Codex
 //: adversarial review of a834d040): a wallet's event while the approval or the erasure is awaited closes — never pauses
 //: — and leads to the Home; disarmed if « Disable trading » fails with no close under way
+//: `on`, THE PAGE TOLD (framing 107): "asked", its row says « Confirm in wallet »; "back", refused or failed, as it was; "done",
+//: before the session is closed — the Home says it
 var DB=false;
-function disable(){if(DB)return;DB=true;HARD=true;TO="/home/";
+function disable(on){if(DB)return;DB=true;HARD=true;TO="/home/";tell("asked");
+  function tell(what){try{if(on)on(what,ASK);}catch(x){}}
   agent().then(function(){return post("/api/orders/agent/disable",{});}).then(json)
   .then(approve).then(function(){return ask({type:"erase",account:J.account}).catch(function(){});})
-  .then(function(){signOut(J.account,true);})
-  .catch(function(e){DB=false;if(!ENDING){HARD=false;TO=null;}
+  .then(function(){tell("done");signOut(J.account,true);})
+  .catch(function(e){DB=false;if(!ENDING){HARD=false;TO=null;}tell("back");
     if(window.console)console.info("oi-wallet: trading not disabled",e&&e.message);
     if(code(e)!==4001)toast("Trading not disabled");});}
 //: THE FIRST SIGNED ACTION: the market's leverage as Hyperliquid holds it, re-sent unchanged — the new key proved end to
@@ -319,6 +467,7 @@ function run(coin,gesture,quote,price,extra){var n=0,gid=Array.prototype.map.cal
   return keyed().then(function(ok){timing(gesture+" key checked "+since(tk)+" ms");if(!ok)throw nokey();return step();});}
 window.oiWallet={open:open,watch:watch,signOut:signOut,enable:enableIn,run:run,keyed:keyed,disable:disable};})();
 """
+WALLET_JS = WALLET_JS.replace("__ICONS__", json.dumps(ICONS))
 
 
 @functools.lru_cache(maxsize=1)

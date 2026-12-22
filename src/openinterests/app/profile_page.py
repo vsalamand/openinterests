@@ -93,7 +93,7 @@ WITHDRAW = {"testnet": "https://app.hyperliquid-testnet.xyz/portfolio", "mainnet
 
 def session_rows(s: dict) -> str:
     """A SESSION'S ROWS (mandate §5, gestures never confused; drawn by framing 107, group 3): its trading, in this service
-    and never the trader's own account (`revoke`): enabled until the agent's end as Hyperliquid listed it at its approval,
+    and never the trader's own account (`revoke`): enabled until the agent's end as Hyperliquid listed it at its approval — not enabled once its list has it no more —,
     « Renew », and « Disable trading » (the agent replaced by the main wallet, this browser's key erased, the session
     closed); never enabled or over, « Enable », the ticket's own window. « Revoke » and « Withdraw » on Hyperliquid."""
     out, agent, button = "", s.get("agent"), '<span class="e"><button type="button" class="abt" {}>{}</button></span>'
@@ -105,7 +105,7 @@ def session_rows(s: dict) -> str:
                     + ui.account_row("Disable trading", button.format("data-oi-disable", "Disable"), second="Signs you out"))
         else:
             out += ui.account_row("Trading", button.format('data-oi-renew="Trading enabled"', "Enable"), second="Not enabled")
-        out += ui.account_row("Revoke on Hyperliquid", href=s["revoke"], out=True)
+        out += ui.account_row("Revoke on Hyperliquid", href=s["revoke"], out=True, cls="rvk")
     return out + ui.account_row("Withdraw on Hyperliquid", href=WITHDRAW[s["net"]], out=True)
 
 

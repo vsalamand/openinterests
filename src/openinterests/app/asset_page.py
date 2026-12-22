@@ -3699,7 +3699,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 /* A STOP PROPOSED BY A DRAG (framing 106, lot 6b, `position-stop-1280`): the former figure struck in the label's colour,
    the new one in its own; « Keep $10.000 » in the text's colour */
 .tb.oiof .hr>b>s{color:var(--oi-sub);font-weight:400}.tb.oiof .hr>b:not(.hwb)>s{margin-right:8px}.tb.oiof .hr b.hwb s em.hat{color:var(--oi-sub);margin:0}
-.tb.oiof [data-row="stop"] b.hwb{flex-wrap:nowrap;gap:5px;flex-shrink:0;min-width:auto}.tb.oiof [data-row="stop"]{gap:8px}
+.tb.oiof [data-row="stop"] b.hwb{gap:4px 5px}.tb.oiof [data-row="stop"]{gap:8px}
 .tb.oiof [data-row="stop"] .hat{white-space:nowrap}
 .tb.oiof .row2.oiofr .go{border:0;background:var(--oi-up);color:var(--oi-bg)}
 .tb.oiof .row2.oiofr .go:disabled{opacity:.5;cursor:default}

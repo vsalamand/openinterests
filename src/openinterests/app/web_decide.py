@@ -2591,7 +2591,7 @@ class Desk:
     def session_rows(self) -> "dict | None":
         """SETTINGS' ROWS OF A SESSION (UX-B1 mockup 12; trading plan, lot L6) — none in « single » mode: Hyperliquid's
         network for « Withdraw », and for an account trading by this browser's signature (never the trader's) its agent
-        as recorded, read back at Hyperliquid by its approval (`orders.relay`)."""
+        as recorded, read back at Hyperliquid by its approval and still in its list now (`orders.relay.agent_listed`)."""
         from openinterests.account import request
         from openinterests.orders import relay
         from openinterests.execution import network
@@ -2600,7 +2600,7 @@ class Desk:
         t, who = self.trading, self._account()
         if t is None or request.is_trader(who, self.service._momentum):
             return {"net": network.current()}
-        return {"net": t.net, "agent": t._state(who).agent(), "now_ms": t._ms(), "revoke": relay.REVOKE[t.net]}
+        return {"net": t.net, "agent": t.agent_listed(who), "now_ms": t._ms(), "revoke": relay.REVOKE[t.net]}
 
     def asset_page(self, slug, origin=None, trade=None, idea=None, closed=None, *, visit=None) -> "str | None":
         """AN ASSET'S PAGE, RENDERED NOW (§0quinquies.7, lot 2): from the latest capture, the user's columns, what the

@@ -434,16 +434,27 @@ def test_another_account_s_lines_are_never_drawn_in_this_page_nor_acted_on_from_
     p.wait_for_selector(".wz .cl:not([disabled])")
     asked = []
     p.on("response", lambda r: asked.append((r.url.rsplit("/", 1)[-1], r.status)) if "/api/orders/" in r.url else None)
+    p.add_init_script("""(() => { const t = setInterval(() => { const a = window.oiDrawnFor && window.oiDrawnFor();
+      if (a && window === window.top) { sessionStorage.setItem('readFor', a.toLowerCase()); clearInterval(t); } }, 5); })()""")
     p.evaluate("window.firstDocument = true")
     assert p.evaluate(SIGN_IN, OTHER) == 200
     _forget(stack)
-    p.click(".wz .cl")
+    from playwright.sync_api import Error as PlaywrightError
+    #: THE PRESS AND THE PAGE'S OWN READ OF THE ACCOUNT RACE (full proof 51132800345, diagnosed by session 107): read
+    #: first, the window closed and the page read anew, the button gone — the assertions below admit both orders
+    try:
+        p.click(".wz .cl", timeout=3000)
+    except PlaywrightError:                              # the page read the account by itself first: closed, read anew
+        pass
     p.wait_for_function("!window.firstDocument", timeout=20000)                   # its end reads the account: another's
     p.wait_for_selector(".pfp", timeout=20000)
     assert stack.hl.sent == [] and stack.hl.position == 4
     assert not p.query_selector(".wz,.pm,.pfscrim,.pfrow.open")
     assert [s for u, s in asked if u in ("prepare", "relay")] in ([], [409])
-    assert p.evaluate("window.oiDrawnFor().toLowerCase()") == OTHER
+    #: WHOSE IT WAS READ ANEW, kept as soon as it says it: this browser's wallet still on the first account, its watch closes
+    #: the session a second later, as it should (`app.wallet.watch`), and the page says no account any more
+    p.wait_for_function("sessionStorage.getItem('readFor')", timeout=20000)
+    assert p.evaluate("sessionStorage.getItem('readFor')") == OTHER
 
 
 @pytest.mark.parametrize("width", WIDTHS)
