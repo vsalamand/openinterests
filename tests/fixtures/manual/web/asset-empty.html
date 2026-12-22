@@ -272,7 +272,9 @@ function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
     +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")
     //: THE IDEA THE PAGE WAS OPENED FROM, ITS FIRST VIEW TOO (Vincent, 2026-11-21): a blank ticket on its side
-    +(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")+(!FILLED?"":"&ideas=1"
+    +(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")
+    //: THE ALERT THE PAGE WAS OPENED FROM (story 7.3): its event's card, read by its id
+    +(SPOT?"&spot="+SPOT:"")+(!FILLED?"":"&ideas=1"
     +(document.getElementById("oilist")?"&list=1":""));
   var my=++gen;return (window.oiOwnRead||fetch)("/api/asset/view?coin="+encodeURIComponent(coin)+k+(HELD?"&held=1":""),
     {cache:"no-store"})
@@ -492,7 +494,7 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;
   //: desk's default Long
   if(P.dataset.side&&!("direction" in c))c.direction=P.dataset.side;
   fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify({coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
+    body:JSON.stringify(SPOT?{coin:coin,changes:c,spot:SPOT}:{coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
     //: THE REVISION THE DESK NOW HOLDS: the next change names it, even before the panel is drawn again
     //: — SAID BY THE ANSWER ITSELF, DRAWN OR NOT (`rev`; Codex adversarial review of 72df03e2: a change saved and not
     //: drawn left the next one on its former revision, refused « changed in another page »)
@@ -846,6 +848,31 @@ function menu(btn,key,extra){close();var held=P.dataset.kind==="held"&&!!P.datas
 function toast(ok,title,line){var t=document.createElement("div");t.className="oitoast"+(ok?"":" no");t.setAttribute("role","status");
   t.innerHTML='<i></i><div><b>'+esc(title)+'</b><span>'+esc(line||"")+'</span></div>';document.body.appendChild(t);
   setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},ok?4000:7000);}
+//: A NEUTRAL LINE (spotting story 7.3, COPY.md `asset.toast.stop_passed`, `asset.toast.no_stop`; Vincent, 2026-12-17:
+//: « ok »): its « i » mark, the reason as its one line, never red, nothing on the page moved
+function note(title){var t=document.createElement("div");t.className="oitoast info";t.setAttribute("role","status");
+  t.innerHTML='<i>i</i><div><b>'+esc(title)+'</b></div>';document.body.appendChild(t);
+  setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},5000);}
+//: THE TICKET FILLED FROM THE EVENT (story 7.3, AD-16): one press names the event and the ticket's revision; the answer
+//: is the ticket's own save's (`Desk.prepare`), drawn as a change's, or one refusal — `ended`: « Ended » with its end,
+//: the button's place kept empty at its height, no toast (`spot-ended-at-press`); the stop passed or no level against
+//: the side: one neutral line, the button kept; `changed`: as a change another page made. Never an order
+function spotFill(b){if(inflight||Object.keys(pending).length||b.disabled||!FILLED||NOBODY)return;
+  var card=b.closest(".spc"),id=card&&card.dataset.spot;if(!id)return;b.disabled=true;inflight=true;var my=++gen;
+  var u=new URLSearchParams(location.search),body={coin:coin,event_id:id,base:+BASE};if(SPOT)body.spot=SPOT;
+  if(u.get("idea"))body.idea=u.get("idea");
+  fetch("/api/asset/spotting-fill",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){inflight=false;
+    if(j.refused==="ended"){var tm=card.querySelector(".spt");if(tm&&j.end)tm.textContent=j.end;card.classList.add("ended");
+      var gap=document.createElement("span");gap.className="spb gap";gap.setAttribute("aria-hidden","true");b.replaceWith(gap);
+      return after();}
+    b.disabled=false;
+    if(j.refused==="stop_passed"||j.refused==="no_stop_level"){note(j.say||"");return after();}
+    if(j.refused==="changed"){tell("Changed in another page");later=false;return view();}
+    if(j.rev!=null)BASE=String(j.rev);
+    if(!j.ok){if(j.panel&&my===gen)apply(j);tell(j.say||"Not saved");return after();}
+    if(my===gen)apply(j);warm();after();})
+  .catch(function(){inflight=false;b.disabled=false;tell("Not saved");view();});}
 function moveNow(key,v,b){var name=key==="stop"?"Stop":"Target",mine=M;
   //: ONE CHANGE AT A TIME (§0decies, M3; independent review of #1225): the page's own, the desk's too
   if(window.oiMoving)return toast(false,name+" not updated","A change is under way.");
@@ -1016,6 +1043,8 @@ P.addEventListener("click",function(e){var t=e.target;if(!FILLED||NOBODY)return;
   if(window.oiUI)oiUI.close();e.stopPropagation();
   //: THE SIZE'S UNIT (framing 74, lot 4): the field says the same size in the other, nothing sent
   var su=t.closest(".szu2");if(su){e.preventDefault();return szUnit(su);}
+  //: « SET LONG STOP & TARGET » (story 7.3): the ticket's stop and target from the live event, nothing sent
+  var sp=t.closest("[data-spotfill]");if(sp)return spotFill(sp);
   var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
     if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
     //: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2): the quote named
