@@ -28,6 +28,7 @@ LINKS = (
     ("scripts/machine/signer_server.py", "tests/test_testnet_switch.py"),
     ("scripts/signer/testnet_journey.py", "tests/test_testnet_journey_probe.py"),
     ("scripts/machine/testnet_trial.py", "tests/test_testnet_trial.py"),
+    ("scripts/machine/testnet_moves.py", "tests/test_testnet_moves.py"),
     ("scripts/wallet/serve_local.py", "tests/test_wallet_window.py"),
     (".github/workflows/envsync.yml", "tests/test_ci_gating.py"),
     ("deploy/openinterests-paper.timer", "tests/test_mainnet_install_files.py"),

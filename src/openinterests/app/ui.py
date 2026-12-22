@@ -711,6 +711,9 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .pm .pat{color:var(--oi-sub);font-size:var(--oi-fs-sm);margin:6px 2px 0}.pm .pat:empty{display:none}
 .pm .prm{display:block;margin:8px 2px 0 auto;padding:0;background:none;border:0;color:var(--oi-sub);cursor:pointer;
  font:500 var(--oi-fs-sm) var(--oi-font);text-decoration:underline;text-underline-offset:3px}
+/* AN ORDER READ AND REMOVED, NEVER MOVED (`price_window`, `fix`): its rows in the field's place */
+.pm .frow{display:flex;align-items:center;justify-content:space-between;min-height:40px;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-md);
+ font-variant-numeric:tabular-nums}.pm .frow span{color:var(--oi-sub)}.pm .frow b{color:var(--oi-text);font-weight:500}.pm .frow i{font-style:normal}
 /* AN ASSET'S POSITIONS TAB, THE ACCOUNT'S (§4.6): a line per position on a desktop, a card on a phone */
 /* IN THE ASSET PAGE'S RIGHT COLUMN, TWO LINES A ROW (framing 90, C26, mock-ups `asset-*-after.png`; `account_bar.compact`,
    `asset_page.crow`): each a link to its asset, the table and the phone's cards not shown there */
@@ -1678,7 +1681,8 @@ document.addEventListener("click",function(e){var c=e.target.closest&&e.target.c
   var setT=P&&P.querySelector('.set[data-menu="target"]');
   if(!v||c.disabled||busy()||!row)return;M.querySelector(".x").click();if(held&&set&&key==="Stop")return run(set,"stop",v);
   if(held&&setT&&key==="Target")return run(setT,"target",v);
-  if(held)return run(row,key==="Stop"?"move_stop":"move_target",v,null,true);run(row,"modify",v,{key:key.toLowerCase()},true);},true);
+  var o=shownOf(row.dataset.shown);
+  if(held)return run(row,key==="Stop"?"move_stop":"move_target",v,o?{shown:o}:null,true);run(row,"modify",v,{key:key.toLowerCase()},true);},true);
 //: « REDUCE » (lot L4): the part chosen in today's sheet (`asset_page`, `part`); its Next shows the review in the trader's
 //: words — the position, the part, « Reduce N% » and « Keep the position » —; only « Reduce N% » sends it (Codex adversarial
 //: review of 509f0bde: Next never sells), of the position shown
@@ -1719,7 +1723,12 @@ function lineVis(xs){return xs.filter(function(x){return x.offsetParent;}).conca
 //: pressed, on the same surface
 function lineShown(b,coin,lg,list){if(b.isConnected)return b;
   var L=lineVis([].filter.call(document.querySelectorAll(list?'.cpop[data-of="oipos"] .apc[data-coin]':'.apos .apr[data-coin],.pcmp .cpl[data-coin],.posx .apr[data-coin]'),
-    function(x){return x.dataset.coin===coin;}))[0];return L&&lineVis([].slice.call(L.querySelectorAll('[data-lg="'+lg+'"]')))[0]||b;}
+    function(x){return x.dataset.coin===coin;}))[0];return L&&lineBtn(L,lg,b)||b;}
+//: ITS BUTTON OF A GESTURE ON A LINE; OF SEVERAL, each naming its order (`data-shown`, Portfolio's stops and Targets), THE
+//: ONE OF THE SAME ORDER, never another — a single one whatever its order now: its window's `state` says it changed
+function lineBtn(L,lg,b){var xs=[].slice.call(L.querySelectorAll('[data-lg="'+lg+'"]')),o=shownOf(b.dataset.shown);
+  if(!o)return lineVis(xs)[0]||null;
+  return xs.filter(function(x){return (shownOf(x.dataset.shown)||{}).oid===o.oid;})[0]||(xs.length===1?xs[0]:null);}
 function lineEl(tag,cls,text){var x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x;}
 //: PORTFOLIO'S (`.wz.pf`, framing 107): a value's parts apart, never by « · », its side and its estimate in their tone
 function lineRow(k,v,cls,pf){var r=lineEl("div","hr"),b=lineEl("b",pf?"":cls||"",pf?undefined:v);
@@ -1780,39 +1789,51 @@ function lineReduce(b,L){var v="0.5",S=lineSheet("Reduce",L,"reduce"),size=Strin
 //: A MARKET'S LINE AS DRAWN NOW, ON THE SURFACE ITS BUTTON WAS PRESSED ON
 function lineNow(coin,list){return lineVis([].filter.call(document.querySelectorAll(list?'.cpop[data-of="oipos"] .apc[data-coin]':
   '.apos .apr[data-coin],.pcmp .cpl[data-coin],.posx .apr[data-coin],.posx .apc[data-coin]'),function(x){return x.dataset.coin===coin;}))[0]||null;}
-function lineCx(b,L,lg,gesture){var sh=L.dataset.dir==="short",W0=window.oiPriceWindow,coin0=L.dataset.coin,list0=b.oiList;
-  function now(){var n=lineNow(coin0,list0);return n&&n.querySelector('[data-lg="'+lg+'"]');}
+//: THE ORDER A STOP'S OR A TARGET'S PRICE IS (`relay.order_shown`: its id, price and size), named by its « Move » — the
+//: relay moves that one or says « changed », never another —; its dollars on its own size, never above the position
+function shownOf(j){try{return JSON.parse(j||"null");}catch(x){return null;}}
+function named(j){var o=shownOf(j);return o?{shown:o}:null;}
+//: ONE NEVER MOVED (a « Stop Limit », a « Take Profit Limit »: `limit`): its window reads it and removes it (`cx.fix`)
+window.oiReadOnly=function(j){return !!(shownOf(j)||{}).limit;};
+window.oiOrderSize=function(j,held){var o=shownOf(j),z=Math.abs(+held);return o&&+o.sz>0?Math.min(+o.sz,z):z;};
+function lineCx(b,L,lg,gesture){var sh=L.dataset.dir==="short",W0=window.oiPriceWindow,coin0=L.dataset.coin,list0=b.oiList,
+    //: ITS ORDER, the button's own where it names one, else the line's; its price
+    k0=lg.replace("move_",""),on=b.dataset.shown||L.dataset[k0+"Shown"],px0=b.dataset.v||L.dataset[k0]||"",set={entry:L.dataset.entry,stop:L.dataset.stop,target:L.dataset.target};
+  set[k0]=px0;
+  function now(){var n=lineNow(coin0,list0);return n&&lineBtn(n,lg,b);}
   //: ITS TITLE NAMES THE ASSET (product design review, 2026-11-29: from the bar's list, which position is touched?)
   return {coin:L.dataset.coin,line:L.dataset.coin,side:(L.dataset.coin?L.dataset.coin+" \u00b7 ":"")+(sh?"Short":"Long"),
     mv:function(){return {direction:sh?"short":"long",reference:"price"};},
-    set:{entry:L.dataset.entry,stop:L.dataset.stop,target:L.dataset.target},
+    set:set,shown:on,px:px0,held:L.dataset.size,cover:b.dataset.cover,fix:b.hasAttribute("data-fix")||oiReadOnly(on),
     at:function(o,k){if(!L.dataset.size||!L.dataset.entry)return "";
-      var x=(sh?-1:1)*Math.abs(+L.dataset.size)*(+o.price-(+L.dataset.entry));
+      var x=(sh?-1:1)*oiOrderSize(on,L.dataset.size)*(+o.price-(+L.dataset.entry));
       return "<small>At the "+(k==="target"?"Target":"stop")+" "+W0.money(x)+"</small>";},
     //: THE ESTIMATED P&L AT THE PRICE TYPED (Vincent, 2026-12-06): the position's average entry and its size left, its
     //: side — gross, whatever the field; nothing without them
-    pnl:function(px,k){var e=+L.dataset.entry,z=Math.abs(+L.dataset.size);
+    pnl:function(px,k){var e=+L.dataset.entry,z=oiOrderSize(on,L.dataset.size);
       return k==="entry"||!(e>0)||!(z>0)||!(px>0)?null:(sh?-1:1)*z*(px-e);},
     //: WHAT IT ACTS ON (`price_window`, `state`): its line greyed, the account not read; its line or its gesture gone;
     //: else the position's side, entry, size, stop and Target as its line says them now
     state:function(){var n=lineNow(coin0,list0);if(n&&n.closest(".oi-view,[inert]"))return "unread";
-      var g=n&&n.querySelector('[data-lg="'+lg+'"]:not([disabled])');if(!g)return "gone";
-      return [n.dataset.dir,n.dataset.entry,n.dataset.size,n.dataset.stop,n.dataset.target,n.dataset.coverStop,n.dataset.coverTarget].join("|");},
+      var g=n&&lineBtn(n,lg,b);if(!g||g.disabled)return "gone";
+      return [n.dataset.dir,n.dataset.entry,n.dataset.size,n.dataset.stop,n.dataset.target,n.dataset.stopShown,n.dataset.targetShown,
+        g.dataset.v,g.dataset.shown,g.dataset.cover].join("|");},
     back:now,again:function(){var g=now();if(!g)return null;g.click();return W0.current();},
-    confirm:function(a){if(!a.field||a.go.disabled||busy())return;W0.close();lineGo(b,L,lg,gesture,a.field);},
+    confirm:function(a){if(!a.field||a.go.disabled||busy())return;W0.close();
+      lineGo(b,L,lg,gesture,a.field,/^move_/.test(lg)?named(on):null);},
     //: ITS LEVEL REMOVED WHERE THE RELAY TAKES IT (Vincent, 2026-11-29; the line's `data-rm`, `relay.line_gestures`)
     remove:/^move_/.test(lg)&&(" "+(L.dataset.rm||"")+" ").indexOf(" "+lg.slice(5)+" ")>=0?{
       word:lg==="move_stop"?"Remove stop":"Remove Target",
       //: THE PRICE IT SHOWS NAMED (the review of these gestures, finding 5): of several, that one removed
-      go:function(){if(busy())return;W0.close();lineGo(b,L,lg,"remove_"+lg.slice(5),L.dataset[lg.slice(5)]||null);}}:null};}
+      go:function(){if(busy())return;W0.close();lineGo(b,L,lg,"remove_"+k0,px0||null,named(on));}}:null};}
 //: « SET TARGET » (framing 74, §4.3): the Target's window, its gesture `target` (`relay._set_target`)
 var LG={stop:["stop","stop"],target:["target","target"],move_stop:["stop","move_stop"],move_target:["target","move_target"]};
 //: THE BLOCK'S LEVEL REMOVED FROM ITS WINDOW (Vincent, 2026-11-29; `asset_page`'s `data-rm`): a position's « Remove stop »,
 //: « Remove Target »; an order on the book's, its « Modify order » without it — its row carrying the wait
 window.oiBlockRemove=function(key){var P=document.querySelector("#oiprep[data-signed]");if(!P||busy())return;
-  var row=P.querySelector('[data-row="'+key+'"] [data-menu]');if(!row)return;
+  var row=P.querySelector('[data-row="'+key+'"] [data-menu]'),o=row&&shownOf(row.dataset.shown);if(!row)return;
   if(window.oiPriceWindow)oiPriceWindow.close();
-  if(P.dataset.kind==="held")return run(row,"remove_"+key,row.dataset.v||null,null,true);
+  if(P.dataset.kind==="held")return run(row,"remove_"+key,row.dataset.v||null,o?{shown:o}:null,true);
   run(row,"modify",null,{key:key,remove:true},true);};
 //: A ROW'S MENU PLACED ON THE SCREEN, ON A DESKTOP (Vincent, 2026-12-06; `.lgmn`'s CSS): fixed under its button, its
 //: right edge on the button's; above it when the room under is short; never cut by the table nor the panel that

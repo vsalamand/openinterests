@@ -520,3 +520,104 @@ def test_a_handle_on_the_stop_where_it_is_taken_and_a_finger_takes_it_within_22_
     _window(p)
     p.keyboard.press("Escape")
     p.wait_for_function(f"{GRIP} !== null", timeout=3000)     # back on the stop once nothing is proposed
+
+
+# --- two stops on one position ---------------------------------------------------------------------------------------------
+
+BLOCK_STOP = '#oiprep [data-row="stop"] .eb[data-menu="stop"]'
+
+
+def _two_stops(stack, browser, **second):
+    """4 AVAX held, a stop of 2 at $10, a second of 1 at $9.5; the page read again. The order each surface names."""
+    from tests.test_terminal_manage_journey import _oid_of
+    p, h = _position(stack, browser), stack.hl
+    oid = _oid_of(stack, "sl")
+    h.position, h.entry = D("4"), D("10.5")
+    h.resting[oid].update(pos=False, sz="2")
+    h.resting[oid + 500] = dict(h.resting[oid], c="0x" + "9" * 32, **({"sz": "1", "px": "9.5"} | second))
+    _forget(stack)
+    p.reload()
+    p.wait_for_selector(BLOCK_STOP + "[data-shown]", timeout=20000)
+    _shown(p)
+    return p, json.loads(p.get_attribute(BLOCK_STOP, "data-shown"))
+
+
+def _forget(stack):
+    with stack.desk.trading._lock:
+        stack.desk.trading._given.clear()
+
+
+def _read_again(p):
+    """The page's own read of the account's view, as its return to the screen makes it; the order named before it."""
+    was = p.get_attribute(BLOCK_STOP, "data-shown")
+    p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    p.wait_for_function("([s, w]) => { const b = document.querySelector(s); return b && b.dataset.shown !== w; }",
+                        arg=[BLOCK_STOP, was], timeout=15000)
+
+
+def test_of_two_stops_the_one_on_the_dragged_tag_is_moved_its_figures_its_own_size_s(stack, browser):
+    """The chart's stop is the order the block names: its tag, the block and the proposal say the P&L of ITS size; the
+    move names it, and it alone is replaced."""
+    p, on = _two_stops(stack, browser)
+    other = next(o for i, o in stack.hl.resting.items() if o.get("tpsl") == "sl" and i != on["oid"])
+    kept = dict(other)
+    assert p.evaluate(f"{CHART}.oiHeld.Stop.options().price") == float(on["px"])
+    say = lambda px: "\u2212$" + f"{D(on['sz']) * (D('10.5') - D(str(px))):.2f}"                  # noqa: E731
+    tag = "[...document.querySelectorAll('#oichart > .oitag')].filter(t => !t.hidden).map(t => t.textContent)"
+    p.wait_for_timeout(300)
+    assert p.inner_text('#oiprep [data-row="stop"] .hat') == say(on["px"]) and "Stop " + say(on["px"]) in p.evaluate(tag)
+    want = _drag(p, to=_y(p, 10.2))
+    p.wait_for_selector(MOVE, state="visible", timeout=5000)
+    p.wait_for_timeout(300)
+    assert p.locator('#oiprep [data-row="stop"] .hat').all_text_contents() == [say(on["px"]), say(want)]
+    assert "Stop " + say(want) in p.evaluate(tag), p.evaluate(tag)
+    sent = _prepares(p)
+    _window(p)
+    p.click(".pm .pmt .pgo")
+    _toast(p, "Stop updated")
+    _free(p)
+    assert [(x["gesture"], x["shown"]["oid"]) for x in sent] == [("move_stop", on["oid"])]
+    (move,) = [x["action"] for x in stack.hl.sent]
+    assert [m["oid"] for m in move["modifies"]] == [on["oid"]] and kept in list(stack.hl.resting.values())
+
+
+@pytest.mark.parametrize("when", ("during the drag", "once proposed"))
+def test_the_dragged_stop_gone_the_other_at_its_price_is_never_proposed_in_its_place(stack, browser, when):
+    """The order dragged removed elsewhere, the page read again naming the other, at the same price: the proposal goes,
+    the other is never offered the move."""
+    p, on = _two_stops(stack, browser, sz="1", px="10")
+    sent = _prepares(p)
+    if when == "during the drag":
+        #: A READ ASKED BEFORE THE PRESS, ANSWERED UNDER THE DRAG (none is asked while it lasts)
+        held = []
+        del stack.hl.resting[on["oid"]]
+        _forget(stack)
+        p.route("**/api/asset/view*", lambda r: held.append(r))
+        p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        for _ in range(50):
+            if held:
+                break
+            p.wait_for_timeout(100)
+        assert held
+        y, end = p.evaluate(LINE_Y, "Stop"), _y(p, 10.2)
+        p.mouse.move(_x(p), y)
+        p.mouse.down()
+        for i in range(1, 7):
+            p.mouse.move(_x(p), y + (end - y) * i / 6)
+    else:
+        _drag(p, to=_y(p, 10.2))
+        p.wait_for_selector(MOVE, state="visible", timeout=5000)
+    if when == "during the drag":
+        p.unroute("**/api/asset/view*")
+        for r in held:
+            r.continue_()
+        p.wait_for_function("([s, w]) => document.querySelector(s).dataset.shown !== w", timeout=15000,
+                            arg=[BLOCK_STOP, json.dumps(on)])
+        p.mouse.up()
+    else:
+        del stack.hl.resting[on["oid"]]
+        _forget(stack)
+        _read_again(p)
+    p.wait_for_timeout(500)
+    assert p.query_selector(MOVE) is None and not p.evaluate("window.oiProposal") and p.query_selector(".pm") is None
+    assert sent == [] and stack.hl.sent == []

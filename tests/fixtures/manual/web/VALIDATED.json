@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "a81e442aa7254fddb88d94500eeef9b76d9d2c32eb5a3f2a67ac57bea129e90e",
-  "asset-empty": "a81e442aa7254fddb88d94500eeef9b76d9d2c32eb5a3f2a67ac57bea129e90e",
-  "asset-history": "f0e51a61eb3c0e4d476cb024c285a8e661bb36770b1c58f7213acdf525c2455c",
-  "asset-order-on-the-book": "fa584e2d61cb7f7e5f94e33e82b9a952617ccc4aa548d04dba16c9efed545527",
-  "asset-position": "144c9c50c86541c699c7dcfa36357bdb3b63c13dfc93b367809ca6365e3765cd",
-  "asset-prepared": "a81e442aa7254fddb88d94500eeef9b76d9d2c32eb5a3f2a67ac57bea129e90e",
-  "asset-signal-ready": "7fe54072dd3ddae3052569d990171b58acc610c2cc9a680446a02060b1870b34",
-  "asset-signal-watching": "4e42440bdb3e4631145e35e16863ef6c96b49c305a81fe1f17f4438410d0c359"
+  "asset-confirm": "c3185ddd08056365f7d8c9cade2cf4ff839c0dfa59d43243ffd38d19b5ca0023",
+  "asset-empty": "c3185ddd08056365f7d8c9cade2cf4ff839c0dfa59d43243ffd38d19b5ca0023",
+  "asset-history": "77d5e280934b7d5bec4458891018e56963bc8066365b8d752c5e965b6243d44e",
+  "asset-order-on-the-book": "f5aa921163ad515fa076f1f60cd0529198d7b405bfcf0aa4a41697dfc2a148f3",
+  "asset-position": "3ab89384e423d71c54bebc925d02b255fb295ec40d9a032f0b08d64f5b34fb11",
+  "asset-prepared": "c3185ddd08056365f7d8c9cade2cf4ff839c0dfa59d43243ffd38d19b5ca0023",
+  "asset-signal-ready": "086a893092fbfcdcfc7f9d1dc131b189db5efc8c10025908f14d31b9aa4783c8",
+  "asset-signal-watching": "7f15f92f30c2ed0b98d1763a9b39891f8584ae2796807b97519f2820c579ec4a"
  },
  "validated": {
   "by": "Vincent",
@@ -1161,6 +1161,24 @@
   ],
   "from": "framing 106 lot 6b, the chart half of the ticket (openinterests-reviews/106-asset-page), PR #1837; shots position-open-1280, position-stop-1280, limit-1280, order-resting-1280, ticket-review-1280",
   "head": "1d7bdd82bea83418c1b5589e5ddf9029425d787e",
+  "status": "validated by Vincent, 2026-12-22"
+ },
+ "order-shown-107": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« oiu j'accepte tout »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "framing 107-app-pages, group 2 (Portfolio's stops and Targets, each with its gestures): inline scripts and styles only, no visible text moved",
+  "head": "46589968d2788e6e81e77a4f2cfb3c205f74adbd",
   "status": "validated by Vincent, 2026-12-22"
  }
 }

@@ -94,7 +94,19 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   //: 071404ba: the field left 0 px to its digits under its own « +111.6% · RR 20.4 »): its name, THE FIELD ON ITS OWN
   //: LINE, WHOLE WIDTH; its distance, its RR and what the position gives there on the line under it, never in it;
   //: Cancel and Confirm under them; the proposed levels behind « Levels », closed until asked
-  me.innerHTML=K?K.html({label:label,chips:chips}):'<div class="pmtop"><div class="pmh"><h3>'+label+" <em>"+esc(cx.side||"")+'</em></h3><button type="button" class="x" aria-label="Close">×</button></div>'
+  //: AN ORDER NEVER MOVED (`cx.fix`: a « Stop Limit », a « Take Profit Limit »), READ AND REMOVED: its size, its price, how
+  //: far it lies from the mark, « Keep » and « Remove » — the field, Confirm and the levels never shown, nothing sent by them
+  function frow(k,v){return '<div class="frow"><span>'+k+"</span><b>"+v+"</b></div>";}
+  function fixed(){var o={},z,n=function(x){return x.toLocaleString("en-US",{maximumFractionDigits:8});},held=Math.abs(+cx.held||0),v=btn&&btn.dataset.v;
+    try{o=JSON.parse(cx.shown||"{}");}catch(x){}z=Math.min(+o.sz||0,held);
+    return '<div class="pmtop"><div class="pmh"><h3>'+label+" <em>"+esc(cx.side||"")+'</em></h3><button type="button" class="x" aria-label="Close">×</button></div>'
+      +(z?frow("Size",n(z)+" of "+n(held)+" "+esc(String(cx.coin).split(":").pop())):"")+frow(label,esc(pxw(v)))+frow("From mark",'<i class="tz"></i>')
+      +'<div class="phold" role="status" hidden><span></span><button type="button" class="pag" hidden>Check again</button></div>'
+      +'<div class="pmt"><button type="button" class="pno">Keep '+esc(pxw(v))+"</button></div>"
+      +(cx.remove?'<button type="button" class="prm">'+esc(cx.remove.word)+"</button>":"")
+      +'</div><div hidden><input class="pin" tabindex="-1"><i class="psay"></i><button type="button" class="pgo" disabled></button>'
+      +'<button type="button" class="plv"><i></i></button><div class="plb"><div class="lvl"><div class="g oi-sk"></div></div></div></div>';}
+  me.innerHTML=K?K.html({label:label,chips:chips}):cx.fix?fixed():'<div class="pmtop"><div class="pmh"><h3>'+label+" <em>"+esc(cx.side||"")+'</em></h3><button type="button" class="x" aria-label="Close">×</button></div>'
     +'<span class="pfield"><input class="pin" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Price" aria-label="'+label+' price"></span>'
     //: TWO LINES UNDER THE FIELD, AS DRAWN (mock-up 1796555864-7b22, GO of 2026-12-06): its distance and RR, then « At
     //: the Target +$x » — each kept even empty, so that a figure come never moves Cancel and Confirm; none of the second
@@ -143,7 +155,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
         +" <b>"+esc(money(x))+"</b>";}
     if(!ok||!ST.j){tz.textContent="";return;}
     var e=key==="entry"?v:(set("entry")||ST.j.price),rr=key==="entry"?rrw(v,set("stop"),set("target")):key==="stop"?rrw(e,v,set("target")):rrw(e,set("stop"),v);
-    tz.textContent=pctw(v,ref())+(rr?" · RR "+rr:"");}
+    tz.textContent=pctw(v,ref())+(rr&&!cx.fix?" · RR "+rr:"");}
   function chartName(o){return o.words.split(" · ").slice(0,2).join(" · ");}
   function mvOf(){var ms=(ST.j||{}).moves||[];return ms[ST.mi]||null;}
   function rowsOf(){var j=ST.j||{},xs=(j[key]||[]).filter(function(o){return !o.fib;});
@@ -232,7 +244,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
     if(o&&!o.classList.contains("off")){ST.sel=ST.rows[+o.dataset.i];i.value=plain(ST.sel.o.price);render();
       if(cx.picked)cx.picked(key,i.value);return;}
     if(e.target.closest(".prm")&&cx.remove)return cx.remove.go(me);
-    var go=e.target.closest(".pmt .pgo");if(!go||go.disabled)return;var field=i.value.trim(),v=field;
+    var go=e.target.closest(".pmt .pgo");if(!go||go.disabled||cx.fix)return;var field=i.value.trim(),v=field;
     //: A LEVEL TAKEN SENDS ITS OWN PRICE
     if(ST.sel&&+ST.sel.o.price===+v)v=ST.sel.o.price;
     return cx.confirm({key:key,value:v,field:field,sel:ST.sel,typed:!!ST.typed,move:mvOf(),go:go,say:me.querySelector(".psay"),win:me});});
@@ -250,7 +262,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
     if(ST.sel)render();})
     //: AN OLDER READ'S FAILURE NEVER TOUCHES THE WINDOW EITHER (GPT review of bad4cbd5: 1H failing late wrote « Not
     //: read » over 1D's read, whose levels were then ignored)
-    .catch(function(){if(my!==asked)return;var sk=M===me&&L.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
+    .catch(function(){if(my!==asked)return;if(cx.fix&&!K)tz.textContent="N/A";var sk=M===me&&L.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
   if(K)tag();
   fill(unit());
   //: THE FIELD FOCUSED AT ONCE, ITS PRICE SELECTED (direct typing: the first key replaces it) — not after a drag's

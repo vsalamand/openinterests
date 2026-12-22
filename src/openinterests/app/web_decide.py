@@ -2025,7 +2025,9 @@ class Desk:
         facts = {"qty": hl["size"], "coin": coin, "short": short, "mark": pos["mark"], "entry": hl["entry"]}
         #: ITS GESTURES AS THE RELAY TAKES THEM (Vincent, 2026-11-29: « Remove stop », « Remove Target » — the lines' own
         #: rule, `relay.line_gestures`)
-        from openinterests.orders.relay import line_gestures
+        from openinterests.orders.relay import line_gestures, order_shown
+        #: THE ORDERS WHOSE PRICES THE BLOCK SHOWS (`trade_view.position_figures`: the last of each), its moves name them
+        held["block"]["shown"] = {"stop": order_shown(stops[-1] if stops else None), "target": order_shown(tps[-1] if tps else None)}
         return {"coin": coin, "panel": "filled", "signed": True, "plan_id": "", "held": held, "guarded": bool(stops),
                 "may": line_gestures(opened or None, book, coin),
                 **({"said": said} if said else {}),
