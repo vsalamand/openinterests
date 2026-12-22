@@ -380,7 +380,9 @@ PAGE_CSS = """<style>
  border:1px solid var(--oi-line2);border-width:1px 0 0;border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0;background:var(--oi-panel);box-shadow:var(--oi-shadow)}
 .rkbox::before{content:"";display:block;width:36px;height:4px;margin:8px auto 4px;border-radius:2px;background:var(--oi-field)}
 .rkbh{display:flex;align-items:center;height:48px;padding:0 16px}.rkbh h2{flex:1;margin:0;font-size:var(--oi-fs-ph);font-weight:600}.rkbh button{display:none}
-.rkbb{padding:4px 16px 12px}.rkbf{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px}.rkbf .rksay{order:-1;flex-basis:100%}.rkbf .rksay:empty{display:none}
+.rkbb{padding:4px 16px 12px}.rkbf{position:relative;display:flex;gap:8px;padding:0 16px}
+/* a refusal in the room left over the buttons: it moves nothing */
+.rkbf .rksay{position:absolute;left:16px;top:-20px;line-height:16px}
 .rkbf button{flex:1;height:48px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);
  font:500 var(--oi-fs-ph) var(--oi-font);cursor:pointer}
 .rkbf [data-go]:enabled{border-color:var(--oi-text);background:var(--oi-text);color:var(--oi-bg)}.rkbf button:disabled{color:var(--oi-dim);cursor:default}
@@ -419,8 +421,8 @@ PAGE_CSS = """<style>
  .rkbox::before{display:none}.rkbh{height:52px;padding:0 16px 0 20px}.rkbh h2{font-size:var(--oi-fs-md)}
  .rkbh button{display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--oi-r-sm);
   background:none;color:var(--oi-sub);cursor:pointer}
- .rkbb{padding:4px 20px 16px}.rkbf{flex-wrap:nowrap;align-items:center;height:60px;padding:0 20px;border-top:1px solid var(--oi-line2)}
- .rkbf .rksay{order:0;flex:1}.rkbf .rksay:empty{display:block}.rkbf button{flex:none;height:32px;padding:0 14px;font-size:var(--oi-fs-xs)}
+ .rkbb{padding:4px 20px 16px}.rkbf{align-items:center;height:60px;padding:0 20px;border-top:1px solid var(--oi-line2)}
+ .rkbf .rksay{position:static;flex:1}.rkbf button{flex:none;height:32px;padding:0 14px;font-size:var(--oi-fs-xs)}
  .rkseg button{height:32px;font-size:var(--oi-fs-sm)}
  .rkset{margin-top:56px}.rktop{font-size:var(--oi-fs-xs)}.rkback{width:32px;height:32px}.rkset .rkfield{height:48px}.rkset .rkfield span{font-size:var(--oi-fs-sm)}
  .rkset .rkfill button{height:32px}.rkset .ph{display:none}}
@@ -451,26 +453,32 @@ RISK_CSS = """<style>
 
 
 #: WHAT A VALUE TYPED GIVES, said by the dialog and the questions with the same words' figures as the rows: the daily move,
-#: capital × drawdown ÷ 2.5 ÷ √365 (`profile.daily_target`), a share of the capital, to the cent
+#: capital × drawdown ÷ 2.5 ÷ √365 (`profile.daily_target`); a share of the capital, exact then to the cent, half to even
+#: as `cents` prints the row ($100.50 at 1 % is $1.00). `typed`: the number by the server's own rule (`oiPlain`), else
+#: the words as typed, for the server to refuse: never guessed, never sent empty. `good`: a figure can be said of it
 _FIGURES_JS = r"""function usd(x){return "$"+x.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
-function typed(i){var r=i.value.replace(/[%\s]/g,""),p=(window.oiPlain||String)(r);return p===null?r:p;}
-function move(c,v){return usd(Math.round(c*v/100/2.5/Math.sqrt(365)*100)/100);}function part(c,v){return usd(Math.round(c*v)/100);}
+function typed(i){var r=i.value.replace(/[%\s]/g,""),p=(window.oiPlain||String)(r);return p||i.value.trim();}
+function good(v){return /^\d*\.?\d*$/.test(v)&&+v>0;}
+function move(c,v){return usd(Math.round(c*v/100/2.5/Math.sqrt(365)*100)/100);}
+function part(c,v){function cut(x){var p=String(x).split(".");return [BigInt(p[0]+(p[1]||"")),(p[1]||"").length];}
+  var a=cut(c),b=cut(v),n=a[0]*b[0],d=BigInt(10)**BigInt(a[1]+b[1]),q=n/d,r=BigInt(2)*(n%d);
+  if(r>d||(r===d&&q%BigInt(2)))q+=BigInt(1);return usd(Number(q)/100);}
 """
 
 #: ONE DIALOG FOR EVERY « EDIT » (framing 107), a sheet on a phone: the value set, its ready values, what it gives, « Turn
 #: off » for a day limit set, « Save » once the field holds a value; each posted where it was (`web_decide`), a refusal
-#: said in its place until the next key, a saved value read again from the page. `data-still`: the minute's refresh waits
+#: said in its place until the next key (a toast once the dialog is closed), one save at a time, all locked until its answer, a saved value read again from the page. `data-still`: the minute's refresh waits
 EDIT_JS = r"""<script>(function(){
-var R=document.querySelector(".rkpage");if(!R)return;var A=R.dataset,M=null,FROM=null;
+var R=document.querySelector(".rkpage");if(!R)return;var A=R.dataset,M=null,FROM=null,BUSY=false;
 """+_FIGURES_JS+r"""
 function word(k,v){return "<span>"+k+(v?" <b>"+v+"</b>":"")+"</span>";}
 function pcts(l){return l.map(function(x){return [x,x+"%"];});}
 var F={capital:{t:"Trading capital",u:"$",c:A.account?[[A.account,"Account "+usd(+A.account)]]:[],p:function(v){return ["allocated",{amount:v}];}},
  dd:{t:"Max drawdown",u:"%",c:pcts(["10","20","30"]),e:function(v){return A.capital?word("Daily move per trade",move(+A.capital,v)):"";},
   p:function(v){return ["drawdown",{value:v}];}},
- loss:{t:"Max loss per trade",u:"%",c:pcts(["0.5","1","2"]),e:function(v){return A.capital?word("A stop hit loses","−"+part(+A.capital,v)):"";},
+ loss:{t:"Max loss per trade",u:"%",c:pcts(["0.5","1","2"]),e:function(v){return A.capital?word("A stop hit loses","−"+part(A.capital,v)):"";},
   p:function(v){return ["risk",{mode:"pct",value:v}];}},
- day_loss:{t:"Daily loss limit",u:"% of trading capital",off:1,e:function(v,d){var up=d.now&&v>+d.now,c=+(up?d.next:d.cap);
+ day_loss:{t:"Daily loss limit",u:"% of trading capital",off:1,e:function(v,d){var up=d.now&&v>+d.now,c=up?d.next:d.cap;
    return (c?word("Limit",part(c,v)):"")+(up?word("From 00:00 UTC"):"");},p:function(v){return ["limits",{which:"day_loss",value:v}];}},
  trades:{t:"Trades per day",u:"",off:1,e:function(v,d){return d.now&&v>+d.now?word("From 00:00 UTC"):"";},
   p:function(v){return ["limits",{which:"trades",value:v}];}},
@@ -491,14 +499,16 @@ function open(b){close();FROM=b;var k=b.dataset.edit,f=F[k],d=b.dataset,st=k==="
   function draw(){say.textContent="";var v=val();
     if(st){box.querySelectorAll("[data-v]").forEach(function(x){x.setAttribute("aria-pressed",x.dataset.v===picked?"true":"false");});
       var r=picked==="intraday"?"Off":A.rule;eff.innerHTML=r?word("BTC, target too close",r):"";return;}
-    var ok=+v>0;go.disabled=!ok;eff.innerHTML=ok&&f.e?f.e(+v,d):"";
+    var ok=good(v);go.disabled=!v;eff.innerHTML=ok&&f.e?f.e(v,d):"";
     box.querySelectorAll("[data-fill]").forEach(function(x){x.classList.toggle("on",ok&&+x.dataset.fill===+v);});}
-  function send(v){var c=f.p(v);go.disabled=true;say.textContent="";
+  function refused(w){BUSY=false;if(M)M.lock();if(M===box){say.textContent=w;if(i)i.focus();}else window.oiUI.toast(false,w,f.t);}
+  function send(v){if(BUSY)return;var c=f.p(v);BUSY=true;say.textContent="";box.lock();
     fetch("/api/profile/"+c[0],{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(c[1])})
-    .then(function(r){return r.json();}).then(function(j){if(!j.ok){go.disabled=false;say.textContent=j.say||"Not saved";return;}
+    .then(function(r){return r.json();}).then(function(j){if(!j.ok)return refused(j.say||"Not saved");
       try{sessionStorage.setItem("oiSaved","1");sessionStorage.setItem("oiEdited",k);}catch(x){}location.reload();})
-    .catch(function(){go.disabled=false;say.textContent="Not saved";});}
-  document.body.appendChild(M);draw();if(i)i.focus();else M.querySelector('[aria-pressed="true"]').focus();
+    .catch(function(){refused("Not saved");});}
+  M.lock=function(){box.querySelectorAll("input,.rkbb button,.rkbf button").forEach(function(x){x.disabled=BUSY;});if(!BUSY&&!val())go.disabled=true;};
+  document.body.appendChild(M);draw();M.lock();if(i)i.focus();else M.querySelector('[aria-pressed="true"]').focus();
   if(i)i.addEventListener("input",draw);
   M.addEventListener("click",function(e){var t=e.target,x;
     if(t.classList.contains("rkscrim")||t.closest("[data-x]"))return close();
@@ -569,12 +579,12 @@ function sec(){return R.querySelector('[data-q="'+q+'"]');}
 function show(n){q=n;R.querySelectorAll("section").forEach(function(s){s.hidden=+s.dataset.q!==n;});hint();
   sec().querySelector("input").focus({preventScroll:true});}
 function val(n){return typed(R.querySelector('input[name="'+n+'"]'));}
-function cap(){return +val("capital")||+R.dataset.capital||0;}
+function cap(){var v=val("capital");return good(v)?v:R.dataset.capital||"";}
 function put(k,t){var b=R.querySelector("["+k+"]");b.textContent=t;b.parentNode.hidden=!t;}
 //: THE AMOUNTS EACH ANSWER GIVES (§1.5), to the cent as Risk says them; the action neutral until the field holds a value
-function hint(){var c=cap(),dd=+val("drawdown"),l=+val("loss");
-  put("data-dt",c&&dd>0?move(c,dd):"");put("data-ml",c&&l>0?part(c,l):"");put("data-share",c&&l>0&&acct?(c*l/acct).toFixed(1)+"%":"");
-  R.querySelectorAll("section").forEach(function(s){var v=+typed(s.querySelector("input"));s.querySelector("[data-save]").disabled=!(v>0);
+function hint(){var c=cap(),dd=val("drawdown"),l=val("loss"),ml=c&&good(l);
+  put("data-dt",c&&good(dd)?move(c,dd):"");put("data-ml",ml?part(c,l):"");put("data-share",ml&&acct?(c*l/acct).toFixed(1)+"%":"");
+  R.querySelectorAll("section").forEach(function(s){var t=typed(s.querySelector("input")),v=good(t)?+t:0;s.querySelector("[data-save]").disabled=!t;
     s.querySelectorAll("[data-fill]").forEach(function(b){b.classList.toggle("on",+b.dataset.fill===v);});});}
 function quiet(){sec().querySelector(".rksay").textContent="";}
 R.addEventListener("input",function(){quiet();hint();});
@@ -585,12 +595,14 @@ R.addEventListener("click",function(e){var c=e.target.closest("[data-fill]");
   var s=e.target.closest("[data-save]");if(!s)return;var n=+s.dataset.save,say=sec().querySelector(".rksay");
   var call=n===1?["/api/profile/allocated",{amount:val("capital")}]:n===2?["/api/profile/drawdown",{value:val("drawdown")}]
     :["/api/profile/risk",{mode:"pct",value:val("loss")}];
-  s.disabled=true;say.textContent="";fetch(call[0],{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify(call[1])}).then(function(r){return r.json();}).then(function(j){s.disabled=false;
-    if(!j.ok){say.textContent=j.say||"Not saved";return;}
-    if(n<3)return show(n+1);
+  //: LOCKED UNTIL THE ANSWER: what is typed meanwhile would be neither the value saved nor one the page keeps
+  var of=sec();function lock(on){of.querySelectorAll("input,button:not(.oii)").forEach(function(x){x.disabled=on;});}
+  function refused(w){lock(false);say.textContent=w;of.querySelector("input").focus({preventScroll:true});}
+  lock(true);say.textContent="";fetch(call[0],{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify(call[1])}).then(function(r){return r.json();}).then(function(j){if(!j.ok)return refused(j.say||"Not saved");
+    if(n<3){lock(false);return show(n+1);}
     try{sessionStorage.setItem("oiSaved","1");}catch(x){}location.href=from();})
-  .catch(function(){s.disabled=false;say.textContent="Not saved";});});
+  .catch(function(){refused("Not saved");});});
 //: BACK WHERE IT WAS OPENED FROM (revue 52, 2026-11-10: from the trade block, the asset and its preparation; from Risk,
 //: Risk), « from » a path of this site only — else Portfolio; its query kept as written, encoded or not (an idea's
 //: `:`, a HIP-3 market's: Codex's review of 7d217c56); its path, once normalized, never two slashes — dot segments made

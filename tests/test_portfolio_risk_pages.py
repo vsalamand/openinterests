@@ -200,6 +200,8 @@ def _open(browser, page, answers, *, width=1280, url="https://oi.test/portfolio/
         if r.request.method == "POST" and "/api/profile/" in u:
             posted.append((u.split("/api/profile/")[1], json.loads(r.request.post_data)))
             got = answers.pop(0) if answers else {"ok": True}
+            if got.get("held") is not None:                            # answered later, by the test
+                return got["held"].append(r)
             return r.fulfill(status=200 if got.get("ok") else 400, content_type="application/json", body=json.dumps(got))
         if r.request.resource_type == "document":
             return r.fulfill(status=200, content_type="text/html", body=page,
@@ -323,3 +325,124 @@ def test_set_my_risk_goes_back_a_question_refuses_in_place_and_waits_for_a_value
     assert p.input_value("section:not([hidden]) input") == "500.00"
     assert [w for w, _b in sent] == ["allocated", "drawdown"] and p.url.endswith("from=/portfolio/risk/")
     p.close()
+
+
+def _answer(held, body):
+    import json
+    held.pop().fulfill(status=200 if body.get("ok") else 400, content_type="application/json", body=json.dumps(body))
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("which, typed, sent, say", [
+    #: « 10,000 » IS AMBIGUOUS (`typed.plain`): never guessed, sent as typed, the server's refusal said in place
+    ("capital", "10,000", {"amount": "10,000"}, "Positive amount only"), ("capital", "0", {"amount": "0"}, "Positive amount only"),
+    ("capital", "$10,000", {"amount": "10000"}, ""), ("dd", "1,000", {"value": "1,000"}, "% up to 100"),
+    #: A SIGN ALONE IS NEVER SENT EMPTY: an empty limit is « Turn off »
+    ("day_loss", "%", {"which": "day_loss", "value": "%"}, "% up to 100")])
+def test_a_number_the_server_refuses_is_answered_in_the_dialog(browser, tmp_path, which, typed, sent, say):
+    #: what the server's own parser makes of what is sent
+    value = sent.get("amount") or sent.get("value")
+    if say:
+        with pytest.raises(ValueError):
+            profile._positive(value, "")
+    else:
+        assert profile._positive(value, "") == D(10000)
+    p, posted = _open(browser, profile_page.risk_page(**FIG, limits=_limits()), [{"ok": False, "say": say or "Not saved"}])
+    p.click(f'[data-edit="{which}"]')
+    p.fill(".rkdlg input", typed)
+    p.click(".rkdlg [data-go]", timeout=3000)
+    p.wait_for_function("document.querySelector('.rksay').textContent !== ''")
+    assert posted[0][1] == sent and p.inner_text(".rksay") == (say or "Not saved")
+    p.close()
+
+
+@pytest.mark.render
+def test_set_my_risk_answers_10_000_with_the_server_s_refusal(browser):
+    p, sent = _open(browser, profile_page.set_page(alloc=None, dd=None, risk=None, account=D(500)),
+                    [{"ok": False, "say": "Positive amount only"}], url="https://oi.test/portfolio/risk/set/")
+    p.fill('input[name="capital"]', "10,000")
+    p.click("section:not([hidden]) [data-save]", timeout=3000)
+    p.wait_for_function("document.querySelector('.rksay').textContent === 'Positive amount only'")
+    assert sent == [("allocated", {"amount": "10,000"})]
+    p.close()
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("capital, pct", [("100.50", "1"), ("101.50", "1"), ("190", "5.26"), ("1234.56", "0.35")])
+def test_the_dialog_and_the_questions_say_the_row_s_cent(browser, capital, pct):
+    """One amount, one rounding (`cents`, half to even): $100.50 at 1 % is $1.00 on the row and in the dialog."""
+    figures = dict(alloc=D(capital), dd=D(20), risk={"mode": "pct", "value": D(pct)}, account=D("193.45"))
+    page, lim = profile_page.risk_page(**figures), _limits(now=D(pct))
+    row = profile_page.cents(D(capital) * D(pct) / 100)
+    assert f"A stop hit loses −{row} + fees" in _words(page)
+    lim["view"].update(capital=D(capital))
+    p, _ = _open(browser, profile_page.risk_page(**figures, limits=lim), [])
+    p.click('[data-edit="loss"]')
+    assert " ".join(p.inner_text(".rkeff").split()) == f"A stop hit loses −{row}"
+    p.keyboard.press("Escape")
+    assert f"Limit {pct}% {row}" in _words(p.content())
+    p.click('[data-edit="day_loss"]')
+    assert " ".join(p.inner_text(".rkeff").split()) == f"Limit {row}"
+    p.close()
+    p, _ = _open(browser, profile_page.set_page(**figures), [], url="https://oi.test/portfolio/risk/set/?q=3")
+    assert p.inner_text("[data-ml]") == row
+    p.close()
+
+
+@pytest.mark.render
+def test_a_save_in_flight_locks_the_dialog_and_its_refusal_is_never_lost(browser):
+    held = []
+    p, sent = _open(browser, profile_page.risk_page(**FIG, limits=_limits()), [{"held": held}, {"held": held}])
+    p.click('[data-edit="day_loss"]')
+    p.fill(".rkdlg input", "8")
+    p.keyboard.press("Enter")
+    locked = "[...document.querySelectorAll('.rkdlg input,.rkdlg [data-go],.rkdlg [data-off]')].every(x => x.disabled)"
+    p.wait_for_function(locked)
+    #: CLOSED BEFORE THE ANSWER, another opened: locked too, one save at a time
+    p.keyboard.press("Escape")
+    p.click('[data-edit="dd"]')
+    assert p.evaluate(locked)
+    _answer(held, {"ok": False, "say": "Trading capital not set"})
+    p.wait_for_selector(".oitoast.no")
+    assert p.inner_text(".oitoast b") == "Trading capital not set" and p.inner_text(".oitoast span") == "Daily loss limit"
+    assert p.inner_text(".rkdlg .rksay") == "" and not p.is_disabled(".rkdlg input")
+    p.fill(".rkdlg input", "30")
+    p.click(".rkdlg [data-go]")
+    p.wait_for_function(locked)
+    _answer(held, {"ok": False, "say": "Not saved"})
+    p.wait_for_function("document.querySelector('.rksay').textContent === 'Not saved'")
+    assert not p.is_disabled(".rkdlg [data-go]") and p.input_value(".rkdlg input") == "30" and len(sent) == 2
+    p.close()
+
+
+@pytest.mark.render
+def test_set_my_risk_is_locked_while_its_answer_is_saved(browser):
+    held = []
+    p, sent = _open(browser, profile_page.set_page(alloc=D(190), dd=None, risk=None, account=D(500)), [{"held": held}],
+                    url="https://oi.test/portfolio/risk/set/")
+    p.click("section:not([hidden]) [data-save]")
+    p.wait_for_function("[...document.querySelectorAll('section:not([hidden]) input,section:not([hidden]) button:not(.oii)')]"
+                        ".every(x => x.disabled)")
+    _answer(held, {"ok": False, "say": "% up to 100"})
+    p.wait_for_function("document.querySelector('[data-q=\"2\"] .rksay').textContent === '% up to 100'")
+    assert not p.is_disabled("section:not([hidden]) input") and not p.is_disabled("section:not([hidden]) [data-save]")
+    p.close()
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("width", [400, 1280])
+def test_a_refusal_never_moves_the_field(browser, width):
+    """« Un message ne déplace jamais un élément »: the dialog's, and the question's, whose field keeps the keyboard."""
+    top = "document.querySelector('.rkfield:not([hidden] *)').getBoundingClientRect().top"
+    for page, go in ((profile_page.risk_page(**FIG, limits=_limits()), ".rkdlg [data-go]"),
+                     (profile_page.set_page(alloc=None, dd=None, risk=None, account=D(500)), "section:not([hidden]) [data-save]")):
+        p, _ = _open(browser, page, [{"ok": False}], width=width)
+        if "rkdlg" in go:
+            p.click('[data-edit="day_loss"]')
+            p.wait_for_timeout(200)                                    # its entrance
+        p.fill(".rkfield:visible input", "8")
+        before = p.evaluate(top)
+        p.click(go)
+        p.wait_for_function("[...document.querySelectorAll('.rksay')].some(x => x.textContent === 'Not saved')")
+        assert p.evaluate(top) == before and p.evaluate("document.activeElement.tagName") == "INPUT"
+        p.close()
