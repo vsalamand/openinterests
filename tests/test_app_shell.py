@@ -42,6 +42,10 @@ def test_one_palette_and_one_font_in_the_app():
     css = ui.assets()[ui.STYLE_FILE]
     assert "--oi-t-" not in css and "Plex" not in css + ui.assets()[ui.SCRIPT_FILE] + ui.FONTS
     assert "family=Inter:wght@400;500;600" in ui.FONTS
+    #: A PHONE'S SHEETS ABOVE THE HOME INDICATOR, their own padding included (review of 2026-12-22)
+    for of in ("oiacct", "oipos"):
+        rule = re.search(r"\.cpop\.sheet\[data-of=%s\]\{([^}]*)\}" % of, css).group(1)
+        assert "env(safe-area-inset-bottom" in rule, rule
 
 
 def test_the_nearest_level_within_one_percent_is_said_the_longer_period_on_a_tie():

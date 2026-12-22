@@ -417,7 +417,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;padding:1px 5p
 .cpop[data-of=oiacct] .aaddr{min-height:36px;margin-bottom:4px;padding-bottom:4px;border-bottom:1px solid var(--oi-line2)}
 .cpop[data-of=oiacct] .srow b{font-weight:500;color:var(--oi-sub)}.cpop[data-of=oiacct] .srow .odot{position:static;width:6px;height:6px}
 .acopy{height:32px;margin-right:-6px;padding:0 6px;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
-.cpop.sheet[data-of=oiacct]{width:auto;padding:0 0 12px}
+.cpop.sheet[data-of=oiacct]{width:auto;padding:0 0 calc(12px + env(safe-area-inset-bottom,0px))}
 .cpop.sheet[data-of=oiacct] .ph3{height:48px;margin:0;padding:0 16px;border:0;font-size:var(--oi-fs-ph);line-height:48px}
 .cpop.sheet[data-of=oiacct] .srow{min-height:48px;padding:0 16px;font-size:var(--oi-fs-ph)}
 .odot{position:absolute;top:1px;right:1px;width:8px;height:8px;border-radius:50%;background:var(--oi-up)}
@@ -674,7 +674,7 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .apln b{display:inline-flex;align-items:center;gap:6px;font-weight:500}.apln em{font-style:normal;font-size:var(--oi-fs-xxs);color:var(--oi-sub)}
 .aplf{flex:1;display:flex;align-items:baseline;justify-content:flex-end;gap:10px;text-align:right}.aplf b{font-weight:500}.aplf i{font-style:normal;color:var(--oi-sub)}
 .aplf small,.aplf i+b{min-width:52px;font-size:inherit}
-.cpop.sheet[data-of=oipos]{width:auto;min-width:0;max-height:92vh;padding:0 0 12px;font-size:var(--oi-fs-ph)}
+.cpop.sheet[data-of=oipos]{width:auto;min-width:0;max-height:92vh;padding:0 0 calc(12px + env(safe-area-inset-bottom,0px));font-size:var(--oi-fs-ph)}
 /* THE SHELL'S SHEETS, THEIR HANDLE: drawn by the sheet itself, never by its lines redrawn */
 .cpop.sheet[data-of=oipos]::before,.cpop.sheet[data-of=oiacct]::before{content:"";display:block;width:36px;height:4px;border-radius:2px;
  background:var(--oi-field);margin:8px auto 4px}

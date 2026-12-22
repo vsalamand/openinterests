@@ -622,7 +622,7 @@ function oiHeldNames(el, c, s, xs) {
     var key = x.key === "Proposed" ? x.role : x.key, line = String(x.color || "").toUpperCase();
     var col = key === "Stop" || line === "#F0616D" ? "#ff7b72"
             : key === "Target" || line === "#3DD68C" ? "#56d4b0" : key === "Liquidation" || line === "#E9B44C" ? "#E9B44C"
-            : line === "#8B8B93" ? "#C9C9C4" : "#9ecbff";
+            : line === "#9299A3" ? "#C9C9C4" : "#9ecbff";
     n.style.cssText = OI_NAME_CSS + "color:" + col;
     el.appendChild(n); return n; });
   //: TWO NAMES AT ONE PRICE NEVER LAID OVER EACH OTHER (the four journeys' review, 2026-10-29): « Filled » and the
