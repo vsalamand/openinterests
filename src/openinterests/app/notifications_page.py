@@ -124,7 +124,8 @@ TG_ICON = ('<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" 
 
 #: ONE TAP (SP-REQ-51): the switch written at once, as the answer says; refused, as it was. A switch counts the last alert
 #: from now: its line goes, a refusal's stays. BACK FROM TELEGRAM, its rows are read again as the page is seen (framing 107:
-#: linked there, the page offered « Connect Telegram » for up to a minute), never over a tap still being written
+#: linked there, the page offered « Connect Telegram » for up to a minute), never over a tap written
+#: at any time since the read left: it may have been rendered before that write
 CARD_JS = r"""<script>(function(){
 var R=document.querySelector(".acol>.arows"),taps=0,busy=0,asked=false;if(!R)return;
 R.addEventListener("click",function(e){var g=e.target.closest("#nfal");if(!g||g.disabled||busy)return;
@@ -133,7 +134,7 @@ R.addEventListener("click",function(e){var g=e.target.closest("#nfal");if(!g||g.
   show(on);
   fetch("/api/profile/alerts",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({on:on})})
     .then(function(r){return r.json();}).then(function(j){if(!j.ok)show(!on);}).catch(function(){show(!on);}).then(function(){busy--;});});
-document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible"||asked)return;asked=true;var n=taps;
+document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible"||asked)return;asked=true;var n=busy?-1:taps;
   fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
     var w=new DOMParser().parseFromString(t,"text/html").querySelector(".acol>.arows");
     if(!w||n!==taps||busy||document.querySelector(".cpop")||w.innerHTML===R.innerHTML)return;

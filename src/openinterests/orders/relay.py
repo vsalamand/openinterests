@@ -73,6 +73,8 @@ APPROVAL_MS = 300_000
 #: AN APPROVAL OF UNKNOWN OUTCOME ASKED AFTER (`_settled`): a key check waits this long for Hyperliquid's list, never more
 #: — the gesture goes on with the agent as recorded —, and the list is read once in this long an account
 ASKED_WAIT_S, ASKED_EVERY_MS = 2.0, 15_000
+#: HOW LONG SETTINGS WAITS FOR ITS AGENT'S LISTING (`agent_listed`): a read is 0.26 s; later, the page goes without it
+LISTED_WAIT_S = 0.5
 #: AN ANSWER UNREAD IS DECIDED ON WHAT HYPERLIQUID HOLDS ONLY THIS LONG AFTER THE ACTION'S OWN EXPIRY
 GRACE_MS = 1_000
 #: HOW LONG A SIGNED ACTION'S ANSWER IS WAITED FOR: an entry's, as before; AN EXIT'S OR A PROTECTION'S, A SHORT WHILE
@@ -616,6 +618,8 @@ class Trading:
         self._registered = {}
         #: EACH ACCOUNT'S LAST READ OF ITS APPROVALS IN DOUBT (`_settled`): when it began, and it
         self._doubts = {}
+        #: THE AGENTS' LIST LAST READ FOR SETTINGS, an account's `{at, listed}` (`agent_listed`)
+        self._listings = {}
         #: A REQUEST'S READS, KEPT FOR THAT REQUEST ONLY (`reading`) and forgotten at each send
         self._tl = threading.local()
         #: THE MACHINE'S ONE READ BUDGET (`orders.budget`), every request to Hyperliquid written in it; EACH ACCOUNT'S PAGE'S
@@ -1216,7 +1220,9 @@ class Trading:
         if read is None and sent is None:
             return 502, {"say": "Unavailable.", "unknown": True}, []
         read = None if a["off"] else read or {"address": agent, "valid_until": A.valid_until(a["action"]["nonce"])}
-        own.set_agent(read)
+        own.set_agent(read, accepted_ms=self._ms())
+        with self._lock:
+            self._listings.pop(account, None)
         return 200, {"agent": read}, []
 
     def _settled(self, account, own) -> "dict | None":
@@ -1234,6 +1240,38 @@ class Trading:
                 job.result(timeout=ASKED_WAIT_S)
         return own.agent()
 
+    def agent_listed(self, account) -> "dict | None":
+        """THE ACCOUNT'S AGENT FOR SETTINGS' ROW ALONE (framing 107: revoked at Hyperliquid, Settings said « Enabled until »):
+        as recorded, or none once Hyperliquid's list has it no more. READ ONLY: nothing written, no order path asks it.
+        ITS READ A WARM ONE (`B.warming`: stopped VIEW_ROOM short of the pages' share, so that Settings left open never
+        takes a cold ticket's room), its 429 kept to itself, its answer kept APPROVAL_MS from the read's start — an
+        approval or a disable drops it (`_approved`). No room, unreadable, no list or later than LISTED_WAIT_S, the agent
+        as recorded — so is one an approval in doubt may have replaced (`_settled`), or accepted less than APPROVAL_MS
+        ago, that the list may not show yet (`state.accepted_ms`)."""
+        own, now = self._state(account), self._ms()
+        agent = own.agent()
+        if not agent or agent["valid_until"] <= now or now - own.accepted_ms() < APPROVAL_MS or own.asking():
+            return agent
+        with self._lock:
+            kept = self._listings.get(account)
+
+        def read():
+            with B.low(False), B.background(), B.warming():
+                got = self.budget.reader(self.hl.info)({"type": "extraAgents", "user": account})
+            if isinstance(got, list):
+                with self._lock:
+                    self._listings[account] = {"at": now, "listed": got}
+            return got
+        if kept and now - kept["at"] < APPROVAL_MS:
+            got = kept["listed"]
+        else:
+            try:
+                got = _READS.submit(read).result(timeout=LISTED_WAIT_S)
+            except Exception as exc:                    # noqa: BLE001 — the agent as recorded, never Settings held or failed
+                _log.info("orders %s: agent's listing not read (%s)", account[:10], type(exc).__name__)
+                return agent
+        return agent if not isinstance(got, list) or A.read_back(got, agent["address"]) else None
+
     def _settle_asked(self, account) -> None:
         """Listed, an approval in doubt is the account's agent — none, for « Disable trading »'s —; not listed APPROVAL_MS
         after it was sent, it never landed — an answer that is no list the same. Unread, asked again. ITS WEIGHT COUNTED,
@@ -1245,7 +1283,9 @@ class Trading:
             listed = self.hl.info(body)
             found = next(((w, r) for w in reversed(asking) for r in [A.read_back(listed, w["agent"])] if r), None)
             if found:
-                own.landed(found[0]["agent"], None if found[0]["off"] else found[1])
+                own.landed(found[0]["agent"], None if found[0]["off"] else found[1], accepted_ms=self._ms())
+                with self._lock:
+                    self._listings.pop(account, None)
             else:
                 own.unask([w["agent"] for w in asking if w["at"] + APPROVAL_MS <= now])
         except Exception as exc:                        # noqa: BLE001 — the agent as recorded, never a gesture failed

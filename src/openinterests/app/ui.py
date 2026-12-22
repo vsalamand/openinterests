@@ -449,6 +449,7 @@ a.arow:hover{background:var(--oi-raise)}.arow[hidden]{display:none}.arow.two{hei
 .abt{display:inline-flex;align-items:center;justify-content:center;flex:none;height:28px;padding:0 12px;border:1px solid var(--oi-line2);
  border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);font:500 var(--oi-fs-xs) var(--oi-font);cursor:pointer;white-space:nowrap}
 .abt:hover{background:var(--oi-raise)}.abt.go{border-color:var(--oi-up);background:var(--oi-up);color:var(--oi-bg);font-weight:600}
+.arows.asked .rvk,.arows.asked .arow:has([data-oi-renew]){opacity:.4;pointer-events:none}
 .abt:disabled{background:none;color:var(--oi-dim);cursor:default}.abt.go:disabled{border-color:var(--oi-chip);background:var(--oi-chip);color:var(--oi-sub)}
 .asw{position:relative;flex:none;width:32px;height:18px;padding:0;border:0;border-radius:9px;background:var(--oi-line2);cursor:pointer}
 .asw::before{content:"";position:absolute;inset:-8px}
@@ -1154,7 +1155,8 @@ steps();
 //: menus and sheets (`.cpop`), whatever page holds them
 //: NOR A LINE'S PRICE WINDOW OR REVIEW, NOR A GESTURE UNDER WAY (the review of framing 74's parts: Portfolio's lines
 //: swapped from under an open window, its Confirm then on a line no longer drawn)
-function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal,.em.pm,.wz")
+//: NOR WHILE A WALLET IS ASKED OR ABOUT TO BE (Connect's and Enable trading's windows, Disable's row)
+function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal,.em.pm,.wz,.oiconn,.arows.asked")
     ||document.documentElement.hasAttribute("data-oi-gesture"))return setTimeout(again,60000);
   fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
     var nw=new DOMParser().parseFromString(t,"text/html").querySelector(".page");
@@ -1527,10 +1529,17 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
   if(!b)return;e.preventDefault();
   if(b.hasAttribute("data-oi-connect"))window.oiWalletLoad(function(){window.oiWallet.open();});
   else if(b.hasAttribute("data-oi-renew"))window.oiWalletLoad(function(){window.oiWallet.enable(null,function(){
-    try{sessionStorage.setItem("oi.said",b.getAttribute("data-oi-renew"));}catch(x){}location.reload();});});
-  else if(b.hasAttribute("data-oi-disable"))window.oiWalletLoad(function(){window.oiWallet.disable();});
+    later(b.getAttribute("data-oi-renew"));location.reload();},b.textContent==="Renew");});
+  else if(b.hasAttribute("data-oi-disable"))window.oiWalletLoad(function(){window.oiWallet.disable(disabling(b));});
   else window.oiWalletLoad(function(){window.oiWallet.signOut(b.getAttribute("data-account"));});});
-//: ITS END SAID ONCE THE PAGE IS READ AGAIN: « Trading enabled », « Trading renewed »
+//: DISABLE'S OWN ROW WHILE THE WALLET IS ASKED (framing 107): « Confirm in wallet » in place of its second line, what stays
+//: dimmed and off, nothing moves; back as it was when refused or failed; done, said by the page that follows
+function disabling(b){var R=b.closest(".arows"),s=b.closest(".arow").querySelector("small"),was=s.innerHTML,v=R.querySelector(".rvk");
+  return function(what,ask){if(what==="done")return later("Trading disabled");var on=what==="asked";
+    R.classList.toggle("asked",on);s.innerHTML=on?ask:was;[].forEach.call(R.querySelectorAll("button"),function(x){x.disabled=on;});
+    if(v)v.inert=on;if(!on)b.focus({preventScroll:true});};}
+//: ITS END SAID ONCE THE PAGE IS READ AGAIN: « Trading enabled », « Trading renewed », « Trading disabled »
+function later(words){try{sessionStorage.setItem("oi.said",words);}catch(x){}}
 try{var W=sessionStorage.getItem("oi.said");sessionStorage.removeItem("oi.said");if(W&&window.oiUI)window.oiUI.toast(true,W,"");}catch(x){}
 //: A PAGE OF A SESSION, ITS MENU DRAWN BY THE SERVER (« Sign out » in it): its wallet listened to as well — a personal
 //: page's at its load, an asset's once its account's view put the chip in place (`asset_page.SCRIPT`)
