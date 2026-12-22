@@ -7,7 +7,7 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "f026d82fa4cf0762e92af47a89428710b5eea3708993826e52a8583fd9b080f8",
+  "journeys-positions-orders": "96644dbf77932aca98e48e23fd09a7d477188762c1f214a92cc2d01296c7d94b",
   "journeys-wait-page-b": "9c979e67a42c4a1b4a81bbb98c890e97e6cb4ef3085a9002fb3024041cf62040",
   "journeys-wait-page-c": "4f1713bb02e182dbefa20b98ac48c3827f90018dc00ed5920815442765fe99fb"
  },
@@ -365,6 +365,17 @@
   ],
   "from": "framing 107-app-pages, mock-ups 60e7c847 and a25f46e2 of openinterests-reviews: top bar, Markets, Home, Risk, Set my risk, Trade journal; the other pages move by the bar and the colours only",
   "head": "4ffe055d6",
+  "status": "validated by Vincent, 2026-12-22"
+ },
+ "redesign-107-portfolio": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« oiu j'accepte tout »",
+  "pages": [
+   "journeys-positions-orders"
+  ],
+  "from": "framing 107-app-pages, group 2, mock-ups a25f46e2 of openinterests-reviews: Portfolio's own page, its position sheet and windows, the page at zero signed out; Risk moves by the common sheet only",
+  "head": "a660e0146",
   "status": "validated by Vincent, 2026-12-22"
  }
 }
