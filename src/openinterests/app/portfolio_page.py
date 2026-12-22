@@ -1060,7 +1060,7 @@ setInterval(function(){if(SK)SK();},5000);
 var SK=null;
 window.oiPfSkin=function(L,lg,cx){var W=window.oiPriceWindow,k=/stop$/.test(lg)?"stop":"target",sh=L.dataset.dir==="short",has=L.dataset[k]||"",E=W.esc,
     N={stop:["Stop","Set stop","Move stop"],target:["Target","Set Target","Move Target"]}[k],below=(k==="stop")!==sh,liq=+L.dataset.liq||0,
-    other=L.dataset[k==="stop"?"target":"stop"],size=Math.abs(+L.dataset.size),part=has&&+L.dataset[k==="stop"?"coverStop":"coverTarget"]||0,nm=L.dataset.coin.split(":").pop(),
+    other=L.dataset[k==="stop"?"target":"stop"],size=Math.abs(+L.dataset.size),cov=L.dataset[k==="stop"?"coverStop":"coverTarget"],part=has&&+cov||0,nm=L.dataset.coin.split(":").pop(),
     //: AN ORDER THE RELAY WOULD NOT MOVE (`data-fix`, `account_bar.levels`): read, removed, never moved from here
     fix=(" "+(L.dataset.fix||"")+" ").indexOf(" "+k+" ")>=0;
   //: THE MARK IS THE LAST KNOWN, the stream's or the one its line carries as last read, WITH ITS OWN AGE: the line read
@@ -1073,7 +1073,7 @@ window.oiPfSkin=function(L,lg,cx){var W=window.oiPriceWindow,k=/stop$/.test(lg)?
   function num(x){return x.toLocaleString("en-US",{maximumFractionDigits:8});}
   function mark(){return known().m||null;}
   //: WHAT ITS ORDER GIVES, for the size it covers
-  function hat(v){var x=cx.pnl(+v,k);if(x!==null&&part)x*=part/size;return x===null?"":'<i class="hat '+(x>0?"pos":x<0?"neg":"")+'">'+E(W.money(x))+"</i>";}
+  function hat(v){if(cov==="N/A")return '<i class="hat na">N/A</i>';var x=cx.pnl(+v,k);if(x!==null&&part)x*=part/size;return x===null?"":'<i class="hat '+(x>0?"pos":x<0?"neg":"")+'">'+E(W.money(x))+"</i>";}
   function rr(v){return k==="stop"?W.rr(L.dataset.entry,v,other):W.rr(L.dataset.entry,other,v);}
   function line(n,b,c){return '<div class="pwr '+(c||"")+'"><span class="k">'+n+"</span>"+b+"</div>";}
   //: BEHIND IT, THE PAGE DIMMED AND OUT OF REACH: a press there closes the window (`price_window`, `outside`), nothing else

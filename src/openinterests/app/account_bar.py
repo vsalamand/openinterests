@@ -59,7 +59,7 @@ def levels(p: dict, book: list) -> dict:
             at = {int(o["oid"]): (D(str(o["triggerPx"])), None if o.get("isPositionTpsl") else D(str(o["sz"])) or None) for o in xs}
             got = sequences.find({"listed": relay.Trading._listed(book, coin)}, k)
         except (TypeError, KeyError, ValueError, ArithmeticError):
-            out[k] = {"orders": [(p[k], None)], "move": False}
+            out[k] = {"orders": [(p[k], None)], "move": False, "unread": True}
             continue
         move = got is not None and got[0] in at
         first = got[0] if move else min(at)
@@ -74,11 +74,11 @@ def leveled(p: dict, got: dict) -> dict:
 
 def _said(p: dict, k: str, i: int = 0) -> "D | None":
     """THE SIZE SAID BESIDE ORDER `i` OF A LEVEL: a fixed stop's always, a Target's when it covers less than the position,
-    each one's when they are several; None: the position, whole."""
+    each one's when they are several; None: the position, whole. AT MOST WHAT IS OPEN, as a reduce-only order closes."""
     xs = ((p.get("levels") or {}).get(k) or {}).get("orders") or [(None, None)]
     if p.get("size") in (None, WAIT):
         return None
-    sz = xs[i][1]
+    sz = xs[i][1] if xs[i][1] is None else min(xs[i][1], p["size"])
     return sz if sz is not None and (len(xs) > 1 or k == "stop" or sz < p["size"]) else p["size"] if len(xs) > 1 else None
 
 
@@ -445,9 +445,16 @@ def _level_at(p: dict, k: str, i: int = 0) -> str:
     order that covers less than the position, what it gives on that size, the size said (`_said`)."""
     if p[k] in (None, WAIT) or p["entry"] in (None, WAIT) or p["size"] in (None, WAIT):
         return ""
+    if _unread(p, k):
+        return '<i class="hat na">N/A</i>'
     part, px = _said(p, k, i), p["levels"][k]["orders"][i][0] if i else p[k]
     x = (D(str(px)) - p["entry"]) * (part or p["size"]) * (1 if p["long"] else -1)
     return (f'<span class="cvr">{ui.h(_size(part))} {ui.h(ui.short(p["coin"]))}</span>' if part else "") + f'<i class="hat {_tone(x)}">{_usd(x, sign=True)}</i>'
+
+
+def _unread(p: dict, k: str) -> bool:
+    """ITS SIZE NOT KNOWN (an order without a readable id, `levels`): no dollars said for it."""
+    return bool(((p.get("levels") or {}).get(k) or {}).get("unread"))
 
 
 def _fixed(p: dict) -> list:
@@ -502,6 +509,7 @@ def pf_row(p: dict, *, net: str, acts: bool, by: str = "", seen: str = "") -> st
         live += _estimates(p) + "".join(
             f' data-cover-{k}="{ui.h(_said(p, k))}"' for k in p.get("levels") or {}
             if _said(p, k) is not None and (_said(p, k) != p["size"] or k in _fixed(p)))
+        live += "".join(f' data-cover-{k}="N/A"' for k in ("stop", "target") if _unread(p, k))
         live += f' data-fix="{" ".join(_fixed(p))}"' if _fixed(p) else ""
     pnl = _fig(p["pnl"], lambda x: _usd(x, sign=True), f' class="{_tone(p["pnl"]) if p["pnl"] is not WAIT else ""}" data-pnl data-tone')
     roe = "" if p["roe"] is None or p["pnl"] is None else _fig(

@@ -170,6 +170,12 @@ def test_four_trades_one_trade_and_loading_as_the_mock_ups_draw_them(pw, tmp_pat
             assert p.locator(".yl").nth(2).locator(".yr").count() == 4
         elif name == "portfolio-first-trade":
             assert p.locator("#iyou .yr").count() == 1 and " ".join(p.locator("#iyou .yspan").inner_text().split()) == "1 trade 8 Dec 2026"
+            row = p.locator("#iyou .yr")
+            assert row.locator(".l2").is_visible() == (width >= 900), width       # its two short names, a computer's
+            if width >= 900:
+                box = [row.locator(x).bounding_box() for x in (".nm", ".l2", ".dy", ".net")]
+                assert all(a["x"] + a["width"] <= b["x"] for a, b in zip(box, box[1:]))
+                assert max(x["y"] + x["height"] / 2 for x in box) - min(x["y"] + x["height"] / 2 for x in box) <= 1.5
         else:
             sk = p.locator("#iyou .ytc")
             assert sk.count() == 2

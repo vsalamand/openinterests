@@ -766,7 +766,7 @@ BLOCK_CSS = """
  .yl .yr span:is(.t,.w,.r,.s){text-align:right;font-size:var(--oi-fs-xs)}.yl .yr span:is(.t,.w){color:var(--oi-text)}.yl .yr>.net,.yr.fl>.net{grid-area:auto;font-size:inherit;line-height:inherit}
  .yl :is(.yh,.yr).sm{grid-template-columns:minmax(0,1fr) 210px 76px}.yl .yh.sm{display:flex}.yh.sm h2{flex:none}.yh.sm .mo{margin-left:12px!important;font-size:var(--oi-fs-xs)}.yh.sm>.net{margin-left:auto}
  .yl .yr.sm>.l2{display:flex;grid-row:auto;gap:12px;justify-content:flex-end;font-size:inherit}.yr.sm .nm{gap:2px}
- .yl :is(.yh,.yr).tr{grid-template-columns:minmax(0,1fr) 96px 96px}.yours>.yr.tr{display:flex;height:36px;padding:0 20px}.yours>.yr.tr>.dy{margin-left:auto}.yr.tr .nm{gap:8px}.yr.tr .nm .logo{width:18px;height:18px;margin:0}
+ .yl :is(.yh,.yr).tr{grid-template-columns:minmax(0,1fr) 96px 96px}.yours>.yr.tr{display:flex;align-items:center;height:36px;padding:0 20px;font-size:var(--oi-fs-xs)}.yours>.yr.tr>.l2{display:block}.yours>.yr.tr>:is(.l2,.net){font-size:inherit;line-height:inherit}.yours>.yr.tr>.dy{margin-left:auto}.yr.tr .nm{gap:8px}.yr.tr .nm .logo{width:18px;height:18px;margin:0}
  .yl .yr.tr{grid-template-columns:auto minmax(0,1fr) 96px 96px}.yl .yr.tr>.l2{display:block;grid-row:auto;margin-left:12px;font-size:inherit}.yr.tr .nm,.yr .dy,.yr.tr>.net{grid-area:auto;line-height:inherit}.yr :is(.ee,.tr2){display:none}.yours .yr.tr>.l2{font-size:inherit}
  .yr.fl{display:flex;gap:12px}.yr.fl>.l2{display:flex;font-size:inherit;gap:12px}.yr.fl>.l2 em,.yr.fl em{display:inline}.yr.fl .l2>.mk{display:none}.yr.fl>.r2{gap:12px;margin:0 0 0 auto;font-size:inherit}.yr.fl>.net{min-width:76px}
  .yspan{padding:24px 20px 0;font-size:var(--oi-fs-xs)}
