@@ -671,15 +671,15 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .apl{display:flex;align-items:center;gap:10px;height:32px;padding:0 12px;color:var(--oi-text);white-space:nowrap}
 @media(hover:hover){.apl:hover{background:var(--oi-hover)}}
 .apln{display:flex;align-items:center;gap:10px;min-width:0}.apln .logo{width:18px;height:18px;border-radius:50%}
-.apln b{font-weight:500}.apln .dex{display:none}.apln em{font-style:normal;color:var(--oi-sub)}
-.aplf{flex:1;display:flex;justify-content:flex-end;gap:10px;text-align:right}.aplf b{font-weight:500}.aplf i{font-style:normal;color:var(--oi-sub)}
+.apln b{display:inline-flex;align-items:center;gap:6px;font-weight:500}.apln em{font-style:normal;font-size:var(--oi-fs-xxs);color:var(--oi-sub)}
+.aplf{flex:1;display:flex;align-items:baseline;justify-content:flex-end;gap:10px;text-align:right}.aplf b{font-weight:500}.aplf i{font-style:normal;color:var(--oi-sub)}
 .aplf small,.aplf i+b{min-width:52px;font-size:inherit}
 .cpop.sheet[data-of=oipos]{width:auto;min-width:0;max-height:92vh;padding:0 0 12px;font-size:var(--oi-fs-ph)}
 /* THE SHELL'S SHEETS, THEIR HANDLE: drawn by the sheet itself, never by its lines redrawn */
 .cpop.sheet[data-of=oipos]::before,.cpop.sheet[data-of=oiacct]::before{content:"";display:block;width:36px;height:4px;border-radius:2px;
  background:var(--oi-field);margin:8px auto 4px}
-.sheet .aplh{padding:14px 16px 6px;font-size:var(--oi-fs-sm);line-height:18px}.sheet .apl{height:48px;padding:0 16px;gap:8px}
-.sheet .apln{gap:8px}.sheet .apln .logo{width:24px;height:24px}.sheet .aplf{gap:8px}
+.sheet .aplh{padding:14px 16px 6px;font-size:var(--oi-fs-sm);line-height:18px}.sheet .apl{height:48px;padding:0 16px;gap:8px;font-size:var(--oi-fs-phsm)}
+.sheet .apln,.sheet .apln b{gap:6px}.sheet .apln .logo{width:20px;height:20px}.sheet .aplf{gap:6px}.sheet .apln em{font-size:var(--oi-fs-xs)}.sheet .aplf small,.sheet .aplf i+b{min-width:0}.sheet .aplf small{min-width:44px;font-size:var(--oi-fs-xs)}
 @media (prefers-reduced-motion:no-preference){.kpal,.cpop[data-of=oipos],.cpop[data-of=oiacct]{animation:oirise .12s ease-out}
  .cpop.sheet[data-of=oipos],.cpop.sheet[data-of=oiacct]{animation:oislide .12s ease-out}}
 @keyframes oirise{from{opacity:0;transform:translateY(4px)}}@keyframes oislide{from{transform:translateY(100%)}}

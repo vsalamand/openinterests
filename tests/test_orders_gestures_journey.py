@@ -434,8 +434,10 @@ class _GoogleOrder(Hyperliquid):
 def test_an_order_alone_on_xyz_is_in_the_top_bar_and_its_line_leads_to_its_asset(stack, browser, width):
     """Framing 88, C21 (Vincent, 2026-12-08: « si j'ai un ordre en attente sur Google et qu'il est toujours pas passé,
     j'aimerais pouvoir avoir un endroit rapide pour voir que j'en ai un et aller sur la page »): no position, one limit
-    resting on xyz — the button says « 1 order », its list « Open orders », the order's line « Buy Limit 5
-    $172.50 » (framing 107), a link to its asset's page, which it opens."""
+    resting on xyz — the button says « 1 order », its list « Open orders », the order's line « Buy », « Limit
+    $172.50 », a link to its asset's page, which it opens. ITS MARK SMALL (« juste ajouter le mark price en petit »), from
+    the xyz dex's own prices, on a page that is not the asset's (Home): the page asks that dex's stream once the line is
+    drawn (`ui.LIVE_JS`, `subDex`), its price put in place."""
     p = _trading(stack, browser, width, {"kind": "market", "stop": "10", "target": "12"})
     p.goto("about:blank")
     p.wait_for_timeout(500)
@@ -462,10 +464,11 @@ def test_an_order_alone_on_xyz_is_in_the_top_bar_and_its_line_leads_to_its_asset
     line = '.cpop[data-of="oipos"] a.apl[data-coin="xyz:GOOGL"]'
     p.wait_for_selector(line)
     assert p.inner_text('.cpop[data-of="oipos"] .aplh') == "Open orders"
-    assert [p.inner_text(line + x) for x in (" .apln .pos", " .apln em", " .aplf i", " .aplf b")] == [
-        "Buy", "Limit", "5", "$172.50"]
-    #: its venue and its mark are not drawn on an order's line since framing 107 (`home-many-1280`)
-    assert p.inner_text(line + " .apln b") == "GOOGL"
+    assert [p.inner_text(line + x) for x in (" .apln .pos", " .aplf i", " .aplf b")] == ["Buy", "Limit", "$172.50"]
+    assert " ".join(p.inner_text(line + " .apln b").split()) == "GOOGL xyz"
+    p.wait_for_function(f"(() => {{ const e = document.querySelector({json.dumps(line + ' .apln em')});"
+                        " return e && e.textContent === '$176.27'; })()", timeout=10000)
+    assert "xyz" in subs
     if __import__("os").environ.get("OI_SHOTS"):
         p.screenshot(path=f"{__import__('os').environ['OI_SHOTS']}/c21-order-alone-{width}.png")
     p.click(line)

@@ -39,7 +39,7 @@ def pending(book: list) -> list:
         except (KeyError, ArithmeticError):
             continue
         out.append({"coin": o["coin"], "long": o.get("side") == "B", "kind": str(o.get("orderType") or "Limit"),
-                    "px": px, "size": o.get("sz")})
+                    "px": px})
     return out
 
 
@@ -300,9 +300,9 @@ def listing(fig: dict) -> str:
         f' data-kind="held" data-entry="{ui.h(p["entry"])}" data-size="{ui.h(p["size"] if p["long"] else -p["size"])}"'
         + (f' data-lev="{ui.h(p["lev"])}"' if p.get("lev") else "")) if p["entry"] is not None else "",
         _pnl(p), f'<em data-px>{_px(p["mark"])}</em>') for p in fig.get("positions") or [])
-    ords = "".join(_line(o["coin"], "Buy" if o["long"] else "Sell", o["long"], net, "", (
-        f'<i>{ui.h(_qty(D(str(o["size"]))))}</i>' if o.get("size") else "") + f'<b>{_px(o["px"])}</b>',
-        f'<em>{ui.h(o["kind"])}</em>') for o in fig.get("orders") or [])
+    ords = "".join(_line(o["coin"], "Buy" if o["long"] else "Sell", o["long"], net, "",
+                         f'<i>{ui.h(o["kind"])}</i><b>{_px(o["px"])}</b>',
+                         ui.skeleton("em", attrs=" data-px")) for o in fig.get("orders") or [])
     return ((f'<div class="apk"><div class="aplh aplp">Positions</div>{pos}</div>' if pos else "")
             + (f'<div class="apk"><div class="aplh">Open orders</div>{ords}</div>' if ords else ""))
 

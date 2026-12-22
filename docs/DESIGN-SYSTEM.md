@@ -106,7 +106,7 @@ validation.
 | **Skeleton** | `.oi-sk` | a figure not read yet | no words; the size of what it replaces |
 | **Tabs** | `.btabs`, `.ptab` | sections of one page | the active one underlined in green; in white on the pages redrawn by framing 107 |
 | **Top bar** | `.top` | every page | the mark, Home, Markets, Portfolio (the open one in `text`), the positions button, `Available`, Search, the account; on a phone the mark, `Available` and the button (without an account the page's name), Search's icon, the wallet |
-| **Positions button** | `.posb`, its list `.cpop[data-of=oipos]` (`app/account_bar.py`) | the account's positions and open orders | their count and P&L, the orders' count only without a position; a row per line, a link to its asset; the two heads only when both are there |
+| **Positions button** | `.posb`, its list `.cpop[data-of=oipos]` (`app/account_bar.py`) | the account's positions and open orders | their count and P&L, the orders' count only without a position; a row per line, a link to its asset: name and dex, side, mark price small and live, then P&L and ROE, or the order's kind and price; the two heads only when both are there |
 | **Account chip** | `.achip`, its menu `.cpop[data-of=oiacct]` | the connected address | Copy, the network (Testnet), Set my risk and its dot, Settings, Sign out; `Connect` for a visitor; its place held while the account loads |
 | **Search** | `.kpal`, a row `.krow` | any market from any page, ⌘K | names that begin by the words, then those that hold them, by volume, 10 (12 on a phone); the nearest level within 1 % on the computer; `N/A` for a figure not read |
 | **Market banner** | `.tape` | every page | 44 px; its contents and motion those of framing 93 |

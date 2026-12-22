@@ -177,10 +177,10 @@ def test_an_order_on_xyz_without_a_position_is_read_in_the_bar_s_one_round(s):  
     assert (acc["n"], acc["k"]) == (0, 1) and _mine(s) == []
     assert " ".join(re.sub(r"<[^>]+>", " ", acc["bar"]).split()) == "1 order Available $1,000.00"
     assert '<div class="aplh">Open orders</div><a class="apl" href="/asset/xyz-googl/" data-coin="xyz:GOOGL"' in acc["list"]
-    assert '<span class="pos">Buy</span><em>Limit</em>' in acc["list"] and "<i>5</i><b>$172.50</b>" in acc["list"]
+    assert '<span class="pos">Buy</span>' in acc["list"] and "<i>Limit</i><b>$172.50</b>" in acc["list"]
     #: A STOP OR A TARGET PROTECTS A POSITION: never an order of its own
     assert account_bar.pending([_stop("ETH", "1820.0"), _tp("ETH", "1650.0"), googl]) == [
-        {"coin": "xyz:GOOGL", "long": True, "kind": "Limit", "size": "5", "px": D("172.5")}]
+        {"coin": "xyz:GOOGL", "long": True, "kind": "Limit", "px": D("172.5")}]
 
 
 def test_an_order_on_xyz_found_by_the_discovery_is_one_order_and_a_spot_order_none(s):  # noqa: F811

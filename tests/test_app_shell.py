@@ -55,10 +55,10 @@ def test_the_nearest_level_within_one_percent_is_said_the_longer_period_on_a_tie
 
 def test_the_orders_are_named_in_the_list_and_counted_only_without_a_position():
     fig = {"net": "main", "available": columns.D("5"), "positions": [], "orders": account_bar.pending(
-        [{"coin": "BTC", "side": "A", "limitPx": "70000", "sz": "0.500", "orderType": "Limit"}])}
+        [{"coin": "BTC", "side": "A", "limitPx": "70000", "orderType": "Limit"}])}
     assert '<b>1</b><i class="pbo">order</i>' in account_bar.bar(fig)
     line = " ".join(re.sub(r"<[^>]+>", " ", account_bar.listing(fig)).split())
-    assert line == "Open orders BTC Sell Limit 0.5 $70,000"
+    assert line == "Open orders BTC Sell Limit $70,000"
     both = account_bar.bar(dict(_fig(STATES, BOOK), orders=fig["orders"]))
     assert "position" in both and "order" not in both
 
@@ -75,16 +75,48 @@ def test_the_positions_and_the_account_open_from_the_bar(width):
     with sync_playwright() as pw:
         b, p = _page(pw, width, _files(steps=1))
         p.evaluate("a=>window.oiAccountDraw(a)", account_bar.payload(dict(_fig(STATES, BOOK), orders=[
-            {"coin": "BTC", "long": True, "kind": "Limit", "px": columns.D("43200"), "size": "0.5"}])))
+            {"coin": "BTC", "long": True, "kind": "Limit", "px": columns.D("43200")}])))
         assert _box(p, ".top")[3] == (48 if width == 1280 else 56) and _box(p, ".tape")[3] == 44
         assert p.evaluate("document.documentElement.scrollWidth") == width
         p.click(".posb")
-        assert [x.split()[0] for x in p.locator(".cpop .apl .apln").all_inner_texts()] == ["ETH", "SOL", "NVDA", "BTC"]
+        assert [" ".join(x.split()) for x in p.locator(".cpop .apl .apln b").all_inner_texts()] == [
+            "ETH", "SOL", "NVDA xyz", "BTC"]
         assert p.locator(".cpop .aplh").all_inner_texts() == ["Positions", "Open orders"]
         p.keyboard.press("Escape")
         p.click(".achip")
         assert [x.strip() for x in p.locator(".cpop .srow").all_inner_texts()][-3:] == [
             "Set my risk", "Notifications", "Settings"]
+        b.close()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.parametrize("width", (1280, 400))
+def test_a_line_says_its_dex_and_its_mark_small_and_fits(width):
+    """Vincent, 2026-12-08 (framing 88, C21): « juste ajouter le mark price en petit », the dex tag beside the name — on a
+    position and on an order, whole at 400 px with BRENTOIL; an order's mark a skeleton until the stream gives it."""
+    from playwright.sync_api import sync_playwright
+    oil = {"coin": "xyz:BRENTOIL", "long": False}
+    fig = _fig(STATES, BOOK)
+    fig["positions"] = [dict(fig["positions"][0], **oil, mark=columns.D("93.12"), pnl=columns.D("-1234.56"),
+                             roe=columns.D("-0.427"))]
+    fig["orders"] = [dict(oil, kind="Limit", px=columns.D("92.4"))]
+    with sync_playwright() as pw:
+        b, p = _page(pw, width, _files())
+        p.evaluate("a=>window.oiAccountDraw(a)", account_bar.payload(fig))
+        p.click(".posb")
+        assert p.locator(".cpop .apl .oi-sk[data-px]").count() == 1
+        p.evaluate("[...document.querySelectorAll('.cpop .apl .oi-sk')].forEach(e=>{oiSk.done(e);e.textContent='$93.120'})")
+        rows = p.evaluate("""() => [...document.querySelectorAll('.cpop .apl')].map(a => [...a.querySelectorAll('.apln>:not(.logo),.aplf>*')]
+          .map(e => e.innerText.replace(/\\s+/g, ' ').trim()).join(' '))""")          # the logo's letter apart
+        assert rows == ["BRENTOIL xyz Short $93.120 −$1,234.56 −42.7%", "BRENTOIL xyz Sell $93.120 Limit $92.400"]
+        got = p.evaluate("""() => [...document.querySelectorAll('.cpop .apl')].map(a => {
+          const r = e => a.querySelector(e).getBoundingClientRect(), s = getComputedStyle;
+          return {gap: r('.aplf').right <= a.getBoundingClientRect().right && [...a.querySelectorAll('.aplf>*')][0]
+                    .getBoundingClientRect().left - r('.apln em').right,
+                  wide: a.scrollWidth - a.clientWidth, small: parseFloat(s(a.querySelector('.apln em')).fontSize)
+                    < parseFloat(s(a.querySelector('.apln b')).fontSize)}})""")
+        assert all(g["gap"] >= 6 and g["wide"] <= 0 and g["small"] for g in got), got
         b.close()
 
 
