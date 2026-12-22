@@ -373,5 +373,13 @@ def test_the_stop_row_s_figures_each_hold_on_one_line(stack, browser, width):
       const r = document.createRange(); r.selectNodeContents(x);
       return [x.textContent, new Set([...r.getClientRects()].map(b => Math.round(b.top))).size]; })""")
     assert len(h) == 2 and all(n == 1 for _, n in h), h
+    #: « STOP » NEVER AGAINST THE P&L STRUCK (the recapture at 1280): 8 px between them at least
+    gap = p.evaluate("""() => { const r = document.querySelector('#oiprep [data-row="stop"]');
+      return r.querySelector('s .hat').getBoundingClientRect().left - r.querySelector('span').getBoundingClientRect().right; }""")
+    assert gap >= 8, gap
+    #: AND THE STOP'S PRICE INSIDE THE BLOCK, as the Target's
+    out = p.evaluate("""() => { const P = document.getElementById('oiprep'), f = s => P.querySelector(s).getBoundingClientRect();
+      return [f('[data-row="stop"] [data-menu="stop"]').right, f('[data-row="target"] [data-menu="target"]').right]; }""")
+    assert out[0] <= out[1] + 0.5, out
     _shot(p, f"position-stop-{width}.png")
 
