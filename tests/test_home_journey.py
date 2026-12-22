@@ -65,7 +65,9 @@ def home_site(tmp_path, monkeypatch, sdk_types):
         v = watchlist.star(s.root, "ETH", True, base=None, at_ms=now)["v"]
         watchlist.star(s.root, "xyz:NVDA", True, base=v, at_ms=now + 1)
     files = ui.pages([], capture=cap, now_ms=now, bases=bases, extra=facts, common=True)
-    files[ui.HOME_FILE] = pages.home(s.root, cap, bases, dict(facts, curves=pages._curves(s.root, cap, bases)), now_ms=now)
+    for _ in range(9):                                      # one day of captures a call (`kept_series.marks`)
+        drawn = pages._curves(s.root, cap, bases)
+    files[ui.HOME_FILE] = pages.home(s.root, cap, bases, dict(facts, curves=drawn), now_ms=now)
     files[chart.LIBRARY_FILE] = chart.library()
     site = tmp_path / "home-site"
     for name, body in files.items():
@@ -265,6 +267,21 @@ def test_the_account_s_watchlist_and_lists_are_markets_own(browser, home_site):
             want.append(m.eval_on_selector_all("#oitable tr[data-coin]", "l=>l.slice(0,7).map(r=>r.dataset.coin)"))
         assert got == want, view
     assert "xyz:NVDA" not in json.dumps(home)                  # Crypto only, as B's Markets
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+def test_a_watched_row_s_cells_stand_on_its_line(browser, home_site, width):
+    """A class of the Home met by another page's style (Markets' `.mk`) put a name under its row."""
+    s, base, cookies = home_site
+    p = _page(browser, base, width, s.now_ms(), cookies["B"])
+    _home(p, base)
+    out = p.evaluate("""() => [...document.querySelectorAll('#hwl .hwr')].flatMap(r => { const b = r.getBoundingClientRect();
+        return [...r.querySelectorAll('.tk,.wp,.wc,.wd,.wf')].filter(e => { const c = e.getBoundingClientRect();
+            return c.top < b.top - 1 || c.bottom > b.bottom + 1; }).map(e => r.dataset.coin + ' ' + e.className); })""")
+    assert out == []
+    if width == 1280:
+        lefts = p.evaluate("[...document.querySelectorAll('#hwl .hwr .logo')].map(e => Math.round(e.getBoundingClientRect().left))")
+        assert len(set(lefts)) == 1, lefts
 
 
 def test_no_curve_is_asked_where_none_is_drawn(browser, home_site):

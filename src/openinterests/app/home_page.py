@@ -396,7 +396,7 @@ def watch_row(coin: str, f: "dict | None", tf: str, *, late: bool = False, mark:
                               f'preserveAspectRatio="none" aria-hidden="true"></svg>')
     return (f'<div class="hwr" role="row" data-coin="{h(coin)}"><span class="st" role="cell"><button type="button" class="hst" '
             f'data-star="{h(coin)}" aria-pressed="true" aria-label="Remove {label} from watchlist">{STAR}</button></span>'
-            f'<span class="mk" role="cell"><a class="lk" href="{h(ui.asset_href(coin))}">{ui.logo(coin)}{_name(coin)}</a>{ev}'
+            f'<span class="wmk" role="cell"><a class="lk" href="{h(ui.asset_href(coin))}">{ui.logo(coin)}{_name(coin)}</a>{ev}'
             f'</span><span class="wp" role="cell">{px}</span>{_cell("wc", "price_change", f, tf, late=late)}'
             f'<span class="wv" role="cell">{curve}</span><span class="wlv" role="cell">{lv}</span>'
             + _cell("wo", "volume_usd", f, tf, late=late, sub="volume_x")
@@ -654,7 +654,7 @@ CSS = """<style>
 .hwr{position:relative;height:36px;border-top:1px solid var(--oi-line)}.hwr:hover{background:var(--oi-raise)}.hwr>*{min-width:0;padding-right:12px;text-align:right}
 .hwr>.st{padding:0 0 0 12px;text-align:left}.hm .hst{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:var(--oi-r-sm);color:var(--oi-sub);vertical-align:middle}
 .hst .ic{width:16px;height:16px;fill:currentColor;stroke:none}.hm .hst:hover,.hwr:hover .hst{color:var(--oi-text)}
-.hwr>.mk{display:flex;align-items:center;gap:10px}.lk{display:flex;align-items:center;gap:6px;min-width:0}.lk::after{content:"";position:absolute;inset:0}
+.hwr>.wmk{display:flex;align-items:center;gap:10px}.lk{display:flex;align-items:center;gap:6px;min-width:0}.lk::after{content:"";position:absolute;inset:0}
 .lk:focus-visible{outline:0}.lk:focus-visible::after,.hr:focus-visible{outline:1px solid var(--oi-text);outline-offset:-1px}
 .hm .logo{flex:none;width:18px;height:18px;margin-right:2px;border-radius:50%;font-size:var(--oi-fs-xxs)}.hm .tk{overflow:hidden;text-overflow:ellipsis}.hm .dex{flex:none}
 .hm .hev{position:relative;z-index:1;display:inline-flex;flex:none;align-items:center;gap:5px;height:24px;border-radius:var(--oi-r-tag);color:var(--oi-sub)}.hev span{font-size:var(--oi-fs-sm)}.hm .hev:hover,.hm .hev:focus-visible{color:var(--oi-text)}
@@ -710,7 +710,7 @@ CSS = """<style>
 .hwr{display:flex;flex-wrap:wrap;align-content:center;height:60px;padding:0 16px 0 52px}.hwt>.hwr:last-child{border-bottom:1px solid var(--oi-line)}
 .hwr>*,.hwt>div>.wf{padding:0}.hm .hwr>.st,.hm .hwr>.wv,.hm .hwr>.wo,.hm .hwr>.ws,.hm .hwr>.wi{display:none}.hwr .lab{display:inline}
 .hm .logo{position:absolute;left:16px;top:17px;width:24px;height:24px;margin:0}
-.hwr>.mk{order:1;flex:1 1 0;gap:8px;font-size:var(--oi-fs-ph);line-height:20px}.hm .hev{gap:4px;height:20px;font-size:var(--oi-fs-sm)}
+.hwr>.wmk{order:1;flex:1 1 0;gap:8px;font-size:var(--oi-fs-ph);line-height:20px}.hm .hev{gap:4px;height:20px;font-size:var(--oi-fs-sm)}
 .hwr>.wd{order:2;margin-right:6px}.hwr>.wc{order:3;min-width:48px;font-size:var(--oi-fs-ph);line-height:20px}.hwr::after{content:"";order:4;flex:0 0 100%;height:3px}
 .hwr>.wp{order:5;font-size:var(--oi-fs-sm);line-height:17px}.hwr>.wlv{order:6;flex:1 1 0;padding:0 8px;overflow:hidden;text-overflow:ellipsis;text-align:right;font-size:var(--oi-fs-sm)}.hwr>.wf{order:7;min-width:70px;font-size:var(--oi-fs-sm)}
 .hwr.hsk{padding:0 16px}

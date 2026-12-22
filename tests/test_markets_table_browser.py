@@ -339,12 +339,14 @@ def test_a_period_visited_is_not_kept_by_a_filter_changed_later(tmp_path, browse
     _settled(p)
     kept = columns.load(scene.root)["scope"]
     assert kept["tf"] == "24h" and kept["types"] == [] and len(kept["where"]) == 2
-    assert set(scene.asked[0][1]) - {"v"} == {"where"}
+    #: THE WHOLE SETTING IS SENT, the kept period and types with the filter: a former release reads it whole
+    assert {k: scene.asked[0][1][k] for k in ("tf", "types", "where")} == {k: kept[k] for k in ("tf", "types", "where")}
     #: THE VISIT GOES ON
     assert p.inner_text('#oictl [aria-pressed="true"]') == "7d" and p.inner_text('#oifilters [data-g="types"]').strip() == "Crypto"
     p.click('#oictl [data-tf="1h"]')
     _settled(p)
     assert columns.load(scene.root)["scope"]["tf"] == "1h" and columns.load(scene.root)["scope"]["types"] == []
+    assert scene.asked[1][1]["where"] == kept["where"] and scene.asked[1][1]["types"] == []
 
 
 def test_a_range_s_dot_keeps_off_the_figure_beside_it_on_a_phone(tmp_path, browser):  # noqa: F811
@@ -469,6 +471,25 @@ def test_a_list_changed_over_another_page_s_never_erases_it(tmp_path, browser): 
     _settled(p)
     got = columns.view_columns(columns.load(scene.root))
     assert got[1]["name"] == "Falling" and not got[0].get("where")
+
+
+def test_a_second_change_that_fails_leaves_the_first_as_saved(tmp_path, browser):  # noqa: F811
+    """Two changes in a row, the first saved, the second refused by the network: the first stays on screen, and « Try
+    again » is sent with the version its save returned."""
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve(), query="?theme=movers&col=0")
+    p.evaluate("""()=>{const f=window.fetch;let n=0;window.fetch=(u,o)=>{if(!o||!/markets.columns/.test(u)||o.method!=='POST')return f(u,o);
+      n++;return n===1?new Promise(r=>setTimeout(r,300)).then(()=>f(u,o)):n===2?Promise.reject(new Error('down')):f(u,o)}}""")
+    _drop_the_condition(p)
+    p.click('.mls [data-l="1"]')
+    _drop_the_condition(p)
+    p.wait_for_selector(".mtoast button")
+    where = lambda: [bool(c.get("where")) for c in p.evaluate("oiColumns.config().columns")][:2]       # noqa: E731
+    assert where() == [False, True]
+    p.click(".mtoast button")
+    _settled(p)
+    assert p.locator(".mtoast").count() == 0 and where() == [False, False]
+    assert [bool(c.get("where")) for c in columns.view_columns(columns.load(scene.root))][:2] == [False, False]
 
 
 @pytest.mark.parametrize("what", ["list", "period"])
