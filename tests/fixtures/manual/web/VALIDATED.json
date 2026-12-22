@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "0eea1939211756a423de0b6638bb2a86b952c14479ee418de72cd4e54ad80673",
-  "asset-empty": "0eea1939211756a423de0b6638bb2a86b952c14479ee418de72cd4e54ad80673",
-  "asset-history": "59ce05d699ab2306a4dbb8e41fc93e28caca4077a66c89326feda90ede66f9dd",
-  "asset-order-on-the-book": "d2e3ff388c4ef59ecb362653da895daa5961c112c7660b9da0a9fae1cc8a9831",
-  "asset-position": "988e96ee6fabfdd43e2afb74cca37c00809502181a79372d1b4fd6ea2fefad1e",
-  "asset-prepared": "0eea1939211756a423de0b6638bb2a86b952c14479ee418de72cd4e54ad80673",
-  "asset-signal-ready": "6463224ebdc334b047785f0b54740ee114d312f7f1fffd24958ac68bd61ce904",
-  "asset-signal-watching": "1e0a00bfa36787b6817261462e714aab82a8a633874b04608d96ebb589d39720"
+  "asset-confirm": "52391162b03ff201b6d46796ca2fbd418c5257ebfb9bca21fe77e8232a0697ad",
+  "asset-empty": "52391162b03ff201b6d46796ca2fbd418c5257ebfb9bca21fe77e8232a0697ad",
+  "asset-history": "37918dca89da522849b2cc725d92f98e04d77de9c4f1c151a65b18627549bdc3",
+  "asset-order-on-the-book": "9a99e2a42c4e898f3b1727e8cabf4a02fd67eba1abe720f42a008a04aa475fe9",
+  "asset-position": "49607698e300b2b48df12ae8abbfca8b51d44f6443471a3971172a4949b46fa4",
+  "asset-prepared": "52391162b03ff201b6d46796ca2fbd418c5257ebfb9bca21fe77e8232a0697ad",
+  "asset-signal-ready": "945d12000748d9ed0835d9fe9ff9c81656cb3a0777b2bbb7c7d29d7f0bca266b",
+  "asset-signal-watching": "4230eba30f88a70b353f7f1a227853685eda7ba2a9eeee7fecb06a58c748555a"
  },
  "validated": {
   "by": "Vincent",
@@ -1072,5 +1072,23 @@
   "from": "106-asset-page mock-ups, lot 1",
   "head": "78c2c1aec03de463f911372a1f02e475266a353c",
   "status": "validated by Vincent, 2026-12-21"
+ },
+ "asset-page-106-lot2": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« j'adore, bravo. Je valide ! »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "106-asset-page mock-ups, lot 2 (shots timeframes-1280, charttype-1280, heikin-1280, default-1280, default-400)",
+  "head": "2451ec1570a27e3aa3cb5433fe8271471983fa22",
+  "status": "validated by Vincent, 2026-12-22"
  }
 }
