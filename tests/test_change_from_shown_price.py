@@ -10,7 +10,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.app import asset_page, columns, home_page, market_data, ui
+from openinterests.app import columns, ui
 from openinterests.ideas import trade_ideas
 from openinterests.market import capture, markets_facts as mf, metrics
 
@@ -76,14 +76,13 @@ def test_losers_and_gainers_rank_the_change_shown():
 
 
 def test_every_surface_says_the_same_change():
-    f, want = table()[INTC], "+1.05%"
+    want = "+1.05%"
     search = {r["c"]: r for r in ui.search_rows(CAP, bases=BASES, extra=EXTRA, now_ms=T + 60_000)["rows"]}
     tape = {r["c"]: r for g in ui.tape_rows(CAP, bases=BASES, extra=EXTRA, now_ms=T + 60_000)["groups"] for r in g}
     assert tape[INTC]["d"] == want and tape[ONDO]["d"] == "−19.00%"
-    shown = columns.value_text("price_change", f["price_change"]["24h"])
-    assert search[INTC]["t"] == "pos" and shown in asset_page.head(INTC, f)
-    assert home_page._figure(f, "price_change", "24h")[0] == shown
-    assert market_data._text(f, "price_change", "24h") == shown
+    shown = columns.value_text("price_change", table()[ONDO]["price_change"]["24h"])
+    #: the Home, the asset page's header and Market data write this row (`tests/test_signed_variations_and_follow.py`)
+    assert search[INTC]["t"] == "pos" and search[ONDO]["d"] == "−19.0%" == shown
 
 
 def test_the_earlier_prices_are_the_kept_captures_already_read(tmp_path):

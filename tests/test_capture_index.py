@@ -39,6 +39,7 @@ def _wholes(monkeypatch) -> list:
 
 def test_outside_a_render_a_day_file_is_decompressed_once_whatever_the_reads(tmp_path, monkeypatch):
     _days(tmp_path, 24)
+    C._INDEX.clear()                                     # a reader's process, not the writer's (`append` reads the last)
     whole = _wholes(monkeypatch)
     first = C.ctx_at(tmp_path, T0 + 17 * 60_000)
     again = [C.ctx_at(tmp_path, T0 + m * 60_000) for m in (33, 61, 92, 17)]

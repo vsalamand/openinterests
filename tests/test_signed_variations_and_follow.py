@@ -48,6 +48,18 @@ def test_the_asset_header_s_24h_change_is_signed_its_colour_kept(x, want, tone):
     assert not ARROWED.search(head)
 
 
+def test_the_home_the_asset_header_and_market_data_say_the_change_of_the_price_shown():
+    """One figure for one price (defect served on 2026-12-21): 101.05 against the previous day's 100, whatever the hourly
+    pass says."""
+    from openinterests.app import home_page, market_data
+    cap = {"t_ms": 1_797_891_420_000, "ctx": {"xyz:INTC": ["1000000", "101.05", "101.05", "0.00001", "50000000"]},
+           "prev_day": {"xyz:INTC": "100"}, "categories": {}}
+    f = columns.facts(cap, {}, {"t_ms": cap["t_ms"], "markets": {"xyz:INTC": {"price_change": {"24h": "-0.12"}}}})["xyz:INTC"]
+    want = columns.value_text("price_change", D("1.05"))
+    assert want in asset_page.head("xyz:INTC", f)
+    assert home_page._figure(f, "price_change", "24h")[0] == market_data._text(f, "price_change", "24h") == want
+
+
 def test_markets_writes_its_changes_signed_on_the_board_and_in_its_script_s_texts():
     from tests.test_markets_columns import BASES, CAP, FACTS, board
     page = board()
