@@ -109,30 +109,76 @@ TILE_PIVOT = 5
 TILE_RANGE = (5, 60)
 
 
-def last_regular(candles: list, n: int = TILE_PIVOT, span: tuple = TILE_RANGE) -> "str | None":
-    """« bullish », « bearish » or None: the regular RSI divergence of the LAST TWO confirmed pivots of each type —
-    a lower low on price with a higher low on RSI 14, a higher high with a lower high —, the more recently confirmed
-    when both hold, within `span` (`TILE_RANGE`); a divergence of older pivots, superseded by a newer pivot of its type
-    or confirmed more than `span[1]` candles ago, is not said."""
-    if len(candles) < 2 * n + 2:
+#: THE CANDLES THE ONE DETECTION READS (epic-pre-order-review, technical design 2.9.0, AD-123): Wilder's RSI depends on
+#: where its series starts, so every caller reads the last 200 closed candles it holds (all of them when fewer) and two
+#: callers holding 200 or more agree at one close, as Mary's measure read them (`rsi_divergence_rates.py`)
+RSI_CANDLES = 200
+
+
+def _point(cs: list, i: int, price, rsi) -> dict:
+    return {"t": int(cs[i]["t"]), "price": price, "rsi": rsi}
+
+
+def standing(candles: list, n: int = TILE_PIVOT, span: tuple = TILE_RANGE) -> "dict | None":
+    """THE ONE RSI DIVERGENCE DETECTION (AD-123, PO-REQ-114, PO-REQ-119), on the last `RSI_CANDLES` closed candles given:
+    the regular divergence of the LAST TWO confirmed pivots of each type — a lower low on price with a higher low on
+    RSI 14 (bullish), a higher high with a lower high (bearish) —, the more recently confirmed when both hold, within
+    `span` (`TILE_RANGE`); a divergence of older pivots, superseded by a newer pivot of its type or confirmed more than
+    `span[1]` candles ago, is not said.
+
+    THE END RULE: it has ended from the first close after its second pivot beyond that pivot's price (above a high,
+    below a low); an ended divergence says nothing, and never hands the word to the other type's older one (Mary's rule
+    as measured). THE HIDDEN DIVERGENCE of the same pivots, recorded only: a higher low with a lower RSI low (bullish),
+    a lower high with a higher RSI high (bearish), the more recently confirmed.
+
+    `{side: bullish|bearish|None, first: {t, price, rsi}, second: {t, price, rsi, index}, ended, ended_t, hidden:
+    {side, first, second} | None, candles}` (`index` in the candles read); None when neither divergence holds."""
+    cs = candles[-RSI_CANDLES:]
+    if len(cs) < 2 * n + 2:
         return None
-    rsi = rsi_series([c["c"] for c in candles])
-    out = []
+    rsi = rsi_series([c["c"] for c in cs])
+    found = pivots(cs, n)
+    regular, hidden = [], []
     for kind in ("H", "L"):
-        piv = [p for p in pivots(candles, n) if p[2] == kind]
+        piv = [p for p in found if p[2] == kind]
         if len(piv) < 2:
             continue
         (a, pa, _), (b, pb, _) = piv[-2], piv[-1]
-        if not span[0] <= b - a <= span[1] or len(candles) - 1 - b > span[1]:
+        if not span[0] <= b - a <= span[1] or len(cs) - 1 - b > span[1]:
             continue
         ra, rb = rsi[a], rsi[b]
         if ra is None or rb is None:
             continue
+        first, second = _point(cs, a, pa, ra), dict(_point(cs, b, pb, rb), index=b)
         if kind == "H" and pb > pa and rb < ra:
-            out.append((b, "bearish"))
+            regular.append((b, "bearish", first, second))
         if kind == "L" and pb < pa and rb > ra:
-            out.append((b, "bullish"))
-    return max(out)[1] if out else None
+            regular.append((b, "bullish", first, second))
+        if kind == "H" and pb < pa and rb > ra:
+            hidden.append((b, "bearish", first, second))
+        if kind == "L" and pb > pa and rb < ra:
+            hidden.append((b, "bullish", first, second))
+    if not regular and not hidden:
+        return None
+    out = {"side": None, "first": None, "second": None, "ended": False, "ended_t": None, "hidden": None,
+           "candles": len(cs)}
+    if hidden:
+        _b, side, first, second = max(hidden, key=lambda x: (x[0], x[1]))
+        out["hidden"] = {"side": side, "first": first, "second": second}
+    if regular:
+        b, side, first, second = max(regular, key=lambda x: (x[0], x[1]))
+        level = second["price"]
+        beyond = next((k for k in cs[b + 1:] if (k["c"] > level if side == "bearish" else k["c"] < level)), None)
+        out.update(side=side, first=first, second=second, ended=beyond is not None,
+                   ended_t=None if beyond is None else int(beyond["t"]))
+    return out
+
+
+def last_regular(candles: list, n: int = TILE_PIVOT, span: tuple = TILE_RANGE) -> "str | None":
+    """« bullish », « bearish » or None: the side of the one detection (`standing`) while it has not ended — the facts
+    pass's `rsi_div`, the alerts' « RSI divergence »."""
+    got = standing(candles, n, span)
+    return None if got is None or got["ended"] else got["side"]
 
 
 def alerts(candles: list, events: list, *, n: int = 2, life: int = 12) -> list:

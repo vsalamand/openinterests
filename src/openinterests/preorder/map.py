@@ -35,8 +35,13 @@ H, H4, DAY = 3_600_000, 4 * 3_600_000, 86_400_000
 #: THE MAP'S SHAPE, written in every map and its cache: a cache of another version is built again (2: the 72 hours'
 #: extremes, 2026-12-18; 3: S2's flows, open interest, funding mean and premium, design 2.1.0; 4: S5's market class and
 #: the US-session hours' ATR, design 2.5.0; 5: S5's D11 window, design 2.5.0, AD-95; 6: S6's volume and TPO profiles,
-#: design 2.8.0, AD-111; 7: S7's Hyperliquid flow, accounts ratio and DVOL, design 2.8.0, AD-117 to AD-119)
-VERSION = 7
+#: design 2.8.0, AD-111; 7: S7's Hyperliquid flow, accounts ratio and DVOL, design 2.8.0, AD-117 to AD-119; 8: S8's RSI
+#: divergence per unit and the states' +DI and −DI, design 2.9.0, AD-123)
+VERSION = 8
+#: S8'S RSI DIVERGENCE (design 2.9.0, AD-123): the fewest closed candles a unit needs before it is read (Mary's floor):
+#: fewer, a young market, « not applicable », never « not read »
+MOMENTUM_MIN_CANDLES = 40
+NOT_APPLICABLE = "not applicable"
 #: S7'S SERIES (AD-117 to AD-119), by the name the « Not read » row says
 HL_FLOW, RATIO, DVOL = "HL flow", "Accounts ratio", "DVOL"
 #: S6'S PROFILES (design 2.8.0, AD-111): the fine candles they read, by the name the « Not read » row says
@@ -241,13 +246,42 @@ def _named(st: dict, scale: str) -> dict:
     """A state as the map keeps it: the product's word, its ADX as shown, its name against each side (DIM-8, DIM-9)."""
     if st.get("state") == interpretation.NOT_READ:
         return {"name": None, "adx": None, "long": None, "short": None, "close": None, "ema20": None, "atr": None,
-                "stretch_atr": None, "why": st.get("why")}
+                "stretch_atr": None, "di": None, "why": st.get("why")}
     obs = st.get("obs") or {}
     return {"name": st["state"], "adx": obs.get("adx"),
             "long": profiles.trend_name(st["state"], "Long", scale),
             "short": profiles.trend_name(st["state"], "Short", scale),
             "close": obs.get("close"), "ema20": obs.get("ema20"), "atr": obs.get("atr"),
-            "stretch_atr": obs.get("stretch_atr"), "why": None}
+            "stretch_atr": obs.get("stretch_atr"),
+            #: +DI AND −DI BESIDE ITS ADX (design 2.9.0, AD-123): the RSI divergence's strong-trend silence reads the
+            #: trend's direction on D7's own state
+            "di": list(obs["di"]) if obs.get("di") is not None else None, "why": None}
+
+
+def _plain(x):
+    """A value as the map's cache writes it: Decimals as strings, the rest as given."""
+    if isinstance(x, dict):
+        return {k: _plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_plain(v) for v in x]
+    return str(x) if isinstance(x, D) else x
+
+
+def momentum(by_unit: dict, inputs: dict) -> dict:
+    """THE RSI DIVERGENCE OF EACH UNIT (design 2.9.0, AD-123; contract `market_map.momentum`): the product's one
+    detection, `divergence.standing`, on the map's own closed candles of the unit (its last 200), the function called,
+    never the facts pass's row read (AD-32, AD-63); None when no divergence holds or the unit's series is not read (its
+    input says which), « not applicable » under `MOMENTUM_MIN_CANDLES` closed candles (a young market)."""
+    from openinterests.ideas.strategies import divergence
+    out = {}
+    for unit, (cs, name) in by_unit.items():
+        if (inputs.get(name) or {}).get("state") != READ:
+            out[unit] = None
+        elif len(cs) < MOMENTUM_MIN_CANDLES:
+            out[unit] = NOT_APPLICABLE
+        else:
+            out[unit] = _plain(divergence.standing(cs))
+    return out
 
 
 def states(coin: str, daily, four, close_ms: int, sessions: "bool | None") -> dict:
@@ -612,5 +646,7 @@ def build(coin: str, close_ms: int, series: dict) -> dict:
         "atr_1h_us": _s(us),
         "profiles": profs,
         "hl_flow": outside.get("hl_flow"), "ratio": outside.get("ratio"), "dvol": outside.get("dvol"),
+        #: S8 (design 2.9.0, AD-123): the RSI divergence on the 1h, 4h and Daily candles already read here
+        "momentum": momentum({"1h": (hours, CANDLES), "4h": (four, CANDLES_4H), "1d": (daily, DAILY)}, inputs),
         "inputs": inputs,
     }

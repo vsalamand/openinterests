@@ -190,6 +190,8 @@ class Ctx:
         #: THE ORDER'S INSTANT (design 2.5.0, AD-92): the review's, or a typical order's event close; None, not given
         self.at_ms = None if order.get("at_ms") is None else int(order["at_ms"])
         self.used: set = set()
+        #: THE RSI DIVERGENCE'S ONE READING, shared by G14 and C1 (`_divergence`)
+        self._momentum: "dict | None" = None
 
     def unread(self, *names) -> list:
         """The series among `names` the map or the account did not read."""
@@ -765,6 +767,103 @@ def g5(ctx: Ctx) -> dict:
                  figures={"x": ratio_text(abs(stretch))},
                  values={"stretch_atr": stretch, "adx": adx, "adx_shown": shown, "unit": unit, "close": close,
                          "ema20": e20, "atr": atr}, unit=f"ATR 14 {unit}")
+
+
+# -- Momentum (G14, C1): the RSI divergence (design 2.9.0, AD-123; PRD 4.6, PO-REQ-114 to PO-REQ-119) -----------------
+
+#: A UNIT AS THE ROW'S PROOF WRITES IT (« RSI 4h, high $668.40 », « RSI 1D, low $650.80 »)
+RSI_UNIT = {"1h": "1h", "4h": "4h", "1d": "1D"}
+#: EACH UNIT'S JUDGEMENT, recorded (PO-REQ-119): a young market, its series not read, no divergence, one ended by a close
+#: beyond its second pivot, one silenced by a strong trend against it, one standing
+NOT_APPLICABLE, NOT_READ_UNIT, NONE, ENDED, STRONG_TREND, STANDING = (
+    "not applicable", "not read", "none", "ended", "strong trend", "standing")
+BULLISH, BEARISH = "bullish", "bearish"
+
+
+def _divergence(ctx: Ctx) -> dict:
+    """THE RSI DIVERGENCE OF THE ORDER'S HORIZON, ONE READING FOR G14 AND C1: each unit of `ctx.win["momentum"]` judged
+    on the map's `momentum` (`divergence.standing` on the map's own closed candles): not applicable under 40 candles,
+    not read with its series, ended, silenced « strong trend » when D7's own state (`trend_unit`: ADX 14 as D7 reads it at
+    `rules.STRONG_ADX` or more) runs against it by +DI against −DI, else standing. The higher standing unit is said, else
+    the lower; a unit not read above the one standing leaves the reading unread, as does D7's state not read under a
+    divergence it would judge. `{said: unit | None, side, unread: [series], applicable, values}`."""
+    if ctx._momentum is not None:
+        return ctx._momentum
+    units, tunit = tuple(ctx.win["momentum"]), ctx.win["trend_unit"]
+    mom = ctx.map.get("momentum") or {}
+    st = (ctx.map.get("state") or {}).get(tunit) or {}
+    adx, di = _d(st.get("adx")), st.get("di")
+    trend_read = st.get("name") is not None and adx is not None and di is not None and not ctx.unread(SERIES_OF[tunit])
+    shown = readings._shown("adx", adx) if adx is not None else None
+    plus, minus = (_d(di[0]), _d(di[1])) if trend_read else (None, None)
+    judged, missing, unread = {}, {}, []
+    for unit in units:
+        m = mom.get(unit)
+        if m == NOT_APPLICABLE:
+            state = NOT_APPLICABLE
+        elif unit not in mom or ctx.unread(SERIES_OF[unit]):
+            state, missing[unit] = NOT_READ_UNIT, SERIES_OF[unit]
+        elif m is None or m.get("side") is None:
+            state = NONE
+        elif m.get("ended"):
+            state = ENDED
+        elif not trend_read:
+            #: D7'S STATE NOT READ UNDER A DIVERGENCE IT WOULD JUDGE: unread, as D7 is
+            state, missing[unit] = NOT_READ_UNIT, SERIES_OF[tunit]
+        elif shown >= rules.STRONG_ADX and (plus > minus if m["side"] == BEARISH else minus > plus):
+            state = STRONG_TREND
+        else:
+            state = STANDING
+        judged[unit] = state
+    #: THE HIGHER UNIT FIRST: the first standing is said; a unit not read before it leaves the reading unread
+    said = None
+    for unit in reversed(units):
+        if judged[unit] == NOT_READ_UNIT:
+            unread = [missing[unit]]
+            break
+        if judged[unit] == STANDING:
+            said = unit
+            break
+    side = mom[said]["side"] if said else None
+    values = {"units": {u: {"state": judged[u], "standing": mom.get(u)} for u in units}, "said": said,
+              "silence": [u for u in units if judged[u] == STRONG_TREND], "trend_unit": tunit, "adx": adx,
+              "adx_shown": shown, "di_plus": None if di is None else di[0], "di_minus": None if di is None else di[1]}
+    got = {"said": said, "side": side, "unread": unread,
+           "applicable": any(judged[u] != NOT_APPLICABLE for u in units), "values": values}
+    ctx._momentum = got
+    return got
+
+
+def _momentum_fact(ctx: Ctx, fid: str, against: bool) -> dict:
+    """G14 (`against`: a bearish divergence said for a long, a bullish one for a short) or C1 (on the order's side):
+    its proof the unit said and its second pivot's price; its level, that unit and pivot's time, so a new pivot is a new
+    divergence for the novelty step (PO-REQ-111, PO-REQ-117)."""
+    row = ctx.cat.row(fid, ctx.h)
+    if row is None:
+        return _na(ctx, fid, f"no {ctx.h} row")
+    d = _divergence(ctx)
+    if not d["applicable"]:
+        return _na(ctx, fid, "fewer closed candles than the RSI divergence reads on every unit")
+    if d["unread"]:
+        return _fact(ctx, fid, row, unread=d["unread"], values=d["values"])
+    if d["said"] is None:
+        return _fact(ctx, fid, row, values=d["values"], unit="RSI 14")
+    bearish_said = d["side"] == BEARISH
+    fired = bearish_said == ctx.long if against else bearish_said != ctx.long
+    second = ctx.map["momentum"][d["said"]]["second"]
+    return _fact(ctx, fid, row, fired=fired, figures={"unit": RSI_UNIT[d["said"]], "price": price_text(second["price"])},
+                 values=d["values"], unit=f"RSI 14 {d['said']}", levels=[f"rsi_{d['said']}@{second['t']}"])
+
+
+def g14(ctx: Ctx) -> dict:
+    """G14 (PO-REQ-117): the RSI divergence said runs against the order, amber in Momentum."""
+    return _momentum_fact(ctx, "G14", against=True)
+
+
+def c1(ctx: Ctx) -> dict:
+    """C1 (PO-REQ-118): the RSI divergence said runs with the order; computed and recorded, drawn by no version until
+    Vincent validates its mock-up (v0006 keeps it in its trace list)."""
+    return _momentum_fact(ctx, "C1", against=False)
 
 
 # -- Levels (D3, G6) -----------------------------------------------------------------------------------------------------
@@ -1844,7 +1943,8 @@ FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET"
          "D1": d1, "D4": d4, "D8": d8, "D9": d9, "G3": g3, "G4": g4, "D2": d2, "D6": d6, "G2": g2,
          "PROFILE": profile_fact, "D11": d11,
          "G7": g7, "G9": g9, "I5": i5, "D5": d5, "T3": t3,
-         "I6": i6, "T6": t6, "D10": d10, "G13": g13, "I8": i8, "G8": g8}
+         "I6": i6, "T6": t6, "D10": d10, "G13": g13, "I8": i8, "G8": g8,
+         "G14": g14, "C1": c1}
 #: BUILT AHEAD OF THEIR VERSION (AD-62): a fact no packaged version names yet runs nowhere. S6's I6 and T6 (design
 #: 2.8.0, AD-113) until v0005 (AD-121): none since
 AHEAD = ()

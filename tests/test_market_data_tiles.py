@@ -122,6 +122,12 @@ def test_a_lower_low_on_a_stronger_rsi_is_a_bullish_divergence():
     assert divergence.last_regular(_bars(closes), n=5) == "bullish"
 
 
+def test_a_divergence_ended_by_a_close_beyond_its_second_pivot_is_no_longer_said():
+    """AD-123's end rule (PRD 4.6, PO-REQ-114): the bullish divergence above, then a close under its second low."""
+    closes = _walk([(0, 120), (20, 100), (30, 110), (60, 99), (70, 108), (80, 95)])
+    assert divergence.last_regular(_bars(closes), n=5) is None
+
+
 def test_no_divergence_when_price_and_rsi_agree():
     closes = _walk([(0, 110), (15, 100), (30, 110), (40, 105), (55, 125), (65, 118)])
     assert divergence.last_regular(_bars(closes), n=5) is None

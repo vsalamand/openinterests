@@ -4,7 +4,9 @@ the table. S1 served the packaged `v0001.json`, S2 `v0002.json` (S1's rows uncha
 S3 `v0003.json` (PRD 4.5's words: G1 « Target too close » and its R proof, T2 naming its average, PROFILE), S5
 `v0004.json` (design 2.7.0, AD-99, AD-100: S5's rows, G7 and T3 recorded only, and the thresholds it packages: I1 swing
 at 0.45 ATR 1h, I7 at 2.0× its Volatility), S6 and S7 serve `v0005.json` (design 2.8.0, AD-121: the profiles' I6 and
-T6, I5 swing, T1's node obstacles, D10, G13, I8, G8, and the reads they need); all built by `scripts/catalogue_build.py`, each kept so that a record naming it is read again; from S3 the night writes the
+T6, I5 swing, T1's node obstacles, D10, G13, I8, G8, and the reads they need), S8 serves `v0006.json` (design 2.9.0,
+AD-123: G14 and C1 in Momentum after Trend, C1 recorded only, G13 shown, G4 over D2 and G13); all built by
+`scripts/catalogue_build.py`, each kept so that a record naming it is read again; from S3 the night writes the
 person's versions and `current.json`, read first when present.
 
 Every row's words are the table's (PO-REQ-51, PO-INV-4): `words` fills a row's slots with computed figures and adds
@@ -17,7 +19,7 @@ from functools import lru_cache
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent / "catalogue"
-PACKAGED = "v0005"
+PACKAGED = "v0006"
 #: THE STATUS ROWS' IDS (contract `catalogue.status`)
 CHECKING, NOTHING, NOT_READ, NO_TARGET = "CHECKING", "NOTHING", "NOT-READ", "NO-TARGET"
 SHOWN = ("red", "amber")
@@ -139,17 +141,21 @@ def split_stop(doc: dict) -> None:
 
 #: THE STATUS ROWS, never a proposal
 STATUS_IDS = frozenset((CHECKING, NOTHING, NOT_READ, NO_TARGET))
+#: A READING ROW NO ANSWER COLOURS (PRD 4.6, PO-REQ-92: « never colour C1, white by its row »): never proposed, never
+#: moved — its display comes with the version built on Vincent's validated mock-up
+NEVER_COLOURED = frozenset(("C1",))
 
 
 def _decided_units(decided) -> dict:
     """`{(fact, horizon): state}` of his answers (technical design 2.6.0, AD-104): a unit `<fact>@<horizon>` (I2's
-    banded units and the status rows never), a state « shown » or « trace »; anything else never read."""
+    banded units, the status rows and `NEVER_COLOURED` never), a state « shown » or « trace »; anything else never
+    read."""
     out = {}
     for u, d in (decided.items() if isinstance(decided, dict) else ()):
         if not isinstance(u, str) or not isinstance(d, dict) or ":" in u or "@" not in u:
             continue
         fid, horizon = u.rsplit("@", 1)
-        if d.get("state") in ("shown", "trace") and fid not in STATUS_IDS and fid != "I2":
+        if d.get("state") in ("shown", "trace") and fid not in STATUS_IDS | NEVER_COLOURED and fid != "I2":
             out[(fid, horizon)] = d["state"]
     return out
 

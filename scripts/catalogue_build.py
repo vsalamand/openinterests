@@ -8,7 +8,9 @@ give back the table's words exactly. `tests/test_preorder_catalogue.py` holds th
 Each version is the rows of the slices it serves (`VERSIONS`): `v0001` S1's, `v0002` S1's and S2's (design 2.1.0, §9),
 `v0003` S3's words (design 2.3.0, AD-80, AD-82; PRD 4.5): G1 « Target too close » with its two proofs, T2 naming its
 average without « % along », and PROFILE; `v0004` S5's rows (design 2.7.0, AD-99, AD-100), G7 and T3 recorded only
-(`TRACE_V0004`), I5 intraday only, the thresholds it packages (`THRESHOLDS_V0004`) and the predicted rate read. A version once packaged is built again equal from the same table, the table
+(`TRACE_V0004`), I5 intraday only, the thresholds it packages (`THRESHOLDS_V0004`) and the predicted rate read;
+`v0006` S8's (design 2.9.0, AD-123): G14 and C1 in Momentum after Trend, C1 recorded only (`TRACE_V0006`), G13
+shown, G4 over D2 and G13. A version once packaged is built again equal from the same table, the table
 at its own commit (`SOURCES`; the record names the version).
 
 Usage: python3 scripts/catalogue_build.py [--catalogue <CATALOGUE.md>] [--version vNNNN] [--check]"""
@@ -43,16 +45,18 @@ S5 = ("G7", "G9", "D11", "I5", "D5", "T3")
 S6 = ("I6", "T6")
 #: THE FACTS OF S7 (design 2.8.0, AD-117 to AD-120): Hyperliquid's own flow, the accounts ratio, DVOL, the releases
 S7 = ("D10", "G13", "I8", "G8")
+#: THE FACTS OF S8 (design 2.9.0, AD-123; PRD 4.6): the RSI divergence against the order (G14) and on its side (C1)
+S8 = ("G14", "C1")
 #: EACH PACKAGED VERSION, THE FACTS IT SERVES
 VERSIONS = {"v0001": S1, "v0002": S1 + S2, "v0003": S1 + S2 + S3, "v0004": S1 + S2 + S3 + S5,
-            "v0005": S1 + S2 + S3 + S5 + S6 + S7}
+            "v0005": S1 + S2 + S3 + S5 + S6 + S7, "v0006": S1 + S2 + S3 + S5 + S6 + S7 + S8}
 #: THE TABLE EACH VERSION IS BUILT FROM: its commit in `openinterests-reviews` (a version is never built from a later
 #: table: the words a record names stay its own)
 SOURCES = {"v0001": "88eba377445c0e201f25eb60cb9818bb8561e84d", "v0002": "88eba377445c0e201f25eb60cb9818bb8561e84d",
            "v0003": "65be3bd9f9a0e1f709b3419aeee3290434b7074d", "v0004": "65be3bd9f9a0e1f709b3419aeee3290434b7074d",
-           "v0005": "65be3bd9f9a0e1f709b3419aeee3290434b7074d"}
+           "v0005": "65be3bd9f9a0e1f709b3419aeee3290434b7074d", "v0006": "6e77d7dc2deb3f477ef13a5e9444542a9521bd47"}
 #: THE VERSION THE REVIEW SERVES (`preorder.catalogue.PACKAGED`)
-VERSION = "v0005"
+VERSION = "v0006"
 #: v0004'S SETTINGS (design 2.7.0, AD-99, AD-100; the project lead's decisions of 2026-12-20 on Mary's measure,
 #: `97-pre-order-review/FIRE-RATES-S5.md`): the new rows that miss Mary's targets with no setting inside their words
 #: enter trace only (recorded, never shown), coloured « trace » as the table's trace rows and as his answer « trace »
@@ -73,12 +77,21 @@ READS_V0004 = {"predicted_funding": True}
 #: the reclaims, over a third, and is recorded only by the same rule
 TRACE_V0005 = TRACE_V0004 + ("G8", "I6", "T6")
 READS_V0005 = dict(READS_V0004, profiles=True, hl_flow=True, ratio=True, dvol=True)
+#: v0006'S SETTINGS (design 2.9.0, AD-123; PRD 4.6, the table at 6e77d7dc): v0005's rows as served but G13, amber by
+#: the table (Vincent, 2026-12-22, the standards rule, PO-REQ-120); G14 and C1 in Momentum, after Trend; C1 RECORDED
+#: ONLY until Vincent validates its mock-up (PRD « Product specifics »): a later version takes it off this list, as a
+#: « shown » answer did for G7 and T3
+TRACE_V0006 = TRACE_V0005 + ("C1",)
 #: THE FAMILIES' FIXED ORDER ON SCREEN (PRD « The selection », step 6; PO-REQ-08)
 FAMILIES = ("Stop", "Target", "Flow", "Positioning", "Volatility", "Trend", "Levels", "Liquidations", "Session",
             "Your day", "Your habits", "Rules", "Profile")
+#: FROM v0006 (PO-REQ-08 as amended by PRD 4.6): Momentum after Trend, before Levels
+FAMILIES_V0006 = FAMILIES[:FAMILIES.index("Trend") + 1] + ("Momentum",) + FAMILIES[FAMILIES.index("Trend") + 1:]
 #: STEP 2: A COMBINED FACT AND THE SIMPLE FACTS IT IS BUILT OVER (PO-REQ-75); STEP 3: A FACT WHOSE PROOF A TILE OR A
 #: TICKET ROW ALREADY STATES (PO-REQ-72). Rules of the selection at this version, whether their facts are served or not.
 COMBINED = {"G4": ["D2"], "D1": ["D4", "D10"], "D8": ["D4"]}
+#: FROM v0006 (PO-REQ-75 as amended by PRD 4.6): G4 over D2 and G13, G4 carrying the crowd with money
+COMBINED_V0006 = dict(COMBINED, G4=["D2", "G13"])
 REPEATS = ["D2"]
 #: A LEVEL'S SHORT NAME ON A ROW (PO-REQ-14), as the table's examples write them (« Yesterday's high », « Weekly low »,
 #: « 6 lows »), each key level by its period and each pivot by its kind; a single 1h pivot counts only as the 72-hour
@@ -143,6 +156,10 @@ RIGHT_5 = {"I6": rf"(?P<low>{_PX}) to (?P<high>{_PX}) (?:today|this week)",
            "D10": r"Net (?P<share>[+−]\d+(?:\.\d+)?%) (?:this hour|in 24h)",
            "I8": r"(?P<pct>\d+(?:\.\d+)?)% (?P<per>an hour|a day)",
            "G8": r"(?P<event>.+?) in (?P<when>\d+(?:h| days))"}
+#: FROM v0006 (S8): the unit said and its second pivot's price (« RSI 4h, high $668.40 »); its kind, high or low, fixed by
+#: the row's side
+_RSI = rf"RSI (?P<unit>1h|4h|1D), (?:high|low) (?P<price>{_PX})"
+RIGHT_6 = {"G14": _RSI, "C1": _RSI}
 T2_AVERAGE_3 = r"(?P<days>\d+)-day average before target"
 #: G1'S PROOF IN S1 IS ITS MARKET FIGURE (PO-REQ-83): the table's « S1: … » part of its right words; FROM S3 its R over
 #: the set, the « from S3: … » part (v0003)
@@ -253,17 +270,22 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
     if missing:
         raise CatalogueError(f"ids of {version} missing from the table: {missing}")
     third, fourth, fifth = _third(version), int(version[1:]) >= 4, int(version[1:]) >= 5
+    sixth = int(version[1:]) >= 6
     right_of, left_of = (dict(RIGHT, **RIGHT_3), dict(LEFT, **LEFT_3)) if third else (RIGHT, LEFT)
     if fourth:
         right_of = dict(right_of, **RIGHT_4)
     if fifth:
         right_of = dict(right_of, **RIGHT_5)
-    trace, only = (TRACE_V0005, {}) if fifth else (TRACE_V0004, ONLY_V0004) if fourth else ((), {})
+    if sixth:
+        right_of = dict(right_of, **RIGHT_6)
+    trace, only = ((TRACE_V0006, {}) if sixth else (TRACE_V0005, {}) if fifth else
+                   (TRACE_V0004, ONLY_V0004) if fourth else ((), {}))
+    families = FAMILIES_V0006 if sixth else FAMILIES
     rows = []
     for r in found:
         if r["id"] not in served:
             continue
-        if r["family"] not in FAMILIES + ("Checks",):
+        if r["family"] not in families + ("Checks",):
             raise CatalogueError(f"{r['id']}: not a family of the PRD: {r['family']!r}")
         if r["colour"] not in ("red", "amber", "white", "trace"):
             raise CatalogueError(f"{r['id']}: not a colour of the PRD: {r['colour']!r}")
@@ -311,7 +333,8 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
             #: What costs' count; else the table's dollars
             x["right_by"] = {"usd": dict(x["right"]), "r": dict(by[("G1", "swing")]["right_by"]["r"])}
     doc = {"version": version, "source": {"file": str(SOURCE), "commit": source_commit},
-           "families": list(FAMILIES), "combined": COMBINED, "repeats": REPEATS, "levels": LEVELS,
+           "families": list(families), "combined": COMBINED_V0006 if sixth else COMBINED, "repeats": REPEATS,
+           "levels": LEVELS,
            "max_chars": 40, "rows": rows}
     if fourth:
         doc.update(thresholds_packaged=dict(THRESHOLDS_V0004), reads=dict(READS_V0005 if fifth else READS_V0004))

@@ -1,0 +1,2853 @@
+{
+ "version": "v0006",
+ "source": {
+  "file": "97-pre-order-review/CATALOGUE.md",
+  "commit": "6e77d7dc2deb3f477ef13a5e9444542a9521bd47"
+ },
+ "families": [
+  "Stop",
+  "Target",
+  "Flow",
+  "Positioning",
+  "Volatility",
+  "Trend",
+  "Momentum",
+  "Levels",
+  "Liquidations",
+  "Session",
+  "Your day",
+  "Your habits",
+  "Rules",
+  "Profile"
+ ],
+ "combined": {
+  "G4": [
+   "D2",
+   "G13"
+  ],
+  "D1": [
+   "D4",
+   "D10"
+  ],
+  "D8": [
+   "D4"
+  ]
+ },
+ "repeats": [
+  "D2"
+ ],
+ "levels": {
+  "PDH": "Yesterday's high",
+  "PDL": "Yesterday's low",
+  "PWH": "Weekly high",
+  "PWL": "Weekly low",
+  "PMH": "Monthly high",
+  "PML": "Monthly low",
+  "pivot_high": "3-day high",
+  "pivot_low": "3-day low",
+  "equal_high": "{n} highs",
+  "equal_low": "{n} lows"
+ },
+ "max_chars": 40,
+ "rows": [
+  {
+   "id": "I1",
+   "family": "Stop",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 1,
+   "left": {
+    "long": "Stop too tight",
+    "short": "Stop too tight"
+   },
+   "right": {
+    "long": "{x}× an hour's move",
+    "short": "{x}× an hour's move"
+   },
+   "example": {
+    "long": {
+     "x": "0.5"
+    },
+    "short": {
+     "x": "0.5"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Stop too tight",
+     "right": "0.5× an hour's move"
+    },
+    "short": {
+     "left": "Stop too tight",
+     "right": "0.5× an hour's move"
+    }
+   }
+  },
+  {
+   "id": "I2",
+   "family": "Stop",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "red",
+   "trace_only": false,
+   "order": 2,
+   "left": {
+    "long": "Stop likely hit",
+    "short": "Stop likely hit"
+   },
+   "right": {
+    "long": "{level} at {price}",
+    "short": "{level} at {price}"
+   },
+   "example": {
+    "long": {
+     "level": "6 lows",
+     "price": "$656.60"
+    },
+    "short": {
+     "level": "6 highs",
+     "price": "$667.40"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Stop likely hit",
+     "right": "6 lows at $656.60"
+    },
+    "short": {
+     "left": "Stop likely hit",
+     "right": "6 highs at $667.40"
+    }
+   },
+   "bands": [
+    "red",
+    "amber"
+   ]
+  },
+  {
+   "id": "I2",
+   "family": "Stop",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "red",
+   "trace_only": false,
+   "order": 3,
+   "left": {
+    "long": "Stop likely hit",
+    "short": "Stop likely hit"
+   },
+   "right": {
+    "long": "{level} at {price}",
+    "short": "{level} at {price}"
+   },
+   "example": {
+    "long": {
+     "level": "Weekly low",
+     "price": "$641.30"
+    },
+    "short": {
+     "level": "Weekly high",
+     "price": "$684.90"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Stop likely hit",
+     "right": "Weekly low at $641.30"
+    },
+    "short": {
+     "left": "Stop likely hit",
+     "right": "Weekly high at $684.90"
+    }
+   },
+   "bands": [
+    "red",
+    "amber"
+   ]
+  },
+  {
+   "id": "I5",
+   "family": "Stop",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 4,
+   "left": {
+    "long": "Stop may fill worse",
+    "short": "Stop may fill worse"
+   },
+   "right": {
+    "long": "{usd} bids for {order}",
+    "short": "{usd} asks for {order}"
+   },
+   "example": {
+    "long": {
+     "usd": "$42K",
+     "order": "$60K"
+    },
+    "short": {
+     "usd": "$38K",
+     "order": "$60K"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Stop may fill worse",
+     "right": "$42K bids for $60K"
+    },
+    "short": {
+     "left": "Stop may fill worse",
+     "right": "$38K asks for $60K"
+    }
+   }
+  },
+  {
+   "id": "I6",
+   "family": "Stop",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 5,
+   "left": {
+    "long": "Stop in busy prices",
+    "short": "Stop in busy prices"
+   },
+   "right": {
+    "long": "{low} to {high} today",
+    "short": "{low} to {high} today"
+   },
+   "example": {
+    "long": {
+     "low": "$658",
+     "high": "$664"
+    },
+    "short": {
+     "low": "$658",
+     "high": "$664"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Stop in busy prices",
+     "right": "$658 to $664 today"
+    },
+    "short": {
+     "left": "Stop in busy prices",
+     "right": "$658 to $664 today"
+    }
+   }
+  },
+  {
+   "id": "I6",
+   "family": "Stop",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 6,
+   "left": {
+    "long": "Stop in busy prices",
+    "short": "Stop in busy prices"
+   },
+   "right": {
+    "long": "{low} to {high} this week",
+    "short": "{low} to {high} this week"
+   },
+   "example": {
+    "long": {
+     "low": "$650",
+     "high": "$671"
+    },
+    "short": {
+     "low": "$650",
+     "high": "$671"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Stop in busy prices",
+     "right": "$650 to $671 this week"
+    },
+    "short": {
+     "left": "Stop in busy prices",
+     "right": "$650 to $671 this week"
+    }
+   }
+  },
+  {
+   "id": "I3",
+   "family": "Stop",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 7,
+   "left": {
+    "long": "Stop just past lows",
+    "short": "Stop just past highs"
+   },
+   "right": {
+    "long": "{level} at {price}",
+    "short": "{level} at {price}"
+   },
+   "example": {
+    "long": {
+     "level": "6 lows",
+     "price": "$656.60"
+    },
+    "short": {
+     "level": "6 highs",
+     "price": "$667.40"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Stop just past lows",
+     "right": "6 lows at $656.60"
+    },
+    "short": {
+     "left": "Stop just past highs",
+     "right": "6 highs at $667.40"
+    }
+   }
+  },
+  {
+   "id": "I3",
+   "family": "Stop",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 8,
+   "left": {
+    "long": "Stop just past lows",
+    "short": "Stop just past highs"
+   },
+   "right": {
+    "long": "{level} at {price}",
+    "short": "{level} at {price}"
+   },
+   "example": {
+    "long": {
+     "level": "Weekly low",
+     "price": "$641.30"
+    },
+    "short": {
+     "level": "Weekly high",
+     "price": "$684.90"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Stop just past lows",
+     "right": "Weekly low at $641.30"
+    },
+    "short": {
+     "left": "Stop just past highs",
+     "right": "Weekly high at $684.90"
+    }
+   }
+  },
+  {
+   "id": "T1",
+   "family": "Target",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 9,
+   "left": {
+    "long": "High before target",
+    "short": "Low before target"
+   },
+   "right": {
+    "long": "{price}, {along}% along",
+    "short": "{price}, {along}% along"
+   },
+   "example": {
+    "long": {
+     "price": "$666.80",
+     "along": "40"
+    },
+    "short": {
+     "price": "$657.20",
+     "along": "40"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "High before target",
+     "right": "$666.80, 40% along"
+    },
+    "short": {
+     "left": "Low before target",
+     "right": "$657.20, 40% along"
+    }
+   },
+   "left_by": {
+    "level": {
+     "long": "High before target",
+     "short": "Low before target"
+    },
+    "node": {
+     "long": "Busy prices before target",
+     "short": "Busy prices before target"
+    }
+   }
+  },
+  {
+   "id": "T1",
+   "family": "Target",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 10,
+   "left": {
+    "long": "High before target",
+    "short": "Low before target"
+   },
+   "right": {
+    "long": "{price}, {along}% along",
+    "short": "{price}, {along}% along"
+   },
+   "example": {
+    "long": {
+     "price": "$673.20",
+     "along": "40"
+    },
+    "short": {
+     "price": "$650.80",
+     "along": "40"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "High before target",
+     "right": "$673.20, 40% along"
+    },
+    "short": {
+     "left": "Low before target",
+     "right": "$650.80, 40% along"
+    }
+   }
+  },
+  {
+   "id": "T3",
+   "family": "Target",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 11,
+   "left": {
+    "long": "Wall before target",
+    "short": "Wall before target"
+   },
+   "right": {
+    "long": "{usd} sell at {price}",
+    "short": "{usd} buy at {price}"
+   },
+   "example": {
+    "long": {
+     "usd": "$1.1M",
+     "price": "$669.40"
+    },
+    "short": {
+     "usd": "$1.1M",
+     "price": "$654.60"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Wall before target",
+     "right": "$1.1M sell at $669.40"
+    },
+    "short": {
+     "left": "Wall before target",
+     "right": "$1.1M buy at $654.60"
+    }
+   }
+  },
+  {
+   "id": "T2",
+   "family": "Target",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 12,
+   "left": {
+    "long": "Busy prices before target",
+    "short": "Busy prices before target"
+   },
+   "right": {
+    "long": "{price}",
+    "short": "{price}"
+   },
+   "example": {
+    "long": {
+     "price": "$671.10"
+    },
+    "short": {
+     "price": "$652.90"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Busy prices before target",
+     "right": "$671.10"
+    },
+    "short": {
+     "left": "Busy prices before target",
+     "right": "$652.90"
+    }
+   },
+   "left_by": {
+    "level": {
+     "long": "High before target",
+     "short": "Low before target"
+    },
+    "node": {
+     "long": "Busy prices before target",
+     "short": "Busy prices before target"
+    },
+    "average": {
+     "long": "{days}-day average before target",
+     "short": "{days}-day average before target"
+    }
+   }
+  },
+  {
+   "id": "T2",
+   "family": "Target",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 13,
+   "left": {
+    "long": "{days}-day average before target",
+    "short": "{days}-day average before target"
+   },
+   "right": {
+    "long": "{price}",
+    "short": "{price}"
+   },
+   "example": {
+    "long": {
+     "days": "200",
+     "price": "$678.50"
+    },
+    "short": {
+     "days": "200",
+     "price": "$645.50"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "200-day average before target",
+     "right": "$678.50"
+    },
+    "short": {
+     "left": "200-day average before target",
+     "right": "$645.50"
+    }
+   },
+   "left_by": {
+    "level": {
+     "long": "High before target",
+     "short": "Low before target"
+    },
+    "node": {
+     "long": "Busy prices before target",
+     "short": "Busy prices before target"
+    },
+    "average": {
+     "long": "{days}-day average before target",
+     "short": "{days}-day average before target"
+    }
+   }
+  },
+  {
+   "id": "T6",
+   "family": "Target",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 14,
+   "left": {
+    "long": "Slow path to target",
+    "short": "Slow path to target"
+   },
+   "right": {
+    "long": "{pct}% in busy prices",
+    "short": "{pct}% in busy prices"
+   },
+   "example": {
+    "long": {
+     "pct": "62"
+    },
+    "short": {
+     "pct": "62"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Slow path to target",
+     "right": "62% in busy prices"
+    },
+    "short": {
+     "left": "Slow path to target",
+     "right": "62% in busy prices"
+    }
+   }
+  },
+  {
+   "id": "T6",
+   "family": "Target",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 15,
+   "left": {
+    "long": "Slow path to target",
+    "short": "Slow path to target"
+   },
+   "right": {
+    "long": "{pct}% in busy prices",
+    "short": "{pct}% in busy prices"
+   },
+   "example": {
+    "long": {
+     "pct": "71"
+    },
+    "short": {
+     "pct": "71"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Slow path to target",
+     "right": "71% in busy prices"
+    },
+    "short": {
+     "left": "Slow path to target",
+     "right": "71% in busy prices"
+    }
+   }
+  },
+  {
+   "id": "T5",
+   "family": "Target",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 16,
+   "left": {
+    "long": "Target past today's range",
+    "short": "Target past today's range"
+   },
+   "right": {
+    "long": "{x}× what's left",
+    "short": "{x}× what's left"
+   },
+   "example": {
+    "long": {
+     "x": "4"
+    },
+    "short": {
+     "x": "4"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Target past today's range",
+     "right": "4× what's left"
+    },
+    "short": {
+     "left": "Target past today's range",
+     "right": "4× what's left"
+    }
+   }
+  },
+  {
+   "id": "T5",
+   "family": "Target",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 17,
+   "left": {
+    "long": "Target past a week's move",
+    "short": "Target past a week's move"
+   },
+   "right": {
+    "long": "{x}× a week's move",
+    "short": "{x}× a week's move"
+   },
+   "example": {
+    "long": {
+     "x": "1.4"
+    },
+    "short": {
+     "x": "1.4"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Target past a week's move",
+     "right": "1.4× a week's move"
+    },
+    "short": {
+     "left": "Target past a week's move",
+     "right": "1.4× a week's move"
+    }
+   }
+  },
+  {
+   "id": "NO-TARGET",
+   "family": "Target",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "white",
+   "trace_only": false,
+   "order": 18,
+   "left": {
+    "long": "No target",
+    "short": "No target"
+   },
+   "right": {
+    "long": "Path not checked",
+    "short": "Path not checked"
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "No target",
+     "right": "Path not checked"
+    },
+    "short": {
+     "left": "No target",
+     "right": "Path not checked"
+    }
+   }
+  },
+  {
+   "id": "NO-TARGET",
+   "family": "Target",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "white",
+   "trace_only": false,
+   "order": 19,
+   "left": {
+    "long": "No target",
+    "short": "No target"
+   },
+   "right": {
+    "long": "Path not checked",
+    "short": "Path not checked"
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "No target",
+     "right": "Path not checked"
+    },
+    "short": {
+     "left": "No target",
+     "right": "Path not checked"
+    }
+   }
+  },
+  {
+   "id": "D1",
+   "family": "Flow",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 20,
+   "left": {
+    "long": "Shorts piling in",
+    "short": "Longs piling in"
+   },
+   "right": {
+    "long": "{usd} in 4h",
+    "short": "{usd} in 4h"
+   },
+   "example": {
+    "long": {
+     "usd": "+$1.9M"
+    },
+    "short": {
+     "usd": "+$1.9M"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Shorts piling in",
+     "right": "+$1.9M in 4h"
+    },
+    "short": {
+     "left": "Longs piling in",
+     "right": "+$1.9M in 4h"
+    }
+   }
+  },
+  {
+   "id": "D1",
+   "family": "Flow",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 21,
+   "left": {
+    "long": "Shorts piling in",
+    "short": "Longs piling in"
+   },
+   "right": {
+    "long": "{usd} in 24h",
+    "short": "{usd} in 24h"
+   },
+   "example": {
+    "long": {
+     "usd": "+$4.2M"
+    },
+    "short": {
+     "usd": "+$4.2M"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Shorts piling in",
+     "right": "+$4.2M in 24h"
+    },
+    "short": {
+     "left": "Longs piling in",
+     "right": "+$4.2M in 24h"
+    }
+   }
+  },
+  {
+   "id": "D5",
+   "family": "Flow",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 22,
+   "left": {
+    "long": "Sellers stacked above",
+    "short": "Buyers stacked below"
+   },
+   "right": {
+    "long": "{x}× the bids",
+    "short": "{x}× the asks"
+   },
+   "example": {
+    "long": {
+     "x": "2.4"
+    },
+    "short": {
+     "x": "2.4"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Sellers stacked above",
+     "right": "2.4× the bids"
+    },
+    "short": {
+     "left": "Buyers stacked below",
+     "right": "2.4× the asks"
+    }
+   }
+  },
+  {
+   "id": "D9",
+   "family": "Flow",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 23,
+   "left": {
+    "long": "Heavy selling",
+    "short": "Heavy buying"
+   },
+   "right": {
+    "long": "Down {x}× an hour's move",
+    "short": "Up {x}× an hour's move"
+   },
+   "example": {
+    "long": {
+     "x": "1.8"
+    },
+    "short": {
+     "x": "1.8"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Heavy selling",
+     "right": "Down 1.8× an hour's move"
+    },
+    "short": {
+     "left": "Heavy buying",
+     "right": "Up 1.8× an hour's move"
+    }
+   }
+  },
+  {
+   "id": "D9",
+   "family": "Flow",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 24,
+   "left": {
+    "long": "Heavy selling",
+    "short": "Heavy buying"
+   },
+   "right": {
+    "long": "Down {x}× a day's move",
+    "short": "Up {x}× a day's move"
+   },
+   "example": {
+    "long": {
+     "x": "1.6"
+    },
+    "short": {
+     "x": "1.6"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Heavy selling",
+     "right": "Down 1.6× a day's move"
+    },
+    "short": {
+     "left": "Heavy buying",
+     "right": "Up 1.6× a day's move"
+    }
+   }
+  },
+  {
+   "id": "D4",
+   "family": "Flow",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 25,
+   "left": {
+    "long": "Buying into sellers",
+    "short": "Selling into buyers"
+   },
+   "right": {
+    "long": "Net {share} this hour",
+    "short": "Net {share} this hour"
+   },
+   "example": {
+    "long": {
+     "share": "−3.1%"
+    },
+    "short": {
+     "share": "+3.1%"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Buying into sellers",
+     "right": "Net −3.1% this hour"
+    },
+    "short": {
+     "left": "Selling into buyers",
+     "right": "Net +3.1% this hour"
+    }
+   }
+  },
+  {
+   "id": "D4",
+   "family": "Flow",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 26,
+   "left": {
+    "long": "Buying into sellers",
+    "short": "Selling into buyers"
+   },
+   "right": {
+    "long": "Net {share} in 24h",
+    "short": "Net {share} in 24h"
+   },
+   "example": {
+    "long": {
+     "share": "−2.4%"
+    },
+    "short": {
+     "share": "+2.4%"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Buying into sellers",
+     "right": "Net −2.4% in 24h"
+    },
+    "short": {
+     "left": "Selling into buyers",
+     "right": "Net +2.4% in 24h"
+    }
+   }
+  },
+  {
+   "id": "D8",
+   "family": "Flow",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 27,
+   "left": {
+    "long": "Spot and perps selling",
+    "short": "Spot and perps buying"
+   },
+   "right": {
+    "long": "This hour, you buy",
+    "short": "This hour, you sell"
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "Spot and perps selling",
+     "right": "This hour, you buy"
+    },
+    "short": {
+     "left": "Spot and perps buying",
+     "right": "This hour, you sell"
+    }
+   }
+  },
+  {
+   "id": "D8",
+   "family": "Flow",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 28,
+   "left": {
+    "long": "Spot and perps selling",
+    "short": "Spot and perps buying"
+   },
+   "right": {
+    "long": "For 4h, you buy",
+    "short": "For 4h, you sell"
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "Spot and perps selling",
+     "right": "For 4h, you buy"
+    },
+    "short": {
+     "left": "Spot and perps buying",
+     "right": "For 4h, you sell"
+    }
+   }
+  },
+  {
+   "id": "D10",
+   "family": "Flow",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 29,
+   "left": {
+    "long": "Hyperliquid selling",
+    "short": "Hyperliquid buying"
+   },
+   "right": {
+    "long": "Net {share} this hour",
+    "short": "Net {share} this hour"
+   },
+   "example": {
+    "long": {
+     "share": "−2.8%"
+    },
+    "short": {
+     "share": "+2.8%"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Hyperliquid selling",
+     "right": "Net −2.8% this hour"
+    },
+    "short": {
+     "left": "Hyperliquid buying",
+     "right": "Net +2.8% this hour"
+    }
+   }
+  },
+  {
+   "id": "D10",
+   "family": "Flow",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 30,
+   "left": {
+    "long": "Hyperliquid selling",
+    "short": "Hyperliquid buying"
+   },
+   "right": {
+    "long": "Net {share} in 24h",
+    "short": "Net {share} in 24h"
+   },
+   "example": {
+    "long": {
+     "share": "−1.9%"
+    },
+    "short": {
+     "share": "+1.9%"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Hyperliquid selling",
+     "right": "Net −1.9% in 24h"
+    },
+    "short": {
+     "left": "Hyperliquid buying",
+     "right": "Net +1.9% in 24h"
+    }
+   }
+  },
+  {
+   "id": "D11",
+   "family": "Flow",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 31,
+   "left": {
+    "long": "Buyers fading",
+    "short": "Sellers fading"
+   },
+   "right": {
+    "long": "New high, less buying",
+    "short": "New low, less selling"
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "Buyers fading",
+     "right": "New high, less buying"
+    },
+    "short": {
+     "left": "Sellers fading",
+     "right": "New low, less selling"
+    }
+   }
+  },
+  {
+   "id": "G3",
+   "family": "Flow",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 32,
+   "left": {
+    "long": "Rally on leverage",
+    "short": "Drop on leverage"
+   },
+   "right": {
+    "long": "Spot selling this hour",
+    "short": "Spot buying this hour"
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "Rally on leverage",
+     "right": "Spot selling this hour"
+    },
+    "short": {
+     "left": "Drop on leverage",
+     "right": "Spot buying this hour"
+    }
+   }
+  },
+  {
+   "id": "G3",
+   "family": "Flow",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 33,
+   "left": {
+    "long": "Rally on leverage",
+    "short": "Drop on leverage"
+   },
+   "right": {
+    "long": "Spot selling for 4h",
+    "short": "Spot buying for 4h"
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "Rally on leverage",
+     "right": "Spot selling for 4h"
+    },
+    "short": {
+     "left": "Drop on leverage",
+     "right": "Spot buying for 4h"
+    }
+   }
+  },
+  {
+   "id": "G4",
+   "family": "Positioning",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 34,
+   "left": {
+    "long": "Longs crowded",
+    "short": "Shorts crowded"
+   },
+   "right": {
+    "long": "{usd} in 4h, longs pay",
+    "short": "{usd} in 4h, shorts pay"
+   },
+   "example": {
+    "long": {
+     "usd": "+$4.2M"
+    },
+    "short": {
+     "usd": "+$4.2M"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Longs crowded",
+     "right": "+$4.2M in 4h, longs pay"
+    },
+    "short": {
+     "left": "Shorts crowded",
+     "right": "+$4.2M in 4h, shorts pay"
+    }
+   }
+  },
+  {
+   "id": "G4",
+   "family": "Positioning",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 35,
+   "left": {
+    "long": "Longs crowded",
+    "short": "Shorts crowded"
+   },
+   "right": {
+    "long": "{usd} in 24h, longs pay",
+    "short": "{usd} in 24h, shorts pay"
+   },
+   "example": {
+    "long": {
+     "usd": "+$9.8M"
+    },
+    "short": {
+     "usd": "+$9.8M"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Longs crowded",
+     "right": "+$9.8M in 24h, longs pay"
+    },
+    "short": {
+     "left": "Shorts crowded",
+     "right": "+$9.8M in 24h, shorts pay"
+    }
+   }
+  },
+  {
+   "id": "D2",
+   "family": "Positioning",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 36,
+   "left": {
+    "long": "Holding costs funding",
+    "short": "Holding costs funding"
+   },
+   "right": {
+    "long": "{r} R an hour",
+    "short": "{r} R an hour"
+   },
+   "example": {
+    "long": {
+     "r": "0.08"
+    },
+    "short": {
+     "r": "0.08"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Holding costs funding",
+     "right": "0.08 R an hour"
+    },
+    "short": {
+     "left": "Holding costs funding",
+     "right": "0.08 R an hour"
+    }
+   }
+  },
+  {
+   "id": "D2",
+   "family": "Positioning",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 37,
+   "left": {
+    "long": "Holding costs funding",
+    "short": "Holding costs funding"
+   },
+   "right": {
+    "long": "{r} R a day",
+    "short": "{r} R a day"
+   },
+   "example": {
+    "long": {
+     "r": "0.3"
+    },
+    "short": {
+     "r": "0.3"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Holding costs funding",
+     "right": "0.3 R a day"
+    },
+    "short": {
+     "left": "Holding costs funding",
+     "right": "0.3 R a day"
+    }
+   }
+  },
+  {
+   "id": "D6",
+   "family": "Positioning",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 38,
+   "left": {
+    "long": "Longs paying up",
+    "short": "Shorts paying up"
+   },
+   "right": {
+    "long": "Perp {pct}% over spot",
+    "short": "Perp {pct}% under spot"
+   },
+   "example": {
+    "long": {
+     "pct": "0.12"
+    },
+    "short": {
+     "pct": "0.12"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Longs paying up",
+     "right": "Perp 0.12% over spot"
+    },
+    "short": {
+     "left": "Shorts paying up",
+     "right": "Perp 0.12% under spot"
+    }
+   }
+  },
+  {
+   "id": "G2",
+   "family": "Positioning",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 39,
+   "left": {
+    "long": "Rally is shorts leaving",
+    "short": "Drop is longs leaving"
+   },
+   "right": {
+    "long": "{usd} this hour",
+    "short": "{usd} this hour"
+   },
+   "example": {
+    "long": {
+     "usd": "−$2.1M"
+    },
+    "short": {
+     "usd": "−$2.1M"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Rally is shorts leaving",
+     "right": "−$2.1M this hour"
+    },
+    "short": {
+     "left": "Drop is longs leaving",
+     "right": "−$2.1M this hour"
+    }
+   }
+  },
+  {
+   "id": "G2",
+   "family": "Positioning",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 40,
+   "left": {
+    "long": "Rally is shorts leaving",
+    "short": "Drop is longs leaving"
+   },
+   "right": {
+    "long": "{usd} in 24h",
+    "short": "{usd} in 24h"
+   },
+   "example": {
+    "long": {
+     "usd": "−$6.4M"
+    },
+    "short": {
+     "usd": "−$6.4M"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Rally is shorts leaving",
+     "right": "−$6.4M in 24h"
+    },
+    "short": {
+     "left": "Drop is longs leaving",
+     "right": "−$6.4M in 24h"
+    }
+   }
+  },
+  {
+   "id": "G13",
+   "family": "Positioning",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 41,
+   "left": {
+    "long": "Most accounts long",
+    "short": "Most accounts short"
+   },
+   "right": {
+    "long": "Top 10% of 30 days",
+    "short": "Bottom 10% of 30 days"
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "Most accounts long",
+     "right": "Top 10% of 30 days"
+    },
+    "short": {
+     "left": "Most accounts short",
+     "right": "Bottom 10% of 30 days"
+    }
+   }
+  },
+  {
+   "id": "I7",
+   "family": "Volatility",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 42,
+   "left": {
+    "long": "Swings wider than usual",
+    "short": "Swings wider than usual"
+   },
+   "right": {
+    "long": "{x}× a usual hour",
+    "short": "{x}× a usual hour"
+   },
+   "example": {
+    "long": {
+     "x": "1.7"
+    },
+    "short": {
+     "x": "1.7"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Swings wider than usual",
+     "right": "1.7× a usual hour"
+    },
+    "short": {
+     "left": "Swings wider than usual",
+     "right": "1.7× a usual hour"
+    }
+   }
+  },
+  {
+   "id": "I7",
+   "family": "Volatility",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 43,
+   "left": {
+    "long": "Swings wider than usual",
+    "short": "Swings wider than usual"
+   },
+   "right": {
+    "long": "Stop {x}× a day",
+    "short": "Stop {x}× a day"
+   },
+   "example": {
+    "long": {
+     "x": "0.3"
+    },
+    "short": {
+     "x": "0.3"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Swings wider than usual",
+     "right": "Stop 0.3× a day"
+    },
+    "short": {
+     "left": "Swings wider than usual",
+     "right": "Stop 0.3× a day"
+    }
+   }
+  },
+  {
+   "id": "I8",
+   "family": "Volatility",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 44,
+   "left": {
+    "long": "Options see big moves",
+    "short": "Options see big moves"
+   },
+   "right": {
+    "long": "{pct}% {per}",
+    "short": "{pct}% {per}"
+   },
+   "example": {
+    "long": {
+     "pct": "0.6",
+     "per": "an hour"
+    },
+    "short": {
+     "pct": "0.6",
+     "per": "an hour"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Options see big moves",
+     "right": "0.6% an hour"
+    },
+    "short": {
+     "left": "Options see big moves",
+     "right": "0.6% an hour"
+    }
+   }
+  },
+  {
+   "id": "G12",
+   "family": "Volatility",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 45,
+   "left": {
+    "long": "Stop sized for calm",
+    "short": "Stop sized for calm"
+   },
+   "right": {
+    "long": "{x}× a usual hour",
+    "short": "{x}× a usual hour"
+   },
+   "example": {
+    "long": {
+     "x": "0.8"
+    },
+    "short": {
+     "x": "0.8"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Stop sized for calm",
+     "right": "0.8× a usual hour"
+    },
+    "short": {
+     "left": "Stop sized for calm",
+     "right": "0.8× a usual hour"
+    }
+   }
+  },
+  {
+   "id": "D7",
+   "family": "Trend",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 46,
+   "left": {
+    "long": "Against the trend",
+    "short": "Against the trend"
+   },
+   "right": {
+    "long": "Strong 4h downtrend",
+    "short": "Strong 4h uptrend"
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "Against the trend",
+     "right": "Strong 4h downtrend"
+    },
+    "short": {
+     "left": "Against the trend",
+     "right": "Strong 4h uptrend"
+    }
+   }
+  },
+  {
+   "id": "D7",
+   "family": "Trend",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 47,
+   "left": {
+    "long": "Against the trend",
+    "short": "Against the trend"
+   },
+   "right": {
+    "long": "Strong daily downtrend",
+    "short": "Strong daily uptrend"
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "Against the trend",
+     "right": "Strong daily downtrend"
+    },
+    "short": {
+     "left": "Against the trend",
+     "right": "Strong daily uptrend"
+    }
+   }
+  },
+  {
+   "id": "G10",
+   "family": "Trend",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 48,
+   "left": {
+    "long": "BTC against you",
+    "short": "BTC against you"
+   },
+   "right": {
+    "long": "Strong 4h downtrend",
+    "short": "Strong 4h uptrend"
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "BTC against you",
+     "right": "Strong 4h downtrend"
+    },
+    "short": {
+     "left": "BTC against you",
+     "right": "Strong 4h uptrend"
+    }
+   }
+  },
+  {
+   "id": "G10",
+   "family": "Trend",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 49,
+   "left": {
+    "long": "BTC against you",
+    "short": "BTC against you"
+   },
+   "right": {
+    "long": "Strong daily downtrend",
+    "short": "Strong daily uptrend"
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "BTC against you",
+     "right": "Strong daily downtrend"
+    },
+    "short": {
+     "left": "BTC against you",
+     "right": "Strong daily uptrend"
+    }
+   }
+  },
+  {
+   "id": "G5",
+   "family": "Trend",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 50,
+   "left": {
+    "long": "Stretched, no trend",
+    "short": "Stretched, no trend"
+   },
+   "right": {
+    "long": "{x}× a 4h move above",
+    "short": "{x}× a 4h move below"
+   },
+   "example": {
+    "long": {
+     "x": "2.3"
+    },
+    "short": {
+     "x": "2.3"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Stretched, no trend",
+     "right": "2.3× a 4h move above"
+    },
+    "short": {
+     "left": "Stretched, no trend",
+     "right": "2.3× a 4h move below"
+    }
+   }
+  },
+  {
+   "id": "G5",
+   "family": "Trend",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 51,
+   "left": {
+    "long": "Stretched, no trend",
+    "short": "Stretched, no trend"
+   },
+   "right": {
+    "long": "{x}× a day's move above",
+    "short": "{x}× a day's move below"
+   },
+   "example": {
+    "long": {
+     "x": "2.1"
+    },
+    "short": {
+     "x": "2.1"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Stretched, no trend",
+     "right": "2.1× a day's move above"
+    },
+    "short": {
+     "left": "Stretched, no trend",
+     "right": "2.1× a day's move below"
+    }
+   }
+  },
+  {
+   "id": "G14",
+   "family": "Momentum",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 52,
+   "left": {
+    "long": "Bearish divergence",
+    "short": "Bullish divergence"
+   },
+   "right": {
+    "long": "RSI {unit}, high {price}",
+    "short": "RSI {unit}, low {price}"
+   },
+   "example": {
+    "long": {
+     "unit": "4h",
+     "price": "$668.40"
+    },
+    "short": {
+     "unit": "4h",
+     "price": "$655.10"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Bearish divergence",
+     "right": "RSI 4h, high $668.40"
+    },
+    "short": {
+     "left": "Bullish divergence",
+     "right": "RSI 4h, low $655.10"
+    }
+   }
+  },
+  {
+   "id": "G14",
+   "family": "Momentum",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 53,
+   "left": {
+    "long": "Bearish divergence",
+    "short": "Bullish divergence"
+   },
+   "right": {
+    "long": "RSI {unit}, high {price}",
+    "short": "RSI {unit}, low {price}"
+   },
+   "example": {
+    "long": {
+     "unit": "1D",
+     "price": "$673.20"
+    },
+    "short": {
+     "unit": "1D",
+     "price": "$650.80"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Bearish divergence",
+     "right": "RSI 1D, high $673.20"
+    },
+    "short": {
+     "left": "Bullish divergence",
+     "right": "RSI 1D, low $650.80"
+    }
+   }
+  },
+  {
+   "id": "C1",
+   "family": "Momentum",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 54,
+   "left": {
+    "long": "Bullish divergence",
+    "short": "Bearish divergence"
+   },
+   "right": {
+    "long": "RSI {unit}, low {price}",
+    "short": "RSI {unit}, high {price}"
+   },
+   "example": {
+    "long": {
+     "unit": "4h",
+     "price": "$655.10"
+    },
+    "short": {
+     "unit": "4h",
+     "price": "$668.40"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Bullish divergence",
+     "right": "RSI 4h, low $655.10"
+    },
+    "short": {
+     "left": "Bearish divergence",
+     "right": "RSI 4h, high $668.40"
+    }
+   }
+  },
+  {
+   "id": "C1",
+   "family": "Momentum",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 55,
+   "left": {
+    "long": "Bullish divergence",
+    "short": "Bearish divergence"
+   },
+   "right": {
+    "long": "RSI {unit}, low {price}",
+    "short": "RSI {unit}, high {price}"
+   },
+   "example": {
+    "long": {
+     "unit": "1D",
+     "price": "$650.80"
+    },
+    "short": {
+     "unit": "1D",
+     "price": "$673.20"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Bullish divergence",
+     "right": "RSI 1D, low $650.80"
+    },
+    "short": {
+     "left": "Bearish divergence",
+     "right": "RSI 1D, high $673.20"
+    }
+   }
+  },
+  {
+   "id": "D3",
+   "family": "Levels",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 56,
+   "left": {
+    "long": "High just above",
+    "short": "Low just below"
+   },
+   "right": {
+    "long": "{level} {price}",
+    "short": "{level} {price}"
+   },
+   "example": {
+    "long": {
+     "level": "Yesterday's high",
+     "price": "$665.20"
+    },
+    "short": {
+     "level": "Yesterday's low",
+     "price": "$658.90"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "High just above",
+     "right": "Yesterday's high $665.20"
+    },
+    "short": {
+     "left": "Low just below",
+     "right": "Yesterday's low $658.90"
+    }
+   }
+  },
+  {
+   "id": "D3",
+   "family": "Levels",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 57,
+   "left": {
+    "long": "High just above",
+    "short": "Low just below"
+   },
+   "right": {
+    "long": "{level} {price}",
+    "short": "{level} {price}"
+   },
+   "example": {
+    "long": {
+     "level": "Weekly high",
+     "price": "$668.40"
+    },
+    "short": {
+     "level": "Weekly low",
+     "price": "$655.10"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "High just above",
+     "right": "Weekly high $668.40"
+    },
+    "short": {
+     "left": "Low just below",
+     "right": "Weekly low $655.10"
+    }
+   }
+  },
+  {
+   "id": "G6",
+   "family": "Levels",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 58,
+   "left": {
+    "long": "Support just broke",
+    "short": "Resistance just broke"
+   },
+   "right": {
+    "long": "Held under {price}",
+    "short": "Held over {price}"
+   },
+   "example": {
+    "long": {
+     "price": "$658.90"
+    },
+    "short": {
+     "price": "$665.20"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Support just broke",
+     "right": "Held under $658.90"
+    },
+    "short": {
+     "left": "Resistance just broke",
+     "right": "Held over $665.20"
+    }
+   }
+  },
+  {
+   "id": "G6",
+   "family": "Levels",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 59,
+   "left": {
+    "long": "Support just broke",
+    "short": "Resistance just broke"
+   },
+   "right": {
+    "long": "Held under {price}",
+    "short": "Held over {price}"
+   },
+   "example": {
+    "long": {
+     "price": "$641.30"
+    },
+    "short": {
+     "price": "$684.90"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Support just broke",
+     "right": "Held under $641.30"
+    },
+    "short": {
+     "left": "Resistance just broke",
+     "right": "Held over $684.90"
+    }
+   }
+  },
+  {
+   "id": "G11",
+   "family": "Liquidations",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 61,
+   "left": {
+    "long": "Liquidation right behind stop",
+    "short": "Liquidation right behind stop"
+   },
+   "right": {
+    "long": "At {price}",
+    "short": "At {price}"
+   },
+   "example": {
+    "long": {
+     "price": "$654.80"
+    },
+    "short": {
+     "price": "$669.20"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Liquidation right behind stop",
+     "right": "At $654.80"
+    },
+    "short": {
+     "left": "Liquidation right behind stop",
+     "right": "At $669.20"
+    }
+   }
+  },
+  {
+   "id": "G7",
+   "family": "Session",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 62,
+   "left": {
+    "long": "Weekend gap ahead",
+    "short": "Weekend gap ahead"
+   },
+   "right": {
+    "long": "Closes in {h}h",
+    "short": "Closes in {h}h"
+   },
+   "example": {
+    "long": {
+     "h": "30"
+    },
+    "short": {
+     "h": "30"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Weekend gap ahead",
+     "right": "Closes in 30h"
+    },
+    "short": {
+     "left": "Weekend gap ahead",
+     "right": "Closes in 30h"
+    }
+   }
+  },
+  {
+   "id": "G8",
+   "family": "Session",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 63,
+   "left": {
+    "long": "Event inside your hold",
+    "short": "Event inside your hold"
+   },
+   "right": {
+    "long": "{event} in {when}",
+    "short": "{event} in {when}"
+   },
+   "example": {
+    "long": {
+     "event": "CPI",
+     "when": "5h"
+    },
+    "short": {
+     "event": "CPI",
+     "when": "5h"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Event inside your hold",
+     "right": "CPI in 5h"
+    },
+    "short": {
+     "left": "Event inside your hold",
+     "right": "CPI in 5h"
+    }
+   }
+  },
+  {
+   "id": "G8",
+   "family": "Session",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "trace",
+   "trace_only": true,
+   "order": 64,
+   "left": {
+    "long": "Event inside your hold",
+    "short": "Event inside your hold"
+   },
+   "right": {
+    "long": "{event} in {when}",
+    "short": "{event} in {when}"
+   },
+   "example": {
+    "long": {
+     "event": "Earnings",
+     "when": "3 days"
+    },
+    "short": {
+     "event": "Earnings",
+     "when": "3 days"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Event inside your hold",
+     "right": "Earnings in 3 days"
+    },
+    "short": {
+     "left": "Event inside your hold",
+     "right": "Earnings in 3 days"
+    }
+   }
+  },
+  {
+   "id": "G9",
+   "family": "Session",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 65,
+   "left": {
+    "long": "Volatile open ahead",
+    "short": "Volatile open ahead"
+   },
+   "right": {
+    "long": "US open in {min} min",
+    "short": "US open in {min} min"
+   },
+   "example": {
+    "long": {
+     "min": "40"
+    },
+    "short": {
+     "min": "40"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Volatile open ahead",
+     "right": "US open in 40 min"
+    },
+    "short": {
+     "left": "Volatile open ahead",
+     "right": "US open in 40 min"
+    }
+   }
+  },
+  {
+   "id": "Y1",
+   "family": "Your day",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 66,
+   "left": {
+    "long": "{nth} order today",
+    "short": "{nth} order today"
+   },
+   "right": {
+    "long": "{usd} today if stopped",
+    "short": "{usd} today if stopped"
+   },
+   "example": {
+    "long": {
+     "nth": "4th",
+     "usd": "−$13.95"
+    },
+    "short": {
+     "nth": "4th",
+     "usd": "−$13.95"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "4th order today",
+     "right": "−$13.95 today if stopped"
+    },
+    "short": {
+     "left": "4th order today",
+     "right": "−$13.95 today if stopped"
+    }
+   }
+  },
+  {
+   "id": "G1",
+   "family": "Your habits",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 67,
+   "left": {
+    "long": "Target too close",
+    "short": "Target too close"
+   },
+   "right": {
+    "long": "{x}× a day's move",
+    "short": "{x}× a day's move"
+   },
+   "example": {
+    "long": {
+     "x": "0.6"
+    },
+    "short": {
+     "x": "0.6"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Target too close",
+     "right": "0.6× a day's move"
+    },
+    "short": {
+     "left": "Target too close",
+     "right": "0.6× a day's move"
+    }
+   },
+   "right_by": {
+    "market": {
+     "long": "{x}× a day's move",
+     "short": "{x}× a day's move"
+    },
+    "r": {
+     "long": "{r}R on {n} trades",
+     "short": "{r}R on {n} trades"
+    }
+   },
+   "example_by": {
+    "r": {
+     "long": {
+      "r": "−4.5",
+      "n": "8"
+     },
+     "short": {
+      "r": "−4.5",
+      "n": "8"
+     }
+    }
+   },
+   "text_by": {
+    "r": {
+     "long": "−4.5R on 8 trades",
+     "short": "−4.5R on 8 trades"
+    }
+   }
+  },
+  {
+   "id": "UR-1",
+   "family": "Rules",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 68,
+   "left": {
+    "long": "No stop",
+    "short": "No stop"
+   },
+   "right": {
+    "long": "{usd} on {n} trades",
+    "short": "{usd} on {n} trades"
+   },
+   "example": {
+    "long": {
+     "usd": "−$84",
+     "n": "6"
+    },
+    "short": {
+     "usd": "−$84",
+     "n": "6"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "No stop",
+     "right": "−$84 on 6 trades"
+    },
+    "short": {
+     "left": "No stop",
+     "right": "−$84 on 6 trades"
+    }
+   }
+  },
+  {
+   "id": "UR-2",
+   "family": "Rules",
+   "horizons": [
+    "intraday"
+   ],
+   "colour": "red",
+   "trace_only": false,
+   "order": 69,
+   "left": {
+    "long": "Liquidated before stop",
+    "short": "Liquidated before stop"
+   },
+   "right": {
+    "long": "By funding in 24h",
+    "short": "By funding in 24h"
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "Liquidated before stop",
+     "right": "By funding in 24h"
+    },
+    "short": {
+     "left": "Liquidated before stop",
+     "right": "By funding in 24h"
+    }
+   }
+  },
+  {
+   "id": "UR-2",
+   "family": "Rules",
+   "horizons": [
+    "swing"
+   ],
+   "colour": "red",
+   "trace_only": false,
+   "order": 70,
+   "left": {
+    "long": "Liquidated before stop",
+    "short": "Liquidated before stop"
+   },
+   "right": {
+    "long": "By funding in 72h",
+    "short": "By funding in 72h"
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "Liquidated before stop",
+     "right": "By funding in 72h"
+    },
+    "short": {
+     "left": "Liquidated before stop",
+     "right": "By funding in 72h"
+    }
+   }
+  },
+  {
+   "id": "UR-3",
+   "family": "Rules",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 71,
+   "left": {
+    "long": "Adding to a loser",
+    "short": "Adding to a loser"
+   },
+   "right": {
+    "long": "{usd} on {n} adds",
+    "short": "{usd} on {n} adds"
+   },
+   "example": {
+    "long": {
+     "usd": "−$61",
+     "n": "5"
+    },
+    "short": {
+     "usd": "−$61",
+     "n": "5"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Adding to a loser",
+     "right": "−$61 on 5 adds"
+    },
+    "short": {
+     "left": "Adding to a loser",
+     "right": "−$61 on 5 adds"
+    }
+   }
+  },
+  {
+   "id": "UR-4",
+   "family": "Rules",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 72,
+   "left": {
+    "long": "Over your daily limit",
+    "short": "Over your daily limit"
+   },
+   "right": {
+    "long": "{count} of {limit} today",
+    "short": "{count} of {limit} today"
+   },
+   "example": {
+    "long": {
+     "count": "6",
+     "limit": "5"
+    },
+    "short": {
+     "count": "6",
+     "limit": "5"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Over your daily limit",
+     "right": "6 of 5 today"
+    },
+    "short": {
+     "left": "Over your daily limit",
+     "right": "6 of 5 today"
+    }
+   }
+  },
+  {
+   "id": "PROFILE",
+   "family": "Profile",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "amber",
+   "trace_only": false,
+   "order": 73,
+   "left": {
+    "long": "{name}",
+    "short": "{name}"
+   },
+   "right": {
+    "long": "{usd} on {n} trades",
+    "short": "{usd} on {n} trades"
+   },
+   "example": {
+    "long": {
+     "name": "Late-night meme longs",
+     "usd": "−$212",
+     "n": "14"
+    },
+    "short": {
+     "name": "Late-night meme shorts",
+     "usd": "−$212",
+     "n": "14"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Late-night meme longs",
+     "right": "−$212 on 14 trades"
+    },
+    "short": {
+     "left": "Late-night meme shorts",
+     "right": "−$212 on 14 trades"
+    }
+   },
+   "right_by": {
+    "usd": {
+     "long": "{usd} on {n} trades",
+     "short": "{usd} on {n} trades"
+    },
+    "r": {
+     "long": "{r}R on {n} trades",
+     "short": "{r}R on {n} trades"
+    }
+   }
+  },
+  {
+   "id": "NOT-READ",
+   "family": "Checks",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "white",
+   "trace_only": false,
+   "order": 74,
+   "left": {
+    "long": "Not read",
+    "short": "Not read"
+   },
+   "right": {
+    "long": "{series}",
+    "short": "{series}"
+   },
+   "example": {
+    "long": {
+     "series": "Book, spot flow"
+    },
+    "short": {
+     "series": "Book, spot flow"
+    }
+   },
+   "text": {
+    "long": {
+     "left": "Not read",
+     "right": "Book, spot flow"
+    },
+    "short": {
+     "left": "Not read",
+     "right": "Book, spot flow"
+    }
+   }
+  },
+  {
+   "id": "CHECKING",
+   "family": "Checks",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "white",
+   "trace_only": false,
+   "order": 75,
+   "left": {
+    "long": "Checking…",
+    "short": "Checking…"
+   },
+   "right": {
+    "long": "",
+    "short": ""
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "Checking…",
+     "right": ""
+    },
+    "short": {
+     "left": "Checking…",
+     "right": ""
+    }
+   }
+  },
+  {
+   "id": "NOTHING",
+   "family": "Checks",
+   "horizons": [
+    "intraday",
+    "swing"
+   ],
+   "colour": "white",
+   "trace_only": false,
+   "order": 76,
+   "left": {
+    "long": "✓ Nothing flagged",
+    "short": "✓ Nothing flagged"
+   },
+   "right": {
+    "long": "",
+    "short": ""
+   },
+   "example": {
+    "long": {},
+    "short": {}
+   },
+   "text": {
+    "long": {
+     "left": "✓ Nothing flagged",
+     "right": ""
+    },
+    "short": {
+     "left": "✓ Nothing flagged",
+     "right": ""
+    }
+   }
+  }
+ ],
+ "thresholds_packaged": {
+  "I1_ATR_1H@swing": "0.45",
+  "I7_VOLATILITY_X@intraday": "2.0",
+  "I7_VOLATILITY_X@swing": "2.0"
+ },
+ "reads": {
+  "predicted_funding": true,
+  "profiles": true,
+  "hl_flow": true,
+  "ratio": true,
+  "dvol": true
+ }
+}

@@ -205,6 +205,61 @@ def test_checking_ready_held_and_an_answer_for_an_older_revision_dropped(tmp_pat
     srv.server.shutdown()
 
 
+#: -- S8 (design 2.9.0, AD-123, AT-65, AT-66): G14 and G13 are amber rows of the validated form, C1 draws nothing ----------
+
+
+def _momentum(order, m, h, said=None) -> dict:
+    """The selection of G14 and C1 alone (v0006), as the review draws them for `order`."""
+    facts = list(tf.momentum_of(order, m, h).values())
+    return select(facts, tf.V6, side=order["side"], said=said), facts
+
+
+def test_at65_c1_fired_alone_is_recorded_and_the_rows_are_nothing_flagged_alone():
+    """PO-REQ-118: C1 computed and recorded, never drawn until Vincent validates its mock-up (v0006's trace list)."""
+    m = tf.diverging(**{"4h": tf.standing("bullish", "655.10")})
+    got, facts = _momentum(tf.ticket(target=tf.ID_TARGET), m, tf.ID_H)
+    c1 = next(f for f in facts if f["id"] == "C1")
+    assert c1["fired"] and c1["figures"] == {"unit": "4h", "price": "$655.10"}
+    assert got == {"rows": [{"id": cm.NOTHING, "left": "✓ Nothing flagged", "right": "", "colour": "white"}],
+                   "dropped": []}
+
+
+def test_at65_g14_said_today_on_the_same_pivot_is_already_said_a_new_second_pivot_is_shown():
+    """PO-REQ-117: G14's novelty keyed on its unit and second pivot's time."""
+    order = tf.ticket(target=tf.ID_TARGET)
+    first, _f = _momentum(order, tf.diverging(**{"4h": tf.standing("bearish", "668.40")}), tf.ID_H)
+    assert [(r["id"], r["left"], r["right"], r["colour"]) for r in first["rows"]] == [
+        ("G14", "Bearish divergence", "RSI 4h, high $668.40", "amber")]
+    said = [dict(r, side="long") for r in first["rows"]]
+    again, _f = _momentum(order, tf.diverging(**{"4h": tf.standing("bearish", "668.40")}), tf.ID_H, said=said)
+    assert again == {"rows": [], "dropped": [{"id": "G14", "step": "already said"}]}
+    newer = tf.diverging(**{"4h": tf.standing("bearish", "669.90", t=tf.CLOSE - 4 * tf.H)})
+    later, _f = _momentum(order, newer, tf.ID_H, said=said)
+    assert [(r["id"], r["right"]) for r in later["rows"]] == [("G14", "RSI 4h, high $669.90")]
+
+
+def _crowded(**over):
+    """A swing long's world where the accounts are at a 30-day long extreme (G13); `over`, more of the world."""
+    from tests import test_preorder_v0005 as t5
+    m = t5.with_ratio(t5.ratio_doc("2.40"))
+    m.update(over)
+    return m
+
+
+def test_at66_g13_alone_is_an_amber_row_g4_and_g13_draw_g4_and_drop_g13_combined():
+    """PO-REQ-75, PO-REQ-120: G13 shown amber from v0006 (Vincent, 2026-12-22, the standards rule), and dropped under G4,
+    which carries the crowd with money."""
+    order = tf.ticket()
+    alone = select(tf.evaluate(order, _crowded(), tf.account(), tf.SW_H, tf.V6), tf.V6, side="long")
+    g13 = [r for r in alone["rows"] if r["id"] == "G13"]
+    assert g13 == [{"id": "G13", "left": "Most accounts long", "right": "Top 10% of 30 days", "colour": "amber",
+                    "horizon": "swing", "levels": []}]
+    both = _crowded(oi=tf.oi(w24h=("4.0", "9800000")), funding_mean_24h="0.00005")
+    got = select(tf.evaluate(order, both, tf.account(), tf.SW_H, tf.V6), tf.V6, side="long")
+    assert "G4" in [r["id"] for r in got["rows"]] and "G13" not in [r["id"] for r in got["rows"]]
+    assert {"id": "G13", "step": "combined"} in got["dropped"]
+
+
 @pytest.mark.render
 def test_nothing_at_all_when_every_flag_was_already_said_or_the_review_fails(tmp_path, monkeypatch, sdk_types, browser):
     """PO-REQ-05, PO-REQ-111: the route's empty answer (its rows when the facts fired were all already said, S1.3's

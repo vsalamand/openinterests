@@ -26,10 +26,11 @@ CAT = cm.load("v0003")
 READ = {"state": "read", "age_s": 0, "why": None}
 
 
-def state(long="No 4h trend", short="No 4h trend", adx="15", stretch="0.2", name="No trend") -> dict:
-    """A state as the map keeps it: the close `stretch` ATR (of 2) from its EMA 20 at 100."""
+def state(long="No 4h trend", short="No 4h trend", adx="15", stretch="0.2", name="No trend", di=None) -> dict:
+    """A state as the map keeps it: the close `stretch` ATR (of 2) from its EMA 20 at 100; `di`, its +DI and −DI (map
+    version 8)."""
     return {"name": name, "adx": adx, "long": long, "short": short, "close": str(100 + D(stretch) * 2), "ema20": "100",
-            "atr": "2", "stretch_atr": stretch, "why": None}
+            "atr": "2", "stretch_atr": stretch, "di": di, "why": None}
 
 
 def flows(perps=None, spot=None) -> dict:
@@ -96,6 +97,8 @@ def world(**over) -> dict:
          #: their previous sessions far under the price (no node ahead)
          "profiles": {"day": quiet_session(CLOSE // 86_400_000 * 86_400_000 // 1000),
                       "week": quiet_session((CLOSE // 1000 - 345_600) // 604_800 * 604_800 + 345_600)},
+         #: S8 (map version 8): no RSI divergence on any unit
+         "momentum": {"1h": None, "4h": None, "1d": None},
          "inputs": {n: dict(READ) for n in ("Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC",
                                             "Flows", "Open interest", "Premium", "Flow hours", "Profile")}}
     m.update(over)
@@ -342,12 +345,12 @@ ROWS = [(r["id"], h) for r in CAT.rows if r["family"] != "Checks" for h in r["ho
 
 def test_every_row_of_the_packaged_version_has_its_fixture():
     assert sorted(ROWS) == sorted(set(FIXTURES) | set(LIQ))
-    #: EVERY FACT IS v0003'S, S5'S, S6'S OR S7'S, EACH IN THE SERVED VERSION (v0005); NONE BUILT AHEAD (AD-62); I4 IN
-    #: NONE (design 2.8.0: epic-positioning's bins not served)
+    #: EVERY FACT IS v0003'S, S5'S, S6'S, S7'S OR S8'S, EACH IN THE SERVED VERSION (v0006); NONE BUILT AHEAD (AD-62); I4
+    #: IN NONE (design 2.8.0: epic-positioning's bins not served); S8'S G14 AND C1 PROVED BELOW (AT-65)
     from scripts import catalogue_build as cb
     ids = {r["id"] for r in CAT.rows if r["family"] != "Checks"}
     served = {r["id"] for r in cm.load().rows if r["family"] != "Checks"}
-    new = set(cb.S5) | set(cb.S6) | set(cb.S7)
+    new = set(cb.S5) | set(cb.S6) | set(cb.S7) | set(cb.S8)
     assert set(fx.FACTS) == ids | new == served and fx.AHEAD == () and "I4" not in fx.FACTS
 
 
@@ -1034,3 +1037,130 @@ def test_s2_figures_are_written_as_the_rows_write_them():
     assert [fx.usd_change_text(x) for x in ("1900000", "-2100000", "9849999", "-950", "1234567890")] == [
         "+$1.9M", "−$2.1M", "+$9.8M", "−$950", "+$1.2B"]
     assert fx.signed_pct_text(D("-3.1")) == "−3.1%" and fx.signed_pct_text(D("2.4")) == "+2.4%"
+
+
+# -- S8: the RSI divergence, G14 and C1 (design 2.9.0, AD-123, AT-65; PRD 4.6, PO-REQ-114 to PO-REQ-119) ---------------
+#: Vincent, 2026-12-22: « Le rsi divergence est important. Et c'est quelque chose que je regarde pour confirmer un
+#: trade », then « Et la divergence sur les bougies 4h ? »
+
+V6 = cm.load("v0006")
+ID_H, SW_H = (hz.INTRADAY, hz.TARGET_NEAR), (hz.SWING, hz.TARGET_FAR)
+
+
+def standing(side: str, price, *, t: int = CLOSE - 20 * H, ended: bool = False) -> dict:
+    """The map's `momentum` of a unit (`divergence.standing`, cache strings): a `side` divergence whose second pivot is
+    at `price`, opened at `t`."""
+    up = side == "bearish"
+    return {"side": side, "first": {"t": t - 30 * H, "price": str(D(str(price)) - (2 if up else -2)), "rsi": "71.2"},
+            "second": {"t": t, "price": str(price), "rsi": "64.8" if up else "35.2", "index": 180},
+            "ended": ended, "ended_t": t + 5 * H if ended else None, "hidden": None, "candles": 200}
+
+
+def diverging(*, unit: str = "4h", adx: str = "15", di=("20", "20"), **momentum) -> dict:
+    """A quiet market whose map holds `momentum` (by unit, « 1h », « 4h », « 1d »; the rest none), D7's state on `unit`
+    with its ADX and +DI, −DI."""
+    m = world()
+    m["momentum"] = {"1h": None, "4h": None, "1d": None, **momentum}
+    for u in ("4h", "1d"):
+        m["state"][u] = dict(m["state"][u], di=["20", "20"])
+    m["state"][unit] = dict(m["state"][unit], adx=adx, di=list(di))
+    return m
+
+
+def momentum_of(order, m, h) -> dict:
+    return {f["id"]: f for f in fx.evaluate(priced(order), m, account(), h, V6) if f["id"] in ("G14", "C1")}
+
+
+def test_at65_a_long_under_a_standing_bearish_4h_divergence_fires_g14_amber_with_the_catalogue_s_words():
+    got = momentum_of(ticket(target=ID_TARGET), diverging(**{"4h": standing("bearish", "668.40")}), ID_H)
+    g14, c1 = got["G14"], got["C1"]
+    assert g14["fired"] and g14["colour"] == "amber" and not c1["fired"]
+    assert V6.words(V6.row("G14", "intraday"), "long", g14["figures"]) == ("Bearish divergence", "RSI 4h, high $668.40")
+    assert g14["levels"] == [f"rsi_4h@{CLOSE - 20 * H}"] and g14["values"]["said"] == "4h"
+
+
+def test_at65_the_short_s_mirror_under_a_bullish_4h_divergence():
+    got = momentum_of(ticket(side="short", stop="674", target="656"),
+                      diverging(**{"4h": standing("bullish", "655.10")}), ID_H)
+    assert got["G14"]["fired"] and not got["C1"]["fired"]
+    assert V6.words(V6.row("G14", "intraday"), "short", got["G14"]["figures"]) == (
+        "Bullish divergence", "RSI 4h, low $655.10")
+
+
+@pytest.mark.parametrize("adx, di, fires", [("25", ("30", "15"), False), ("24", ("30", "15"), True),
+                                            ("25", ("15", "30"), True)])
+def test_at65_a_strong_trend_against_the_divergence_silences_it_recorded_strong_trend(adx, di, fires):
+    """PO-REQ-116: ADX 14 on D7's unit (4h intraday) as D7 reads it, 25 or more, +DI over −DI against a bearish
+    divergence: silent, recorded « strong trend »; at 24, or with −DI over +DI, it fires."""
+    m = diverging(adx=adx, di=di, **{"4h": standing("bearish", "668.40")})
+    g14 = momentum_of(ticket(target=ID_TARGET), m, ID_H)["G14"]
+    assert g14["read"] and g14["fired"] is fires
+    units = g14["values"]["units"]
+    assert units["4h"]["state"] == ("standing" if fires else "strong trend")
+    assert g14["values"]["silence"] == ([] if fires else ["4h"])
+    #: RECORDED WHOLE (PO-REQ-119): each unit's detection, the trend unit's ADX, +DI and −DI
+    assert units["4h"]["standing"]["second"]["price"] == "668.40" and units["1h"]["standing"] is None
+    assert (g14["values"]["trend_unit"], g14["values"]["adx"], g14["values"]["di_plus"], g14["values"]["di_minus"]) == (
+        "4h", adx, di[0], di[1])
+
+
+def test_at65_a_silenced_higher_unit_leaves_the_word_to_the_lower_one():
+    m = diverging(adx="30", di=("30", "15"), **{"4h": standing("bearish", "668.40"),
+                                                "1h": standing("bullish", "655.10", t=CLOSE - 8 * H)})
+    got = momentum_of(ticket(target=ID_TARGET), m, ID_H)
+    assert got["C1"]["fired"] and got["C1"]["figures"] == {"unit": "1h", "price": "$655.10"}
+    assert not got["G14"]["fired"]
+
+
+def test_at65_swing_a_bullish_1d_and_a_bearish_4h_for_a_long_says_c1_on_the_1d_and_records_the_4h():
+    """PO-REQ-115: the higher unit said whatever the lower's side; C1 fired, never drawn by v0006 (its trace list)."""
+    m = diverging(unit="1d", **{"1d": standing("bullish", "650.80"), "4h": standing("bearish", "668.40")})
+    got = momentum_of(ticket(target=SW_TARGET), m, SW_H)
+    c1, g14 = got["C1"], got["G14"]
+    assert c1["fired"] and not g14["fired"] and c1["values"]["said"] == "1d"
+    assert V6.words(V6.row("C1", "swing"), "long", c1["figures"]) == ("Bullish divergence", "RSI 1D, low $650.80")
+    assert c1["values"]["units"]["4h"]["state"] == "standing" and c1["values"]["units"]["1d"]["state"] == "standing"
+    #: C1 IS RECORDED ONLY at v0006 (PO-REQ-118): its colour « trace », no row drawn
+    assert c1["colour"] == "trace" and "C1" not in [r["id"] for r in select(list(got.values()), V6)["rows"]]
+
+
+def test_at65_an_ended_divergence_says_nothing_and_never_hands_the_word_on():
+    m = diverging(**{"4h": standing("bearish", "668.40", ended=True)})
+    got = momentum_of(ticket(target=ID_TARGET), m, ID_H)
+    assert not got["G14"]["fired"] and not got["C1"]["fired"] and got["G14"]["read"]
+    assert got["G14"]["values"]["units"]["4h"]["state"] == "ended"
+
+
+def test_at65_thirty_daily_candles_swing_the_1d_not_applicable_and_the_tick_not_withheld():
+    """PO-REQ-114: a young market's unit is not applicable, never « Not read »: nothing withholds the tick."""
+    m = diverging(unit="1d", **{"1d": "not applicable"})
+    got = momentum_of(ticket(target=SW_TARGET), m, SW_H)
+    for f in got.values():
+        assert f["applicable"] and f["read"] and not f["fired"] and f["unread"] == []
+        assert f["values"]["units"]["1d"]["state"] == "not applicable"
+    assert [r["id"] for r in select(list(got.values()), V6)["rows"]] == [cm.NOTHING]
+    #: EVERY UNIT TOO YOUNG: the facts are not applicable at all
+    young = diverging(unit="1d", **{"1d": "not applicable", "4h": "not applicable"})
+    assert not any(f["applicable"] for f in momentum_of(ticket(target=SW_TARGET), young, SW_H).values())
+
+
+def test_at65_a_unit_or_d7_s_state_not_read_leaves_the_divergence_unread_as_d7():
+    """PO-REQ-116: D7's state not read under a standing divergence: unread, its series named; the higher unit not
+    read: unread, since it would be said first."""
+    m = diverging(**{"4h": standing("bearish", "668.40")})
+    m["state"]["4h"] = dict(m["state"]["4h"], name=None, adx=None, di=None)
+    g14 = momentum_of(ticket(target=ID_TARGET), m, ID_H)["G14"]
+    assert not g14["read"] and g14["unread"] == ["4h candles"]
+    m = diverging(**{"1h": standing("bearish", "668.40")})
+    m["inputs"]["4h candles"] = {"state": "not_read", "age_s": None, "why": "down"}
+    assert momentum_of(ticket(target=ID_TARGET), m, ID_H)["G14"]["unread"] == ["4h candles"]
+    #: THE LOWER UNIT NOT READ UNDER A STANDING HIGHER ONE: the higher is said
+    m = diverging(**{"4h": standing("bearish", "668.40")})
+    m["inputs"]["Candles"] = {"state": "not_read", "age_s": None, "why": "down"}
+    assert momentum_of(ticket(target=ID_TARGET), m, ID_H)["G14"]["fired"]
+
+
+def test_at65_older_versions_never_run_g14_nor_c1():
+    ids = [f["id"] for f in fx.evaluate(priced(ticket()), diverging(**{"4h": standing("bearish", "668.40")}),
+                                        account(), SW_H, cm.load("v0005"))]
+    assert "G14" not in ids and "C1" not in ids

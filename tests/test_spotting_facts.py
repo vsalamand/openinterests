@@ -114,10 +114,17 @@ def _steady(n=400):
     return [100 + i * 0.05 for i in range(n)]
 
 
-def _merged_from_candles(root, divergent: set):
+def _ended_divergence():
+    """`_bearish_divergence`'s closes, then a rise whose closes pass its second high: the divergence has ended (design
+    2.9.0, AD-123: the first close beyond the second pivot), its last 200 candles read."""
+    c = _bearish_divergence()
+    return (c + [c[-1] + 3 * i for i in range(1, 8)])[-200:]
+
+
+def _merged_from_candles(root, divergent: set, ended: frozenset = frozenset()):
     """Spotting's own row (`merged`: Markets' reading, its facts, the asset page's row) from real candles: the
-    intervals in `divergent` (« 4h », « 1d ») end on a regular bearish divergence, the other 4h and Daily candles have
-    none, the 1h candles are the facts pass tests' own."""
+    intervals in `divergent` (« 4h », « 1d ») end on a regular bearish divergence, those in `ended` on one a close
+    has since passed, the other 4h and Daily candles have none, the 1h candles are the facts pass tests' own."""
     from openinterests.market import candles as cd
     from tests.test_markets_facts import NOW as AT, Reader, perps_rows, spot_rows
 
@@ -125,7 +132,8 @@ def _merged_from_candles(root, divergent: set):
         def __call__(self, coin, interval, start, now, **_k):
             if interval not in ("4h", "1d"):
                 return super().__call__(coin, interval, start, now)
-            closes = _bearish_divergence() if interval in divergent else _steady()
+            closes = (_bearish_divergence() if interval in divergent else _ended_divergence() if interval in ended
+                      else _steady())
             step = cd.INTERVAL_MS[interval]
             last = now // step * step - step
             ks = [{"t": last - (len(closes) - 1 - i) * step, "o": D(str(x)), "h": D(str(x)) + 1, "l": D(str(x)) - 1,
@@ -149,6 +157,23 @@ def test_a_4h_or_daily_regular_divergence_through_the_facts_pass_is_in_a_24h_ale
         assert words.count(market_data.ALERT_DIVERGENCE) == (1 if said else 0), words
     #: THE CLOSED HOUR READS ITS 1H ALONE: neither the 4h nor the Daily
     assert (market_data.ALERT_DIVERGENCE in sf.readings(row, "reclaim")) == (row["rsi_div"]["1h"] != 0)
+
+
+@pytest.mark.parametrize("ended", [frozenset({"4h"}), frozenset({"1d"})])
+def test_at64_an_ended_4h_or_daily_divergence_is_in_no_alert(tmp_path, ended):
+    """Design 2.9.0, AD-123 (AT-64): the end rule lives in the one detection that writes `rsi_div`, so a 4h or Daily
+    divergence a close has passed since its second high is 0 in the row and in no 24-hour alert."""
+    got, row = _merged_from_candles(tmp_path, set(), ended)
+    assert got["rsi_div"]["4h"] == got["rsi_div"]["1D"] == "0"
+    for words in (sf.readings(row, "reclaim", "24h"), sf.readings(row, "funding_flip")):
+        assert market_data.ALERT_DIVERGENCE not in words, words
+
+
+def test_at64_a_closed_hour_alert_never_says_a_4h_divergence():
+    """AT-64: a 1h window reads the 1h alone; a standing 4h divergence says nothing there."""
+    row = {"rsi": {"1h": D("55"), "4h": D("55")}, "rsi_div": {"1h": D("0"), "4h": D("-1"), "1D": D("0")}}
+    assert market_data.ALERT_DIVERGENCE not in market_data.alert_readings(row, "1h")
+    assert market_data.alert_readings(row, "24h").count(market_data.ALERT_DIVERGENCE) == 1
 
 
 def test_a_funding_flip_never_repeats_the_funding_reading():
