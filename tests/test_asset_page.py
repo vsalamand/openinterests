@@ -341,7 +341,8 @@ def test_a_position_its_block_and_a_stop_moved_in_place(tmp_path, sdk_types, bro
     page = s.desk.asset_page("avax")
     panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
     #: NO MARK BESIDE A PRICE THAT HOLDS (Vincent, 2026-11-08: « je ne veux pas la petite checkbox »)
-    assert panel.startswith("Long P&L") and "Entry $10.200 Stop −$50.00 $10.000 Target +$450.00 $12.000 RR 9.0 Size" in panel
+    #: ITS HEAD THE PAIR, THE SIDE AND THE LEVERAGE HELD (framing 106, lot 6)
+    assert panel.startswith("AVAX-USD Long 10× isolated P&L") and "Entry $10.200 Stop −$50.00 $10.000 Target +$450.00 $12.000 RR 9.0 Size" in panel
     assert "Reduce › Close position" in panel and '<button type="button" data-tab="Positions" class="on">' in page
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
