@@ -452,10 +452,13 @@ def size_field(state: dict, fig: dict, d: dict, limit: bool, est: bool = False) 
         attrs = (f' data-spx="{h(format(px.normalize(), "f"))}"' if px else "") + f' data-coin="{h(ui.short(coin))}"'
     mx = (fig.get("risk_max") or "").lstrip("$").replace(",", "")
     off = " disabled" if state.get("visitor") else ""
+    #: A VISITOR'S FIELD EMPTY, NO « 0 » IN IT (framing 106, `signedout-1280`; Vincent, 2026-12-22: « il y a un bug au
+    #: niveau du champs Size non ? »): nothing to type there before Connect
+    hint = "" if off else ' placeholder="0"'
     #: THE SIZE QUOTED, EXACT, KEPT WITH THE VALUE SHOWN until it is edited (Codex adversarial: a value rounded read back as
     #: another size at the first unit switch)
     kept = f' data-q="{h(shown)}" data-qv="{h(shown)}"' if shown else ""
-    field = (f'<input id="oiszi" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Size" '
+    field = (f'<input id="oiszi" inputmode="decimal" autocomplete="off"{hint} aria-label="Size" '
              f'value="{h(shown)}" data-v0="{h(shown)}"{kept} data-max="{h(mx)}" data-u="coin"{attrs}{off}>'
              f'<em class="szv">{h(value)}</em>'
              f'<span class="szus"><button type="button" class="szu2" data-u="coin" aria-pressed="true"{off}>'
@@ -474,9 +477,9 @@ def size_gauge(fig: dict, d: dict, state: dict) -> str:
     `sizing.size_at` unforced, bounded by the margin). Moved, it types the size (`SCRIPT`, `sgSet`): never a bound of its
     own, the quote judges that size as any size typed. ALWAYS THERE, NO ⓘ (framing 88, C17, Vincent 2026-12-08: « Ça, ça
     doit être toujours le même bloc » ; « il y a encore le i à côté de la barre de max size »): without a 100 % served —
-    the free margin unread, a dex whose collateral is not USDC —, drawn at 0 %, disabled; never a 100 % made up."""
-    if state.get("visitor"):
-        return ""
+    the free margin unread, a dex whose collateral is not USDC —, drawn at 0 %, disabled; never a 100 % made up. A
+    VISITOR'S TOO (framing 106, `signedout-1280`; Vincent, 2026-12-22: « je ne vois pas le slider »): no account, no
+    100 %, the same drawing at 0 %."""
     top = fig.get("size_max")
     #: HYPERLIQUID'S FIVE STOPS (framing 106, lot 6, `ticket-review-1280`): 0, 25, 50, 75 and 100 %
     if not top:
@@ -3527,9 +3530,10 @@ FRAME_CSS = """
 .tb.sumr .hr.big{min-height:52px}.tb.sumr .hr.big>b{font-size:var(--oi-fs-lg);font-weight:600}
 .tb .hr i.gap{display:inline-block;width:12px}
 .tb .hr>b.neg{color:var(--oi-down)}
-/* THE TICKET'S ROWS WITHOUT HAIRLINES UNTIL THE FIGURES GROUP; THE LEVERAGE PLAIN TEXT AND ITS CHEVRON; THE SIZE'S BOX
+/* THE TICKET'S ROWS WITHOUT HAIRLINES UNTIL THE FIGURES GROUP, THE SIZE'S BOX KEEPING ITS BOTTOM EDGE (Vincent,
+   2026-12-22: « il y a un bug au niveau du champs Size non ? »); THE LEVERAGE PLAIN TEXT AND ITS CHEVRON; THE SIZE'S BOX
    AND THE PRICES' PILLS RADIUS 8 AND 6; THE GAUGE'S FIGURE TIGHT, « 23% » */
-.tri .v6 .tb.prep:not(.sumr) .hr{border-bottom:0}
+.tri .v6 .tb.prep:not(.sumr) .hr:not(.szr){border-bottom:0}
 .tri .v6 .tb.prep:not(.sumr) .hr:not(.g):has(+.hr.g){border-bottom:1px solid var(--oi-line);padding-bottom:10px}
 .tri .v6 .tb.prep [data-row="lev"] .eb{border:0;background:none;padding:0 2px 0 0;min-height:0;font-weight:500}
 .tri .v6 .tb.prep .hr.szr{border-radius:8px;padding:4px 6px 4px 12px;background:none}
