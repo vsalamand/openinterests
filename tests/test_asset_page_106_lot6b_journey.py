@@ -21,7 +21,8 @@ from decimal import Decimal as D
 import pytest
 
 from tests.test_asset_page import browser  # noqa: F401 — the fixture
-from tests.test_drag_position_stop import (CHART, LINE_Y, PRICE_AT, _candles, _drag, _field, _position, _shown, _y)
+from tests.test_drag_position_stop import (CHART, GRIP, LINE_Y, PRICE_AT, TAGGED, _candles, _drag, _field, _position,
+                                           _shown, _y)
 from tests.test_orders_enable_journey import GO, PLACE, _trading, stack  # noqa: F401 — the fixture
 from tests.test_terminal_manage_journey import _free, _toast
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -240,4 +241,137 @@ def test_escape_takes_the_stop_proposed_away_as_keep(stack, browser):
     assert p.evaluate(BLOCK)["hats"] == [before["hat"]] and not p.evaluate("window.oiProposal")
     p.wait_for_timeout(300)
     assert sent == [] and stack.hl.sent == []
+
+
+# --- review of #1837 (Opus and Fable, head 37361446) ----------------------------------------------------------------------
+
+#: THE ORDER NETWORK'S MARK AS THE PAGE'S STREAM HANDS IT OVER (`ui.LIVE_JS`, « oi-mid »): the price the relay judges a
+#: stop by (`orders/moves.stop_refusal`, `mark`)
+MID = ("px => { const P = document.getElementById('oiprep'); document.dispatchEvent(new CustomEvent('oi-mid',"
+       " {detail: {net: P.dataset.net, mids: {[P.dataset.coin]: px}}})); }")
+#: « MOVE STOP » HELD, AND WHY
+HELD = ("(() => { const m = document.querySelector('#oiprep [data-oi-move]'), w = document.querySelector("
+        "'#oiprep .oiofr .why'); return m ? [m.disabled, w ? w.textContent : null] : null; })()")
+SHEET = "document.documentElement.classList.contains('oisheet')"
+
+
+@STACK
+def test_a_stop_past_the_mark_is_judged_again_as_the_mark_moves_and_opens_no_window_by_any_path(stack, browser):
+    """Review of #1837, findings 1 and 2: « Wrong side of the price » judged against the order network's mark — the
+    relay's price —, again at each mark the stream brings while the proposal is shown; held, neither « Move stop » nor
+    the stop's price button opens the window; the mark back under it, « Move stop » given back."""
+    p, want, _, sent = _offered(stack, browser, 1280)
+    assert want == 10.4 and p.evaluate(HELD) == [False, None]
+    p.evaluate(MID, "10.3")
+    p.wait_for_function(f"(() => {{ const h = {HELD}; return h && h[0]; }})()", timeout=2000)
+    assert p.evaluate(HELD) == [True, "Wrong side of the price"]
+    p.click('#oiprep [data-row="stop"] [data-menu="stop"]')
+    p.wait_for_timeout(700)
+    assert p.query_selector(".pm") is None and p.evaluate("window.oiProposal")
+    p.evaluate(MID, "10.5")
+    p.wait_for_function(f"(() => {{ const h = {HELD}; return h && !h[0]; }})()", timeout=2000)
+    assert p.evaluate(HELD) == [False, None]
+    assert sent == [] and stack.hl.sent == []
+
+
+@STACK
+def test_a_short_s_stop_is_judged_against_the_mark_not_the_last_candle(stack, browser):
+    """Review of #1837, finding 2, a short: its stop (11) dragged down to $10.40 — over the mark $10.30, under the last
+    candle's close ($10.495): « Move stop » offered; the mark up to $10.45, held: « Wrong side of the price »."""
+    from tests.test_drag_position_stop import _candles as candles
+    from tests.test_orders_enable_journey import _head
+    candles(stack)
+    p = _trading(stack, browser, 1280, {"direction": "short", "kind": "market", "stop": "11", "target": "9"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Short", timeout=45000)
+    stack.hl.sent.clear()
+    with stack.desk.trading._lock:
+        stack.desk.trading._given.clear()
+    p = _shown(p)
+    p.evaluate("document.querySelectorAll('.oitoast').forEach(t => t.remove())")
+    assert p.get_attribute("#oiprep", "data-dir") == "short"
+    sent = _spy(p)
+    p.evaluate(MID, "10.3")
+    want = _drag(p, to=_y(p, 10.4))
+    p.wait_for_selector("#oiprep [data-oi-move]", state="visible", timeout=5000)
+    assert want == 10.4 and p.evaluate(HELD) == [False, None]
+    p.evaluate(MID, "10.45")
+    p.wait_for_function(f"(() => {{ const h = {HELD}; return h && h[0]; }})()", timeout=2000)
+    assert p.evaluate(HELD) == [True, "Wrong side of the price"]
+    assert sent == [] and stack.hl.sent == []
+
+
+@STACK
+def test_on_a_phone_the_sheet_closed_by_any_way_takes_the_proposal_away(stack, browser):
+    """Review of #1837, findings 3 and 4, at 400: the block's sheet a dragged stop opened, closed by « Keep », by its
+    scrim, its handle, Escape, the system's back, or once « Move stop »'s window is closed: the sheet shut, the proposal
+    gone — the stop in force tagged again on the chart —, nothing sent."""
+    p = _position(stack, browser, 400)
+    sent = _spy(p)
+
+    def offer():
+        p.evaluate("document.getElementById('oichart').scrollIntoView({block: 'center'})")
+        p.wait_for_function(f"{GRIP} !== null", timeout=3000)
+        _drag(p, to=_y(p, 10.4), touch=True)
+        p.wait_for_selector("#oiprep [data-oi-move]", state="visible", timeout=5000)
+        assert p.evaluate(SHEET)
+        p.wait_for_timeout(500)                                 # the sheet opened takes no press for 400 ms
+
+    for way in ("keep", "scrim", "handle", "escape", "back", "window"):
+        offer()
+        if way == "keep":
+            p.click("#oiprep [data-oi-keep]")
+        elif way == "scrim":
+            p.click(".pscrim", position={"x": 200, "y": 20})
+        elif way == "handle":
+            p.click(".phandle")
+        elif way == "escape":
+            p.keyboard.press("Escape")
+        elif way == "back":
+            p.evaluate("history.back()")
+        else:
+            p.click("#oiprep [data-oi-move]")
+            p.wait_for_selector(".pm .pin", state="visible", timeout=5000)
+            assert p.evaluate(SHEET)                            # the window over the sheet, as served
+            p.wait_for_timeout(650)
+            p.click(".pm .pno")
+        gone = (f"(() => {{ const t = {TAGGED}; return !{SHEET} && !window.oiProposal"
+                " && !document.querySelector('#oiprep [data-oi-move]') && t.indexOf('Proposed') < 0"
+                " && t.indexOf('Stop') >= 0; })()")
+        for _ in range(30):
+            if p.evaluate(gone):
+                break
+            p.wait_for_timeout(100)
+        assert p.evaluate(gone), (way, p.evaluate(SHEET), p.evaluate("!!window.oiProposal"), p.evaluate(TAGGED))
+        p.wait_for_timeout(800)                                 # Keep's and Move stop's own 600 ms
+    assert sent == [] and stack.hl.sent == []
+
+
+@STACK
+def test_keep_double_pressed_never_lands_on_close_position(stack, browser):
+    """Review of #1837, finding 5: « Keep » pressed twice (a double click): the block back, the second press on nothing
+    — never « Close position »'s review under it —, nothing sent."""
+    p, _, before, sent = _offered(stack, browser, 1280)
+    kp = p.locator("#oiprep [data-oi-keep]")
+    box = kp.bounding_box()
+    p.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, click_count=2, delay=40)
+    p.wait_for_function("!window.oiProposal", timeout=3000)
+    p.wait_for_timeout(700)
+    assert p.query_selector(".wz") is None and p.query_selector(".pm") is None
+    assert p.evaluate(BLOCK)["hats"] == [before["hat"]]
+    assert sent == [] and stack.hl.sent == []
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+@STACK
+def test_the_stop_row_s_figures_each_hold_on_one_line(stack, browser, width):
+    """Review of #1837, finding 7 (`position-stop-1280`): the P&L struck and the new one beside the stop's price, each on
+    one line — never « − » alone over « $0.96 » —: the lines its text's own boxes stand on, one for each."""
+    p, _, _, _ = _offered(stack, browser, width)
+    h = p.evaluate("""() => [...document.querySelectorAll('#oiprep [data-row="stop"] .hat')].map(x => {
+      const r = document.createRange(); r.selectNodeContents(x);
+      return [x.textContent, new Set([...r.getClientRects()].map(b => Math.round(b.top))).size]; })""")
+    assert len(h) == 2 and all(n == 1 for _, n in h), h
+    _shot(p, f"position-stop-{width}.png")
 

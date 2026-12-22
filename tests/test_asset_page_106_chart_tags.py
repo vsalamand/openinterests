@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import re
+from decimal import Decimal as D
 
 from openinterests.app import asset_page
 from openinterests.market import chart
@@ -107,6 +108,46 @@ def test_an_order_resting_says_its_risk_and_gain_at_its_size():
     by = _by(p)
     assert by["Stop"]["tag"] == "Stop −$20.00" and by["Target"]["tag"] == "Target +$100.00", by
     assert by["Entry"]["role"] == "placed" and by["Entry"]["tag"] == "" and p["boxlab"] == "RR 5.0"
+
+
+def _tag_pnl(cases):
+    """`oiTagPnl` of the chart's own code, run in node, on each `(qty, at, price, short, abs, key)`."""
+    import shutil
+    import subprocess
+
+    import pytest
+
+    from openinterests.market.chart_tags import TAGS_JS
+    from tests.test_compact_money_boundary import _fn
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not on this machine")
+    src = ";".join(_fn(TAGS_JS, f) for f in re.findall(r"^function (oi\w+)\(", TAGS_JS, re.M))
+    body = ("var out = " + json.dumps(cases) + ".map(function (c) { return oiTagPnl({qty: c[0], at: c[1], short: c[3],"
+            " abs: c[4]}, c[5], c[2]); });")
+    out = subprocess.run([node], input=src + ";" + body + "console.log(JSON.stringify(out))", capture_output=True,
+                         text=True, check=True).stdout
+    return json.loads(out)
+
+
+def test_a_tag_s_cents_are_the_block_s_half_even_ones():
+    """Review of #1837: the block's P&L is the server's (`level_pnl`, `quantize`: half to even), the tag counted again in
+    the browser while a line is dragged: 0.15 × 10.3 = 1.545 is « −$1.54 » in the block, so on the tag — never
+    « −$1.55 »; every case below the server's figure to the cent, as `level_hat` says it."""
+    assert _tag_pnl([[0.15, 20, 9.7, False, False, "Stop"]]) == ["\u2212$1.54"]
+    assert asset_page.level_hat(D("0.15"), D("20"), D("9.7"), short=False).endswith(">\u2212$1.54</em>")
+    cases = [[0.15, 20, 9.7, False, False, "Stop"], [0.15, 20, 30.3, True, False, "Stop"],
+             [0.5, 10.5, 10.53, False, False, "Target"], [0.5, 10.5, 10.51, False, False, "Target"],
+             [1.91, 10.5, 10.4, False, False, "Stop"], [0.05, 44907, 44400, False, False, "Stop"],
+             [0.05, 45143, 46800, False, True, "Target"], [0.05, 45143, 44400, False, True, "Stop"],
+             [3, 1.005, 1.01, False, False, "Target"], [0.25, 100.02, 100, True, False, "Stop"],
+             [12345.6, 0.004282, 0.004301, False, False, "Target"], [0.001, 101234.5, 99999.5, False, False, "Stop"]]
+    want = []
+    for qty, at, px, short, ab, key in cases:
+        x = asset_page.level_pnl(D(str(qty)), D(str(at)), D(str(px)), short=short)
+        neg = key == "Stop" if ab else x < 0
+        want.append(("\u2212" if neg else "+") + f"${abs(x):,}")
+    assert _tag_pnl(cases) == want
 
 
 def test_the_chart_s_library_carries_the_tags_and_no_indicator_value_on_the_axis():

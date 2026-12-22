@@ -29,11 +29,32 @@ var OI_TG = {up: "#3DD68C", down: "#F0616D", text: "#ECEDEF", bg: "#0B0C0E"}, OI
 function oiTagColour(key) { return key === "Target" ? OI_TG.up : key === "Stop" || key === "Liquidation" ? OI_TG.down : OI_TG.text; }
 //: THE P&L AT A PRICE, AS THE TICKET AND THE BLOCK SAY IT (`asset_page.level_pnl`): size × distance from the entry, to
 //: the cent; a ticket's stop a loss and its Target a gain (`abs`), a position's signed. "" without a size
+//: — ITS CENTS THE SERVER'S (review of #1837: `quantize`, half to even; 0.15 × 10.3 = 1.545 is −$1.54 in the block, never
+//: −$1.55 on the tag): each figure read as its decimal text, as Python's `Decimal(str(x))`, counted exactly
+function oiTagDec(x) {
+  var s = String(x), T = BigInt(10);
+  if (/e/i.test(s)) s = Number(x).toFixed(20);
+  var neg = s.charAt(0) === "-", i, w, f;
+  if (neg) s = s.slice(1);
+  i = s.indexOf(".");
+  w = i < 0 ? s : s.slice(0, i);
+  f = i < 0 ? "" : s.slice(i + 1).replace(/0+$/, "");
+  var m = BigInt(w + f || "0");
+  return {m: neg ? -m : m, k: f.length, T: T};
+}
+function oiTagCents(qty, at, price, short) {
+  var q = oiTagDec(qty), a = oiTagDec(at), p = oiTagDec(price), T = q.T, k = Math.max(a.k, p.k);
+  var d = p.m * T ** BigInt(k - p.k) - a.m * T ** BigInt(k - a.k), n = (short ? -d : d) * q.m, K = k + q.k;
+  if (K <= 2) return n * T ** BigInt(2 - K);
+  var dv = T ** BigInt(K - 2), A = n < 0 ? -n : n, Q = A / dv, R2 = (A % dv) * BigInt(2);
+  if (R2 > dv || (R2 === dv && Q % BigInt(2) === BigInt(1))) Q += BigInt(1);
+  return n < 0 ? -Q : Q;
+}
 function oiTagPnl(q, key, price) {
   if (!q || !(q.qty > 0) || !(q.at > 0) || !(price > 0)) return "";
-  var x = (q.short ? -1 : 1) * q.qty * (price - q.at), v = Math.round(Math.abs(x) * 100 + 1e-7) / 100;
-  var neg = q.abs ? key === "Stop" : x < 0 && v > 0;
-  return (neg ? "\u2212" : "+") + "$" + v.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  var c = oiTagCents(q.qty, q.at, price, q.short), v = c < 0 ? -c : c, f = String(v % BigInt(100));
+  var neg = q.abs ? key === "Stop" : c < 0;
+  return (neg ? "\u2212" : "+") + "$" + Number(v / BigInt(100)).toLocaleString("en-US") + "." + (f.length < 2 ? "0" + f : f);
 }
 //: A LINE'S WORD: the server's at the price it drew (its exact figure), else counted again at the price it is moved to
 //: — A LIMIT BEING PREPARED (`follow`): counted from its entry line where it is, while its entry is dragged

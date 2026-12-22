@@ -2744,6 +2744,21 @@ var HOLDGO=0,OF=null;
 //: — nor a tap outside it, which would close it (a phone's double tap): every press of those 600 ms lands on nothing
 window.addEventListener("click",function(e){if(e.isTrusted&&Date.now()<HOLDGO){e.stopPropagation();e.preventDefault();}},true);
 function lastPx(){var c=chartOf(),d=c&&c.oiSeries?c.oiSeries.data():[];return d.length?d[d.length-1].close:null;}
+//: THE PRICE A STOP IS JUDGED BY, THE RELAY'S (review of #1837, finding 2; `orders/moves.stop_refusal`, `mark`): the order
+//: network's mark as the page's stream brings it (`ui.LIVE_JS`, « oi-mid »), else as the header says it read, else the
+//: last candle's close; each mark come judges the proposal shown again
+var MK=null;
+function markPx(){if(MK>0)return MK;var e=document.querySelector(".kmk [data-px]"),
+  v=e&&!e.classList.contains("oi-sk")?parseFloat(e.textContent.replace(/[^0-9.]/g,"")):NaN;return v>0?v:lastPx();}
+document.addEventListener("oi-mid",function(e){var d=e.detail||{},m=d.mids&&d.mids[coin];
+  if(d.net!==P.dataset.net||m==null||!(+m>0))return;MK=+m;judge();});
+//: « WRONG SIDE OF THE PRICE » SAID, « MOVE STOP » HELD: true while the proposal shown is past the mark (a short's under
+//: it, a long's over it); past the entry it stays a stop, a gain locked (its P&L a gain, its RR « — »)
+function judge(){var me=PROP,row=OF&&OF.row;if(!me||!me.block||!row||!row.isConnected)return false;
+  var m=markPx(),bad=m>0&&(P.dataset.dir==="short"?me.v<=m:me.v>=m),w=row.querySelector(".why"),
+    go=row.querySelector("[data-oi-move]");
+  if(bad&&!w){w=document.createElement("div");w.className="why";w.textContent="Wrong side of the price";row.prepend(w);}
+  if(!bad&&w)w.remove();if(go)go.disabled=bad;return bad;}
 function rrOf(en,st,tg){if(!(en>0&&st>0&&tg>0))return "—";var r=en-st,w=tg-en;if(r*w<=0)return "—";
   return (Math.round(w/r*10+1e-9)/10).toFixed(1);}
 function unpaint(){if(!OF)return;var o=OF;OF=null;o.back.forEach(function(x){if(x[0].isConnected)x[0].innerHTML=x[1];});
@@ -2761,15 +2776,19 @@ function paintOffer(){var me=PROP;unpaint();if(!me||!me.block)return;
   var nb=w.querySelector(".eb");if(nb&&nb.firstChild)nb.firstChild.nodeValue=pxw(me.v);
   if(rb&&tb){var en=+P.dataset.entry,tg=+tb.dataset.v,a=rrOf(en,me.was,tg),z=rrOf(en,me.v,tg);
     rb.innerHTML=a===z?z:"<s>"+a+"</s>"+z;}
-  //: A STOP PAST THE PRICE NOW (the relay's own refusal, said before it): judged against the last price; past the entry
-  //: it stays a stop, a gain locked (its P&L a gain, its RR « — »)
-  var m=lastPx(),bad=m>0&&(short?me.v<=m:me.v>=m);
+  //: A STOP PAST THE PRICE NOW (the relay's own refusal, said before it): `judge`
   [].forEach.call(P.querySelectorAll(":scope > .acts, :scope > .row2"),function(x){if(!x.hidden){x.hidden=true;OF.hide.push(x);}});
   var row=document.createElement("div");row.className="row2 oiofr";
-  row.innerHTML=(bad?'<div class="why">Wrong side of the price</div>':"")+'<button type="button" class="go" data-oi-move'+(bad?" disabled":"")
-    +'>Move stop</button><button type="button" class="back" data-oi-keep></button>';
-  row.querySelector("[data-oi-keep]").textContent="Keep "+keep;P.appendChild(row);OF.row=row;P.classList.add("oiof");}
+  row.innerHTML='<button type="button" class="go" data-oi-move>Move stop</button><button type="button" class="back" data-oi-keep></button>';
+  row.querySelector("[data-oi-keep]").textContent="Keep "+keep;P.appendChild(row);OF.row=row;P.classList.add("oiof");judge();}
 function keep(){unpaint();unpropose();}
+//: THE PHONE'S SHEET CLOSED WHILE THE PROPOSAL IS SHOWN — its scrim, its handle, Escape, the system's back (review of
+//: #1837, finding 3: the proposal left on the chart, the stop in force untagged): as « Keep ». Read from outside the
+//: sheet (its class on the page), whose code is unchanged
+var SHWAS=sheetOn();
+if(window.MutationObserver)new MutationObserver(function(){var on=sheetOn(),was=SHWAS;SHWAS=on;
+  if(was&&!on&&PROP&&PROP.block&&!PROP.pending){SHEETBY=false;keep();}})
+  .observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
 //: RELEASED: the proposal drawn on the chart and in the block; on a phone the block's sheet opened over the page (its own
 //: 400 ms guard: the release's tap never presses it)
 function offer(v){if(window.oiFullLeave&&oiFullLeave(function(){offer(v);}))return;
@@ -2779,7 +2798,10 @@ function offer(v){if(window.oiFullLeave&&oiFullLeave(function(){offer(v);}))retu
   if(window.innerWidth<900&&PB&&!sheetOn()){tsheet(true);SHEETBY=true;}}
 document.addEventListener("click",function(e){var m=e.target.closest&&e.target.closest("[data-oi-move],[data-oi-keep],#oiprep.oiof [data-menu=\"stop\"]");
   if(!m||!P.contains(m))return;e.preventDefault();e.stopPropagation();var me=PROP;if(!me||!me.block)return;
-  if(m.hasAttribute("data-oi-keep"))return keep();if(m.disabled)return;
+  //: « KEEP » TAKES NO SECOND PRESS EITHER (finding 5: a double tap's second on « Close position » under it); « MOVE STOP »
+  //: AND THE STOP'S PRICE OPEN THE WINDOW ONLY WHILE THE PROPOSAL IS ON THE RIGHT SIDE OF THE MARK, judged again at the
+  //: press (finding 1)
+  if(m.hasAttribute("data-oi-keep")){HOLDGO=Date.now()+600;return keep();}if(judge())return;
   unpaint();HOLDGO=Date.now()+600;propose("stop",me.v);sheetAfter();},true);
 //: ESCAPE: the top first (a window, a sheet, a menu — build rule 2), then the proposal, as « Keep »
 window.addEventListener("keydown",function(e){if(e.key!=="Escape"||DG||!PROP||!PROP.block)return;
@@ -3660,6 +3682,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
    the new one in its own; « Keep $10.000 » in the text's colour */
 .tb.oiof .hr>b>s{color:var(--oi-sub);font-weight:400}.tb.oiof .hr>b:not(.hwb)>s{margin-right:8px}.tb.oiof .hr b.hwb s em.hat{color:var(--oi-sub);margin:0}
 .tb.oiof [data-row="stop"] b.hwb{flex-wrap:nowrap;gap:8px}
+.tb.oiof [data-row="stop"] .hat{white-space:nowrap}
 .tb.oiof .row2.oiofr .go{border:0;background:var(--oi-up);color:var(--oi-bg)}
 .tb.oiof .row2.oiofr .go:disabled{opacity:.5;cursor:default}
 .tb.oiof .row2.oiofr .back{border:0;min-height:40px;font-weight:500;font-size:var(--oi-fs-md);color:var(--oi-text)}

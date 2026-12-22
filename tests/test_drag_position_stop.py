@@ -323,7 +323,9 @@ def test_refused_a_stop_over_the_price_keeps_the_stop_in_force_said_as_the_windo
     assert want > 10.5 and p.is_disabled(MOVE) and p.inner_text("#oiprep .oiofr .why") == "Wrong side of the price"
     p.wait_for_timeout(450)
     p.click("#oiprep [data-oi-keep]")
-    p.wait_for_function(f"{PROPOSED} === null && {GRIP} !== null", timeout=3000)     # the sheet closed, its handle back
+    #: THE SHEET CLOSED (review of #1837, finding 4: the handle back proved nothing of it), the stop's handle back
+    p.wait_for_function(f"{PROPOSED} === null && !document.documentElement.classList.contains('oisheet')"
+                        f" && {GRIP} !== null", timeout=3000)
     _drag(p, to=_y(p, UNDER_ENTRY), touch=width < 900)
     _window(p)
     p.fill(".pm .pin", _field(want))
