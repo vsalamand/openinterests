@@ -134,8 +134,8 @@ def test_the_block_says_the_funding_per_day_of_an_open_position_and_the_order_s_
     #: AS HYPERLIQUID SAYS IT (Vincent, UX-I2: « un montant rouge ou vert en fonction du signe »): one signed amount
     assert '<b class="neg">−$5.03/day</b>' in row and "R/day" not in row
     assert '<b class="pos">+$5.03/day</b>' in asset_page.funding_row("0.000683", fig, "short")
-    #: WITHOUT THE RATE OR A SIZE, ITS ROW ALL THE SAME, « — » (framing 88, C17: the same lines in every state)
-    dash = '<div class="hr"><span>Funding</span><b class=""><span class="dash">—</span></b></div>'
+    #: WITHOUT THE RATE OR A SIZE, ITS ROW ALL THE SAME, « N/A » in the figures group (framing 88, C17; framing 106, lot 6)
+    dash = '<div class="hr g"><span>Funding</span><b class=""><span class="dash">N/A</span></b></div>'
     assert asset_page.funding_row(None, fig, "long") == dash and asset_page.funding_row("0.0001", {}, "long") == dash
 
 
@@ -193,7 +193,7 @@ def test_the_ticket_s_funding_line_is_kept_when_the_ticket_is_drawn_again_in_pla
     idea = _idea("long", coin="AVAX", id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout",
                  plan={"entry": "10.2", "stop": "10", "target": "12", "r": "2"}, **_living(s))
     s.desk.prepare("AVAX", idea_card.plan_of(idea))
-    row = re.search(r'<div class="hr"><span>Funding</span>.*?</div>', s.desk.asset_page("avax")).group(0)
+    row = re.search(r'<div class="hr g"><span>Funding</span>.*?</div>', s.desk.asset_page("avax")).group(0)
     assert "/day</b>" in row
     assert row in s.desk.asset_view("AVAX")["panel"]
 

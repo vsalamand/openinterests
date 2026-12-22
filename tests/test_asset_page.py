@@ -52,10 +52,12 @@ def test_an_empty_preparation_says_dashes_and_approve_waits(tmp_path, sdk_types)
     #: a Market: no Entry line; the order network's price at once, the desk's own read (Vincent, 2026-11-15)
     #: THE LEVERAGE FIRST, THEN THE SIZE TYPED IN PLACE, STOP, TARGET (framing 88 §6), « LIQ. PRICE » LAST; NO RISK ROW
     #: THE GAUGE UNDER THE SIZE AND FUNDING ALWAYS THERE (framing 88, C17: the same lines in every state)
-    assert ("Long Short Market buy Limit buy Testnet price $10.500 Leverage — Size AVAX USDC 0 % Stop Set › Target Set ›"
+    #: THE KINDS « MARKET » AND « LIMIT » (framing 106, lot 6); THE FIGURES GROUP « N/A » UNTIL VALUED, MARGIN AND FEES
+    assert ("Long Short Market Limit Testnet price $10.500 Leverage — Size AVAX USDC 0 % Stop Set › Target Set ›"
             in t)
     #: « At the stops after » never on the ticket (Vincent, 2026-12-08); one press, closed till set
-    assert "RR — Funding — Liq. price —" in t and "Risk" not in t and "At the stops after" not in t
+    assert ("RR N/A Funding N/A Liq. price N/A Margin N/A Fees 0.045% / 0.015%" in t and "Risk" not in t
+            and "At the stops after" not in t)
     #: « SET A SIZE » WHILE THERE IS NONE, WHATEVER THE ACCOUNT (framing 88, C17)
     assert 'class="go" disabled>Set a size</button>' in panel
 
@@ -65,7 +67,7 @@ def test_a_prepared_trade_shows_its_figures_and_approve_is_open(tmp_path, sdk_ty
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     page = s.desk.asset_page("avax")
     panel = text(page.split('id="oiprep"')[1].split("</div></div></div></div>")[0])
-    assert "Limit buy" in panel and "Entry $10.200" in panel and "Confirm $10.000 Target" in panel
+    assert '"limit" aria-pressed="true">Limit<' in page and "Price $10.200" in panel and "Confirm $10.000 Target" in panel
     assert "Target +$450.00 $12.000" in panel
     assert "Stop −$50.00" in panel and "Size 250 AVAX · $2,550" in panel and "Cancelled if" not in panel
     assert 'data-go="approve" disabled' not in page
@@ -311,8 +313,9 @@ def test_a_limit_on_the_book_its_block_whole_and_cancel_order(tmp_path, sdk_type
     page = s.desk.asset_page("avax")
     panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
     #: NO « at fill » (Vincent, 2026-11-08: « ça ne sert à rien »)
-    assert panel.startswith("Long · Limit Entry $10.200 Stop $10.000 Target $12.000 RR 9.0 "
-                            "Risk $50.00 Size 250 AVAX · $2,550 Leverage 10× isolated "
+    #: ITS HEAD THE PAIR AND « LONG · LIMIT », ITS RISK A LOSS, ITS SIZE AND VALUE SET APART (framing 106, lot 6)
+    assert panel.startswith("AVAX-USD Long · Limit Entry $10.200 Stop $10.000 Target $12.000 RR 9.0 "
+                            "Risk −$50.00 Size 250 AVAX $2,550 Leverage 10× isolated "
                             "Cancel order"), panel
     assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
     assert 'opill">On the book' not in page                       # no word for an order resting (2026-11-21)
@@ -338,7 +341,8 @@ def test_a_position_its_block_and_a_stop_moved_in_place(tmp_path, sdk_types, bro
     page = s.desk.asset_page("avax")
     panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
     #: NO MARK BESIDE A PRICE THAT HOLDS (Vincent, 2026-11-08: « je ne veux pas la petite checkbox »)
-    assert panel.startswith("Long P&L") and "Entry $10.200 Stop −$50.00 $10.000 Target +$450.00 $12.000 RR 9.0 Size" in panel
+    #: ITS HEAD THE PAIR, THE SIDE AND THE LEVERAGE HELD (framing 106, lot 6)
+    assert panel.startswith("AVAX-USD Long 10× isolated P&L") and "Entry $10.200 Stop −$50.00 $10.000 Target +$450.00 $12.000 RR 9.0 Size" in panel
     assert "Reduce › Close position" in panel and '<button type="button" data-tab="Positions" class="on">' in page
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
@@ -389,10 +393,11 @@ def test_a_part_filled_shows_its_position_and_its_rest_on_the_book(tmp_path, sdk
         s.tn.cycle()
     page = s.desk.asset_page("avax")
     block = text(page.split('id="oiprep"')[1].split('<div class="dpos">')[0])
-    assert block.split(">", 1)[1].strip().startswith("Long · partly filled P&L"), block
+    #: ITS HEAD (framing 106, lot 6): the pair, the title, the leverage held
+    assert block.split(">", 1)[1].strip().startswith("AVAX-USD Long · partly filled 10× isolated P&L"), block
     #: 125 held at $10.200, stop $10.000: −$25.00 at the stop, beside it (no Risk row, framing 88); the rest, 125 at
     #: $10.200, $25.00 more if it fills
-    assert "Stop −$25.00 $10.000" in block and "Size 125 of 250 AVAX · $1,275" in block and "Risk $" not in block, block
+    assert "Stop −$25.00 $10.000" in block and "Size 125 of 250 AVAX $1,275" in block and "Risk $" not in block, block
     assert "Order 125 at $10.200 · +$25.00 risk" in block, block
     assert 'data-wz="cancel-rest"' in page
     assert '<button type="button" data-tab="Positions" class="on">' in page
@@ -768,8 +773,10 @@ def test_the_block_says_what_the_exchange_holds_for_each_protection(tmp_path, sd
     st["held"]["block"]["stop_sizes"], st["held"]["block"]["attached_sizes"] = ["100"], []
     st["held"]["block"]["mark"] = "10.5"
     st["pending"] = {"kind": "reduce", "value": "0.5", "refused": None, "estimates": []}
-    #: 125 × (10 − 10.5) = −62.50, ÷ the initial risk 50 = −1.25 → −1.3R (half up, as everywhere)
-    assert "−$62.50 · −1.3R" in text(asset_page.panel(st))
+    #: EVERY STOP FIGURE FROM THE ENTRY, NO « TO THE STOP » (framing 106, round 3): 250 × (10 − 10.2) = −$50.00 struck,
+    #: 125 × (10 − 10.2) = −$25.00 after the reduce
+    t = text(asset_page.panel(st))
+    assert "Stop −$50.00 −$25.00 $10.000" in t and "To the stop" not in t, t
 
 
 def test_the_loss_at_the_stop_is_its_plain_amount_whatever_covers_the_position(tmp_path, sdk_types):
@@ -827,7 +834,7 @@ def test_a_market_has_no_entry_line(tmp_path, sdk_types):
         assert "Entry" not in t and "max $" not in t and "RR 3" in t and "Stop −$" in t and "≤" not in t and "≈" not in t, t
         assert "<span>RR</span>" in html and 'class="oii"' not in html     # no ⓘ in the ticket (framing 88, C17)
     s.desk.prepare("AVAX", {"kind": "limit", "direction": "long", "entry": "10.2", "stop": "10", "target": "12"})
-    assert "Entry $10.200" in text(asset_page.panel(s.desk.asset("AVAX")))
+    assert "Price $10.200" in text(asset_page.panel(s.desk.asset("AVAX")))
 
 
 def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
@@ -857,3 +864,17 @@ def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
     page = s.desk.asset_page("avax")
     assert '<button type="button" data-tab="Positions" class="on">' in page
     assert text(page.split('data-panel="Positions"')[1].split('data-panel="Orders"')[0]).strip()
+
+
+@pytest.mark.parametrize("entry,stop,target,want", [
+    ("10.2", "10", "12", "9.0"), ("10.2", "10.4", "9.2", "5.0"),       # a long, a short
+    ("10.2", "10.2", "12", "—"), ("10.2", "10.5", "12", "—"),          # a long's stop at its entry, then past it
+    ("10.2", "9.9", "9.2", "—"), (None, "10", "12", "—")])             # a short's past it; nothing to measure from
+def test_an_rr_only_while_the_entry_lies_between_the_stop_and_the_target(entry, stop, target, want):
+    """A stop at or past the entry risks nothing any more: a ratio there read « RR 6.6 » on a locked gain (2026-12-22).
+    One rule: the position's block, the proposed levels, the price window (its own test in a browser)."""
+    from openinterests.app import asset_page
+    from openinterests.ideas.strategies import entry_options
+    assert asset_page._rr_text(entry, stop, target) == want
+    levels = [None if x is None else D(x) for x in (entry, stop, target)]
+    assert entry_options._rr(*levels) == (None if want == "—" else want)

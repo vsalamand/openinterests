@@ -25,7 +25,8 @@ from tests.test_ticket_optional_levels import _labels, _ticket
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 #: THE TICKET'S LINES, THE SAME IN EVERY STATE (the Testnet price above them on the two networks' scene)
-LINES = ["Leverage", "Size", "Stop", "Target", "RR", "Funding", "Liq. price"]
+#: THE FIGURES GROUP WITH MARGIN AND FEES (framing 106, lot 6)
+LINES = ["Leverage", "Size", "Stop", "Target", "RR", "Funding", "Liq. price", "Margin", "Fees"]
 
 
 def _gauge(panel: str) -> str:
@@ -58,11 +59,11 @@ def test_no_100_read_the_gauge_drawn_disabled_at_0(tmp_path, monkeypatch, sdk_ty
     _s, panel, st = _ticket(tmp_path, monkeypatch, {"kind": "market"})
     assert not st["figures"].get("size_max")
     g = _gauge(panel)
-    assert 'class="sgz off"' in g and "data-smax" not in g and " disabled" in g and "<b>0</b> %" in g
+    assert 'class="sgz off"' in g and "data-smax" not in g and " disabled" in g and "<b>0</b>%" in g
 
 
 def test_the_ticket_s_lines_are_the_same_in_every_state(tmp_path, monkeypatch, sdk_types):
-    """Blank, a size alone, a stop and a Target with it: the same lines, Funding « — » until a size is read."""
+    """Blank, a size alone, a stop and a Target with it: the same lines, Funding « N/A » until a size is read."""
     got = []
     for i, changes in enumerate(({"kind": "market"}, {"kind": "market", "size": "3"},
                                  {"kind": "market", "size": "3", "stop": "10", "target": "12"})):
@@ -70,7 +71,7 @@ def test_the_ticket_s_lines_are_the_same_in_every_state(tmp_path, monkeypatch, s
         got.append([x for x in _labels(panel) if x != "Testnet price"])
         assert 'class="sgz' in panel
         if i == 0:
-            assert rows(panel)["Funding"] == "—" and rows(panel)["RR"] == "—" and rows(panel)["Liq. price"] == "—"
+            assert rows(panel)["Funding"] == rows(panel)["RR"] == rows(panel)["Liq. price"] == rows(panel)["Margin"] == "N/A"
     assert got == [LINES] * 3, got
 
 
@@ -119,10 +120,11 @@ def test_no_orange_word_in_the_position_each_line_its_plain_value(cover):
     assert (got["Stop"], got["Target"]) == ("−$185.40 $0.080000", "+$185.40 $0.10000"), got
     #: NO RISK ROW: the Stop's P&L says it, as in the ticket (« une chose, un seul endroit »)
     assert "Risk" not in got, got
-    #: A MOVE OF THE STOP REVIEWED: « To the stop » its figure, never « no stop resting »
+    #: A MOVE OF THE STOP REVIEWED: the Stop's P&L from the entry, struck then new (framing 106, round 3: no « To the stop »)
     state["pending"] = {"kind": "stop", "value": "0.085", "refused": None, "estimates": []}
     out, _acts, _last = asset_page._block_position(state)
-    assert 'class="amb"' not in out and "To the stop" in out
+    assert 'class="amb"' not in out and "To the stop" not in out
+    assert '<s><em class="hat neg">−$185.40</em></s><em class="hat neg">−$92.70</em>' in out, out
 
 
 def test_fees_and_funding_unread_say_a_dash_never_unknown():

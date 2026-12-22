@@ -140,6 +140,21 @@ def test_nothing_flagged_and_a_trade_over_two_days_dates_both_times(folder):
     assert '<span class="rv-l"><svg' in block and 'data-id="NOTHING"' in block
 
 
+def test_round_29_the_tick_in_its_recorded_words_and_c1_under_it(folder):
+    """A v0006 press: the tick as it was drawn, « ✓ Nothing against your short », and C1 white under it."""
+    opened, closed = ms(2026, 12, 5, 13, 20, 1), ms(2026, 12, 5, 15, 12)
+    line = {"kind": "drawn", "v": 1, "t_ms": opened - 9_000, "coin": COIN, "catalogue": "v0006",
+            "ticket": {"side": "short"}, "facts": [], "dropped": [],
+            "shown": [{"id": "NOTHING", "left": "✓ Nothing against your short", "right": "", "colour": "white"},
+                      {"id": "C1", "left": "Bearish RSI div 4h", "right": "Higher high $655.76", "colour": "white"}]}
+    record.append(folder, line)
+    t = trip(opened_ms=opened, closed_ms=closed, ended={"kind": "target", "ms": closed},
+             reviews=[{"cloid": "0xd", "at": opened - 1_000, "drawn_t_ms": opened - 9_000}])
+    block = asset_page.review_block(asset_page.closed_review("root", "main", [t], closed))
+    assert text(block) == ["At order | 13:20 UTC", "✓ Nothing against your short",
+                           "Bearish RSI div 4h | Higher high $655.76", "Target hit | 15:12 UTC"]
+
+
 def test_a_press_that_showed_no_row_and_no_tick_shows_neither_here(folder):
     """Review of f73c7d9a, finding 2: a fired fact only repeated by a tile (D2) showed no row and no tick at the press
     (`select`, step 9): the block never says « Nothing flagged » for it."""

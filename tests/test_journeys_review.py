@@ -305,7 +305,7 @@ def test_an_open_position_s_fees_and_funding_stand_apart_beside_its_p_and_l(tmp_
     s.fill_at("10.2")
     panel = s.desk.asset_page("avax").split('id="oiprep"')[1].split('class="bact"')[0]
     labels = re.findall(r'<div class="hr[^"]*"><span>([^<]+)</span>', panel)
-    assert labels[:2] == ["P&amp;L", "Fees · Funding"]
+    assert labels[:3] == ["P&amp;L", "Fees", "Funding"]          # two rows (framing 106, lot 6)
 
 
 def test_a_hip3_position_on_its_asset_page_is_read_on_its_own_dex(monkeypatch):

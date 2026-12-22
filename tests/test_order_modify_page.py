@@ -40,7 +40,7 @@ def test_a_stop_changed_is_followed_until_the_exchange_holds_it_then_the_page_sa
     st = s.desk.modify_status(plan, got["request"])
     assert st["state"] == "done" and st["line"] == "Stop $9.9000 · 166.66 AVAX", st
     block = _block(s)
-    assert "Stop $9.9000" in block and "Size 166.66 AVAX · $1,700" in block and "Risk $50.00" in block, block
+    assert "Stop $9.9000" in block and "Size 166.66 AVAX $1,700" in block and "Risk −$50.00" in block, block
     assert "RR 6.0" in block and "at fill" not in block
     rows = re.findall(r"Limit buy \$10\.200 (\$[\d.]+) \$12\.000 ([\d.]+) AVAX( Cancelled)?", _orders(s))
     assert rows == [("$9.9000", "166.66", ""), ("$10.000", "250", " Cancelled")], _orders(s)
@@ -115,7 +115,7 @@ def test_on_the_page_the_order_s_stop_is_changed_in_its_window_with_its_size_the
     p.wait_for_selector(".oitoast", timeout=20000)
     assert text(p.inner_html(".oitoast")) == "Order updated Stop $9.9000 · 166.66 AVAX", p.inner_html(".oitoast")
     p.wait_for_function("() => /Stop \\$9\\.9000/.test(document.getElementById('oiprep').innerText.replace(/\\s+/g, ' '))")
-    assert "Size 166.66 AVAX · $1,700" in text(p.inner_html("#oiprep"))
+    assert "Size 166.66 AVAX $1,700" in text(p.inner_html("#oiprep"))
     srv.server.shutdown()
 
 

@@ -240,7 +240,7 @@ def test_the_map_keeps_the_class_and_a_stock_s_atr_on_its_session_hours():
     close = utc("2026-12-18T21:00")
     hours = candles(close - 400 * H, 400)
     m = pmap.build("xyz:MSTR", close, {"1h": hours, "4h": [], "1d": [], "events": [], "type": "Stocks"})
-    assert m["v"] == pmap.VERSION == 7 and (m["market_class"], m["market_hours"]) == ("Stocks", ss.US_CASH)
+    assert m["v"] == pmap.VERSION == 8 and (m["market_class"], m["market_hours"]) == ("Stocks", ss.US_CASH)
     assert D(m["atr_1h_us"]) == D(4)
     assert D(m["atr"]["1h"]) < D(4)
     crypto = pmap.build("BTC", close, {"1h": hours, "4h": [], "1d": [], "events": [], "type": "Crypto"})
