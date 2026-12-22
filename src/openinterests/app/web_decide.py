@@ -2792,8 +2792,18 @@ class Desk:
         root = Path(self.service._momentum)
         table, cats, late, read = self._home_table()
         watch = dict(watchlist.load(root), tf=watchlist.period(root))
-        return home_page.part(table, columns.load(root), watch, cats=cats, late=late, read=read,
-                              marks=self._home_marks(root, watch.get("coins") or []))
+        return {**home_page.part(table, columns.load(root), watch, cats=cats, late=late, read=read,
+                                 marks=self._home_marks(root, watch.get("coins") or [])), **self._agent_said(root)}
+
+    def _agent_said(self, root) -> dict:
+        """THE AGENT'S MARKETS, ITS LAST 7 DAYS AND THEIR UNSEEN COUNT (story 8.2, AD-10), as data: nothing for a list it
+        never kept; its log unread, nothing — never the Home's part lost."""
+        from openinterests.app import watchlist
+        try:
+            return watchlist.digest(root, int(self.clock() * 1000))
+        except Exception:                                   # noqa: BLE001 — the watchlist stays, without its digest
+            log.exception("web home agent")
+            return {}
 
     def _home_marks(self, root, coins) -> dict:
         """THE EVENTS ALIVE ON THE ACCOUNT'S WATCHED MARKETS (spotting, story 7.6, AD-21): `live`, `state` and `checked`
@@ -3890,12 +3900,23 @@ class Desk:
                 return 400, {"ok": False, "say": str(exc)}
             except OSError:
                 return _not_saved()
-        coin, on = (body or {}).get("coin"), (body or {}).get("on")
-        if not isinstance(coin, str) or not isinstance(on, bool) or (on and not self.listed(coin)):
+        now_ms = int(self.clock() * 1000)
+        if (body or {}).get("seen") is True and len(body) == 1:
+            #: THE AGENT'S CHANGES SEEN (story 8.2, AW-REQ-43): the digest's opening, the list untouched
+            try:
+                return 200, {"ok": True, **watchlist.seen(root, at_ms=now_ms)}
+            except OSError:
+                return _not_saved()
+        undo, coin, on = (body or {}).get("undo"), (body or {}).get("coin"), (body or {}).get("on")
+        if not isinstance(undo, str) and (not isinstance(coin, str) or not isinstance(on, bool)
+                                          or (on and not self.listed(coin))):
             return 400, {"ok": False, "say": "Unknown market"}
         root = Path(self.service._momentum)
         try:
-            doc = watchlist.star(root, coin, on, base=body.get("v"), at_ms=int(self.clock() * 1000))
+            #: ONE CHANGE UNDONE (AW-REQ-44 to AW-REQ-46), refused on an older version as the star
+            doc = (watchlist.undo(root, undo, base=body.get("v"), at_ms=now_ms, listed=self.listed)
+                   if isinstance(undo, str)
+                   else watchlist.star(root, coin, on, base=body.get("v"), at_ms=now_ms))
         except columns.Stale:
             return 409, {"ok": False, "say": "Not saved", "stale": True, **watchlist.load(root)}
         except (ValueError, TypeError) as exc:

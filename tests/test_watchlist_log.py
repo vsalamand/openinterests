@@ -154,7 +154,8 @@ def test_the_star_goes_through_the_one_write_function(tmp_path, monkeypatch):
 
 def test_no_other_writer_of_the_profile_touches_the_watchlist_s_markets():
     """AW-REQ-01 (AD-8): `watchlist.py` is the only module that writes the profile's `watchlist`; in it, `change` alone
-    writes its markets (`set_tf` keeps the list as kept, its own test in `test_watchlist_90.py`)."""
+    writes its markets (`_beside` keeps the list as kept: the period, tested in `test_watchlist_90.py`, and the digest's
+    opening)."""
     import ast
     writers = []
     for path in (ROOT / "src" / "openinterests").rglob("*.py"):
@@ -165,7 +166,34 @@ def test_no_other_writer_of_the_profile_touches_the_watchlist_s_markets():
     tree = ast.parse((ROOT / "src/openinterests/app/watchlist.py").read_text())
     atomic_in = sorted(f.name for f in ast.walk(tree) if isinstance(f, ast.FunctionDef)
                        for n in ast.walk(f) if isinstance(n, ast.Attribute) and n.attr == "_atomic")
-    assert atomic_in == ["change", "set_tf"]
+    assert atomic_in == ["_beside", "change"]
+
+
+def test_a_change_keeps_what_it_does_not_know_beside_the_list(tmp_path):
+    """Story 8.2 (AD-1): the served write rewrote `watchlist` with its own keys alone; a key of another release, the
+    agent's markets and the digest's opening now survive a star."""
+    p = _kept(tmp_path, ["BTC"], V0)
+    doc = json.loads(p.read_text())
+    pick = {"coin": "ENA", "criterion": "results", "at_ms": 5, "reason": {"net_usd": "1.00", "trades": 1}}
+    doc["watchlist"].update(agent=[pick], seen_ms=7, later="x", tf="4h")
+    p.write_text(json.dumps(doc))
+    assert watchlist.star(tmp_path, "SOL", True, base=V0, at_ms=T1)["coins"] == ["BTC", "SOL", "ENA"]
+    assert json.loads(p.read_text())["watchlist"] == {"coins": ["BTC", "SOL"], "set_at_ms": T1, "tf": "4h",
+                                                      "agent": [pick], "seen_ms": 7, "later": "x"}
+
+
+def test_only_the_agent_s_pass_goes_without_a_base_and_it_gives_the_list_it_read(tmp_path):
+    """Story 8.2 (AW-REQ-13): a user's change without a base stays refused once a list is kept."""
+    from openinterests.app.columns import Stale
+    _kept(tmp_path, ["BTC"], V0)
+    add = [{"coin": "ENA", "change": "add", "criterion": "results", "reason": {}}]
+    with pytest.raises(Stale):
+        watchlist.change(tmp_path, add, by="user", base=None, at_ms=T1)
+    with pytest.raises(ValueError):
+        watchlist.change(tmp_path, add, by="agent", base=None, at_ms=T1)
+    got = watchlist.change(tmp_path, add + [{"coin": "BTC", "change": "remove", "criterion": "results", "reason": {}}],
+                           by="agent", base=None, at_ms=T1, read=watchlist.load(tmp_path))
+    assert got["coins"] == ["BTC", "ENA"] and list(got["agent"]) == ["ENA"]           # a starred one is never removed
 
 
 def test_each_account_s_log_is_in_its_own_folder_only(tmp_path):

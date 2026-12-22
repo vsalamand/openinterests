@@ -175,6 +175,8 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
     #: EACH MARKET WHOSE CLOSE WAS JUDGED, ITS CANDLES AND FUNDING AS READ: its live event (`live.json`, AD-21); a rerun's
     #: markets, judged already, keep the entry written at this close
     read, carried = {}, lv.kept_entries(root, close_ms)
+    #: THE MARKETS WHOSE EVENTS WERE ALL JUDGED AT THIS CLOSE (agent watchlist, AW-REQ-11): the others, unknown
+    judged = lv.kept_judged(root, close_ms) & set(coins)
     for coin in coins:
         #: ITS MARKET KEPT ON THE LINE, NOT SAID (one line a market would fill the journal)
         line["phase"] = f"detection of {len(coins)} markets: {coin}"
@@ -208,7 +210,8 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
         for c in warm:
             if any(int(k["t"]) == c - H for k in candles):
                 _, st = dt.detect(st, coin, candles, daily, funding, c)
-        if dt.funding_mean(funding, close_ms)[0] is None:
+        flip_judged = dt.funding_mean(funding, close_ms)[0] is not None
+        if not flip_judged:
             x.notes.append(f"{coin} funding of the last 24 hours not kept: no flip judged")
         for c in todo:
             if not any(int(k["t"]) == c - H for k in candles):
@@ -226,6 +229,8 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
         states[coin] = st
         if st.get("last_close_ms") == close_ms:
             read[coin] = (candles, funding)
+            if flip_judged:
+                judged.add(coin)
     #: THE COINBASE COLLECTOR'S RUN AFTER THE CLOSE, FOR AN EVENT COIN IT COLLECTS, UNTIL :08 AT MOST
     if any(x.coinbase(e["coin"]) for e in now_events):
         _phase(x, line, "the Coinbase collector's run awaited")
@@ -238,7 +243,8 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
     line["events"] = len(found)
     #: THE LIVE SET OF THIS CLOSE (AD-21): each judged market's latest event alive, ids only; replaced whole
     lv.write(root, close_ms, {**{c: carried[c] for c, got in read.items() if got is None},
-                              **lv.entries(root, close_ms, {c: got for c, got in read.items() if got is not None})})
+                              **lv.entries(root, close_ms, {c: got for c, got in read.items() if got is not None})},
+             judged)
     if x.send is not None:
         #: THIS CLOSE'S EVENTS AS WRITTEN, a rerun's too (its detection finds nothing new): the fates already logged
         #: keep each one from leaving twice
