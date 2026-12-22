@@ -1042,11 +1042,7 @@ def save_view(root, view) -> dict:
 
 
 def save_scope(root, sc, *, at_ms: int) -> dict:
-    """Keep the scope in `profile.json`, beside the columns; refused unread, or built on an older version (`sc["v"]`).
-    A save says what it changes: the types, the filters or the period it does not name stay as kept (an address's period
-    is visited, never kept with a filter)."""
-    if isinstance(sc, dict):
-        sc = {**{k: v for k, v in load(root)["scope"].items() if k not in sc}, **sc}
+    """Keep the scope in `profile.json`, beside the columns; refused unread, or built on an older version (`sc["v"]`)."""
     got = clean_scope({k: v for k, v in (sc or {}).items() if k != "v"} if isinstance(sc, dict) else sc)
     return _write(root, {"scope": got, "scope_set_at_ms": int(at_ms), "scope_floor": True}, version_key="scope_set_at_ms",
                   base=(sc or {}).get("v") if isinstance(sc, dict) else None)
@@ -2043,7 +2039,8 @@ function cflush(){var tried=cp(C.custom),view=C.view,at=C.phone;CB=true;WV=false
     //: page read anew, nothing of the account kept
     if(!j&&document.documentElement.hasAttribute("data-account"))return location.reload();
     if(!j){WV=CB=false;if(CK){CK.phone=has(CK,CK.phone)?CK.phone:0;C=CK;}draw();return connect();}
-    if(j.ok){C.v=j.v;C.views_v=j.views_v;CB=false;if(WV)return cflush();adopt(j);draw();return;}
+    //: WHAT A LATER FAILURE GIVES BACK is what the server just kept, never the setting before it
+    if(j.ok){C.v=j.v;C.views_v=j.views_v;CB=false;if(WV){CK.v=j.v;CK.views_v=j.views_v;CK.custom=cp(j.custom||{});CK.columns=viewCols(CK);return cflush();}adopt(j);draw();return;}
     undone(j,j.stale?K.changed:"Not saved");})
   .catch(function(){undone(null,"Not saved");});}
 function toast(line,again){var o=document.querySelector(".mtoast"),t=document.createElement("div");if(o)o.remove();t.className="mtoast";t.setAttribute("role","status");

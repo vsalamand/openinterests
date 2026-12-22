@@ -237,7 +237,9 @@ function draw(){var ty=S().types||[],h=conds().map(function(c){return '<span cla
 //: APPLIED AT ONCE, KEPT ON THE SERVER, ONE SAVE AT A TIME (independent review of L3): the page shows the last change; one
 //: request in flight, the next sent with the version the previous one returned; refused by a newer setting or failed, what
 //: is kept comes back and it is said, « Try again » asking for the change again, only on the setting it was made on.
-//: ONLY WHAT CHANGED IS SENT (`ch`: tf, types, where): a period or types visited from an address stay the visit's
+//: THE WHOLE SETTING IS SENT: the last one the server confirmed (`KEPT`) with what changed (`ch`: tf, types, where), so that
+//: a period or types visited from an address stay the visit's
+//: ACCEPTED LIMIT: two filter changes in flight, the first failing, « Try again » replays the first alone
 var KEPT=null,WANT=null,BUSY=false,VIS=null;
 function base(){return O.config().base||{};}
 function save(ch){if(!BUSY&&!WANT){KEPT=cp(base());VIS=O.visit();}O.setScope(Object.assign({},base(),ch),null,"types" in ch?null:undefined,"tf" in ch?null:undefined);
@@ -245,7 +247,7 @@ function save(ch){if(!BUSY&&!WANT){KEPT=cp(base());VIS=O.visit();}O.setScope(Obj
 function flush(){var mine=WANT;WANT=null;BUSY=true;
   function back(sc,v){WANT=null;BUSY=false;O.setScope(sc,v,VIS[0],VIS[1]);}
   function failed(){back(KEPT,null);var on=O.config().scope_v;O.toast("Not saved",function(){if(O.config().scope_v!==on)return O.toast(K.changed);save(mine);});}
-  O.post("/api/markets/scope",Object.assign({v:O.config().scope_v},mine)).then(function(r){return r.status===401?null:r.json();})
+  O.post("/api/markets/scope",Object.assign({tf:"24h",types:[],where:[]},KEPT,mine,{v:O.config().scope_v})).then(function(r){return r.status===401?null:r.json();})
   //: A VISITOR'S CHANGE ASKS « CONNECT » (UX-B1 decision 14), the setting kept back; an account whose session ended, the page anew
   .then(function(j){if(!j&&document.documentElement.hasAttribute("data-account"))return location.reload();
     if(!j){back(KEPT,null);return O.connect();}
@@ -257,6 +259,7 @@ function scope(f){var n=cp(S());n.types=n.types||[];n.where=n.where||[];f(n);
 function clear(){scope(function(n){n.types=[];n.where=[cp(D.floor)];});}
 //: A LIST CHANGED, or every list of the theme in « All », in one save; its own filter read among its conditions, and
 //: put back in its place when they are more than a list holds (a former head's filter beside four)
+//: ACCEPTED LIMIT: a funding list with an hourly head filter and four conditions, its head filter edited, is refused
 function lists(f){var c=O.config(),cs=cp(c.columns);cs.forEach(function(s,i){if(!O.real(s)||(c.phone>=0&&i!==c.phone))return;
   s.where=own(s);delete s.filter;f(s,i,cs);
   if(s.where.length>D.max[1]){var j=s.where.findIndex(function(x){return x.metric===s.metric&&(x.window||"")===(s.window||"");});if(j>=0){var g=s.where.splice(j,1)[0];s.filter={op:g.op,v:g.v};}}
