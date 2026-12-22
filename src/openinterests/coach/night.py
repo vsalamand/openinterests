@@ -11,8 +11,9 @@ the next catalogue version (`coach.versions`), and the week's and the month's fi
 
 Hyperliquid is read through `read` only (the insights pass's account reads, the 15-minute candles and the funding of
 the originals replayed), as the background reader « night » within the background's one ceiling, the other background
-readers but those `market.candles.NIGHT_BESIDE` names standing aside while it reads; past its end (`END_S`, short of its
-unit's hour) it reads no more and fails, saying « incomplete » and what it did not read. It places no order, signs
+readers but those `market.candles.NIGHT_BESIDE` names standing aside while it reads; a read it cannot make by its end
+(`END_S`, short of its unit's hour), or that never fits the ceiling, stops it there as a kill (`Incomplete`), and it fails,
+saying « incomplete » and what it did not read. It places no order, signs
 nothing, writes nothing in `trades`, never deletes."""
 from __future__ import annotations
 
@@ -131,14 +132,12 @@ def cost(body: dict) -> int:
 END_S = 50 * 60
 
 
-class Busy(Exception):
-    """A REFUSAL OF THE READS' BUDGET, KNOWN BY ITS NAME (`account.context._busy`, as `orders.budget.Busy`, which no
-    module of coach/ imports): the values it leaves pending, never « failed » — no profile formed from a part."""
-
-
-class Incomplete(Busy):
-    """A read the night does not make (`paced`): past its end, or heavier than the background's ceiling now. Nothing
-    spent, nothing asked."""
+class Incomplete(BaseException):
+    """A READ THE NIGHT DOES NOT MAKE (`paced`): past its end, or heavier than the background's ceiling now. Nothing
+    spent, nothing asked — AND THE NIGHT STOPS THERE, AS A KILL (reviews of #1825: a refusal the insights pass caught
+    wrote a part over the last pass — every R « not read », profiles and G1's set from a part): not an `Exception`, so
+    no `except Exception` of the insights pass, its context or the account's history reads swallows it; nothing more of
+    that account is written, no further account nor person's part is run (`run`)."""
 
 
 def paced(root, net: str, *, clock=time.time, sleep=time.sleep, end_s=None):
@@ -146,29 +145,23 @@ def paced(root, net: str, *, clock=time.time, sleep=time.sleep, end_s=None):
     weight spent before it (`cost`: its weight and the most its answer may add) — the other background readers but
     `market.candles.NIGHT_BESIDE` standing aside while it reads (`NIGHT_RUNNING`). NEVER PAST ITS END (`END_S` from now,
     or `end_s`), NEVER HEAVIER THAN THE CEILING NOW: a read that could not be spent by then, or never fits, raises
-    `Incomplete` at once — a refusal of the budget (`Busy`), its values pending —, unread, and is kept in `read.unread`
-    (`run` says it, `failures` fails on it)."""
+    `Incomplete` at once, unread, and is kept in `read.unread` (`run` stops and says it, `failures` fails on it)."""
     from openinterests.execution import network
     from openinterests.market import candles as cd
     pacer = cd.pacer_for(root, READER, clock=clock, sleep=sleep)
     ask = network.reader(net)
     end = clock() + (END_S if end_s is None else end_s)
     unread: list = []
-    #: ONE READ REFUSED, NONE MORE UNTIL `read.part()` (adversarial review of #1825: the orders refused and the funding
-    #: still read, a pass wrote every R « not read » over the last one's): `run` opens each account's and each person's
-    #: part with it
-    stopped = [False]
 
     def refused(body):
         req = body.get("req") if isinstance(body.get("req"), dict) else {}
         unread.append(f"{body.get('type')} {str(body.get('user') or body.get('coin') or req.get('coin') or '')[:10]}"
                       .strip())
-        stopped[0] = True
         return Incomplete(f"no room before the night's end: {body.get('type')} not read")
 
     def read(body):
         left = end - clock()
-        if left <= 0 or stopped[0]:
+        if left <= 0:
             raise refused(body)
         pacer.within = left
         try:
@@ -177,7 +170,6 @@ def paced(root, net: str, *, clock=time.time, sleep=time.sleep, end_s=None):
             raise refused(body) from None
         return ask(body)
     read.unread = unread
-    read.part = lambda: stopped.__setitem__(0, False)
     return read, lambda: {"weight": pacer.total, "unread": len(unread)}
 
 
@@ -198,13 +190,9 @@ def account_pass(root, net: str, address: str, *, now_ms: int, read, insights_ru
             said["insights"] = f"{type(exc).__name__}: {exc}"[:200]
         rec = insights.record(root, net) or {}
         #: COMPLETE ONLY AS THE RECORD SAYS IT (review of b1193d08): a pass that read part of the account returns too
-        #: AND ITS CONTEXT COMPLETE TOO (adversarial review of #1825): its profiles and G1's rows read whole, else the
-        #: person's part waits — never effects, candidates or a version on a part
         if "insights" not in said:
             status = (rec.get("last") or {}).get("status")
-            ctx = ((rec.get("last") or {}).get("context") or {}).get("status")
-            said["insights"] = "complete" if status == insights.COMPLETE and ctx == insights.COMPLETE else \
-                f"pass {status or 'not recorded'}" if status != insights.COMPLETE else f"pass complete, context {ctx}"
+            said["insights"] = "complete" if status == insights.COMPLETE else f"pass {status or 'not recorded'}"
     folder = account_files.account_root(root, address, net)
     entries = join.read_entries(folder / join.TRADING_FILE)
     #: THE JOURNAL KEEPS 64 ENTRIES (`orders.state.JOURNALED`), THE RECORD'S `joined` EVERY ONE ITS PASSES LOOKED AT
@@ -349,32 +337,29 @@ def run(root, net: str, *, now_ms: int, read, person_path=None, insights_run=Non
     #: THE FILE'S PERSON FIRST, each person's accounts then its own part: a night cut short (its hour, a switch) has
     #: served Vincent's (adversarial review of b1193d08)
     first = (person.read(person_path) or {}).get("person")
-    part = getattr(read, "part", None) or (lambda: None)
-    for name in sorted(by_person, key=lambda n: (n != first, n)):
-        passes = {}
-        for address in by_person[name]:
-            part()
+    try:
+        for name in sorted(by_person, key=lambda n: (n != first, n)):
+            passes = {}
+            for address in by_person[name]:
+                try:
+                    passes[address] = account_pass(root, net, address, now_ms=now_ms, read=read,
+                                                   insights_run=insights_run)
+                    out["accounts"][address] = passes[address]["said"]
+                except Exception as exc:                # noqa: BLE001 — one account never stops the others
+                    out["accounts"][address] = {"failed": f"{type(exc).__name__}: {exc}"[:200]}
+            if not passes:
+                continue
             try:
-                passes[address] = account_pass(root, net, address, now_ms=now_ms, read=read,
-                                               insights_run=insights_run)
-                out["accounts"][address] = passes[address]["said"]
-            except Exception as exc:                    # noqa: BLE001 — one account never stops the others
-                out["accounts"][address] = {"failed": f"{type(exc).__name__}: {exc}"[:200]}
-        if not passes:
-            continue
-        #: AN ACCOUNT OF HIS NOT COMPLETE, NO PERSON'S PART (adversarial review of #1825): no effect, candidate, version
-        #: or week's file from a part — every session waits for the next night
-        waiting = [a for a in by_person[name] if (out["accounts"].get(a) or {}).get("insights") != "complete"]
-        if waiting:
-            out["persons"][name] = {"ended": 0, "running": 0, "waiting": waiting}
-            continue
-        part()
-        try:
-            out["persons"][name] = person_pass(Path(root) / net / person.COACH / name, passes, now_ms=now_ms,
-                                               read=read, readers_of=readers_of, spotting_root=root)
-        except Exception as exc:                        # noqa: BLE001 — one person never stops the others
-            out["persons"][name] = {"failed": f"{type(exc).__name__}: {exc}"[:200]}
-    #: THE READS REFUSED AT ITS END (`paced`), each said once in its order
+                out["persons"][name] = person_pass(Path(root) / net / person.COACH / name, passes, now_ms=now_ms,
+                                                   read=read, readers_of=readers_of, spotting_root=root)
+            except Exception as exc:                    # noqa: BLE001 — one person never stops the others
+                out["persons"][name] = {"failed": f"{type(exc).__name__}: {exc}"[:200]}
+    except Incomplete:
+        #: A READ REFUSED (`paced`): THE NIGHT STOPS THERE, AS A KILL — the account it was reading left as far as its
+        #: pass had written it (S1's record before its reads' end, the context's after; `join.carried` keeps G1's
+        #: rows), no further account, no person's part after it
+        pass
+    #: THE READS REFUSED (`paced`), each said once in its order
     unread = list(dict.fromkeys(getattr(read, "unread", None) or ()))
     if unread:
         out["incomplete"] = unread
