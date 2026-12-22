@@ -214,6 +214,29 @@ def line(v: "dict | None", *, notifications: bool = False) -> str:
     return f'<div class="rkal" role="status">{words}</div>'
 
 
+def notice(v: "dict | None") -> str:
+    """NOTIFICATIONS' ALERT LINE (framing 107, group 3): quiet, the limit named, to Risk; held, since when and why, to
+    nowhere: its page is this one."""
+    from openinterests.spotting import counters as ct
+    if not v or v["state"] not in (ct.QUIET, ct.HELD):
+        return ""
+    if v["state"] == ct.QUIET:
+        return (f'<a class="anote" role="status" href="{RISK}"><b>{ui.h(QUIET.split(" · ")[0])}</b>'
+                f'<i>{ui.h(NAMES.get(v["reached"].get("reached"), LOSS))}</i>{ui.ICON_NEXT}</a>')
+    checked, retrying = HELD_2.split(" · ")
+    return (f'<div class="anote anh" role="status"><b>{ui.h(HELD.format(time=utc(v["since"])))}</b><i>{ui.h(checked)}</i>'
+            f'<i>{ui.h(retrying.capitalize())}</i></div>')
+
+
+def with_notice(html: str, root, address, now_ms: int) -> str:
+    """Notifications with its line under the market banner; a state unread is no line, never a page lost."""
+    try:
+        said = notice(view_of(root, address, now_ms))
+    except Exception:                                   # noqa: BLE001 — as `for_page`
+        said = ""
+    return html.replace('<template id="oipos"', said + '<template id="oipos"', 1) if said else html
+
+
 def with_banner(html: str, ban: str) -> str:
     """The banner under the navigation bar: before the shell's positions sheet, the first thing after it."""
     if not ban:

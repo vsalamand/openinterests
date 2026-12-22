@@ -758,9 +758,9 @@ def test_the_pages_that_sign_run_under_their_policy_and_disable_trading_ends_all
     agent = ST.State(stack.root, B, "testnet").agent()
     r = p.goto(stack.origin + "/portfolio/settings/")
     assert "frame-src 'self' " + stack.signer in r.headers["content-security-policy"]
-    text = p.inner_text(".psets")
-    for row in ("Trading · Enabled until", "Renew", "Disable trading", "Revoke on Hyperliquid ↗", "This browser · Signed in",
-                "Sign out", "Withdraw on Hyperliquid ↗"):
+    text = p.inner_text(".arows")
+    for row in ("Trading", "Enabled until", "Renew", "Disable trading", "Signs you out", "Revoke on Hyperliquid",
+                "Withdraw on Hyperliquid"):
         assert row in text
     assert p.evaluate("window.__csp") == [] and said == []
     if os.environ.get("OI_SHOTS"):

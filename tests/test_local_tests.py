@@ -404,7 +404,7 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
 
 
 @pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
-                                       ("src/openinterests/app/asset_page.py", 108), (DELIVER, 8)])
+                                       ("src/openinterests/app/asset_page.py", 109), (DELIVER, 8)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
     rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
@@ -429,8 +429,9 @@ def test_the_local_selection_stays_targeted(path, most):
     (`tests/test_asset_page_106_ticket_journey.py`), which draw the bar's states by the page's own `asset_page.panel`;
     104 with the ticket filled from a spotting event (story 7.3), its own test (`tests/test_spotting_fill.py`); 107 with
     the app's pages of framing 107: `test_app_shell`, `test_common_style`, `test_portfolio_risk_pages` and
-    `test_trade_journal_page` draw an asset page or use its browser, `test_account_pages_desktop` no longer does; 108
-    with the chart's order tags (framing 106, lot 6b), their own test (`tests/test_asset_page_106_chart_tags.py`)."""
+    `test_trade_journal_page` draw an asset page or use its browser, `test_account_pages_desktop` no longer does;
+    108 with Settings', Notifications' and Search's own journey (framing 107, group 3): `tests/test_account_pages_journey.py`;
+    109 with the chart's order tags (framing 106, lot 6b), their own test (`tests/test_asset_page_106_chart_tags.py`)."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
 

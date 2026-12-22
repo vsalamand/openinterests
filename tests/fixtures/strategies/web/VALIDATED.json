@@ -6,7 +6,7 @@
   "rec-trade-page-conditions": "c714b7f1a4498db6789f864e704fa3b0d7b81ef9fb25948fe178a4a086f5e187",
   "rec-trade-page-thesis-exit": "61df1e81653acb9f9dba6d9eb948867af958d12fefd0801f78e4171b1b85c73a",
   "rec-trade-page-time-exit": "5d94aedd9d25649c5fe861742eaab7ad2ed45c25ec5f378d60250f19c9bf414a",
-  "rec-trade-page": "b61bfef34c52d9a29d765dfd083f3034e7b89f6502ab0cafc057844f66427ec2"
+  "rec-trade-page": "30f80fbbb61cf22965c6f70f432eced5f19c5974c1ea0fff887482b691f4dd97"
  },
  "validated": {
   "by": "Vincent",
@@ -821,6 +821,17 @@
   ],
   "from": "framing 107-app-pages, mock-ups 60e7c847 and a25f46e2 of openinterests-reviews: top bar, Markets, Home, Risk, Set my risk, Trade journal; the other pages move by the bar and the colours only",
   "head": "4ffe055d6",
+  "status": "validated by Vincent, 2026-12-22"
+ },
+ "redesign-107-profile": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« Ok »",
+  "pages": [
+   "rec-trade-page"
+  ],
+  "from": "framing 107-app-pages, group 3 of openinterests-reviews (2026-12-22): Settings, Notifications, the account menu carried by every page, the signed-out pages",
+  "head": "0ed176aa1",
   "status": "validated by Vincent, 2026-12-22"
  }
 }
