@@ -13,6 +13,7 @@
    "abc": [],
    "bars": [],
    "bg": "#0B0C0E",
+   "boxlab": null,
    "coin": "AVAX",
    "dec": 3,
    "entry": 10.2,
@@ -21,22 +22,25 @@
    "from": 1790899200,
    "held": [
     {
-     "color": "#58a6ff",
+     "color": "#ECEDEF",
      "name": "Entry",
      "price": 10.2,
      "role": "limit",
+     "tag": "",
      "title": "Entry"
     },
     {
      "color": "#F0616D",
      "name": "Stop loss",
      "price": 10.0,
+     "tag": "Stop",
      "title": "Stop"
     },
     {
      "color": "#3DD68C",
      "name": "Target",
      "price": 12.0,
+     "tag": "Target",
      "title": "Target"
     }
    ],
@@ -48,6 +52,7 @@
    "mode": "pre",
    "net": "test",
    "stop": 10.0,
+   "tags": true,
    "target": 12.0,
    "target_kind": "price",
    "tf": "4H",

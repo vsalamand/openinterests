@@ -169,7 +169,7 @@ def test_the_tool_selected_a_press_on_the_real_stop_moves_nothing_and_opens_noth
     _drag(p, to=_y(p, UNDER_ENTRY))
     p.wait_for_timeout(800)
     assert p.query_selector(".pm") is None
-    assert p.evaluate(IN_FORCE) == 10 and p.evaluate(PROPOSED) is None and "Stop loss" in p.evaluate(NAMES)
+    assert p.evaluate(IN_FORCE) == 10 and p.evaluate(PROPOSED) is None and "Stop" in p.evaluate(NAMES)
     assert not _offered(p)
     _shot(p, "tool-position-1440.png")
     rev = _draft(stack)
@@ -184,7 +184,7 @@ def test_the_tool_selected_a_press_on_the_real_stop_moves_nothing_and_opens_noth
     #: UNSELECTED (Escape), THE REAL STOP IS ITS OWN AGAIN, its colour back
     p.keyboard.press("Escape")
     p.wait_for_function(f"!{TOOL}.sel")
-    assert p.evaluate("document.getElementById('oichart').oiChart.oiHeld.Stop.options().color") == "#F0616D"
+    assert p.evaluate("document.getElementById('oichart').oiChart.oiHeld.Stop.options().color") == "#F0616D"   # lot 6b: the page's red
 
 
 @signed_scene

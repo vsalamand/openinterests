@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "d6ad3486c800e5e339980946e466adb60904ac296321f04d3cbc1186b6ea0749",
-  "asset-empty": "d6ad3486c800e5e339980946e466adb60904ac296321f04d3cbc1186b6ea0749",
-  "asset-history": "87737a3c19dccc37348f8f9e06f8d1ae5f4074882938befeb2b7f510a77513fe",
-  "asset-order-on-the-book": "c457aac397d17fd9234c27aaefe1f70f08221e6ea05b94d1c170f9bba0553dba",
-  "asset-position": "e614d1ef41503047fc8e0209d539ef13b9458e39a226ac40645286cde99ae69d",
-  "asset-prepared": "d6ad3486c800e5e339980946e466adb60904ac296321f04d3cbc1186b6ea0749",
-  "asset-signal-ready": "9aa8fe26e59140c28472455dc66ef451d9ae99a671811ece32a93e16a67514b4",
-  "asset-signal-watching": "79b07a5b7c5696441d153af1ca482c53f44fc627dda4687bc7b138f85237d5cb"
+  "asset-confirm": "a81e442aa7254fddb88d94500eeef9b76d9d2c32eb5a3f2a67ac57bea129e90e",
+  "asset-empty": "a81e442aa7254fddb88d94500eeef9b76d9d2c32eb5a3f2a67ac57bea129e90e",
+  "asset-history": "f0e51a61eb3c0e4d476cb024c285a8e661bb36770b1c58f7213acdf525c2455c",
+  "asset-order-on-the-book": "fa584e2d61cb7f7e5f94e33e82b9a952617ccc4aa548d04dba16c9efed545527",
+  "asset-position": "144c9c50c86541c699c7dcfa36357bdb3b63c13dfc93b367809ca6365e3765cd",
+  "asset-prepared": "a81e442aa7254fddb88d94500eeef9b76d9d2c32eb5a3f2a67ac57bea129e90e",
+  "asset-signal-ready": "7fe54072dd3ddae3052569d990171b58acc610c2cc9a680446a02060b1870b34",
+  "asset-signal-watching": "4e42440bdb3e4631145e35e16863ef6c96b49c305a81fe1f17f4438410d0c359"
  },
  "validated": {
   "by": "Vincent",
@@ -1143,6 +1143,24 @@
   ],
   "from": "framing 107-app-pages, mock-ups 60e7c847 and a25f46e2 of openinterests-reviews: top bar, Markets, Home, Risk, Set my risk, Trade journal; the other pages move by the bar and the colours only",
   "head": "4ffe055d6",
+  "status": "validated by Vincent, 2026-12-22"
+ },
+ "asset-page-106-lot6b": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« j'adore, bravo. Je valide ! »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "framing 106 lot 6b, the chart half of the ticket (openinterests-reviews/106-asset-page), PR #1837; shots position-open-1280, position-stop-1280, limit-1280, order-resting-1280, ticket-review-1280",
+  "head": "1d7bdd82bea83418c1b5589e5ddf9029425d787e",
   "status": "validated by Vincent, 2026-12-22"
  }
 }

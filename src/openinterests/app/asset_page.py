@@ -1733,7 +1733,81 @@ def chart_payload(coin: str, state: dict, candles: list, *, now_ms: int, net: st
     elif state.get("on_book"):
         p = dict(p, held=[dict(x, role="placed") if x["title"] == "Entry" else x for x in p["held"]])
     #: THE PLOT ON THE PAGE'S ONE SURFACE (framing 106, DIRECTION §3.1: `bg`, the whole page and the plot)
-    return dict(p, bg=PAGE_BG)
+    return dict(tagged(p, state), bg=PAGE_BG)
+
+
+#: THE ORDER LINES' COLOURS ON THIS PAGE (framing 106, round 3, rule 5: « Red is the stop, Liq. price and down; green the
+#: target and up; white the entry »), the page's palette (`ui.py`'s `--oi-up`, `--oi-down`, `--oi-text`)
+TAG_COLOURS = {"Stop": "#F0616D", "Target": "#3DD68C", "Liquidation": "#F0616D", "Entry": "#ECEDEF", "Limit": "#ECEDEF"}
+
+
+def _money_pnl(x: D) -> str:
+    """A P&L AS THE TICKET AND THE BLOCK WRITE IT (`level_hat`): « −$25.35 », « +$94.65 »."""
+    return f'{"−" if x < 0 else "+"}${abs(x):,}'
+
+
+def _num(text) -> "D | None":
+    """A FIGURE THE PAGE WROTE (« $41,143 », « 0.05 BTC · $2,240 »), read back; None when it holds none."""
+    try:
+        return D(str(text).split()[0].replace("$", "").replace(",", ""))
+    except Exception:                                                                       # noqa: BLE001
+        return None
+
+
+def tagged(p: dict, state: dict) -> dict:
+    """THE CHART'S ORDER LINES AS TRADINGVIEW'S, ON THIS PAGE (framing 106, lot 6b; `position-open-1280`, `limit-1280`,
+    `order-resting-1280`, `ticket-review-1280`; `market.chart_tags`): each line of the order, the position or its Liq.
+    price in its colour, with its tag — « Stop −$25.35 », « Target +$94.65 », « Liq. price »; an entry its price alone —;
+    the P&L the ticket's and the block's own figure (`level_pnl`, size × distance from the entry, no fee), counted again by
+    the chart while a line is dragged (`pnl`); the box's label, « RR 2.2 » while preparing, « Long 0.05 » once held.
+    A preparation's Liq. price, the ticket's estimate, drawn and tagged, never weighed by the frame (`frame`)."""
+    held, out = [dict(x) for x in p.get("held") or ()], {}
+    hd = (state.get("held") or {}).get("held") or {}
+    short = (state.get("trade") or state.get("draft") or {}).get("direction") == "short"
+    if hd.get("entry") and hd.get("size"):
+        #: A POSITION: its P&L signed, from its entry (the block's `level_hat`)
+        qty, at, gain = abs(D(str(hd["size"]))), D(str(hd["entry"])), False
+        out["boxlab"] = f'{"Short" if short else "Long"} {_sized(qty)}'
+        out["quiet"] = True
+    elif state.get("on_book"):
+        #: AN ORDER RESTING: its risk and gain at its size, from its limit (`_block_on_book`)
+        qty, at, gain = _num(state.get("size")), _num((state.get("trade") or {}).get("limit")), True
+        rr = (state.get("trade") or {}).get("rr")
+        out["boxlab"] = f"RR {rr}" if rr and rr != "—" else None
+    else:
+        #: A PREPARATION: the ticket's risk beside its stop, its gain beside its Target (`_stop_risk`, `_target_gain`)
+        fig = state.get("figures") or {}
+        qty, at, gain = (_num(fig.get("qty")) if fig.get("qty") else None), (_num(fig.get("at")) if fig.get("at") else None), True
+        rr = fig.get("rr")
+        out["boxlab"] = f"RR {rr}" if rr and rr != "—" and p.get("target") else None
+        liq = _num(fig.get("liq")) if fig.get("liq") and qty else None
+        if liq and liq > 0:
+            held.append({"price": float(liq), "title": "Liquidation", "name": "Liquidation", "frame": False})
+    sized = bool(qty and qty > 0 and at and at > 0)
+    for x in held:
+        k = x["title"]
+        if k not in TAG_COLOURS or x.get("idea"):
+            continue
+        x["color"] = TAG_COLOURS[k]
+        if k in ("Stop", "Target"):
+            if not sized:
+                x["tag"] = k
+                continue
+            v = level_pnl(qty, at, x["price"], short=short)
+            if gain:
+                v = abs(v) if k == "Target" else -abs(v)
+            x["tag"] = f"{k} {_money_pnl(v)}"
+        else:
+            x["tag"] = "Liq. price" if k == "Liquidation" else ""
+    if sized:
+        out["pnl"] = {"qty": float(qty), "at": float(at), "short": short, "abs": gain,
+                      #: A LIMIT BEING PREPARED, ITS ENTRY DRAGGED: the P&L counted from the entry line where it is
+                      "follow": bool(not hd and not state.get("on_book") and (state.get("draft") or {}).get("kind") == "limit")}
+    #: A POSITION'S BOX TO THE STOP AND THE TARGET IN FORCE (a stop moved since the order, Hyperliquid's read)
+    by = {x["title"]: x["price"] for x in held}
+    if hd and by.get("Stop") and by.get("Target"):
+        out.update(stop=by["Stop"], target=by["Target"])
+    return dict(p, held=held, tags=True, **out)
 
 
 #: THE PAGE'S SURFACE (framing 106, DIRECTION §3.1), its style's `--oi-bg` and its chart's background
@@ -2046,6 +2120,9 @@ function swap(html){var t=document.createElement("div");t.innerHTML=html;var n=t
       P.insertBefore(fr,ed);P.appendChild(tail);kept=true;}
     else{while(fr.firstChild)n.appendChild(fr.firstChild);}}
   if(!kept)P.innerHTML=n.innerHTML;G=P.querySelector(".go");szBack(sk);dock();pbar();if(window.oiRepaint)window.oiRepaint();
+  //: A STOP PROPOSED IN THE BLOCK (lot 6b) SAID AGAIN IN THE BLOCK DRAWN — gone with it when the stop in force moved or
+  //: the position may no longer be moved
+  if(PROP&&PROP.block){OF=null;var sb=stopBtn();if(sb&&mayDrag("stop")&&+sb.dataset.v===PROP.was)paintOffer();else keep();}
   if(ed){place(ed,window.innerWidth<900,null);if(fa)try{fa.focus({preventScroll:true});if(fs&&fs[0]!==null)fa.setSelectionRange(fs[0],fs[1]);}catch(x){}}
   //: A PRICE'S WINDOW OPEN OVER THE BLOCK DRAWN AGAIN: what it acts on read again (`price_window`, `check`)
   if(window.oiPriceWindow)oiPriceWindow.check();
@@ -2060,7 +2137,8 @@ function toBlock(){P.scrollIntoView({block:"start",behavior:window.matchMedia("(
 //: THE CHART STAYS, ITS LINES MOVE (Vincent's test, 2026-11-03: « le chart se recharge alors que c'est le même chart »):
 //: the plan's prices replayed on the chart shown — its candles, its unit, its zoom kept
 function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
-  window.oiReplan({stop:p.stop,target:p.target,entry:p.entry,entry_label:p.entry_label,target_rule:p.target_rule,held:p.held});}
+  window.oiReplan({stop:p.stop,target:p.target,entry:p.entry,entry_label:p.entry_label,target_rule:p.target_rule,held:p.held,
+    pnl:p.pnl,boxlab:p.boxlab,quiet:p.quiet});}
 //: A WHOLE VIEW APPLIED: the panel, the chart's prices, the Orders, Position and History tabs and their counts
 //: THE TRADE THE ADDRESS OPENED, KEPT AFTER AN ACTION TOO (Vincent, 2026-11-13): an action's answer knows no address —
 //: its History is not drawn over the marked one; the view, asked with the address (`kept`), draws it at once
@@ -2589,13 +2667,15 @@ function orderFree(k){var b=rowBtn(k);return !!b&&!b.disabled&&P.matches('.sumr[
   &&!!P.querySelector('[data-go="cancel-order"]')&&idle();}
 function mayDrag(k){return P.dataset.kind==="held"?k==="stop"&&stopFree():orderFree(k);}
 //: A FINGER TAKES IT ON ITS HANDLE, A 44 PX BAND (framing 84, §4.7: « a handle large enough to grab »)
-function grabHeld(c,e){if(PROP)return null;var best=null;
-  Object.keys(RN).forEach(function(k){var l=c.oiHeld[RN[k]],b=rowBtn(k);if(!l||!b||!mayDrag(k))return;
-    var v=+b.dataset.v,ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?null:onLine(c,e,k,ly,5);
+//: — A STOP PROPOSED IN THE BLOCK (framing 106, lot 6b) TAKEN AGAIN ON ITS OWN LINE, the proposal's price its start
+function grabHeld(c,e){if(PROP&&!PROP.block)return null;var best=null;
+  Object.keys(RN).forEach(function(k){var l=PROP?(k==="stop"?c.oiProp:null):c.oiHeld[RN[k]],b=rowBtn(k);if(!l||!b||!mayDrag(k))return;
+    var v=PROP?PROP.v:+b.dataset.v,ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?null:onLine(c,e,k,ly,5);
     if(d!==null&&v>0&&(!best||d<best.d))best={k:"held",key:k,d:d,v0:v,v:v,c:c};});return best;}
 //: ITS HANDLE SHOWN WHILE IT MAY BE TAKEN (`market.chart`, `oigrip`, one per line), placed again whenever that may change
 //: — A PREPARATION'S LINES TOO (2026-12-06: a finger takes a line on its handle, so each line that moves shows one)
-window.oiGrip=function(c,t){var k={Entry:"entry",Stop:"stop",Target:"target"}[t||"Stop"];if(PROP||DG||M||!k)return false;
+window.oiGrip=function(c,t){var k={Entry:"entry",Stop:"stop",Target:"target"}[t||"Stop"];
+  if((PROP&&!(PROP.block&&k==="stop"))||DG||M||!k)return false;
   var T=window.oiToolState&&oiToolState();if(T&&T.sel)return false;
   return prepping()?rowV(k)!==null&&idle():mayDrag(k);};
 function regrip(){var c=chartOf();if(c&&c.oiPlaceNames)requestAnimationFrame(c.oiPlaceNames);if(window.oiToolRefresh)oiToolRefresh();}
@@ -2616,7 +2696,13 @@ if(window.MutationObserver){new MutationObserver(regrip).observe(P,{childList:tr
 //: it —, then pending once confirmed (`armed`: its Confirm pressed, the gesture under way): « Move stop » on a position,
 //: « Modify order » on an order (`oiGestureEnd`'s gesture)
 var PROP=null;
-function unpropose(){PROP=null;if(window.oiPropose)oiPropose(null);}
+//: A PHONE'S SHEET A DRAGGED STOP OPENED (lot 6b, `offer`) CLOSED WITH ITS PROPOSAL, OR ONCE « MOVE STOP »'S WINDOW IS CLOSED
+//: (`sheetAfter`, read from outside the window, whose code is unchanged): the chart seen again, the stop in force or the
+//: one pending on it
+var SHEETBY=false,SHW=0;function unsheet(){clearInterval(SHW);if(SHEETBY){SHEETBY=false;if(sheetOn())tsheet(false);}}
+function sheetAfter(){clearInterval(SHW);if(!SHEETBY)return;SHW=setInterval(function(){var w=window.oiPriceWindow&&oiPriceWindow.current();
+  if(!w&&(!PROP||!PROP.block))unsheet();},200);}
+function unpropose(){PROP=null;if(window.oiPropose)oiPropose(null);unsheet();}
 //: ITS CONDITIONS READ AGAIN AT THE RELEASE (adversarial review of framing 84, finding 4: a view drawn during the drag)
 //: FULLSCREEN LEFT FIRST, ITS WINDOW AND CONFIRM ALWAYS SEEN (review of #1818, `oiFullLeave`)
 function propose(k,v){if(window.oiFullLeave&&oiFullLeave(function(){propose(k,v);}))return;
@@ -2646,6 +2732,81 @@ window.addEventListener("click",function(e){var g=PROP&&e.target.closest&&e.targ
   w=window.oiPriceWindow&&oiPriceWindow.current();if(!g||!w||!w.contains(g))return;var me=PROP;me.armed=true;
   //: FOR THAT PRESS ONLY: a Confirm the signed handler did not take (nothing typed, a gesture under way) arms nothing later
   setTimeout(function(){me.armed=false;},0);},true);
+//: FRAMING 106, LOT 6b — AN OPEN POSITION'S STOP DRAGGED, PROPOSED IN ITS BLOCK (`position-stop-1280`, build rule 6):
+//: released, the block says what the move changes as lot 6's block does for a stop move — the Stop's P&L from the entry
+//: struck then new, its price the one proposed, RR struck then new — and in Reduce's and Close position's place « Move
+//: stop » and « Keep $10.000 ». NOTHING SENT BY EITHER: « Keep » takes the proposal away; « Move stop » opens « Move
+//: stop »'s own window on the price proposed (`propose`), its checks, its Confirm and its one relay call today's
+//: (`ui.SIGNED_JS`, `move_stop`). Its Confirm takes no press for 600 ms (`HOLDGO`): a double press on « Move stop » never
+//: lands on it. The stop in force drawn dotted, its proposal tagged (`chart_tags`). A stop proposed past the price is
+//: said in the block in the relay's words, « Move stop » held
+var HOLDGO=0,OF=null;
+//: — nor a tap outside it, which would close it (a phone's double tap): every press of those 600 ms lands on nothing
+window.addEventListener("click",function(e){if(e.isTrusted&&Date.now()<HOLDGO){e.stopPropagation();e.preventDefault();}},true);
+function lastPx(){var c=chartOf(),d=c&&c.oiSeries?c.oiSeries.data():[];return d.length?d[d.length-1].close:null;}
+//: THE PRICE A STOP IS JUDGED BY, THE RELAY'S (review of #1837, finding 2; `orders/moves.stop_refusal`, `mark`): the order
+//: network's mark as the page's stream brings it (`ui.LIVE_JS`, « oi-mid »), else as the header says it read, else the
+//: last candle's close; each mark come judges the proposal shown again
+var MK=null;
+function markPx(){if(MK>0)return MK;var e=document.querySelector(".kmk [data-px]"),
+  v=e&&!e.classList.contains("oi-sk")?parseFloat(e.textContent.replace(/[^0-9.]/g,"")):NaN;return v>0?v:lastPx();}
+document.addEventListener("oi-mid",function(e){var d=e.detail||{},m=d.mids&&d.mids[coin];
+  if(d.net!==P.dataset.net||m==null||!(+m>0))return;MK=+m;judge();});
+//: « WRONG SIDE OF THE PRICE » SAID, « MOVE STOP » HELD: true while the proposal shown is past the mark (a short's under
+//: it, a long's over it); past the entry it stays a stop, a gain locked (its P&L a gain, its RR « — »)
+function judge(){var me=PROP,row=OF&&OF.row;if(!me||!me.block||!row||!row.isConnected)return false;
+  var m=markPx(),bad=m>0&&(P.dataset.dir==="short"?me.v<=m:me.v>=m),w=row.querySelector(".why"),
+    go=row.querySelector("[data-oi-move]");
+  if(bad&&!w){w=document.createElement("div");w.className="why";w.textContent="Wrong side of the price";row.prepend(w);}
+  if(!bad&&w)w.remove();if(go)go.disabled=bad;return bad;}
+function rrOf(en,st,tg){if(!(en>0&&st>0&&tg>0))return "—";var r=en-st,w=tg-en;if(r*w<=0)return "—";
+  return (Math.round(w/r*10+1e-9)/10).toFixed(1);}
+function unpaint(){if(!OF)return;var o=OF;OF=null;o.back.forEach(function(x){if(x[0].isConnected)x[0].innerHTML=x[1];});
+  o.hide.forEach(function(x){if(x.isConnected)x.hidden=false;});if(o.row&&o.row.isConnected)o.row.remove();
+  P.classList.remove("oiof");}
+function paintOffer(){var me=PROP;unpaint();if(!me||!me.block)return;
+  var r=P.querySelector('[data-row="stop"]'),b=r&&r.querySelector('.eb[data-menu="stop"]'),w=b&&b.closest("b");if(!w)return;
+  var short=P.dataset.dir==="short",q={qty:Math.abs(+P.dataset.size),at:+P.dataset.entry,short:short,abs:false},
+    was=window.oiTagPnl(q,"Stop",me.was),now=window.oiTagPnl(q,"Stop",me.v),tb=rowBtn("target"),
+    rr=[].filter.call(P.querySelectorAll(".hr"),function(x){var s=x.querySelector("span");return s&&s.textContent==="RR";})[0],
+    rb=rr&&rr.querySelector("b"),keep=b.firstChild?b.firstChild.nodeValue:"";
+  OF={back:[[w,w.innerHTML]].concat(rb?[[rb,rb.innerHTML]]:[]),hide:[],row:null};
+  function hat(x){return '<em class="hat '+(x.charAt(0)==="\u2212"?"neg":"pos")+'">'+x+"</em>";}
+  w.innerHTML=(was&&now?"<s>"+hat(was)+"</s>"+hat(now):"")+b.outerHTML;
+  var nb=w.querySelector(".eb");if(nb&&nb.firstChild)nb.firstChild.nodeValue=pxw(me.v);
+  if(rb&&tb){var en=+P.dataset.entry,tg=+tb.dataset.v,a=rrOf(en,me.was,tg),z=rrOf(en,me.v,tg);
+    rb.innerHTML=a===z?z:"<s>"+a+"</s>"+z;}
+  //: A STOP PAST THE PRICE NOW (the relay's own refusal, said before it): `judge`
+  [].forEach.call(P.querySelectorAll(":scope > .acts, :scope > .row2"),function(x){if(!x.hidden){x.hidden=true;OF.hide.push(x);}});
+  var row=document.createElement("div");row.className="row2 oiofr";
+  row.innerHTML='<button type="button" class="go" data-oi-move>Move stop</button><button type="button" class="back" data-oi-keep></button>';
+  row.querySelector("[data-oi-keep]").textContent="Keep "+keep;P.appendChild(row);OF.row=row;P.classList.add("oiof");judge();}
+function keep(){unpaint();unpropose();}
+//: THE PHONE'S SHEET CLOSED WHILE THE PROPOSAL IS SHOWN — its scrim, its handle, Escape, the system's back (review of
+//: #1837, finding 3: the proposal left on the chart, the stop in force untagged): as « Keep ». Read from outside the
+//: sheet (its class on the page), whose code is unchanged
+var SHWAS=sheetOn();
+if(window.MutationObserver)new MutationObserver(function(){var on=sheetOn(),was=SHWAS;SHWAS=on;
+  if(was&&!on&&PROP&&PROP.block&&!PROP.pending){SHEETBY=false;keep();}})
+  .observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
+//: RELEASED: the proposal drawn on the chart and in the block; on a phone the block's sheet opened over the page (its own
+//: 400 ms guard: the release's tap never presses it)
+function offer(v){if(window.oiFullLeave&&oiFullLeave(function(){offer(v);}))return;
+  var b=stopBtn();if(!b||!mayDrag("stop"))return keep();
+  PROP={v:v,k:"stop",role:"Stop",gesture:"move_stop",block:true,was:+b.dataset.v};
+  oiPropose(v,false,"Stop");paintOffer();
+  if(window.innerWidth<900&&PB&&!sheetOn()){tsheet(true);SHEETBY=true;}}
+document.addEventListener("click",function(e){var m=e.target.closest&&e.target.closest("[data-oi-move],[data-oi-keep],#oiprep.oiof [data-menu=\"stop\"]");
+  if(!m||!P.contains(m))return;e.preventDefault();e.stopPropagation();var me=PROP;if(!me||!me.block)return;
+  //: « KEEP » TAKES NO SECOND PRESS EITHER (finding 5: a double tap's second on « Close position » under it); « MOVE STOP »
+  //: AND THE STOP'S PRICE OPEN THE WINDOW ONLY WHILE THE PROPOSAL IS ON THE RIGHT SIDE OF THE MARK, judged again at the
+  //: press (finding 1)
+  if(m.hasAttribute("data-oi-keep")){HOLDGO=Date.now()+600;return keep();}if(judge())return;
+  unpaint();HOLDGO=Date.now()+600;propose("stop",me.v);sheetAfter();},true);
+//: ESCAPE: the top first (a window, a sheet, a menu — build rule 2), then the proposal, as « Keep »
+window.addEventListener("keydown",function(e){if(e.key!=="Escape"||DG||!PROP||!PROP.block)return;
+  if(sheetOn()||document.querySelector(".pm,.wz,.cpop,.sheet[open]"))return;
+  var t=e.target;if(t&&t.closest&&t.closest("input,textarea,select,[contenteditable]"))return;keep();},true);
 //: THE GESTURE'S END — ITS VIEW READ BACK FROM HYPERLIQUID DRAWN, ACCEPTED OR REFUSED (`run`, `oiSigned.end`): THE PENDING
 //: PRICE GONE, the stop as Hyperliquid holds it alone. ITS VIEW NOT DRAWN IN TIME (`STALE`; adversarial review of framing
 //: 84, finding 2: the read refused, « Stop updated » said over the old line alone): pending until a view is drawn — ITS
@@ -2676,11 +2837,19 @@ if(CH){CH.addEventListener("pointerdown",function(e){var g=e.button===0&&grabAt(
   //: CANCELLED OR UNMOVED, BACK TO THE TICKET'S PRICE — the one it holds now, an answer come during the drag included
   var drop=function(e){var g=DG;if(!g||e.pointerId!==g.id)return;DG=null;uncross(g);
     //: A POSITION'S STOP, AN ORDER'S PRICE: CANCELLED OR UNMOVED, NOTHING PROPOSED; RELEASED ELSEWHERE, ITS WINDOW ON IT
-    if(g.k==="held"){if(e.type!=="pointerup"||g.v===g.v0)unpropose();else{NOCLICK=Date.now()+700;propose(g.key,g.v);}return after();}
+    //: — A POSITION'S STOP PROPOSED IN ITS BLOCK (framing 106, lot 6b); taken again, cancelled or unmoved, back to the
+    //: price it proposed
+    if(g.k==="held"){var again=PROP&&PROP.block;
+      if(e.type!=="pointerup"||g.v===g.v0){if(again)oiPropose(PROP.v,false,"Stop");else unpropose();}
+      else{NOCLICK=Date.now()+700;if(P.dataset.kind==="held"&&g.key==="stop")offer(g.v);else propose(g.key,g.v);}return after();}
     var v0=rowV(g.k)===null?g.v0:rowV(g.k);
     if(e.type!=="pointerup"||g.v===v0){dragTo(g.k,v0);return after();}
     var c={};c[g.k]=String(pxw(g.v)).replace(/[$,]/g,"");post(c,P.querySelector(".why"));};
   CH.addEventListener("pointerup",drop,true);CH.addEventListener("pointercancel",drop,true);
+  //: ESCAPE DURING A DRAG PUTS THE LINE BACK, AS A CANCELLED POINTER (framing 106, build rule 6): a preparation's at the
+  //: ticket's price, a position's stop at the stop in force or at the price it proposed — the drag ended, nothing sent
+  window.addEventListener("keydown",function(e){if(e.key!=="Escape"||!DG)return;e.preventDefault();e.stopPropagation();
+    var id=DG.id;try{CH.releasePointerCapture(id);}catch(x){}drop({type:"pointercancel",pointerId:id});},true);
   CH.addEventListener("pointerleave",function(){if(!DG)CH.classList.remove("oigrab");});
   //: THE CHART'S OWN PAN AND ZOOM NEVER SEE A DRAG, NOR THE PAGE'S SCROLL
   ["mousedown","mousemove","touchstart","touchmove"].forEach(function(t){CH.addEventListener(t,function(e){if(!DG)return;
@@ -3509,6 +3678,15 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tb .hr>b>em.amb{color:#F0C541}
 .tb .row2 .back{display:block;width:100%;min-height:40px;margin-top:8px;border:0;background:none;color:var(--oi-sub);
   font:500 var(--oi-fs-md) var(--oi-font);cursor:pointer}
+/* A STOP PROPOSED BY A DRAG (framing 106, lot 6b, `position-stop-1280`): the former figure struck in the label's colour,
+   the new one in its own; « Keep $10.000 » in the text's colour */
+.tb.oiof .hr>b>s{color:var(--oi-sub);font-weight:400}.tb.oiof .hr>b:not(.hwb)>s{margin-right:8px}.tb.oiof .hr b.hwb s em.hat{color:var(--oi-sub);margin:0}
+.tb.oiof [data-row="stop"] b.hwb{flex-wrap:nowrap;gap:5px;flex-shrink:0;min-width:auto}.tb.oiof [data-row="stop"]{gap:8px}
+.tb.oiof [data-row="stop"] .hat{white-space:nowrap}
+.tb.oiof .row2.oiofr .go{border:0;background:var(--oi-up);color:var(--oi-bg)}
+.tb.oiof .row2.oiofr .go:disabled{opacity:.5;cursor:default}
+.tb.oiof .row2.oiofr .back{border:0;min-height:40px;font-weight:500;font-size:var(--oi-fs-md);color:var(--oi-text)}
+.tb.oiof .row2 .why{margin-bottom:8px;color:var(--oi-down)}
 .adock .go.nav{background:#1A1A1E;color:var(--oi-text);border:1px solid #3A3A42}
 .page.tri{max-width:none}
 .lp{display:none}

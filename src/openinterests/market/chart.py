@@ -465,9 +465,14 @@ function oiLayout(el, c, s) {
     //: THE HANDLE ON THE LEFT, ON ITS LINE (Vincent, 2026-12-06: « poignées de drag ordre à gauche sans conflit axe
     //: droit »; mock-up 1796555864-7b22, C2) — never by the price axis, whose own gesture is the scale's; shown only while
     //: the page says it may be taken (`oiGrip`)
-    if (it.kind === "grip") { var st = c.oiHeld && c.oiHeld[it.key], gy = st ? s.priceToCoordinate(st.options().price) : null;
+    if (it.kind === "grip") { var st = c.oiHeld && c.oiHeld[it.key], pq = window.oiProposal;
+      //: ON THE ASSET PAGE, A STOP PROPOSED KEEPS ITS HANDLE, FILLED, ON THE PRICE PROPOSED (`position-stop-1280`)
+      var on = c.oiTags && pq && !pq.pending && pq.key === it.key && c.oiProp;
+      if (on) st = c.oiProp;
+      var gy = st ? s.priceToCoordinate(st.options().price) : null;
       t.hidden = !(window.oiGrip && window.oiGrip(c, it.key)) || gy === null || gy < 8 || gy > pane - 8;
-      if (!t.hidden) grips.push({it: it, top: Math.round(gy - 7)});
+      if (c.oiTags) t.style.background = on ? oiTagColour(it.key) : OI_TG.bg;
+      if (!t.hidden) grips.push({it: it, top: Math.round(gy - (c.oiTags ? 4 : 7))});
       return; }
     //: THE PRICE A WINDOW AIMS AT, OUT OF THE FRAME (`c.oiAim`, the asset page's `also`): named at the edge as a line
     if (it.kind === "aim") { var a = c.oiAim, ay = a ? s.priceToCoordinate(a.price) : null, aout = c.oiEdges && a ? side(ay, a.price) : null;
@@ -486,6 +491,8 @@ function oiLayout(el, c, s) {
     if (out) { (out === "up" ? ups : downs).push({it: it, name: name, price: oiPrice(px), at: y === null ? 1e9 : y}); return; }
     //: hidden near the chart's top and under it only on a chart without edges (`c.oiEdges`): there a line is in the frame
     if (y === null || (!c.oiEdges && (y < 17 || y > hgt))) { oiNameHide(t); return; }
+    //: IN THE FRAME, A LINE SAID BY ITS TAG ON THE ASSET PAGE (lot 6b): its word is the tag's, beside the axis
+    if (c.oiTags && c.oiTagged && c.oiTagged[it.key]) { oiNameHide(t); return; }
     //: NEVER ON THE PRICE'S LINE (independent review of lot 2, finding 3: « Idea max buy » laid on the dashed live
     //: price as the price neared it, read as its name): a name the price's line would cross goes above its own line
     //: — while there is room under the top edge's names (`mid`, the code review of f7b81693: lifted into their band, it
@@ -513,6 +520,12 @@ function oiLayout(el, c, s) {
   function after(top, h, base) { var left = base;
     placed.forEach(function (b) { if (top < b.bottom && top + h > b.top) left = Math.max(left, b.next); });
     return left; }
+  //: ON THE ASSET PAGE, EACH HANDLE AT THE BOX'S LEFT EDGE, ON ITS LINE (lot 6b, the mock-up's `handle`)
+  //: — NEVER UNDER ITS LINE'S WORD (a phone's narrow box): left of it then
+  if (c.oiTags) { var bx = Math.round(oiTagBoxX(c) + 7); grips.forEach(function (q) { var k = q.it.key, pq = window.oiProposal,
+      w = el.querySelector(':scope > .oitag[data-k="' + (pq && !pq.pending && pq.key === k ? "Proposed" : k) + '"]:not([hidden])');
+    q.it.el.style.top = q.top + "px"; q.it.el.style.left = (w ? Math.min(bx, w.offsetLeft - 15) : bx) + "px"; });
+    grips = []; }
   grips.sort(function (a, b) { return a.top - b.top; }).forEach(function (q) { var left = after(q.top, 14, 8);
     placed.push({top: q.top, bottom: q.top + 14, next: left + 26 + 6});
     q.it.el.style.top = q.top + "px"; q.it.el.style.left = left + "px"; });
@@ -605,6 +618,10 @@ function oiHeldNames(el, c, s, xs) {
   var grips = ["Stop", "Entry", "Target"].map(function (k) {
     var col = OI_PROPOSED_COLOUR[k], grip = document.createElement("span"); grip.className = "oigrip"; grip.hidden = true;
     grip.dataset.k = k; grip.setAttribute("aria-hidden", "true");
+    //: ON THE ASSET PAGE, THE MOCK-UP'S SQUARE IN ITS LINE'S COLOUR, filled while it is a price proposed (lot 6b)
+    if (c.oiTags) { grip.style.cssText = "position:absolute;z-index:3;pointer-events:none;width:9px;height:9px;box-sizing:border-box;" +
+      "border:1px solid " + oiTagColour(k) + ";background:" + OI_TG.bg;
+      el.appendChild(grip); return grip; }
     grip.style.cssText = "position:absolute;z-index:3;pointer-events:none;width:26px;height:14px;box-sizing:border-box;" +
       "border:1px solid " + col + ";border-radius:7px;background:#0b0e13;" +
       "background-image:linear-gradient(" + col + "," + col + "),linear-gradient(" + col + "," + col + ");background-size:12px 1px;" +
@@ -642,7 +659,7 @@ function oiHeldNames(el, c, s, xs) {
     .concat([{kind: "aim", el: aim}]));
   //: WHERE A LINE'S HANDLE IS (its centre, in the chart's own pixels) — none while it is not shown: what a finger takes
   c.oiGripAt = function (k) { var g = grips.filter(function (x) { return x.dataset.k === k; })[0];
-    return g && !g.hidden ? {x: g.offsetLeft + 13, y: g.offsetTop + 7} : null; };
+    return g && !g.hidden ? {x: g.offsetLeft + g.offsetWidth / 2, y: g.offsetTop + g.offsetHeight / 2} : null; };
 }
 //: LAID OUT AGAIN ON EVERY CHANGE OF THE PRICE SCALE (framing 88, B7: a drag of the price axis took a line out of the
 //: frame, its name at the edge left behind): the library redraws its series' primitives at each change — once a frame,
@@ -810,7 +827,7 @@ function oiDrawChart(el, p, o) {
         return framed(lo, hi); }
       //: EVERY LINE OF A PREPARATION IN THE FRAME, its prices not all set yet (2026-11-03: a Target off the chart)
       if (pp.stop === null) { if (!web || !pp.held || !pp.held.length) return framed(r.priceRange.minValue, r.priceRange.maxValue);
-        return fitted(oiShownHeld(pp.held).map(function (l) { return l.price; })); }
+        return fitted(oiShownHeld(pp.held).filter(function (l) { return l.frame !== false; }).map(function (l) { return l.price; })); }
       var tg = pp.target_rule ? pp.stop : pp.target, xs = [tg, pp.stop];
       (web && p.keys || []).forEach(function (k) { xs.push(k.price); });
       //: A WAIT'S TRIGGER LEVEL IN THE FRAME on its unit's chart (M3, revision 4): the level the next close must pass
@@ -818,6 +835,8 @@ function oiDrawChart(el, p, o) {
         if (k.kind === "trigger" && (k.awaited || k.tf_s === (p.tf_s || H4))) xs.push(k.price); });
       return fitted(xs, oiFrameEntry(c, pp)); }});
   c.oiEdges = !!(web && p.legend); c.oiEl = el;
+  //: THE ASSET PAGE'S ORDER TAGS (framing 106, lot 6b; `chart_tags`): its lines' prices and words laid by the page
+  c.oiTags = !!(web && p.tags && typeof oiTagsOn === "function");
   //: THE PRICE SCALE NEVER NARROWS (Vincent, 2026-12-09, his third recording, 6 s without a gesture: « cet écran qui saute
   //: là, de gauche à droite, de gauche à droite »): the library sizes the scale on its marks, by steps of 2 px, and every
   //: pane under the chart shares it; a CVD counted from the first candle in view changed its marks as the frame moved one
@@ -837,9 +856,13 @@ function oiDrawChart(el, p, o) {
   Box.prototype.attached = function (a) { this.a = a; };
   Box.prototype.paneViews = function () { var me = this; return [{zOrder: function () { return "bottom"; },
     renderer: function () { return {draw: function (t) {
-      var x0 = me.a.chart.timeScale().timeToCoordinate(Math.floor(p.from / (p.tf_s || H4)) * (p.tf_s || H4)),
-          y0 = me.a.series.priceToCoordinate(me.p0),
-          y1 = me.a.series.priceToCoordinate(me.p1);
+      //: ON THE ASSET PAGE (lot 6b): from the last bar, or 140 px from the plot's edge, the further right; a stop proposed
+      //: by a drag, the risk zone to it (`position-stop-1280`)
+      var q = window.oiProposal, p0 = me.p0, p1 = me.p1;
+      if (c.oiTags && q && !q.pending && q.key === "Stop" && me.stop) p0 = q.price;
+      var x0 = c.oiTags ? oiTagBoxX(c) : me.a.chart.timeScale().timeToCoordinate(Math.floor(p.from / (p.tf_s || H4)) * (p.tf_s || H4)),
+          y0 = me.a.series.priceToCoordinate(p0),
+          y1 = me.a.series.priceToCoordinate(p1);
       if (x0 === null || y0 === null || y1 === null) return;
       t.useBitmapCoordinateSpace(function (sc) { var g = sc.context;
         var ts = me.a.chart.timeScale(), x1 = p.to ? ts.timeToCoordinate(p.to) : null;
@@ -861,9 +884,14 @@ function oiDrawChart(el, p, o) {
     var known = function (x) { return typeof x === "number" && isFinite(x) && x > 0; };
     //: A PREPARED ENTRY'S PRICE APPLIED ON ITS PAGE (M3, lot P4): `oiPlanEntry`, kept across a timeframe switch
     var e0 = window.oiPlanEntryAt != null ? window.oiPlanEntryAt : p.entry;
-    c.oiBoxes = [null, known(p.stop) && known(e0) ? new Box(p.stop, e0, "rgba(240,97,109,.2)") : null];
+    //: THE ASSET PAGE'S ZONES AS THE MOCK-UP'S (lot 6b), quieter once the position is held (`quiet`)
+    var tg = c.oiTags, qt = !!p.quiet;
+    c.oiBoxes = [null, known(p.stop) && known(e0) ? new Box(p.stop, e0, tg ? (qt ? "rgba(240,97,109,.12)" : "rgba(240,97,109,.24)")
+                                                                          : "rgba(240,97,109,.2)") : null];
+    if (c.oiBoxes[1]) c.oiBoxes[1].stop = true;
     //: A TARGET KNOWN AT THE FILL ONLY (B, « 2R from the fill »; user review of 747ab456): no reward box before it
-    if (!p.target_rule && known(p.target) && known(e0)) c.oiBoxes[0] = new Box(e0, p.target, "rgba(61,214,140,.16)");
+    if (!p.target_rule && known(p.target) && known(e0)) c.oiBoxes[0] = new Box(e0, p.target, tg ? (qt ? "rgba(61,214,140,.12)" : "rgba(61,214,140,.22)")
+                                                                                                    : "rgba(61,214,140,.16)");
     c.oiBoxes.forEach(function (b) { if (b) s.attachPrimitive(b); });
   }
   c.oiP = p;
@@ -905,7 +933,10 @@ function oiDrawChart(el, p, o) {
   //: FOUR THINGS NEVER DRAWN ALIKE (the four journeys' review, 2026-10-29): the planned prices (stop, Target) dashed;
   //: an immediate entry's worst price, a BOUND, sparse dots, named « Max buy » / « Min sell »; a LIMIT, dashed until it
   //: is on the book, then solid and thicker, named « Limit »; the real fill a mark (`p.fills`), never a line alone
-  var named = [];
+  var named = [], q = web && window.oiProposal;
+  //: THE LINES SAID BY A TAG ON THE ASSET PAGE (lot 6b, `chart_tags`): their price on the axis is the tag's, their name in
+  //: the frame its word — out of the frame, still named at its edge
+  c.oiTagged = {};
   if (web && p.held) oiShownHeld(p.held).forEach(function (l) {
     var o =(window.oiHeldOverride || {})[l.title] || {}, price = o.price || l.price, title = o.title || l.title;
     //: A LIMIT CHOSEN AT THE TRADE (`oiHeldName`) keeps its role across a timeframe switch
@@ -913,10 +944,14 @@ function oiDrawChart(el, p, o) {
     var r0 = (window.oiHeldRoleOf || {})[l.title] || l.role;
     l = Object.assign({}, l, {role: r0});
     var role = l.role === "limit" && window.oiOnBookNow ? "placed" : (l.role || "plan"), st = OI_ROLE_STYLE[role];
-    c.oiLines.push({price: price, axis: true, title: web ? "" : title, held: true});
+    var tagged = c.oiTags && l.tag !== undefined;
+    if (tagged) { c.oiTagged[l.title] = true;
+      //: Liq. price dotted (`position-open-1280`); the stop under a proposal dotted, the stop the proposal replaces
+      if (l.title === "Liquidation" || (q && !q.pending && q.key === l.title)) st = [1, 1]; }
+    c.oiLines.push({price: price, axis: !tagged, title: web ? "" : title, held: true});
     c.oiRoles[l.title] = l.role === "placed" ? "limit" : (l.role || "plan");
     c.oiHeld[l.title] = s.createPriceLine({price: price, color: l.color, lineWidth: st[1], lineStyle: st[0], lineVisible: true,
-      axisLabelVisible: l.axis !== false, title: web ? "" : title});
+      axisLabelVisible: l.axis !== false && !tagged, title: web ? "" : title});
     //: A LINE NAMED BY ITS PAYLOAD ONLY (the full proof of 58021c7a: a fallback to its role's name laid « Stop », « Target »
     //: on the trade pages, whose plan says them on the axis — `test_entry_choice_page`): the asset page names each of its
     //: lines itself (`asset_page.chart_payload`, `idea_card.lines`, `market_page.held_lines`)
@@ -925,8 +960,15 @@ function oiDrawChart(el, p, o) {
   //: confirmation par Hyperliquid »): THE PRICE PROPOSED ITS OWN LINE (`oiPropose`), never the stop in force's — which
   //: stays where Hyperliquid's read puts it, named « Stop loss », dashed —: long dashes, « New stop », while it is chosen,
   //: dotted and « New stop · pending » once confirmed, until the gesture's end
-  var q = web && window.oiProposal;
-  if (q && c.oiHeld[q.key]) {
+  if (q && c.oiHeld[q.key] && c.oiTags && c.oiTagged[q.key]) {
+    //: ON THE ASSET PAGE (lot 6b, `position-stop-1280`): the price proposed drawn as the stop it would be, its tag the
+    //: page's (`chart_tags`); pending, fainter, its tag outlined
+    c.oiTagged.Proposed = true;
+    c.oiProp = s.createPriceLine({price: q.price, color: q.pending ? "rgba(240,97,109,.5)" : oiTagColour(q.key), lineWidth: 1,
+                                  lineStyle: 2, lineVisible: true, axisLabelVisible: false, title: ""});
+    var nw = {Stop: "New stop", Entry: "New entry", Target: "New Target"}[q.key];
+    named.push({key: "Proposed", role: q.key, price: q.price, title: q.pending ? nw + " · pending" : nw});
+  } else if (q && c.oiHeld[q.key]) {
     //: NEVER DRAWN AS THE STOP IN FORCE (independent product review of aeddd388, 3.5/5: pending, dotted, it read as the
     //: stop in force): long dashes in both states, fainter once pending; its price on the axis dark, in red — the stop in
     //: force's label filled red. A NATIVE LABEL, so the price column keeps every label apart itself (Entry, the price,
@@ -940,6 +982,7 @@ function oiDrawChart(el, p, o) {
     named.push({key: "Proposed", role: q.key, price: q.price, title: q.pending ? word + " · pending" : word});
   }
   if (named.length) oiHeldNames(el, c, s, named);
+  if (c.oiTags) { oiTagsOn(el, c, s); if (c.oiTagPrim.a) c.oiTagPrim.a.requestUpdate(); }
   }
   heldLines(p);
   c.oiReplan = function (np) { c.oiP = np; boxes(np); heldLines(np); if (c.oiDimW) c.oiDimW = {};
@@ -1064,7 +1107,7 @@ function oiReserve(c) {
 function oiPlanPrices(p) {
   var ok = function (x) { return typeof x === "number" && isFinite(x) && x > 0; };
   if (ok(p.stop)) return [p.stop, p.target_rule ? p.stop : p.target].filter(ok);
-  return oiShownHeld(p.held).map(function (l) { return l.price; }).filter(ok);
+  return oiShownHeld(p.held).filter(function (l) { return l.frame !== false; }).map(function (l) { return l.price; }).filter(ok);
 }
 //: A TICK OF THE PRICE AXIS UNDER A LABEL, LEFT BLANK (review 85): the labels are the lines' drawn with their price on
 //: the axis — the plan's, the position's, the key levels — and the live price's
@@ -1078,7 +1121,9 @@ function oiTicks(c, xs) {
       if (o.axisLabelVisible) ys.push(s.priceToCoordinate(o.price)); });
     (c.oiLines || []).forEach(function (l) { if (l.axis && !l.held) ys.push(s.priceToCoordinate(l.price)); });
     //: the stop proposed while it is dragged (framing 84), its own label on the axis
-    if (c.oiProp) ys.push(s.priceToCoordinate(c.oiProp.options().price));
+    if (c.oiProp && !c.oiTags) ys.push(s.priceToCoordinate(c.oiProp.options().price));
+    //: AND THE ASSET PAGE'S TAGS, WHERE THEY ARE LAID (lot 6b, `chart_tags`): no scale figure half under one
+    (c.oiTags && c.oiTagYs || []).forEach(function (y) { ys.push(y); });
     var d = s.data();
     if (c.oiLast && d.length) ys.push(s.priceToCoordinate(d[d.length - 1].close));
   } catch (e) { ys = []; }
@@ -1828,11 +1873,13 @@ def _ind_js() -> str:
     asset page loads (`tests/test_asset_page_load_budget.py`) — then lot 4's Long / Short Position tool
     (`chart_position_tool.TOOL_JS`), which runs only once chosen. THEIR WHOLE-LINE COMMENTS LEFT OUT TOO (lot 5: 8 KB the
     browser never runs; no template literal in either, so a line starting with `//` is always a comment). Then the asset
-    page's chart bar of framing 106, lot 2 (`chart_bar.BAR_JS`), the same way."""
+    page's chart bar of framing 106, lot 2 (`chart_bar.BAR_JS`), and its order tags of lot 6b (`chart_tags.TAGS_JS`),
+    the same way."""
     from .chart_bar import BAR_JS
     from .chart_indicators import IND_JS
     from .chart_position_tool import TOOL_JS
-    return "\n".join(x.strip() for x in (IND_JS + TOOL_JS + BAR_JS).splitlines()
+    from .chart_tags import TAGS_JS
+    return "\n".join(x.strip() for x in (IND_JS + TOOL_JS + BAR_JS + TAGS_JS).splitlines()
                      if x.strip() and not x.strip().startswith("//")) + "\n"
 
 
