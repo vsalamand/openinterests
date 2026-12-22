@@ -87,28 +87,32 @@ def own(spec: dict) -> list:
         + [dict(c) for c in spec.get("where") or ()]
 
 
-def _implied(c: dict, page: dict) -> bool:
-    """« OI from $20M » is not said twice when the page asks for as much."""
-    return (c["metric"] == page["metric"] != "volume_usd" and c["op"] == page["op"] == "at_least"
-            and (c["metric"] != "funding") and cl.number(page["v"][0]) >= cl.number(c["v"][0]))
+def _implied(c: dict, page: dict, scope: dict) -> bool:
+    """« OI from $20M » is not said twice when the page asks for as much, on the same candles: an RSI of 1D says nothing of
+    one of 4h."""
+    m, tf = c["metric"], "24h" if scope.get("fixed") else scope.get("tf") or "24h"
+    return (m == page["metric"] and m not in ("volume_usd", "funding") and c["op"] == page["op"] == "at_least"
+            and cl.number(page["v"][0]) >= cl.number(c["v"][0])
+            and (c.get("window") if scope.get("fixed") else cl.tf_window(m, tf)) == cl.tf_window(m, tf))
 
 
-def conditions(lists: list, at: int, scope: "dict | None", *, fixed: bool = False) -> list:
+def conditions(lists: list, at: int, scope: "dict | None", *, view: str, fixed: bool = False) -> list:
     """`[(id, words, removable)]`: the open list's conditions (`at`, its place; −1, « All »: what every list of the theme
-    asks), then the page's filters."""
+    asks, in Levels whose All is its lists' markets; Movers' is every market the page admits, no list's condition is said),
+    then the page's filters. LEVELS' « WITHIN 1% » IS NEVER REMOVED: « any distance » cannot be kept yet."""
     scope = dict(scope or {}, **({"fixed": True} if fixed else {}))
-    where, open_ = scope.get("where") or [], lists if at < 0 else lists[at:at + 1]
+    where, open_ = scope.get("where") or [], lists[at:at + 1] if at >= 0 else lists if view == "levels" else []
     out, same = [], (lambda f: all(f(x) == f(open_[0]) for x in open_))
     if open_:
         s = open_[0]
         if s.get("level") and same(lambda x: x.get("pct")):
-            out.append(("level", f'Within {s.get("pct") or cl.LEVEL_PCT}%', at >= 0))
+            out.append(("level", f'Within {s.get("pct") or cl.LEVEL_PCT}%', view != "levels"))
         if s.get("trend") and same(lambda x: x.get("trend")):
             out.append(("trend", f'Trend 1d {s["trend"]}', True))
         if s.get("type", "All") != "All" and same(lambda x: x.get("type")):
             out.append(("type", s["type"], True))
         for i, c in enumerate(own(s)):
-            if all(c in own(x) for x in open_) and not any(_implied(c, p) for p in where):
+            if all(c in own(x) for x in open_) and not any(_implied(c, p, scope) for p in where):
                 out.append((f"own:{i}", f"{subject(c, scope, own=True)} {limits(c)}", True))
     return out + [(f"page:{i}", f"{subject(c, scope, own=False)} {limits(c)}", True) for i, c in enumerate(where)]
 
@@ -209,14 +213,15 @@ function limits(c){c=inYear(c);var v=c.v.map(function(x){return amount(c.metric,
   return ({at_least:sg?"above ":"from ",at_most:sg?"below ":"up to "}[c.op]||c.op+" ")+v[0];}
 function subject(c,own){var m=c.metric;if(m==="volume_usd"&&!own)return "24h volume";if(m==="oi")return "OI";
   if(m!=="rsi"&&m!=="adx")return K.fn[m];return K.fn[m]+" "+String(own&&O.fixed()&&c.window||cw(m)).toLowerCase();}
-function cw(m){var tf=O.fixed()?"24h":S().tf||"24h";return {"24h":"1D","7d":"1W"}[tf]||tf;}
+function cw(m){var tf=O.fixed()?"24h":S().tf||"24h";return m==="volatility"?"1D":m==="rsi"||m==="adx"?{"24h":"1D","7d":"1W"}[tf]||tf:tf;}
 //: THE OPEN LIST'S CONDITIONS (`markets_filters.conditions`), a filter saved on its own figure among them
 function own(s){return (s.filter?[Object.assign({},s.filter,{metric:s.metric},s.window?{window:s.window}:{})]:[]).concat(s.where||[]);}
 function same(a,b){return a.metric===b.metric&&a.op===b.op&&JSON.stringify(a.v)===JSON.stringify(b.v)&&(a.window||"")===(b.window||"");}
-function implied(c,p){return c.metric===p.metric&&c.metric!=="volume_usd"&&c.metric!=="funding"&&c.op==="at_least"&&p.op==="at_least"&&num(p.v[0])>=num(c.v[0]);}
+function implied(c,p){return c.metric===p.metric&&c.metric!=="volume_usd"&&c.metric!=="funding"&&c.op==="at_least"&&p.op==="at_least"&&num(p.v[0])>=num(c.v[0])
+  &&(!M[c.metric].windows.length||!O.fixed()||c.window===cw(c.metric));}
 function open_(){var c=O.config();return c.phone===-1?c.columns.filter(O.real):[c.columns[c.phone]].filter(O.real);}
-function ownConds(){var ls=open_(),s=ls[0],o=[],wh=S().where||[];if(!s)return o;function ev(k){return ls.every(function(x){return x[k]===s[k];});}
-  if(s.level&&ev("pct"))o.push(["level","Within "+(s.pct||D.lpct)+"%",O.config().phone>=0]);
+function ownConds(){var ls=open_(),s=ls[0],o=[],wh=S().where||[],lv=O.config().view==="levels";if(!s||(O.config().phone===-1&&!lv))return o;function ev(k){return ls.every(function(x){return x[k]===s[k];});}
+  if(s.level&&ev("pct"))o.push(["level","Within "+(s.pct||D.lpct)+"%",!lv]);
   if(s.trend&&ev("trend"))o.push(["trend","Trend 1d "+s.trend,true]);
   if((s.type||"All")!=="All"&&ev("type"))o.push(["type",s.type,true]);
   own(s).forEach(function(c,i){if(ls.every(function(x){return own(x).some(function(y){return same(y,c);});})&&!wh.some(function(p){return implied(c,p);}))
@@ -231,23 +236,31 @@ function draw(){var ty=S().types||[],h=conds().map(function(c){return '<span cla
   if(G.innerHTML!==h)G.innerHTML=h;if(q&&!P){a=G.querySelector(q);if(a)a.focus({preventScroll:true});}}
 //: APPLIED AT ONCE, KEPT ON THE SERVER, ONE SAVE AT A TIME (independent review of L3): the page shows the last change; one
 //: request in flight, the next sent with the version the previous one returned; refused by a newer setting or failed, what
-//: is kept comes back and it is said, « Try again » asking for the change again
-var KEPT=null,WANT=null,BUSY=false;
-function save(n){if(!BUSY&&!WANT)KEPT=cp(S());O.setScope(n);WANT=n;if(!BUSY)flush();}
+//: is kept comes back and it is said, « Try again » asking for the change again, only on the setting it was made on.
+//: ONLY WHAT CHANGED IS SENT (`ch`: tf, types, where): a period or types visited from an address stay the visit's
+var KEPT=null,WANT=null,BUSY=false,VIS=null;
+function base(){return O.config().base||{};}
+function save(ch){if(!BUSY&&!WANT){KEPT=cp(base());VIS=O.visit();}O.setScope(Object.assign({},base(),ch),null,"types" in ch?null:undefined,"tf" in ch?null:undefined);
+  WANT=Object.assign(WANT||{},ch);if(!BUSY)flush();}
 function flush(){var mine=WANT;WANT=null;BUSY=true;
-  function back(sc,v,line){WANT=null;BUSY=false;O.setScope(sc,v);O.toast(line,function(){save(Object.assign({},S(),mine));});}
-  O.post("/api/markets/scope",{tf:mine.tf,types:mine.types,where:mine.where,v:O.config().scope_v}).then(function(r){return r.status===401?null:r.json();})
+  function back(sc,v){WANT=null;BUSY=false;O.setScope(sc,v,VIS[0],VIS[1]);}
+  function failed(){back(KEPT,null);var on=O.config().scope_v;O.toast("Not saved",function(){if(O.config().scope_v!==on)return O.toast(K.changed);save(mine);});}
+  O.post("/api/markets/scope",Object.assign({v:O.config().scope_v},mine)).then(function(r){return r.status===401?null:r.json();})
   //: A VISITOR'S CHANGE ASKS « CONNECT » (UX-B1 decision 14), the setting kept back; an account whose session ended, the page anew
   .then(function(j){if(!j&&document.documentElement.hasAttribute("data-account"))return location.reload();
-    if(!j){WANT=null;BUSY=false;O.setScope(KEPT);return O.connect();}
+    if(!j){back(KEPT,null);return O.connect();}
     if(j.ok){KEPT=j.scope;BUSY=false;if(WANT){O.config().scope_v=j.scope_v;return flush();}O.setScope(j.scope,j.scope_v);return;}
-    if(j.stale){KEPT=j.scope;return back(j.scope,j.scope_v,"Changed on another page");}back(KEPT,null,"Not saved");})
-  .catch(function(){back(KEPT,null,"Not saved");});}
-function scope(f){var n=cp(S());n.types=n.types||[];n.where=n.where||[];f(n);save(n);}
+    if(j.stale){back(j.scope,j.scope_v);return O.toast(K.changed);}failed();})
+  .catch(failed);}
+function scope(f){var n=cp(S());n.types=n.types||[];n.where=n.where||[];f(n);
+  var ch={},was=S();["tf","types","where"].forEach(function(k){if(JSON.stringify(n[k])!==JSON.stringify(was[k]||(k==="tf"?"24h":[])))ch[k]=n[k];});if(Object.keys(ch).length)save(ch);}
 function clear(){scope(function(n){n.types=[];n.where=[cp(D.floor)];});}
-//: A LIST CHANGED, or every list of the theme in « All », in one save; its own filter read among its conditions
+//: A LIST CHANGED, or every list of the theme in « All », in one save; its own filter read among its conditions, and
+//: put back in its place when they are more than a list holds (a former head's filter beside four)
 function lists(f){var c=O.config(),cs=cp(c.columns);cs.forEach(function(s,i){if(!O.real(s)||(c.phone>=0&&i!==c.phone))return;
-  s.where=own(s);delete s.filter;f(s,i,cs);if(!s.where.length)delete s.where;});O.save(cs);}
+  s.where=own(s);delete s.filter;f(s,i,cs);
+  if(s.where.length>D.max[1]){var j=s.where.findIndex(function(x){return x.metric===s.metric&&(x.window||"")===(s.window||"");});if(j>=0){var g=s.where.splice(j,1)[0];s.filter={op:g.op,v:g.v};}}
+  if(!s.where.length)delete s.where;});O.save(cs);}
 //: A CONDITION CHANGED (`f` gives the new one) OR CUT
 function change(id,f){var a=id.split(":"),i=+a[1],ref=a[0]==="own"?cp(own(open_()[0])[i]):null;
   if(a[0]==="page")return scope(function(n){if(f)n.where[i]=f(n.where[i]);else n.where.splice(i,1);});
@@ -271,6 +284,8 @@ function show(b,title,html,back,cls){var had=P&&P.contains(document.activeElemen
   var f=P.querySelector("[autofocus]");if(f&&!ph){f.focus();f.select();}else if(had){f=P.querySelector("button,input");if(f)f.focus({preventScroll:true});}}
 function it(w,end,f,cls,ti){H.push(f);return '<button type="button" class="mit'+(cls?" "+cls:"")+'" data-k="'+(H.length-1)+'"'+(ti?' title="'+esc(ti)+'"':"")+">"+w+(end==null?"":'<span class="end">'+end+"</span>")+"</button>";}
 function two(w,f,cut){var x=it(esc(w),null,f);H.push(cut);return '<div class="mtwo">'+x+'<button type="button" class="cx" data-k="'+(H.length-1)+'" aria-label="Remove '+esc(w)+'">'+I.x+"</button></div>";}
+//: A CONDITION'S LINE in a menu, its × when it can be removed
+function line(b,x,back){var f=function(){edit(b,x[0],back);};return x[2]?two(x[1],f,function(){change(x[0]);back();}):it(esc(x[1]),null,f);}
 function ck(x){return x?I.check:"";}
 function done(back){if(back)back();else close();}
 function choice(b,title,items,now,pick,back){H=[];show(b,title,items.map(function(x){return it(esc(x[1]),ck(x[0]===now),function(){pick(x[0]);done(back);});}).join(""),back);}
@@ -282,14 +297,16 @@ function figures(b,title,now,pick,back,extra){H=[];show(b,title,'<div class="mco
 //: understood is marked and nothing applied (`typed.plain`: « 1,5 » is 1.5)
 function typed(t){t=String(t).trim();if(!t)return "";var m=/^(.*?)\s*([KMBkmb]?)$/.exec(t.replace(/−/g,"-").replace(/[%×]/g,"")),p=window.oiPlain?window.oiPlain(m[1].replace(/^-\$/,"$-")):m[1];
   p=p==null?null:p.replace(/\s/g,"")+m[2].toUpperCase();return p!=null&&num(p)!=null?p:null;}
+//: « ABOVE 0% » IS ABOVE, as Gainers: 0 itself is neither side
+function side(m,lo,v){return W.signed.indexOf(m)>=0&&num(v)===0?lo?"below":"above":lo?"at_most":"at_least";}
 function editor(b,m,now,apply,back,title){now=now&&inYear(now);H=[];var u=function(c){if(m==="funding")c.window="%/yr";return c;},
-    pre=(W.pre[m]||[">0",">5","<0","<-5"]).map(function(x){return {metric:m,op:x.charAt(0)==="<"?"at_most":"at_least",v:[x.replace(/^[<>]/,"")]};}),
+    pre=(W.pre[m]||[">0",">5","<0","<-5"]).map(function(x){return {metric:m,op:side(m,x.charAt(0)==="<",x.replace(/^[<>]/,"")),v:[x.replace(/^[<>]/,"")]};}),
     lo=now&&/at_least|above|between/.test(now.op)?now.v[0]:"",hi=!now?"":/at_most|below/.test(now.op)?now.v[0]:now.op==="between"?now.v[1]:"";
-  show(b,title,pre.map(function(p){var w=limits(p);return it(esc(w.charAt(0).toUpperCase()+w.slice(1)),ck(now&&now.op===p.op&&num(now.v[0])===num(p.v[0])),function(){apply(u(cp(p)));done(back);});}).join("")
+  show(b,title,pre.map(function(p){var w=limits(p);return it(esc(w.charAt(0).toUpperCase()+w.slice(1)),ck(now&&limits(now)===w),function(){apply(u(cp(p)));done(back);});}).join("")
     +'<div class="mmm"><label><span>Min</span><input inputmode="decimal" value="'+esc(lo)+'"></label><label><span>Max</span><input inputmode="decimal" value="'+esc(hi)+'"></label></div>',back||null,"ed");
   var F=[].slice.call(P.querySelectorAll("input"));
   function read(){var v=F.map(function(x){return typed(x.value);});F.forEach(function(x,n){x.setAttribute("aria-invalid",v[n]===null);});
-    if(v[0]===null||v[1]===null||(!v[0]&&!v[1]))return false;var c={metric:m,op:v[0]&&v[1]?"between":v[0]?"at_least":"at_most",v:v.filter(Boolean)};
+    if(v[0]===null||v[1]===null||(!v[0]&&!v[1]))return false;var c={metric:m,op:v[0]&&v[1]?"between":side(m,!v[0],v[0]||v[1]),v:v.filter(Boolean)};
     if(!now||now.op!==c.op||JSON.stringify(now.v)!==JSON.stringify(c.v)){now=c;apply(u(cp(c)));}return true;}
   F.forEach(function(x){x.onchange=read;x.onkeydown=function(e){if(e.key==="Enter"&&read())done(back);};});}
 //: NEAR A LEVEL: which period, in a list; within how much of it, typed too (0.1 to 10)
@@ -322,10 +339,10 @@ function add(b,back){figures(b,back?"Filter":"",null,function(m){var c=(S().wher
   editor(b,m,c,function(n){scope(function(s){put(s.where,asPage(n));});if(!back)return;},back||function(){close();},subject({metric:m},false));},back);}
 //: THE OPEN LIST'S OWN MENU: what it ranks by, its order, its source, its signal, its conditions, its name
 function listMenu(b,sub){var c=O.config(),s=c.columns[c.phone],back=function(){listMenu(b);},src=M[s.metric].sources,chev=I.chevr;if(!O.real(s))return close();
-  if(sub==="rank")return figures(b,"Ranked by",s.metric,function(m){lists(function(x){x.metric=m;delete x.reading;delete x.source;var w=O.win(m);if(w)x.window=w;else delete x.window;});back();},back);
-  if(sub==="order")return choice(b,"Order",Object.keys(D.ordw).map(function(o){return [o,D.ordw[o]];}),s.order||"highest",function(v){lists(function(x){x.order=v;});},back);
+  if(sub==="rank")return figures(b,"Ranked by",s.metric,function(m){O.unsort();lists(function(x){x.metric=m;delete x.reading;delete x.source;var w=O.win(m);if(w)x.window=w;else delete x.window;});back();},back);
+  if(sub==="order")return choice(b,"Order",Object.keys(D.ordw).map(function(o){return [o,D.ordw[o]];}),s.order||"highest",function(v){O.unsort();lists(function(x){x.order=v;});},back);
   if(sub==="source")return choice(b,"Source",src.map(function(x){return [x,x];}),s.source||M[s.metric].source,function(v){lists(function(x){if(v===M[x.metric].source)delete x.source;else x.source=v;});},back);
-  if(sub==="signal")return choice(b,"Signal",[["","None"]].concat(Object.keys(D.readings).map(function(r){return [r,O.name({name:r})];})),s.reading||"",function(v){lists(function(x){
+  if(sub==="signal")return choice(b,"Signal",[["","None"]].concat(Object.keys(D.readings).map(function(r){return [r,O.name({name:r})];})),s.reading||"",function(v){O.unsort();lists(function(x){
     if(!v)return delete x.reading;var r=cp(D.readings[v]),n=x.name;["filter","trend","level","pct","type","source"].forEach(function(k){delete x[k];});Object.assign(x,r,{where:r.where||[]});if(n&&!product(n))x.name=n;});},back);
   if(sub==="cond")return figures(b,"Filter",null,function(m){
       if(m==="level"){if(!s.level)lists(function(x){x.level="day";x.pct=D.lpct;});return levelEditor(b,back);}
@@ -336,12 +353,12 @@ function listMenu(b,sub){var c=O.config(),s=c.columns[c.phone],back=function(){l
   if(sub==="rename"){H=[];show(b,"Rename",'<div class="mmm one nm"><label><input autofocus maxlength="'+D.max[2]+'" aria-label="Name" value="'+esc(O.name(s))+'"></label></div>',back);
     var i=P.querySelector("input"),was=i.value,set=function(){var v=i.value.trim();if(v&&v!==was){was=v;lists(function(x){x.name=v;});}};i.onchange=set;i.onkeydown=function(e){if(e.key==="Enter"){set();back();}};return;}
   var o=O.origin(s),n=c.columns.filter(O.real).length;H=[];
-  show(b,innerWidth<900?O.name(s):"",it("Ranked by","<b>"+esc(K.fn[s.metric])+"</b>"+chev,function(){listMenu(b,"rank");})+it("Order","<b>"+esc(D.ordw[s.order||"highest"])+"</b>"+chev,function(){listMenu(b,"order");})
+  show(b,innerWidth<900?O.name(s):"",(own(s).length>D.max[1]?"":it("Ranked by","<b>"+esc(K.fn[s.metric])+"</b>"+chev,function(){listMenu(b,"rank");}))+it("Order","<b>"+esc(D.ordw[s.order||"highest"])+"</b>"+chev,function(){listMenu(b,"order");})
     +(src.length>1?it("Source","<b>"+esc(s.source||M[s.metric].source)+"</b>"+chev,function(){listMenu(b,"source");}):"")
     +it("Signal","<b>"+esc(s.reading?O.name({name:s.reading}):"None")+"</b>"+chev,function(){listMenu(b,"signal");})+'<hr><div class="mh">Filters</div>'
-    +ownConds().map(function(x){return two(x[1],function(){edit(b,x[0],back);},function(){change(x[0]);back();});}).join("")
+    +ownConds().map(function(x){return line(b,x,back);}).join("")
     +(own(s).length<D.max[1]?it(I.plus+"Filter",null,function(){listMenu(b,"cond");}):"")+"<hr>"+it(I.pencil+"Rename",null,function(){listMenu(b,"rename");})
-    +(o?it(I.undo+"Reset",null,function(){var cs=cp(c.columns);cs[c.phone]=cp(o);O.save(cs);back();}):"")
+    +(o?it(I.undo+"Reset",null,function(){var cs=cp(c.columns);cs[c.phone]=cp(o);O.unsort();O.save(cs);back();}):"")
     +(n>1?it(I.trash+"Remove",null,function(){var cs=cp(c.columns),k=c.phone;cs.splice(k,1);close();var f=cs.findIndex(O.real);O.save(cs,K.all[c.view]?-1:Math.max(0,f));}):""));}
 //: A NEW LIST: one the theme had, or a figure to rank by; it opens at once
 function newList(b,by){var c=O.config();function put(s){var cs=cp(c.columns);cs.push(s);close();O.save(cs,cs.length-1);}
@@ -353,7 +370,7 @@ function sortSheet(b){var v=O.config().view,s=O.spec(),o=O.order(),ms=[s.metric]
     .filter(function(x,i,a){return a.indexOf(x)===i;});H=[];
   show(b,"Sort",ms.map(function(m){return it(esc(O.named(m)),m===o.m?O.arrow(o.o):"",function(){O.turn(m);close();},m===o.m?"on":"");}).join(""));}
 function sheet(b){b=b||PG.querySelector('[data-g="sheet"]');var back=function(){sheet(b);},ty=S().types||[],c=O.config();H=[];
-  var h=it("Type","<b>"+esc(tword(ty))+"</b>"+I.chevr,function(){types(b,back);})+conds().map(function(x){return x[2]?two(x[1],function(){edit(b,x[0],back);},function(){change(x[0]);back();}):it(esc(x[1]),null,function(){edit(b,x[0],back);});}).join("")
+  var h=it("Type","<b>"+esc(tword(ty))+"</b>"+I.chevr,function(){types(b,back);})+conds().map(function(x){return line(b,x,back);}).join("")
     +((S().where||[]).length>=W.max?"":it(I.plus+"Filter",null,function(){add(b,back);}));
   h+='<div class="msf">'+it("Clear",null,function(){clear();back();},"clr")+it("Show "+O.rows(c.phone).length,null,close,"go")+"</div>";show(b,"Filters",h);}
 //: A FLOW'S VENUES (Vincent, 2026-12-01: « cache les toujours derrière des i »)

@@ -142,6 +142,15 @@ def _item(p, words):
     p.locator(".cpop .mit", has_text=re.compile(rf"^{re.escape(words)}")).first.click()
 
 
+#: SETTINGS A USER MAKES, drawn alike too: a page's own RSI over Trend's 4h list; Movers left with one list; a list with its
+#: head's filter and four conditions
+FULL = {"metric": "volume_x", "order": "highest", "window": "24h", "name": "Busy", "filter": {"op": "at_least", "v": ["0.1"]},
+        "where": [{"metric": m, "window": w, "op": "at_least", "v": [v]} for m, w, v in (
+            ("volume_usd", "24h", "1M"), ("price_change", "24h", "-90"), ("oi_change", "24h", "-90"), ("funding", "%/yr", "-900"))]}
+MADE = [{"view": "trend", "custom": {"trend": {"columns": [columns.PROPOSED["trend"][2]]}},
+         "scope": {"tf": "7d", "types": [], "where": [{"metric": "rsi", "op": "at_least", "v": ["75"]}]}},
+        {"view": "movers", "custom": {"movers": {"columns": [columns.PROPOSED["movers"][0]]}}, "scope": columns.INITIAL_SCOPE},
+        {"view": "positioning", "custom": {"positioning": {"columns": [FULL]}}, "scope": columns.INITIAL_SCOPE}]
 CASES = [(v, None, tf) for v in columns.VIEW_IDS for tf in columns.TIMEFRAMES] \
     + [(v, i, "24h") for v in columns.VIEW_IDS for i in range(4)]
 
@@ -151,9 +160,8 @@ def test_the_script_draws_exactly_what_the_server_writes(tmp_path, browser):  # 
     scene = Scene(tmp_path)
     p = _open(browser, scene.serve())
     rows = 0
-    for view, i, tf in CASES:
-        config = {"view": view, "custom": {} if i is None else {view: {"columns": [columns.PROPOSED[view][i]]}},
-                  "scope": dict(columns.INITIAL_SCOPE, tf=tf)}
+    for config in [{"view": view, "custom": {} if i is None else {view: {"columns": [columns.PROPOSED[view][i]]}},
+                    "scope": dict(columns.INITIAL_SCOPE, tf=tf)} for view, i, tf in CASES] + MADE:
         page = ui.pages([], capture=CAP, now_ms=NOW, held={}, bases=BASES, config=config, extra=scene.facts)["markets/index.html"]
         doc = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
         #: THE BROWSER'S OWN WRITING OF BOTH: the server's markup parsed by it, the script's as it stands
@@ -168,7 +176,7 @@ def test_the_script_draws_exactly_what_the_server_writes(tmp_path, browser):  # 
           oiColumns.setView(C.view); oiColumns.refresh(d);
           return [box(new DOMParser().parseFromString(html, "text/html").querySelector(".mk")), box(document.querySelector(".mk"))]; }""",
                                [page, doc])
-        assert got == want, (view, i, tf)
+        assert got == want, config
         rows += got.count("<tr data-net")
     assert rows > 300 and p.errors == []
 
@@ -217,6 +225,134 @@ def test_all_changes_every_list_of_the_theme_in_one_save(tmp_path, browser):  # 
     assert [c["name"] for c in columns.view_columns(kept)] == [c["name"] for c in columns.PROPOSED["levels"]]
     assert _conds(p)[0] == "Within 0.5%" and int(p.inner_text('.mls [data-l="-1"] b')) < int(before)
     assert [a for a, _ in scene.asked] == ["columns"]
+
+
+def test_within_is_changed_never_cut_and_the_list_stays_itself(tmp_path, browser):  # noqa: F811
+    """« Any distance » cannot be kept yet: no × on « Within 1% », in All as in a list; its value changed, the page read
+    again shows the same list, its name, and Reset still gives the product's back."""
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve(), query="?theme=levels&col=1")
+    for at in ("-1", "0", "1"):
+        p.click(f'.mls [data-l="{at}"]')
+        assert p.locator('#oifilters [data-edit="level"]').count() == 1 and p.locator('#oifilters [data-cut="level"]').count() == 0
+    p.click('.mls [aria-pressed="true"]')
+    assert p.locator(".cpop", has_text="Within 1%").locator('[aria-label^="Remove Within"]').count() == 0
+    p.keyboard.press("Escape")
+    p.click('#oifilters [data-edit="level"]')
+    _item(p, "Within 0.5%")
+    _settled(p)
+    scene.render()
+    p.reload()
+    assert _open_list(p) == "Prev week" and _conds(p)[0] == "Within 0.5%"
+    p.click('.mls [aria-pressed="true"]')
+    _item(p, "Reset")
+    _settled(p)
+    assert "levels" not in columns.load(scene.root)["custom"]
+
+
+def test_all_says_only_what_every_row_answers(tmp_path, browser):  # noqa: F811
+    """Movers' All is every market the page admits: « Change above 0% », asked by its one list left, is not said."""
+    scene = Scene(tmp_path, config=MADE[1])
+    p = _open(browser, scene.serve(), query="?theme=movers&col=all")
+    assert _conds(p) == ["24h volume from $5M"]
+    p.click('.mls [data-l="0"]')
+    assert _conds(p) == ["Change above 0%", "24h volume from $5M"]
+
+
+def test_a_list_with_its_head_s_filter_and_four_conditions_is_renamed_whole(tmp_path, browser):  # noqa: F811
+    scene = Scene(tmp_path, config=MADE[2])
+    p = _open(browser, scene.serve())
+    assert len(_conds(p)) == 6
+    p.click('.mls [aria-pressed="true"]')
+    _item(p, "Rename")
+    p.fill(".cpop input", "Mine")
+    p.keyboard.press("Enter")
+    _settled(p)
+    [kept] = columns.view_columns(columns.load(scene.root))
+    assert p.locator(".mtoast").count() == 0 and kept["name"] == "Mine"
+    assert kept["filter"] == FULL["filter"] and [c["metric"] for c in kept["where"]] == [c["metric"] for c in FULL["where"]]
+
+
+@pytest.mark.parametrize("menu", [("Ranked by", "Volatility"), ("Order", "Lowest first"), ("Reset",)])
+def test_what_a_list_s_menu_chooses_is_what_is_shown_the_head_s_sort_gone(tmp_path, browser, menu):  # noqa: F811
+    scene = Scene(tmp_path, config={"view": "movers", "custom": {"movers": {"columns": [
+        dict(columns.PROPOSED["movers"][0], order="largest"), *columns.PROPOSED["movers"][1:]]}}})
+    p = _open(browser, scene.serve(), query="?theme=movers&col=0")
+    p.click('#oitable [data-sort="oi"]')
+    p.click('.mls [aria-pressed="true"]')
+    for word in menu:
+        _item(p, word)
+    _settled(p)
+    want = {"Ranked by": "volatility", "Order": "price_change", "Reset": "price_change"}[menu[0]]
+    assert p.get_attribute("#oitable th.sorted [data-sort]", "data-sort") == want
+
+
+def test_a_new_list_is_shown_in_its_own_order(tmp_path, browser):  # noqa: F811
+    scene = Scene(tmp_path, config={"view": "positioning", "custom": {"positioning": {"columns": list(columns.PROPOSED["positioning"][:3])}}})
+    p = _open(browser, scene.serve(), query="?theme=positioning&col=0")
+    p.click('#oitable [data-sort="oi"]')
+    p.click('.mls [data-g="new"]')
+    _item(p, "Ranked by")
+    _item(p, "Volume")
+    _settled(p)
+    assert p.get_attribute("#oitable th.sorted [data-sort]", "data-sort") == "volume_usd"
+
+
+def test_above_nothing_from_the_menu_is_above_as_gainers(tmp_path, browser):  # noqa: F811
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve(), query="?theme=movers")
+    for typed in (False, True):
+        p.click('#oifilters [data-g="add"]')
+        _item(p, "Change")
+        if typed:
+            p.fill(".cpop input >> nth=0", "")
+            p.fill(".cpop input >> nth=1", "0")
+            p.keyboard.press("Enter")
+        else:
+            _item(p, "Above 0%")
+        _settled(p)
+        c = columns.load(scene.root)["scope"]["where"][-1]
+        assert (c["op"], c["v"]) == ("below" if typed else "above", ["0"])
+
+
+@pytest.mark.parametrize("width", [1280, 400])
+def test_the_home_s_links_open_their_list_at_their_period(tmp_path, browser, width):  # noqa: F811
+    """`tf` and `col=all` as the Home writes them; a list without All, or an unknown word, opens as without."""
+    scene = Scene(tmp_path, scope=dict(columns.INITIAL_SCOPE, tf="4h"))
+    url = scene.serve()
+    for query, name, tf in (("?theme=levels&col=all&tf=7d", "All", "7d"), ("?theme=movers&col=all&tf=1h", "All", "1h"),
+                            ("?theme=movers&col=losers&tf=30d", "Losers", "4h")):
+        p = _open(browser, url, width=width, query=query)
+        assert _open_list(p) == name
+        assert p.inner_text(('#oictl' if width > 900 else '#oicbar') + ' [aria-pressed="true"]') == tf
+        p.close()
+    p = _open(browser, url, width=width, query="?theme=positioning&col=all")
+    assert _open_list(p) != "All" and scene.asked == []
+
+
+def test_a_period_visited_is_not_kept_by_a_filter_changed_later(tmp_path, browser):  # noqa: F811
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve(), query="?theme=movers&col=all&tf=7d&type=Crypto")
+    p.click('#oifilters [data-g="add"]')
+    _item(p, "Open interest")
+    _item(p, "From $20M")
+    _settled(p)
+    kept = columns.load(scene.root)["scope"]
+    assert kept["tf"] == "24h" and kept["types"] == [] and len(kept["where"]) == 2
+    assert set(scene.asked[0][1]) - {"v"} == {"where"}
+    #: THE VISIT GOES ON
+    assert p.inner_text('#oictl [aria-pressed="true"]') == "7d" and p.inner_text('#oifilters [data-g="types"]').strip() == "Crypto"
+    p.click('#oictl [data-tf="1h"]')
+    _settled(p)
+    assert columns.load(scene.root)["scope"]["tf"] == "1h" and columns.load(scene.root)["scope"]["types"] == []
+
+
+def test_a_range_s_dot_keeps_off_the_figure_beside_it_on_a_phone(tmp_path, browser):  # noqa: F811
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve(), width=400, query="?theme=levels&col=all")
+    gaps = p.evaluate("""[...document.querySelectorAll('#oitable tr[data-coin]')].map(r=>{const d=r.querySelector('.m-rg b'),f=r.querySelector('.fb');
+      return d&&f?f.getBoundingClientRect().right-76-d.getBoundingClientRect().right:99})""")
+    assert gaps and min(gaps) >= 8
 
 
 def test_a_list_changed_from_its_menu_is_kept_and_reset_gives_it_back(tmp_path, browser):  # noqa: F811
@@ -302,6 +438,58 @@ def test_a_change_over_another_page_s_is_said_the_kept_setting_shown(tmp_path, b
     p.click('#oictl [data-tf="1h"]')
     p.wait_for_selector(".mtoast")
     assert p.inner_text(".mtoast span") == "Changed on another page" and p.inner_text('#oictl [aria-pressed="true"]') == "4h"
+    #: NOTHING TO WRITE OVER IT WITH: he does it again, on what the other page kept
+    assert p.locator(".mtoast button").count() == 0
+    p.click('#oictl [data-tf="1h"]')
+    _settled(p)
+    assert columns.load(scene.root)["scope"]["tf"] == "1h"
+
+
+def _renamed_elsewhere(scene):
+    """Another page renames Losers « Falling »."""
+    now = columns.load(scene.root)
+    cols = [dict(c) for c in columns.PROPOSED["movers"]]
+    cols[1]["name"] = "Falling"
+    columns.save(scene.root, {"view": "movers", "custom": {"movers": {"columns": cols}}, "views_v": now.get("views_v")}, at_ms=NOW)
+
+
+def _drop_the_condition(p):
+    p.click('#oifilters [data-cut="own:0"]')
+
+
+def test_a_list_changed_over_another_page_s_never_erases_it(tmp_path, browser):  # noqa: F811
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve(), query="?theme=movers&col=0")
+    _renamed_elsewhere(scene)
+    _drop_the_condition(p)
+    p.wait_for_selector(".mtoast")
+    assert p.inner_text(".mtoast span") == "Changed on another page" and p.locator(".mtoast button").count() == 0
+    assert "Falling" in p.inner_text(".mls") and "Change above 0%" in _conds(p)
+    _drop_the_condition(p)
+    _settled(p)
+    got = columns.view_columns(columns.load(scene.root))
+    assert got[1]["name"] == "Falling" and not got[0].get("where")
+
+
+@pytest.mark.parametrize("what", ["list", "period"])
+def test_try_again_after_a_failure_never_writes_over_what_another_page_kept_since(tmp_path, browser, what):  # noqa: F811
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve(), query="?theme=movers&col=0")
+    scene.answer = 500
+    _drop_the_condition(p) if what == "list" else p.click('#oictl [data-tf="1h"]')
+    p.wait_for_selector(".mtoast button")
+    scene.answer = None
+    _renamed_elsewhere(scene) if what == "list" else columns.save_scope(scene.root, dict(columns.INITIAL_SCOPE, tf="4h"), at_ms=NOW)
+    #: THE MINUTE BROUGHT THE OTHER'S VERSION before he taps « Try again »
+    page = scene.render()
+    p.evaluate("d=>oiColumns.refresh(d)", json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0]))
+    p.click(".mtoast button")
+    _settled(p)
+    kept = columns.load(scene.root)
+    if what == "list":
+        assert columns.view_columns(kept)[1]["name"] == "Falling"
+    else:
+        assert kept["scope"]["tf"] == "4h"
 
 
 def test_a_visitor_s_change_opens_connect_and_changes_nothing(tmp_path, browser):  # noqa: F811
@@ -334,6 +522,21 @@ def test_a_star_adds_to_the_watchlist_again_on_a_list_changed_elsewhere(tmp_path
     assert p.get_attribute('.mstar[data-star="ETH"]', "aria-label") == "Remove ETH from watchlist"
     #: A STAR IS NOT THE ROW: the page stays
     assert p.url.endswith("/markets/")
+
+
+def test_stars_tapped_while_one_is_written_are_all_kept(tmp_path, browser):  # noqa: F811
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve(), query="?theme=movers&col=most-traded")
+    p.wait_for_selector('.mstar[data-star="BTC"][aria-pressed="true"]')
+    p.evaluate("""()=>{const f=window.fetch;window.fetch=(u,o)=>o&&/watchlist/.test(u)?new Promise(r=>setTimeout(r,150)).then(()=>f(u,o)):f(u,o);
+      for(const c of ['ETH','SOL','BTC'])document.querySelector(`.mstar[data-star="${c}"]`).click()}""")
+    assert p.locator('.mstar[aria-pressed="true"]').count() == 2
+    for _ in range(60):
+        if len(scene.asked) == 3 and scene.watch["v"] == 4:
+            break
+        p.wait_for_timeout(50)
+    p.wait_for_timeout(200)
+    assert scene.watch["coins"] == ["ETH", "SOL"] and p.locator('.mstar[aria-pressed="true"]').count() == 2
 
 
 def test_a_head_sorts_for_the_visit_then_the_other_way_then_the_list_s_own(tmp_path, browser):  # noqa: F811

@@ -3,6 +3,8 @@ base to the price shown; none for a thin market, one without its base, or one wh
 missed read again, one day file a minute, and nothing read twice for one capture."""
 from __future__ import annotations
 
+import pytest
+
 from openinterests.app import columns
 from openinterests.market import capture as cap
 from openinterests.market import kept_series as ks
@@ -43,10 +45,27 @@ def test_a_curve_goes_from_the_change_s_base_to_the_price_shown(tmp_path):
     assert set(got["BIG"]) == {"24h", "4h"} and "THIN" not in got
 
 
-def test_a_price_that_stepped_within_the_period_has_no_curve_across_it(tmp_path):
-    doc = dict(days(tmp_path), prev_day={"BIG": "100"}, steps={"BIG": T - 6 * HOUR})
-    got = read(tmp_path, doc, {"4h": {"BIG": ["1", "200", "200", "0", "1"]}})
-    assert set(got["BIG"]) == {"4h"}                                    # the split is before the 4 hours, within the 24
+@pytest.mark.parametrize("says", ["the capture", "the pass"])
+def test_a_curve_is_missing_exactly_where_its_change_is(tmp_path, says):
+    """A split within the 24 hours, before the 4: said by the price's step between two captures, or by the facts pass's
+    hour (`split_ms`) alone. The step the pass read and found no split keeps both."""
+    bases = {"4h": {"BIG": ["1", "200", "200", "0", "1"]}}
+    doc = dict(days(tmp_path), prev_day={"BIG": "100"})
+    row, split = {"hours_to": {"": str(T - 7 * HOUR)}}, T - 7 * HOUR
+    if says == "the capture":
+        doc["steps"] = {"BIG": T - 6 * HOUR}
+    else:
+        row["split_ms"] = {"": str(split)}
+    drawn = read(tmp_path, doc, bases)
+    assert set(drawn["BIG"]) == {"24h", "4h"}
+
+    def of(row):
+        f = columns.facts(doc, bases, {"t_ms": T, "markets": {"BIG": row}, "curves": drawn})["BIG"]
+        assert {w for w, x in f["price_change"].items() if x is not None} >= set(f["curve"])
+        return set(f["curve"])
+    assert of(row) == {"4h"}
+    if says == "the capture":
+        assert of({"hours_to": {"": str(T)}}) == {"24h", "4h"}
 
 
 def test_one_day_file_a_call_then_nothing_read_for_the_same_capture(tmp_path, monkeypatch):

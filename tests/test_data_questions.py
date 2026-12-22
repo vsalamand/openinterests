@@ -428,6 +428,24 @@ def test_markets_answer_columns_judge_as_shown_and_say_the_markets_not_read():
     assert "function sv(f,k)" in columns.SCRIPT
 
 
+def test_a_spot_volume_not_read_is_never_said_too_thin():
+    """Unknown is never zero: a CVD read without its volume is not « too thin », under the floor it is."""
+    from openinterests.app import columns
+    t = {c: _f(mark=D(1), spot_cvd_pct={"24h": D(5)}, volume_spot={"24h": v}) for c, v in (("A", None), ("B", D(10)), ("C", D(9_000_000)))}
+    per = columns.per_market(t)
+    assert columns.coverage(per, list(per), {"tf": "24h"})["spot_cvd_pct"] == {"none": 0, "flat": 0, "thin": 1}
+
+
+def test_a_page_s_daily_rsi_never_hides_a_list_s_4h_one():
+    from openinterests.app import columns, markets_filters as mf
+    page = {"tf": "24h", "types": [], "where": [{"metric": "rsi", "op": "at_least", "v": ["75"]}]}
+    over = [columns.PROPOSED["trend"][2]]                                                   # RSI 4h from 70
+    said = lambda scope, fixed: [w for _i, w, _c in mf.conditions(over, 0, scope, view="trend", fixed=fixed)]   # noqa: E731
+    assert said(page, True) == ["RSI 4h from 70", "RSI 1d from 75"]
+    #: ON THE PAGE'S PERIOD BOTH READ THE SAME CANDLES: said once
+    assert said(page, False) == ["RSI 1d from 75"]
+
+
 def test_the_filter_bar_says_volume_x_as_a_multiple():
     from openinterests.app import markets_filters
     assert markets_filters.amount("volume_x", "2") == "2×" and markets_filters.amount("oi_change", "2") == "2%"

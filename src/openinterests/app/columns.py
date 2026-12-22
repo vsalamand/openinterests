@@ -307,7 +307,9 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None, *, close
         unread = tuple(got.get("period_unread") or ())
         f["lvl"] = {g: near_level(f, g, words, unread) for g in LEVEL_GROUPS}
         #: THE PRICE'S CURVE OF EACH PERIOD (`curves`), none beside a price that is not current
-        f["curve"] = {} if stale else ((extra or {}).get("curves") or {}).get(coin) or {}
+        #: nor over a change not said (a split, a base not read): one rule for both (`_price_change`)
+        drawn = {} if stale else ((extra or {}).get("curves") or {}).get(coin) or {}
+        f["curve"] = {w: line for w, line in drawn.items() if f["price_change"].get(w) is not None}
     return out
 
 
@@ -1040,7 +1042,11 @@ def save_view(root, view) -> dict:
 
 
 def save_scope(root, sc, *, at_ms: int) -> dict:
-    """Keep the scope in `profile.json`, beside the columns; refused unread, or built on an older version (`sc["v"]`)."""
+    """Keep the scope in `profile.json`, beside the columns; refused unread, or built on an older version (`sc["v"]`).
+    A save says what it changes: the types, the filters or the period it does not name stay as kept (an address's period
+    is visited, never kept with a filter)."""
+    if isinstance(sc, dict):
+        sc = {**{k: v for k, v in load(root)["scope"].items() if k not in sc}, **sc}
     got = clean_scope({k: v for k, v in (sc or {}).items() if k != "v"} if isinstance(sc, dict) else sc)
     return _write(root, {"scope": got, "scope_set_at_ms": int(at_ms), "scope_floor": True}, version_key="scope_set_at_ms",
                   base=(sc or {}).get("v") if isinstance(sc, dict) else None)
@@ -1313,8 +1319,8 @@ CURVE_VOLUME = D("5000000")
 
 def curves(root, capture, bases: dict) -> dict:
     """EACH LIQUID MARKET'S CURVE PER PERIOD, `{coin: {"24h": "0Kz…"}}`: the marks this app captured (`kept_series.marks`),
-    never a read of Hyperliquid. A market without its period's base has no curve — its change says N/A too —, nor one
-    whose price stepped since (a split). Kept in one file while the capture is the same."""
+    never a read of Hyperliquid. A market without its period's base has no curve — its change says N/A too —; one whose
+    change is not said, a split's, is not drawn (`facts`). Kept in one file while the capture is the same."""
     from openinterests.market import kept_series
     t = (capture or {}).get("t_ms")
     if not t:
@@ -1324,14 +1330,14 @@ def curves(root, capture, bases: dict) -> dict:
     if isinstance(done, dict) and done.get("t") == int(t) and done.get("whole"):
         return done["curves"]
     kept = kept_series.marks(root, capture)
-    ctx, prev, steps = capture["ctx"], capture.get("prev_day") or {}, capture.get("steps") or {}
+    ctx, prev = capture["ctx"], capture.get("prev_day") or {}
     out: dict = {}
     for c, v in ctx.items():
         if D(str(v[DAY_NOTIONAL])) < CURVE_VOLUME:
             continue
         for w, step in CURVE_STEPS.items():
             first, since = prev.get(c) if w == "24h" else ((bases.get(w) or {}).get(c) or [None, None])[MARK], int(t) - WINDOW_MS[w]
-            if first is None or (steps.get(c) and int(steps[c]) > since - ADMITTED_MS):
+            if first is None:
                 continue
             line = [m[c] for at, m in kept.items() if since + step / 2 < at < int(t) and at % step < 6 * 60_000 and c in m]
             out.setdefault(c, {})[w] = curve_code([float(first), *line, float(v[MARK])])
@@ -1459,7 +1465,7 @@ def coverage(per: dict, admitted: list, scope: dict) -> dict:
     out, tf, floor_ = {}, scope.get("tf") or "24h", float(_readings.spot_floor())
     for m in ("spot_cvd_pct", "cvd_perps_pct"):
         read = [per[c] for c in admitted if per[c]["v"].get(f"{m}|{tf}") is not None]
-        thin = [f for f in read if m == "spot_cvd_pct" and not (_shown(f, f"volume_spot|{tf}") or 0) >= floor_]
+        thin = [f for f in read if m == "spot_cvd_pct" and (lambda v: v is not None and v < floor_)(_shown(f, f"volume_spot|{tf}"))]
         flat = [f for f in read if not any(f is x for x in thin) and abs(_shown(f, f"{m}|{tf}")) < _readings.PRESSURE]
         out[m] = {"none": len(admitted) - len(read), "flat": len(flat), "thin": len(thin)}
     return out
@@ -1548,7 +1554,7 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     pills = "".join(pill(i) for i in ([-1] if view in ALL_LISTS else []) + drawn)
     new = (f'<button type="button" class="micb" data-g="new" aria-label="New list">{ICONS["plus"]}</button>'
            if len(lists) < THEME_COLUMNS else "")
-    conds = mf.conditions(real, at if at < 0 or not drawn else drawn.index(at), config.get("scope"), fixed=fixed)
+    conds = mf.conditions(real, at if at < 0 or not drawn else drawn.index(at), config.get("scope"), view=view, fixed=fixed)
     n = len(conds) + (1 if (config.get("scope") or {}).get("types") else 0)
     bars = (f'<div class="mtop{wait}"><div class="mtabs" id="oithemes" role="tablist">{tabs}</div><span class="grow"></span>'
             f'<div class="mctl" id="oictl">{late}{"" if fixed else periods(tf)}</div></div>'
@@ -1770,7 +1776,7 @@ CSS = """
 
 
 #: WHAT THE SCRIPT DRAWS WITH, THE SERVER'S OWN: the names, the columns, the icons
-_K = {"say": SAY, "fn": FIGURES, "short": SHORT, "icons": ICONS, "all": ALL_LISTS, "groups": list(LEVEL_GROUPS), "periods": PERIODS,
+_K = {"say": SAY, "changed": "Changed on another page", "fn": FIGURES, "short": SHORT, "icons": ICONS, "all": ALL_LISTS, "groups": list(LEVEL_GROUPS), "periods": PERIODS,
       "zones": ZONES, "ends": ENDS, "toned": TONED, "units": FIXED_UNITS, "ab": CURVE_ALPHABET, "wait": WAIT_ROWS, "na": NA,
       "nomatch": NO_MATCH}
 #: THE PAGE'S SCRIPT (framing 107): it draws the table from the page's facts exactly as `board` writes it — the same ranking,
@@ -1795,12 +1801,12 @@ function pick(i){C.phone=TAB[C.view]=i;SORT=null;N=D.top;if(innerWidth<900)try{l
 //: WITHOUT A CHOICE (`columns.landing`): « All », else the first list that holds enough rows, else the fullest
 function landing(){if(K.all[C.view])return -1;var best=0,bn=-1;for(var i=0;i<C.columns.length;i++){if(!real(C.columns[i]))continue;
   var n=ranked(C.columns[i]).length;if(n>=D.fill)return i;if(n>bn){bn=n;best=i;}}return best;}
-//: AN ADDRESS'S TYPES AND PERIOD, FOR THE VISIT: null, the saved setting's
+//: AN ADDRESS'S TYPES AND PERIOD, FOR THE VISIT: null, the saved setting's (`C.base`, the setting as kept)
 var VT=null,VP=null;
 function visitScope(sc){return VT===null&&VP===null?sc:Object.assign({},sc||{},VT===null?{}:{types:VT.slice()},VP===null?{}:{tf:VP});}
 //: AN OPEN PAGE KEEPS THE THEME AND THE LIST IT SHOWS (independent review before UX-M2): another device's choice opens
 //: next time
-function adopt(j){var o={v:j.v,scope:visitScope(j.scope),scope_v:j.scope_v,views_v:j.views_v,view:vid(C?C.view:j.view),custom:cp(j.custom||{})},was=C&&C.phone;
+function adopt(j){var o={v:j.v,base:j.scope,scope:visitScope(j.scope),scope_v:j.scope_v,views_v:j.views_v,view:vid(C?C.view:j.view),custom:cp(j.custom||{})},was=C&&C.phone;
   o.columns=viewCols(o);o.phone=tabOf(o);if(o.phone==null&&was!=null&&has(o,was))o.phone=was;C=o;if(C.phone==null)C.phone=landing();}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
 function key(m,w,src){return m+"|"+(w||"")+(src&&src!==M[m].source?"|"+src:"");}
@@ -1905,7 +1911,7 @@ function nothingRead(s){var e=effective(s),a=0,u=0;Object.keys(F).forEach(functi
 //: ONE FOOT PER THEME (`columns.table_foot`): for how many of the page's markets a figure is missing
 function foot(){var cs=Object.keys(F).filter(function(c){return admit(F[c])==="in";}).map(function(c){return F[c];}),tf=period(),v=C.view,h;
   if(v==="flows")return ["spot_cvd_pct","cvd_perps_pct"].map(function(m){var k=key(m,tf),no=0,thin=0,flat=0;cs.forEach(function(f){
-    if(f.v[k]==null)return no++;if(m==="spot_cvd_pct"&&!((sv(f,key("volume_spot",tf))||0)>=D.sfloor))return thin++;if(Math.abs(sv(f,k))<D.pressure)flat++;});
+    if(f.v[k]==null)return no++;var vs=sv(f,key("volume_spot",tf));if(m==="spot_cvd_pct"&&vs!=null&&vs<D.sfloor)return thin++;if(Math.abs(sv(f,k))<D.pressure)flat++;});
     return "<span><b>"+K.fn[m]+"</b> No data for "+no+(flat?", no clear pressure "+flat:"")+(thin?", too thin "+thin:"")+"</span>";}).join("");
   h={levels:function(f){return K.groups.every(function(g){return f.lv[g];});},trend:function(f){return f.tr["1D"]&&f.v["adx|1D"]!=null&&f.v["rsi|4h"]!=null;},
     movers:function(f){return f.v[key("volume_x",tf)]!=null;}}[v];var n=h?cs.filter(function(f){return !h(f);}).length:0;
@@ -1965,14 +1971,15 @@ setInterval(age,15000);document.addEventListener("visibilitychange",age);
 function fresh(){fetch("/api/markets/columns",{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
   if(!j||!j.ok||!j.columns||saving()||(window.oiFilters&&window.oiFilters.busy()))return;
   if(!newer(j,C)||same(j,C))return;adopt(j);N=D.top;draw();}).catch(function(){});}
-function setScope(sc,v){VT=VP=null;C.scope=sc;if(v!=null)C.scope_v=v;N=D.top;draw();}
+//: THE SETTING (`sc`) UNDER WHAT IS VISITED: `t`, `p` say the visit's types and period, else they stay
+function setScope(sc,v,t,p){if(t!==undefined)VT=t;if(p!==undefined)VP=p;C.base=sc;C.scope=visitScope(sc);if(v!=null)C.scope_v=v;N=D.top;draw();}
 //: BACK FROM AN ASSET, THE THEME, THE LIST, ITS ORDER, ITS FILTERS, ITS ROWS AND THE SCROLL AS THEY WERE (M2): the
 //: session's. EACH ACCOUNT'S, NEVER ANOTHER'S: the record names its account; on a common page that is known with its part
 function who(){return document.documentElement.getAttribute("data-account")||"";}
 var GONE=false,PEND=null,T0=Date.now();
 function kept(){if(GONE)return;try{sessionStorage.setItem("oiBack",JSON.stringify({a:who(),v:C.view,y:window.scrollY,n:N,t:VT,p:VP,i:C.phone,s:SORT}));}catch(x){}}
 function apply(g){if(!g||!D.proposed[g.v])return false;
-  if(Array.isArray(g.t))VT=g.t.filter(function(t){return D.types.indexOf(t)>0;});if(D.tfs.indexOf(g.p)>=0)VP=g.p;C.scope=visitScope(C.scope);
+  if(Array.isArray(g.t))VT=g.t.filter(function(t){return D.types.indexOf(t)>0;});if(D.tfs.indexOf(g.p)>=0)VP=g.p;C.scope=visitScope(C.base);
   if(g.v!==C.view){C.view=g.v;C.columns=viewCols(C);C.phone=tabOf(C);if(C.phone==null)C.phone=landing();}
   if(Number.isInteger(g.i)&&has(C,g.i))C.phone=TAB[C.view]=g.i;
   if(g.s&&(K.fn[g.s.m]||0)&&D.flip[g.s.o]&&cols().some(function(c){return c[2]===g.s.m;}))SORT={m:g.s.m,o:g.s.o};
@@ -2009,19 +2016,19 @@ function colOf(col){var cs=C.columns,i,w=function(s){return s&&slug((s.name||M[s
 function entry(){var q=new URLSearchParams(location.search),th=q.get("theme"),ty=[].concat.apply([],q.getAll("type").map(function(x){return x.split(",");})).filter(function(x){return D.types.indexOf(x)>0;}),
     col=q.get("col"),tf=q.get("tf"),theme=D.views.some(function(v){return v[0]===th;});tf=D.tfs.indexOf(tf)>=0?tf:null;
   if(!theme&&!ty.length&&col==null&&!tf)return false;
-  if(ty.length||(theme&&col!=null))VT=ty;VP=tf;C.scope=visitScope(C.scope);
+  if(ty.length||(theme&&col!=null))VT=ty;VP=tf;C.scope=visitScope(C.base);
   if(theme&&th!==C.view){C.view=th;C.columns=viewCols(C);C.phone=tabOf(C);}
   var k=colOf(col);if(k!=null)C.phone=TAB[C.view]=k;if(C.phone==null)C.phone=landing();
   try{["theme","type","col","tf"].forEach(function(x){q.delete(x);});var rest=q.toString();
     history.replaceState(history.state,"",location.pathname+(rest?"?"+rest:"")+location.hash);}catch(x){}return true;}
 //: ONE SAVE AT A TIME, THE LATEST WINS (independent review of L3): the change shown at once; one request in flight, the
 //: next sent with the version the previous one returned; refused or failed, what is saved comes back, and it is said —
-//: « Try again » asks for the change again
+//: « Try again » asks for the change again, only on the setting it was made on: another page's is never written over
 var CK=null,WV=false,CB=false;
 function saving(){return CB||WV;}
 function save(columns,at){if(!saving())CK=cp(C);var p=D.proposed[C.view];
   if(JSON.stringify(columns)===JSON.stringify(p))delete C.custom[C.view];else C.custom[C.view]={columns:cp(columns)};
-  C.columns=columns;if(at!=null)TAB[C.view]=C.phone=at;WV=true;draw();if(!CB)cflush();}
+  C.columns=columns;if(at!=null){TAB[C.view]=C.phone=at;SORT=null;}WV=true;draw();if(!CB)cflush();}
 function connect(){if(window.oiFilters&&window.oiFilters.close)window.oiFilters.close();return window.oiWalletLoad(function(){window.oiWallet.open();});}
 function post(u,b){return fetch(u,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(b)});}
 //: THE THEME CHOSEN IS NAVIGATION: shown at once, kept for the next opening, never refused
@@ -2029,31 +2036,34 @@ function setView(id){PEND=null;C.view=vid(id);C.columns=viewCols(C);C.phone=tabO
   draw();kept();post("/api/markets/columns",{view:id}).catch(function(){});}
 function cflush(){var tried=cp(C.custom),view=C.view,at=C.phone;CB=true;WV=false;
   function undone(j,line){WV=CB=false;if(j&&j.stale)adopt(j);else if(CK){var v=C.view,ph=C.phone;C.custom=CK.custom;C.v=CK.v;C.views_v=CK.views_v;C.columns=viewCols(C);C.view=v;C.phone=has(C,ph)?ph:landing();}
-    draw();toast(line,function(){if(C.view!==view)setView(view);var g=tried[view];save(g?g.columns:cp(D.proposed[view]),at);});}
+    draw();if(j&&j.stale)return toast(line);var on=C.views_v;toast(line,function(){if(C.views_v!==on)return toast(K.changed);
+      if(C.view!==view)setView(view);var g=tried[view];save(g?g.columns:cp(D.proposed[view]),has(C,at)?at:null);});}
   post("/api/markets/columns",{view:C.view,custom:C.custom,views_v:C.views_v}).then(function(r){return r.status===401?null:r.json();}).then(function(j){
     //: A VISITOR'S CHANGE ASKS « CONNECT » (UX-B1 decision 14): the setting kept back; AN ACCOUNT WHOSE SESSION ENDED, the
     //: page read anew, nothing of the account kept
     if(!j&&document.documentElement.hasAttribute("data-account"))return location.reload();
     if(!j){WV=CB=false;if(CK){CK.phone=has(CK,CK.phone)?CK.phone:0;C=CK;}draw();return connect();}
     if(j.ok){C.v=j.v;C.views_v=j.views_v;CB=false;if(WV)return cflush();adopt(j);draw();return;}
-    undone(j,j.stale?"Changed on another page":"Not saved");})
+    undone(j,j.stale?K.changed:"Not saved");})
   .catch(function(){undone(null,"Not saved");});}
 function toast(line,again){var o=document.querySelector(".mtoast"),t=document.createElement("div");if(o)o.remove();t.className="mtoast";t.setAttribute("role","status");
   t.innerHTML="<span>"+esc(line)+"</span>"+(again?'<button type="button">Try again</button>':"");document.body.appendChild(t);
   if(again)t.querySelector("button").onclick=function(){t.remove();again();};setTimeout(function(){t.remove();},8000);}
 //: THE WATCHLIST'S STARS (framing 90, the asset page's): the account's list, read once it is known; a tap stars at once and
-//: writes it on the version read, again on the list kept when another page changed it since; a visitor's opens Connect
-var STARS={},WL=null,WB=false;
-function stars(w){WL=w;STARS={};(w.coins||[]).forEach(function(c){STARS[c]=1;});B.querySelectorAll(".mstar").forEach(function(b){var c=b.dataset.star,on=!!STARS[c],n=c.split(":").pop();
+//: is written on the version read, again on the list kept when another page changed it since; those tapped meanwhile (`SQ`)
+//: are written next, one at a time; a visitor's opens Connect
+var STARS={},WL={coins:[],v:null},WB=false,SQ=[];
+function stars(w){if(w)WL=w;STARS={};(WL.coins||[]).forEach(function(c){STARS[c]=1;});SQ.forEach(function(x){if(x[1])STARS[x[0]]=1;else delete STARS[x[0]];});B.querySelectorAll(".mstar").forEach(function(b){var c=b.dataset.star,on=!!STARS[c],n=c.split(":").pop();
   b.setAttribute("aria-pressed",on);b.setAttribute("aria-label",(on?"Remove ":"Add ")+n+(on?" from":" to")+" watchlist");});}
 function readStars(){fetch("/api/watchlist",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(w){if(w&&Array.isArray(w.coins)&&!WB)stars(w);}).catch(function(){});}
-function star(c,on,again){var was=WL||{coins:[],v:null},l=(was.coins||[]).filter(function(x){return x!==c;});if(on)l.push(c);WB=true;stars({coins:l,v:was.v});
-  function undone(w){WB=false;stars(w);toast("Not saved",function(){star(c,on);});}
-  post("/api/watchlist",{coin:c,on:on,v:was.v}).then(function(r){if(r.status===401){WB=false;stars({coins:[],v:null});return connect();}
-    return r.json().then(function(j){if(j.ok){WB=false;return stars(j);}if(j.stale&&!again){WL=j;return star(c,on,true);}undone(j.stale?j:was);});}).catch(function(){undone(was);});}
+function star(c,on){SQ.push([c,on]);stars();if(!WB)write();}
+function write(again){if(!SQ.length){WB=false;return;}WB=true;var x=SQ[0];
+  function undone(w){var q=SQ;SQ=[];WB=false;stars(w);toast("Not saved",function(){q.forEach(function(y){star(y[0],y[1]);});});}
+  post("/api/watchlist",{coin:x[0],on:x[1],v:WL.v}).then(function(r){if(r.status===401){SQ=[];WB=false;stars({coins:[],v:null});return connect();}
+    return r.json().then(function(j){if(j.ok){SQ.shift();stars(j);return write();}if(j.stale&&!again){stars(j);return write(true);}undone(j.stale?j:null);});}).catch(function(){undone(null);});}
 PG.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;var d=b.dataset;
   if(d.view!=null){if(d.view!==C.view)setView(d.view);show();}
-  else if(d.star!=null){if(document.documentElement.classList.contains("oi-visitor"))connect();else if(!WB)star(d.star,b.getAttribute("aria-pressed")!=="true");}
+  else if(d.star!=null){if(document.documentElement.classList.contains("oi-visitor"))connect();else star(d.star,b.getAttribute("aria-pressed")!=="true");}
   else if(d.sort!=null)turn(d.sort);
   else if(d.g==="more"){N+=D.top;draw();kept();}
   else if(d.l!=null&&+d.l!==C.phone){pick(+d.l);draw();show();kept();}});
@@ -2061,7 +2071,7 @@ adopt(D.config);
 window.oiColumns={K:K,visitor:function(){pended("");},forget:function(){GONE=true;PEND=null;stars({coins:[],v:null});try{sessionStorage.removeItem("oiBack");}catch(x){}},
   owner:function(a){readStars();if(PEND&&(PEND.v===C.view||Array.isArray(PEND.t)))pended(a);else PEND=null;},draw:draw,refresh:refresh,
   ranked:ranked,rows:rowsIn,status:status,admit:admit,config:function(){return C;},count:count,saving:saving,setView:setView,setScope:setScope,save:save,
-  visiting:function(){return VT!==null||VP!==null;},ctx:function(){return {M:M,F:F,D:D};},spec:spec,order:order,turn:turn,named:named,name:name,win:win,origin:origin,
+  visiting:function(){return VT!==null||VP!==null;},visit:function(){return [VT,VP];},unsort:function(){SORT=null;},ctx:function(){return {M:M,F:F,D:D};},spec:spec,order:order,turn:turn,named:named,name:name,win:win,origin:origin,
   num:num,esc:esc,post:post,connect:connect,toast:toast,fixed:fixed,arrow:arrow,real:real,cp:cp};
 fresh();window.addEventListener("pageshow",function(e){if(e.persisted)fresh();});
 if(!document.querySelector(".oi-part"))readStars();
