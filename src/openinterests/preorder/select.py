@@ -125,10 +125,12 @@ def select(facts: "list | None", catalogue, ranks: "dict | None" = None, *, side
     if not flagged and not unread and not no_target:
         rows = [_status(catalogue, cat_mod.NOTHING, side=side)]
     #: STEP 10, A READING ON THE ORDER'S SIDE (C1; round 29, PRD 4.7 rules 3 and 4): white, always last, in the slot
-    #: left free after « Not read » and « No target »; never alone (no flag and no tick shown) and no slot left: recorded
-    #: only, its fact kept, never in `dropped` (information, not a flag: History's « Not shown » lists cut flags only)
+    #: left free after « Not read » and « No target », only beside a flag or the tick; with no flag and no tick shown
+    #: (status rows alone, or every flag already said) or no slot left: recorded only, its fact kept, never in `dropped`
+    #: (information, not a flag: History's « Not shown » lists cut flags only)
     readings = [f for f in facts if f["fired"] and f["colour"] == "white" and f["id"] not in cat_mod.STATUS_IDS]
+    beside = any(r["colour"] in SHOWN or r["id"] == cat_mod.NOTHING for r in rows)
     for f in sorted(readings, key=lambda f: _row(catalogue, f)["order"]):
-        if rows and len(rows) < ROWS:
+        if beside and len(rows) < ROWS:
             rows.append(dict(_drawn(catalogue, f, side), colour="white"))
     return {"rows": rows, "dropped": dropped}

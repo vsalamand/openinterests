@@ -261,9 +261,11 @@ def test_round_29_c1_is_last_after_not_read_and_no_target_and_never_alone():
     got = select([_flag("I3"), _flag("D7"), _flag("D3")] + momentum, tf.V6, side="long")
     assert len(got["rows"]) == 3 and "C1" not in [r["id"] for r in got["rows"]]
     assert "C1" not in [d["id"] for d in got["dropped"]]
-    #: « NO TARGET » ALONE, NO FLAG: C1 BESIDE IT, LAST
-    got = select(momentum + [no_target], tf.V6, side="long")
-    assert [r["id"] for r in got["rows"]] == [cm.NO_TARGET, "C1"]
+    #: STATUS ROWS ALONE, NO FLAG AND NO TICK (« No target », « Not read »): C1 RECORDED ONLY, NEVER IN `dropped`
+    for status in ([no_target], [unread], [unread, no_target]):
+        got = select(momentum + status, tf.V6, side="long")
+        assert "C1" not in [r["id"] for r in got["rows"]] and got["dropped"] == [], status
+    assert [r["id"] for r in select(momentum + [no_target], tf.V6, side="long")["rows"]] == [cm.NO_TARGET]
     #: EVERY FLAG ALREADY SAID: NO ROW, NO TICK, C1 NEVER ALONE
     i3 = _flag("I3")
     said = [dict(select([i3], tf.V6, side="long")["rows"][0], side="long")]
