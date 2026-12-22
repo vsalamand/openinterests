@@ -235,7 +235,7 @@
   "plan-valid-again": "7bc4e7a11f4b4091bf08c882d6ba33417995ec232c23571895cac197ecaface2",
   "portfolio-risk-set": "f32cef98480f6aa415cd081b43434372842059bd2a09def8015601a60fb1e2de",
   "portfolio-risk": "a34384532230aa7b6b0439f7e9987502142051b02cad72594c35a2aa5383eb74",
-  "portfolio-settings-session": "9f5c3d780a72c10c2d50e65b3600caf2523e94c0ddebe9c5feae6f2720c814ec",
+  "portfolio-settings-session": "5b2d825e359e5c50de6c3e578844b84ae1368ae19d44536bb0d5bf790deebe05",
   "portfolio-settings": "c93cd6a1940ca0b1cea4ece91db8cb76e16c60b0d09a528621efd16b0de90025",
   "position-sui": "33fb3462509c49c6204c5e18d4439a42895e51254e7d556bd035d8d61b546aba",
   "positions": "b1eaf74149d8074329dae3e4803bf296cfa5cc37c9e8376e44d00aec84ab7a62",
@@ -1273,6 +1273,17 @@
   ],
   "from": "framing 107-app-pages, group 3 of openinterests-reviews (2026-12-22): Settings, Notifications, the account menu carried by every page, the signed-out pages",
   "head": "0ed176aa1",
+  "status": "validated by Vincent, 2026-12-22"
+ },
+ "redesign-107-connect": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« Ok »",
+  "pages": [
+   "portfolio-settings-session"
+  ],
+  "from": "framing 107-app-pages, group 3: Settings (the Revoke row)",
+  "head": "6bb2a89b4f89a23ff1311fc9283ab8267fe97bd2",
   "status": "validated by Vincent, 2026-12-22"
  }
 }
