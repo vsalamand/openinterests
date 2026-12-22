@@ -564,7 +564,8 @@ def _line(coin: str, daily, four, row: dict, t: int) -> dict:
 
 
 class Rows:
-    """Each market's row of Markets' facts as Markets builds it (`columns.facts`), on the capture current at the market's
+    """Each market's row of Markets' facts as Markets builds it (`columns.facts`), but its price change on the closed hours
+    (`closed_price`: a strategy's Data conditions keep the figure they were written on), on the capture current at its
     instant — read again once it is no longer current; the last row kept, so that the table and the judge build it once
     a market."""
 
@@ -586,7 +587,8 @@ class Rows:
             return self._last[2]
         cap = self._capture(t) or {}
         one = dict(cap, ctx={coin: cap["ctx"][coin]}) if coin in (cap.get("ctx") or {}) else dict(cap, ctx={})
-        row = columns.facts(one, self.bases, {"markets": {coin: got}, "at": {coin: t}}, now_ms=t).get(coin) or {}
+        row = columns.facts(one, self.bases, {"markets": {coin: got}, "at": {coin: t}}, now_ms=t,
+                            closed_price=True).get(coin) or {}
         self._last = ((coin, t), got, row)
         return row
 

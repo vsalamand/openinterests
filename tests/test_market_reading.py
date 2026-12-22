@@ -65,8 +65,8 @@ BEFORE = {"1h": {"oi": D("990"), "t_ms": CAPTURE_AT - H}, "4h": {"oi": D("960"),
 
 def product_row(coin: str, s: dict, cap: "dict | None", before: dict, at: int = AT) -> dict:
     """THE PRODUCT'S OWN ROW for the same candles and capture: the hourly facts pass on a `Reading`
-    (`markets_facts.facts_of`, as `markets_facts.reading` builds it), then Markets' row (`columns.facts`) — the row
-    Data's questions read."""
+    (`markets_facts.facts_of`, as `markets_facts.reading` builds it), then Markets' row (`columns.facts`), its price
+    on the closed hours (`closed_price`) as this reading's — what the strategies' conditions read."""
     r = ev.Reading(coin=coin, signal_candle_ms=at // H4 * H4 - H4, at_ms=at, daily=s["daily"],
                    four_hours=s["four_hours"], candles={"1h": s["hours"], "12h": "not read"},
                    spot={"1h": "not read"}, closed_at_ms=at // H * H)
@@ -74,7 +74,8 @@ def product_row(coin: str, s: dict, cap: "dict | None", before: dict, at: int = 
     ctx = {} if cap is None else {coin: [str(cap["oi"]), "100", None, str(cap["funding"]), "1000000"]}
     capture = {"t_ms": at - (AT - CAPTURE_AT), "ctx": ctx, "categories": {}}
     bases = {w: {coin: [str(b["oi"])]} for w, b in before.items()}
-    return columns.facts(capture, bases, {"at": {coin: at}, "markets": {coin: got}}, now_ms=at).get(coin) or {}
+    return columns.facts(capture, bases, {"at": {coin: at}, "markets": {coin: got}}, now_ms=at,
+                         closed_price=True).get(coin) or {}
 
 
 def same(piece: dict, said: dict) -> bool:
