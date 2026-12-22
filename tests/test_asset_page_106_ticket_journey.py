@@ -205,3 +205,87 @@ def test_on_a_phone_the_leverage_and_risk_sheets_draw_above_the_ticket_sheet(sta
     p.click(".cpop .rkok", timeout=5000)
     p.wait_for_selector(".cpop", state="detached")
     assert p.evaluate(SHEET), "the ticket's sheet still open"
+
+
+def _drawn(state):
+    """A ticket's state drawn by the page's own server code (`asset_page.panel`), on the stack's network."""
+    import os
+    from unittest import mock
+    from openinterests.app import asset_page
+    with mock.patch.dict(os.environ, {"OI_NETWORK": "testnet"}):
+        return asset_page.panel(state)
+
+
+#: STATES WITH NO LIVE SIDE BUTTON (adversarial review of 97ce57ad, finding A): the Confirm step, a position's Reduce
+#: under review — the bar's one button, named by what the block holds
+NO_SIDE = {
+    "confirm": ({"coin": "AVAX", "panel": "confirming", "plan_id": "p1",
+                 "trade": {"direction": "long", "kind": "market", "stop": "10", "target": "12"}}, "Order"),
+    "reduce": ({"coin": "AVAX", "panel": "filled", "plan_id": "p1", "trade": {"direction": "long"}, "signed": True,
+                "held": {"held": {"entry": "10.5", "size": "4", "risk": "2", "liq": "5"},
+                         "rows": [["P&L", "+$1.00", "", "pos", ""]],
+                         "block": {"stop": "10", "target": "12", "mark": "10.5", "stop_sizes": ["4"], "sale": True,
+                                   "leverage": 10}},
+                "pending": {"kind": "reduce", "value": "0.5"}}, "Position"),
+}
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.parametrize("state", tuple(NO_SIDE))
+def test_on_a_phone_a_ticket_with_no_side_to_choose_shows_one_button_that_sends_nothing(stack, browser, state):
+    """Adversarial review of 97ce57ad, finding A: Long and Short only while the ticket's own side buttons are live — at
+    the Confirm step, or a Reduce under review, one button, « Order » or « Position », that opens the sheet and sends
+    nothing."""
+    import json
+    stack.hl.withdrawable = "1000.0"
+    p = _trading(stack, browser, 400, DRAFT)
+    _ready(p)
+    html, word = NO_SIDE[state]
+    panel = _drawn(html)
+
+    def view(route):
+        got = route.fetch()
+        j = got.json()
+        j["panel"] = panel
+        route.fulfill(response=got, body=json.dumps(j))
+    p.route("**/api/asset/view*", view)
+    p.wait_for_selector("#oiprep.conf, #oiprep [data-go=move_confirm]", state="attached", timeout=20000)
+    p.wait_for_function("(() => { const b = document.querySelectorAll('.pbar button');"
+                        " return b.length === 1 && b[0].textContent === %s; })()" % json.dumps(word), timeout=20000)
+    sent = _sends(stack, p)
+    p.click(".pbar button")
+    p.wait_for_function(SHEET)
+    p.wait_for_timeout(1000)
+    assert not sent and not stack.hl.sent, (sent, stack.hl.sent)
+    p.keyboard.press("Escape")
+    p.wait_for_function("!" + SHEET)
+    assert p.locator(".pbar button").all_inner_texts() == [word]
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_on_a_phone_a_change_queued_after_a_side_corrected_keeps_that_side_not_the_idea_s(stack, browser):
+    """Adversarial review of 97ce57ad, finding D: a blank ticket opened from a Short idea (`data-side`), Long tapped on
+    the bar, then Limit before the desk answers — the queued change carries the side chosen, and the ticket ends Long."""
+    stack.hl.withdrawable = "1000.0"
+    p = _trading(stack, browser, 400, {"kind": "market", "direction": "short", "stop": "11", "target": "9"})
+    _ready(p)
+    p.wait_for_function("document.querySelector('#oiprep').classList.contains('sh')")
+    p.evaluate("document.querySelector('#oiprep').dataset.side = 'short'")
+    held = []
+    p.route("**/api/asset/prepare", lambda r: held.append(r) if not held else r.continue_())
+    p.click('.pbar [data-pb="long"]')
+    p.wait_for_function(SHEET)
+    for _ in range(50):
+        if held:
+            break
+        p.wait_for_timeout(100)
+    assert held, "the first change in flight"
+    p.wait_for_timeout(500)
+    p.click('#oiprep [data-set="kind"][data-v="limit"]')
+    held[0].continue_()
+    p.wait_for_selector('#oiprep [data-row="entry"]', timeout=20000)
+    p.wait_for_timeout(2000)
+    assert not p.evaluate("document.querySelector('#oiprep').classList.contains('sh')"), "the ticket ends Long"
+    assert p.get_attribute('#oiprep .lsx [data-v="long"]', "class") == "l"
