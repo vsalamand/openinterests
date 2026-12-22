@@ -328,10 +328,12 @@ def test_a_press_the_page_ignores_leaves_the_sheet_and_a_position_gone_closes_it
     p.click(line + " .pf1")
     p.wait_for_timeout(400)
     p.evaluate("document.documentElement.setAttribute('data-oi-gesture', 'BTC')")         # another line's gesture runs
-    p.click(line + ' .pfd [data-lg="reduce"]:visible')
+    p.wait_for_selector(line + ' .pfd [data-lg="reduce"][disabled]', state="attached")
+    p.mouse.click(*_middle(p, line + ' .pfd [data-lg="reduce"]:visible'))
     p.wait_for_timeout(100)
     assert p.query_selector(line + ".open") and not p.query_selector(".wz")
     p.evaluate("document.documentElement.removeAttribute('data-oi-gesture')")
+    p.wait_for_selector(line + '.open .pfd [data-lg="reduce"][disabled]', state="detached")       # its end gives them back
     stack.hl.position = D("0")
     _forget(stack)
     p.evaluate("""() => { window.calm = 0; new MutationObserver(() => { if (document.querySelector('.pfscrim.calm')) window.calm = 1; })
@@ -340,15 +342,54 @@ def test_a_press_the_page_ignores_leaves_the_sheet_and_a_position_gone_closes_it
     assert p.evaluate("window.calm") == 1
 
 
-def test_a_gesture_never_answered_gives_the_lines_back(stack, browser):
-    p = _held(stack, browser)
+@pytest.mark.parametrize("lost", ["signer", "relay"])
+@pytest.mark.parametrize("width", WIDTHS)
+def test_a_gesture_never_answered_is_never_given_a_second_one_whatever_the_time(stack, browser, width, lost):
+    """No timer ends a gesture on the page's side: the signer's frame never loaded, or the order sent and its answer lost,
+    an hour later a second press still sends nothing; a phone's sheet opens to be read, its orders held; the page loaded
+    again shows what the server holds, its gestures back."""
+    p = _held(stack, browser, width=width)
     line = _four(p, stack)
-    p.evaluate("""() => { window.oiGestureMax = 1500; window.oiWalletLoad(() => { window.oiWallet.run = () => new Promise(() => {}); }); }""")
-    p.wait_for_function("window.oiWallet", timeout=10000)
+    relayed = []
+    if lost == "signer":
+        origin = p.evaluate("fetch('/api/orders/agent').then(r => r.json()).then(j => j.signer)")
+        p.reload()
+        p.wait_for_selector(line)
+        p.route(origin + "/**", lambda r: None)                                              # asked, never answered
+    else:
+        p.route("**/api/orders/relay", lambda r: relayed.append(r.fetch().status))                 # sent, its answer lost
+    p.clock.install()
     _lg(p, line, "close")
     p.click(".wz .cl")
     p.wait_for_function("document.documentElement.hasAttribute('data-oi-gesture')")
-    _free(p)
-    _toast(p, "No answer. Check the page before trying again.")
-    assert stack.hl.sent == [] and p.is_enabled(line + " .lgm summary")
-    p.wait_for_function(f"!document.querySelector({json.dumps(line)}).closest('[inert]')", timeout=10000)
+    for _ in range(100):
+        if lost == "signer" or relayed:
+            break
+        p.wait_for_timeout(100)
+    held = 4 if lost == "signer" else 0
+    assert stack.hl.position == held and relayed == ([] if lost == "signer" else [200])
+    sent = len(stack.hl.sent)
+    for _ in range(4):
+        p.clock.fast_forward(15 * 60 * 1000)
+        p.wait_for_timeout(300)
+        assert p.evaluate("document.documentElement.hasAttribute('data-oi-gesture')")
+        if width < 900:
+            p.click(line + " .pf1")
+            p.wait_for_selector(line + ".open")
+            p.wait_for_timeout(400)
+            buttons = p.locator(line + " .pfd [data-lg]")
+            assert buttons.count() and all(buttons.nth(i).is_disabled() for i in range(buttons.count()))
+            p.mouse.click(*_middle(p, line + ' .pfd [data-lg="close"]:visible'))
+            assert p.query_selector(line + ".open")
+            p.keyboard.press("Escape")
+        else:
+            p.evaluate("s => document.querySelectorAll(s + ' [data-lg]').forEach(b => b.click())", line)
+        assert not p.query_selector(".wz,.pm") and len(stack.hl.sent) == sent
+    p.unroute_all()
+    p.reload()
+    if lost == "signer":
+        p.wait_for_selector(line + ' [data-lg="close"]:not([disabled])', state="attached", timeout=20000)
+    else:
+        p.wait_for_selector('.posx>[data-ptab="pos"] .pfnone', timeout=20000)
+        assert not p.query_selector(line)
+    assert len(stack.hl.sent) == sent and not p.evaluate("document.documentElement.hasAttribute('data-oi-gesture')")

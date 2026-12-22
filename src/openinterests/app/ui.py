@@ -1500,7 +1500,7 @@ function say(t,w){if(!t){if(w)w.drop();return;}var ok=DONE.indexOf(t)>=0;
   if(w)w.end(ok,t);else if(window.oiUI&&window.oiUI.toast)window.oiUI.toast(ok,t,"");}
 var BUSY={enter:"Placing order…",close:"Closing…",cancel:"Cancelling…",stop:"Setting stop…"};
 //: VINCENT'S WORDS (2026-11-19), the desk's `web_decide.NEW_PRICE`
-var AGAIN="New price - confirm again",GESTURE_MS=120000;
+var AGAIN="New price - confirm again";
 //: THIS BROWSER'S KEY (trading plan rev. 2 §3: « a second browser enabling trading replaces the first browser's agent »;
 //: mandate §5): the server records the account enabled, yet the key lives in ONE browser's signer. Asked when the ticket
 //: is drawn — again at a redraw past 15 s, at the page's return —, and at every gesture before anything is prepared
@@ -1551,11 +1551,10 @@ function run(g,gesture,price,extra,row,coin){var P=document.getElementById("oipr
   //: ACCOUNT'S LINES NEITHER (`oiAccountFreeze`): the line pressed keeps its wait
   var F=window.oiAccountFreeze;if(F)F(true);window.oiGestureEnd=null;
   if(S)S.start();
-  //: NEVER LOCKED FOR GOOD: no answer of any kind for GESTURE_MS — the signer's frame never loaded, a request never
-  //: answered —, the account read again and the page given back; the server refuses a second gesture while one runs
-  function bounded(q){return new Promise(function(ok,ko){setTimeout(function(){ko({say:"No answer. Check the page before trying again."});},
-    window.oiGestureMax||GESTURE_MS);q.then(ok,ko);});}
-  window.oiWalletLoad(function(){bounded(window.oiWallet.run(coin,gesture,g.dataset.quote||null,price,extra))
+  //: NO TIMER EVER ENDS A GESTURE HERE (security review, 2026-12-22): its sequence may still be preparing, signing or
+  //: relaying, and a page given back would take a second order. The lock ends when `oiWallet.run` settles, or at a page
+  //: load, where the server's own sequence says what is under way
+  window.oiWalletLoad(function(){window.oiWallet.run(coin,gesture,g.dataset.quote||null,price,extra)
     //: ITS FAILURE IN THE PRODUCT'S WORDS (the server's `say`), never a developer's text; no usable key: « Enable trading »
     .then(function(t){return t;},function(e){return e&&e.enable?{enable:true}:{no:e&&e.say||"Not done"};}).then(function(t){
       t1=performance.now();if(F)F(false);

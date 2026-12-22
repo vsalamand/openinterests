@@ -934,7 +934,7 @@ html:not([data-period]) .pfht [data-ph~=week],html[data-period=day] .pfht [data-
  .pfrow{height:auto;min-height:36px;color:var(--oi-text);font-size:var(--oi-fs-xs)}.act>:is(.pfth,.pfrow){padding-right:0}.pfrow:hover{background:var(--oi-raise)}
  .pfth .oii{width:16px;height:12px;margin:0 0 0 2px;vertical-align:-2px}
  .pfth>.c,.pfrow>.pfd>.c{display:block;height:auto;padding-left:16px;border:0;text-align:right;order:0;font-size:inherit;font-weight:500}.pfth>.c:first-child,.pfrow>.pfd>.mk{padding-left:0;text-align:left}
- .pfrow>.pfd,.pfrow.open>.pfd{display:contents}.pfd::before,.pfd>.c::before,.pfd h2,.pfd .ph,.pfd .hat,.pf1,.pfp .pfb,.pfrow>.pfd>.sn{display:none}
+ .pfrow>.pfd,.pfrow.open>.pfd{display:contents}.pfd::before,.pfd>.c::before,.pfd h2,.pfd .ph,.pfd .hat,.cvr,.pf1,.pfp .pfb,.pfrow>.pfd>.sn{display:none}
  .pfrow>.pfd>.mk{display:flex;align-items:center;gap:8px}.mk>a{display:inline-flex;align-items:center;gap:8px;color:inherit;text-decoration:none}.mk .logo{width:18px;height:18px;border-radius:50%}.mk .lv,.mk .by{color:var(--oi-sub)}
  .pfrow .o1>span+span{margin-left:12px}.pfrow>.sn{grid-column:1/-1;margin:0;padding:0;height:28px;font-size:var(--oi-fs-xs);line-height:28px}
  .pfrow .pfpk{height:28px;font-size:var(--oi-fs-sm)!important;vertical-align:middle}.pfrow .pfpk:hover,.pfrow .lgm>summary:hover{background:var(--oi-hover)}
@@ -1016,21 +1016,26 @@ function draw(){all(".pper [data-c]").forEach(function(b){b.setAttribute("aria-p
 function write(){var q=new URLSearchParams(location.search),k=Object.keys(PER).filter(function(x){return PER[x]===HT.dataset.period;})[0];
   if(k&&k!=="7d")q.set("per",k);else q.delete("per");if(HT.dataset.pfm==="pnl")q.set("curve","pnl");else q.delete("curve");q=q.toString();
   if(location.search!==(q?"?"+q:""))history.replaceState(history.state,"",location.pathname+(q?"?"+q:"")+location.hash);}
-function sheet(L,again){OPEN=L.dataset.coin;L.classList.add("open");L.classList.toggle("again",!!again);var d=L.querySelector(".pfd");d.setAttribute("role","dialog");d.setAttribute("aria-modal","true");d.setAttribute("aria-label",d.querySelector("h2").textContent);
+function sheet(L,again){OPEN=L.dataset.coin;L.classList.add("open");L.classList.toggle("again",!!again);hold();var d=L.querySelector(".pfd");d.setAttribute("role","dialog");d.setAttribute("aria-modal","true");d.setAttribute("aria-label",d.querySelector("h2").textContent);
   if(!SC){SC=document.createElement("div");SC.className="pfscrim";SC.setAttribute("data-still","");document.body.appendChild(SC);
     //: A TAP ON THE SHEET WHILE ITS GESTURES ARE HELD (`inert`) falls through to this: it closes nothing
     SC.oiAt=Date.now();SC.addEventListener("click",function(e){if(Date.now()-this.oiAt<350)return;var o=document.querySelector(".pfrow.open>.pfd");if(!o||e.clientY<o.getBoundingClientRect().top)shut(true);});}
   //: THE SHEET RISES UNDER THE PRESS THAT OPENED IT: its gestures take none before 350 ms
   if(!again){d.style.pointerEvents="none";setTimeout(function(){d.style.pointerEvents="";},350);}
   if(!again){d.tabIndex=-1;d.focus({preventScroll:true});}}
-function shut(back){var L=document.querySelector(".pfrow.open");OPEN=null;if(SC){SC.remove();SC=null;}if(!L)return;L.classList.remove("open","again");
+function shut(back){var L=document.querySelector(".pfrow.open");OPEN=null;if(SC){SC.remove();SC=null;}if(!L)return;L.classList.remove("open","again");hold();
   var d=L.querySelector(".pfd"),b=L.querySelector(".pf1");["role","aria-modal","aria-label","tabindex"].forEach(function(k){d.removeAttribute(k);});if(back&&b)b.focus({preventScroll:true});}
 //: A WINDOW GONE UNDER THE FINGER: what lay under it (the bottom bar, a row) takes no second press of it before 450 ms
 window.oiPfCalm=function(){var c=document.createElement("div");c.className="pfscrim calm";document.body.appendChild(c);setTimeout(function(){c.remove();},450);};
+//: WHILE A GESTURE IS UNDER WAY, A SHEET IS STILL READ: only its orders are held, given back at the gesture's end (one the
+//: server drew disabled, or the one pressed, is not this one's to give back)
+function hold(){var on=HT.hasAttribute("data-oi-gesture");all(".pfd [data-lg]").forEach(function(b){
+  if(on&&b.closest(".pfrow.open")){if(!b.disabled){b.disabled=true;b.setAttribute("data-held","");}}else if(b.hasAttribute("data-held")){b.disabled=false;b.removeAttribute("data-held");}});}
+new MutationObserver(hold).observe(HT,{attributes:true,attributeFilter:["data-oi-gesture"]});
 //: THE LINES DRAWN AGAIN (`pfTab`): the open one open again, its focus kept; gone, its sheet with it
-window.oiPfRows=function(){if(OPEN===null)return;var L=all(".pfrow[data-coin]").filter(function(x){return x.dataset.coin===OPEN;})[0];if(L)sheet(L,true);else{shut();oiPfCalm();}};
+window.oiPfRows=function(){hold();if(OPEN===null)return;var L=all(".pfrow[data-coin]").filter(function(x){return x.dataset.coin===OPEN;})[0];if(L)sheet(L,true);else{shut();oiPfCalm();}};
 document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("[data-pfm],.pper [data-c],[data-fund],[data-all],.pf1");if(!t||!t.closest(".pfp"))return;
-  if(t.classList.contains("pf1")){if(innerWidth<900&&!HT.hasAttribute("data-oi-gesture"))sheet(t.closest(".pfrow"));return;}
+  if(t.classList.contains("pf1")){if(innerWidth<900)sheet(t.closest(".pfrow"));return;}
   if("fund" in t.dataset)FUND+=50;else if(t.dataset.all){ALL[t.dataset.all]=!ALL[t.dataset.all];}
   else{if(t.dataset.pfm){if(t.dataset.pfm==="pnl")HT.dataset.pfm="pnl";else delete HT.dataset.pfm;}else{HT.dataset.period=t.dataset.c;FUND=10;}write();}
   draw();});
