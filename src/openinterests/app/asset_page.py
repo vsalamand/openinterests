@@ -4158,17 +4158,33 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .indb{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--oi-line2);
  background:none;color:var(--oi-text);font:500 var(--oi-fs-sm) var(--oi-font);cursor:pointer}
 .indb svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.indl{display:flex;gap:12px;font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
-.cpop[data-of=oiind]{width:220px}.cpop [data-ema] b{color:var(--oi-up);visibility:hidden}
-.cpop [data-ema][aria-pressed=true] b{visibility:visible}
-/* FRAMING 88, LOT 3: the profiles, Key levels and RSI in the menu after a rule; each a legend line, TradingView's */
-.cpop[data-of=oiind]{width:280px}.cpop [data-i3] b{color:var(--oi-up);visibility:hidden}.cpop [data-i3][aria-pressed=true] b{visibility:visible}
-.cpop .msep{display:block;height:1px;margin:4px 10px;background:var(--oi-line)}
-.ohlc .ilg{display:flex;align-items:center;gap:6px;margin-top:3px;white-space:nowrap}.ohlc .ilg span{color:var(--oi-text)}
-.ohlc .ilg em{font-style:normal}.ohlc .ilg.off span,.ohlc .ilg.off em{opacity:.45}
-.ohlc .ilg button{pointer-events:auto;display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center;border:0;
- border-radius:4px;background:none;color:var(--oi-sub);cursor:pointer;padding:0}.ohlc .ilg button:hover{background:var(--oi-raise);color:var(--oi-text)}
-.ohlc .ilg svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}
+/* THE LEGEND (framing 106, lot 3, the shots `legend-hover-1280` and `default-400`): the symbol and its candle on one line, a
+   row per indicator on the page's own ground, the row under the pointer outlined, its figures giving way to its eye, its
+   settings and its removal; on a phone the names alone, on lines that wrap, a touch showing the three */
+.ohlc .ilg{display:flex;align-items:center;gap:6px;height:20px;width:max-content;box-sizing:border-box;padding:0 4px;border:1px solid transparent;
+ border-radius:4px;background:rgba(11,12,14,.72);white-space:nowrap;pointer-events:auto;position:relative}.ohlc .lgn{color:var(--oi-text)}
+.ohlc .ilg em{font-style:normal}.ohlc .olv{display:inline-flex;gap:8px;font-variant-numeric:tabular-nums}.ohlc .olv:empty{display:none}
+.ohlc .ilg.off .lgn,.ohlc .ilg.off em{opacity:.45}
+.ohlc .olb{display:inline-flex;gap:2px;position:absolute;opacity:0;pointer-events:none}
+.ohlc .ilg:focus-within .olb,.ohlc .ilg.act .olb{position:static;opacity:1;pointer-events:auto}
+.ohlc .ilg:focus-within,.ohlc .ilg.act{border-color:var(--oi-line2);background:rgba(11,12,14,.94)}.ohlc .ilg:focus-within .olv,.ohlc .ilg.act .olv{display:none}
+@media(hover:hover){.ohlc .ilg:hover{border-color:var(--oi-line2);background:rgba(11,12,14,.94)}.ohlc .ilg:hover .olv{display:none}
+ .ohlc .ilg:hover .olb{position:static;opacity:1;pointer-events:auto}}
+.ohlc .ilg button{display:inline-flex;width:20px;height:18px;align-items:center;justify-content:center;border:0;
+ border-radius:4px;background:none;color:var(--oi-text);cursor:pointer;padding:0}.ohlc .ilg button:hover{background:var(--oi-chip)}
+.ohlc .ilg svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6}
+.ohlc.olg{top:4px;left:4px;font-size:var(--oi-fs-xs);max-width:calc(100% - 76px)}.ohlc .olgr{display:block}.ohlc.olg:not(.open) .olgr{display:none}
+.ohlc .olgh{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;min-height:20px;width:max-content;max-width:100%;padding:0 5px;border-radius:4px;
+ background:rgba(11,12,14,.72);font-variant-numeric:tabular-nums}.ohlc .olgn{color:var(--oi-text);white-space:nowrap}
+.ohlc .olgb i{font-style:normal;color:var(--oi-sub);margin-left:4px}.ohlc .olgb i:first-child{margin-left:0}
+.ohlc .olgd{width:6px;height:6px;border-radius:50%;background:var(--oi-up);box-shadow:0 0 0 3px rgba(61,214,140,.15)}.ohlc .olgd[hidden]{display:none}
+.ohlc .olgc{pointer-events:auto;display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 5px;border:0;border-radius:4px;
+ background:rgba(11,12,14,.72);color:var(--oi-sub);font:inherit;cursor:pointer}.ohlc .olgc[hidden],.ohlc .olgc b:empty{display:none}
+.ohlc .olgc:hover{color:var(--oi-text)}.ohlc .olgc b{font-weight:500}
+.ohlc .olgc svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2}.ohlc:not(.open) .olgc svg{transform:rotate(180deg)}
+@media (max-width:899px){.ohlc.olg .olgr,.ohlc.olg:not(.open) .olgr{display:flex;flex-wrap:wrap}.ohlc.olg .olgr>div{display:contents}.ohlc.olg .olgc{display:none}
+ .ohlc.olg .olgb{flex-basis:100%}.ohlc.olg .ilg{padding:0 6px 0 5px;gap:4px;background:rgba(11,12,14,.94)}.ohlc.olg .lgn{color:var(--oi-sub)}
+ .ohlc.olg .olv,.ohlc.olg #oiind3l .oli{display:none}.ohlc .ilg.act{height:32px}.ohlc .ilg.act button{width:32px;height:30px}.ohlc.olg .olgr:has(.act){row-gap:2px}}
 .ohlc.rlg{top:0;left:12px}
 .pna{position:absolute;z-index:3;right:90px;top:45%;color:var(--oi-sub);font-size:var(--oi-fs-sm);pointer-events:none}
 .mdc[data-t=rsi]{cursor:pointer}
@@ -4194,11 +4210,11 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .oimxb svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8}
 @media (min-width:900px){.ohlc.p5lg .ilg{flex-wrap:nowrap;overflow:hidden}}
 .ohlc.p5lg{left:12px;max-width:calc(100% - 84px);font-family:var(--oi-font)}
-.ohlc.p5lg .ilg{flex-wrap:wrap;row-gap:0;margin-top:0}.ohlc .ilg em.na{color:var(--oi-sub)}
+.ohlc .ilg em.na{color:var(--oi-sub)}.ohlc.rlg{font-size:var(--oi-fs-xs)}
 /* ON A PHONE A PANE'S LEGEND HOLDS ON ONE LINE OVER ITS CURVE'S TOP (v9b-390): the width of the pane, its remove kept, show and
    settings in Indicators */
 @media (max-width:899px){.ohlc.p5lg{max-width:calc(100% - 20px)}.ohlc.p5lg .ilg{flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
- .ohlc.p5lg .ilg button[data-i3=eye],.ohlc.p5lg .ilg button[data-i3=set]{display:none}}
+}
 /* THE RIGHT COLUMN'S TABS (framing 90, C26, mock-ups `asset-*-after.png`): two lines a row (`crow`), each a link to its
    asset (their style the account's tab's, `ui.CSS`) — the tables and the phone's lists not shown there; an empty tab
    says so in one line */
@@ -4288,29 +4304,56 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .cti{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;vertical-align:middle;margin-right:8px}
 .ctb .cti{margin:0}.ctb[aria-pressed="true"]{color:var(--oi-text);background:var(--oi-raise)}.ctb.ptb .cti{width:20px;height:20px;stroke-width:1.3}
 .ctsep{border:0;border-top:1px solid var(--oi-line);margin:4px 8px}
-/* C6, C7 (mock-ups v8c): an indicator's settings, TradingView's dialog over the chart; a sheet at the foot on a phone */
-.i3d{position:absolute;z-index:20;left:50%;top:12px;transform:translateX(-50%);width:340px;max-height:calc(100% - 24px);overflow:auto;
- border:1px solid var(--oi-line2);border-radius:8px;background:var(--oi-panel);box-shadow:0 8px 28px rgba(0,0,0,.55);color:var(--oi-text);
- font-size:var(--oi-fs-sm)}
-.i3d .i3h{display:flex;align-items:center;padding:14px 16px 8px;font-size:var(--oi-fs-md);font-weight:600}
-.i3d .i3h button{margin-left:auto;width:24px;height:24px;border:0;background:none;color:var(--oi-sub);cursor:pointer;padding:0}
-.i3d svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}
-.i3d .i3t{display:flex;gap:18px;padding:0 16px;border-bottom:1px solid var(--oi-line)}.i3d .i3t span{padding:8px 0;color:var(--oi-sub)}
-.i3d .i3t span.on{color:var(--oi-text);box-shadow:inset 0 -2px var(--oi-blue)}
-.i3d .i3b{padding:10px 16px 4px}.i3d .i3r{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px}
-.i3d .i3r label{color:var(--oi-sub)}.i3d .i3c{display:flex;gap:6px}
-.i3d .i3i{min-width:96px;width:auto;white-space:nowrap;height:30px;box-sizing:border-box;padding:0 10px;display:inline-flex;align-items:center;justify-content:space-between;
- gap:8px;border:1px solid var(--oi-line2);border-radius:6px;background:var(--oi-bg);color:var(--oi-text);font:inherit;
- font-variant-numeric:tabular-nums}.i3d input.i3i{width:96px}
-.i3d input.i3i:focus,.i3d select.i3i:focus{outline:none;border-color:var(--oi-blue)}.i3d .i3i:disabled{color:var(--oi-dim);border-color:var(--oi-line)}
-.i3d .i3v{color:var(--oi-text);font-variant-numeric:tabular-nums}
-.i3d .i3f{display:flex;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--oi-line)}.i3d .i3f i{flex:1}
-.i3d .i3f button{height:32px;display:inline-flex;align-items:center;gap:4px;padding:0 14px;border-radius:6px;border:1px solid var(--oi-line2);
- background:none;color:var(--oi-text);font:inherit;cursor:pointer}
-.i3d .i3f button.ok{background:var(--oi-text);color:var(--oi-bg);border-color:var(--oi-text);font-weight:600}
-.i3d .i3f button.df{border:0;padding:0;color:var(--oi-sub)}
-@media (max-width:899px){.i3d{position:fixed;z-index:1000;left:0;right:0;width:auto;top:auto;bottom:0;max-height:85vh;transform:none;
- border-radius:12px 12px 0 0}}
+/* FRAMING 106, LOT 3: THE INDICATORS DIALOG AND AN INDICATOR'S SETTINGS (the shots `indicators-1280`, `indicator-settings-1280`,
+   `indicators-sheet-400`); sheets on a phone */
+.i3d{color:var(--oi-text);font:500 var(--oi-fs-sm) var(--oi-font)}.i3d button{font:inherit;color:inherit;cursor:pointer}
+.i3d svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.i3d button:focus-visible{outline:1px solid var(--oi-text);outline-offset:-1px}.i3d .hd{display:none}
+.ilw{position:fixed;inset:0;z-index:1003;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center}
+.ild,.i3d.sd{background:var(--oi-panel);border:1px solid var(--oi-line2);border-radius:10px;box-shadow:0 16px 48px rgba(0,0,0,.55);display:flex;flex-direction:column}
+.ild{width:560px;height:min(600px,calc(100vh - 32px))}
+.i3d.sd{position:fixed;z-index:1003;width:400px;left:calc(50% - 200px);top:max(16px,calc(50% - 270px));max-height:min(540px,calc(100vh - 32px))}
+.i3d .dh{display:flex;align-items:center;flex:none;height:52px;padding:0 16px 0 20px}.i3d h2{flex:1;margin:0;font-size:var(--oi-fs-md);font-weight:600}
+.i3d .dx{display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:none;color:var(--oi-sub)}
+.i3d .dx:hover{background:var(--oi-hover);color:var(--oi-text)}.i3d .dn{display:none;border:0;padding:8px 0;background:none;font-size:var(--oi-fs-md);font-weight:600}
+.iq{display:flex;align-items:center;gap:8px;flex:none;height:36px;margin:0 16px 8px;padding:0 10px;border:1px solid var(--oi-field);border-radius:6px}
+.iq input{flex:1;min-width:0;border:0;padding:0;background:none;color:var(--oi-text);font:inherit;outline:none}.iq input::placeholder{color:var(--oi-dim)}
+.il{flex:1;overflow:auto;padding-bottom:8px;overscroll-behavior:contain}.ih{padding:12px 20px 6px;color:var(--oi-sub);font-size:var(--oi-fs-xxs)}
+.ir{display:flex;align-items:center;height:40px}.ir:hover,.ir:focus-within,.ir.hit{background:var(--oi-hover)}
+.ir .is{display:flex;align-items:center;justify-content:center;width:46px;height:100%;padding:0 0 0 10px;border:0;background:none;color:transparent}
+.ir:hover .is,.ir .is:focus-visible{color:var(--oi-sub)}.ir .is.on{color:var(--oi-text)}.ir .is.on svg{fill:currentColor}
+.ir .ib{display:flex;align-items:center;gap:12px;flex:1;min-width:0;height:100%;padding:0 16px 0 0;border:0;background:none;text-align:left}
+.ir .ib span{flex:1;white-space:pre;overflow:hidden;text-overflow:ellipsis}.ir .lo{color:var(--oi-sub)}.ir .lo b{color:var(--oi-text);font-weight:500}.ir span b{font-weight:500}
+.ir em{min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:10px;background:var(--oi-chip);font-style:normal;font-size:var(--oi-fs-xxs);line-height:20px;text-align:center}
+.ir .pl{display:none}.ir:hover .pl,.ir:focus-within .pl,.ir.hit .pl{display:block}
+.i3d .st{display:flex;gap:20px;flex:none;height:36px;padding:0 20px;border-bottom:1px solid var(--oi-line2)}
+.i3d .st button{position:relative;padding:0;border:0;background:none;color:var(--oi-sub)}.i3d .st .on{color:var(--oi-text)}
+.i3d .st .on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-text)}
+.i3d .sb{flex:1;overflow:auto;padding:12px 20px}.i3d hr{height:1px;margin:8px 0;border:0;background:var(--oi-line2)}
+.sr{display:flex;align-items:center;gap:10px;min-height:40px}.sr .sl{flex:1;color:var(--oi-sub)}.sr .sc{display:flex;align-items:center;gap:10px;flex:1;min-height:40px;cursor:pointer}
+.sr input[type=checkbox]{appearance:none;flex:none;width:16px;height:16px;margin:0;border:1px solid var(--oi-check);border-radius:4px;background:none;cursor:pointer}
+.sr input[type=checkbox]:checked{border-color:var(--oi-text);background:var(--oi-text) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%230B0C0E' stroke-width='2'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E") center/14px}
+.sr .sf{height:30px;width:120px;box-sizing:border-box;padding:0 8px;border:1px solid var(--oi-line2);border-radius:6px;background:var(--oi-bg);color:var(--oi-text);font:inherit;
+ font-variant-numeric:tabular-nums;color-scheme:dark}.sr .sc~.sf{width:76px}.sr .sf:focus{outline:none;border-color:var(--oi-text)}.sr .sf.bad{border-color:var(--oi-down)}.sr .sf:disabled{color:var(--oi-dim)}
+.sr .sw{width:28px;height:22px;padding:3px;border:1px solid var(--oi-line2);border-radius:4px;background:none}.sr .sw i{display:block;height:100%;border-radius:2px}
+.sr .sw.wd{display:flex;align-items:center;justify-content:center;width:44px}.sr .wd i,.pw i{width:24px;background:var(--oi-text);border-radius:0}
+.i3d .sf0{display:flex;align-items:center;gap:8px;flex:none;height:60px;padding:0 16px 0 20px;border-top:1px solid var(--oi-line2);font-size:var(--oi-fs-xs)}.i3d .sf0>i{flex:1}
+.i3d .sf0 button{height:32px;padding:0 14px;border:1px solid var(--oi-line2);border-radius:6px;background:none}.i3d .sf0 .ok{border-color:var(--oi-text);background:var(--oi-text);color:var(--oi-bg)}
+.i3d .sf0 .df{display:flex;align-items:center;gap:4px;padding:0;border:0}
+.i3d .pp{position:absolute;z-index:2;padding:4px;border:1px solid var(--oi-line2);border-radius:8px;background:var(--oi-raise);box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.pp.pc{padding:10px}.pg{display:grid;grid-template-columns:repeat(6,24px);gap:6px}.i3d .pg button{width:24px;height:24px;padding:0;border:1px solid rgba(255,255,255,.12);border-radius:4px}
+.i3d .pg .on{outline:2px solid var(--oi-text);outline-offset:1px}.po{display:flex;align-items:center;gap:8px;margin-top:12px;color:var(--oi-sub);font-size:var(--oi-fs-xs)}
+.po input{flex:1;width:60px;accent-color:var(--oi-text)}.po b{width:36px;color:var(--oi-text);font-weight:500;text-align:right}
+.i3d .pw button{display:flex;align-items:center;justify-content:center;width:56px;height:26px;border:0;border-radius:4px;background:none}
+.i3d .pd button{display:block;width:100%;height:32px;padding:0 12px;border:0;border-radius:4px;background:none;text-align:left;white-space:nowrap}
+.i3d .pw button:hover,.i3d .pw .on,.i3d .pd button:hover{background:var(--oi-hover)}
+@media (max-width:899px){html.ilon{overflow:hidden}.ilw{align-items:flex-end}
+ .ild,.i3d.sd{left:0;top:auto;bottom:0;width:100%;box-sizing:border-box;border-width:1px 0 0;border-radius:14px 14px 0 0}.ild{height:calc(100dvh - 24px)}.i3d.sd{max-height:70dvh}
+ .i3d .hd{display:block;flex:none;width:36px;height:4px;margin:8px auto 4px;border-radius:2px;background:var(--oi-field)}
+ .ild .dx{display:none}.ild .dn{display:block}.i3d .dh{height:48px;padding:0 16px}.i3d h2,.i3d .dn{font-size:var(--oi-fs-ph)}
+ .iq{height:44px;margin:0 16px 4px}.iq input{font-size:var(--oi-fs-ph)}.ih{padding:14px 16px 6px;font-size:var(--oi-fs-sm)}
+ .ir{height:48px;font-size:var(--oi-fs-ph)}.ir .is{width:42px;padding:0;color:var(--oi-dim)}.ir .pl{display:none!important}.ir.hit .pl{display:block!important}
+ .i3d .sf0 button{height:40px}.sr{min-height:44px}.sr .sf{height:38px;font-size:var(--oi-fs-ph)}.sr .sw{width:40px;height:34px}.sr .sw.wd{width:52px}}
 .tri .tvb .tfbar button.on{background:var(--oi-raise);color:var(--oi-text);border-radius:6px;font-weight:600}
 .tvb .indb{border:0;padding:0 10px}
 .tvs{flex:none;width:1px;height:18px;margin:0 4px;background:var(--oi-line)}
@@ -4321,11 +4364,6 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .cpop .tvg{padding:10px 10px 4px;color:var(--oi-sub);font-size:var(--oi-fs-xs);text-transform:uppercase;letter-spacing:.04em}
 .cpop .star{color:var(--oi-line)}.cpop .star.on{color:var(--oi-amber)}
 .cpop [data-ct] b{visibility:hidden}.cpop [data-ct][aria-pressed="true"] b{visibility:visible}
-.ohlc .olgh{display:flex;align-items:center;gap:6px;color:var(--oi-sub)}
-.ohlc .olgc{pointer-events:auto;display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;border:1px solid var(--oi-line);
- border-radius:6px;background:var(--oi-surface,transparent);color:var(--oi-sub);font:inherit;cursor:pointer}
-.ohlc .olgc svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2}.ohlc.open .olgc svg{transform:rotate(180deg)}
-.ohlc .olgn{white-space:nowrap;font-family:var(--oi-font);font-weight:500}.ohlc .olgb{margin-top:3px}.ohlc .indl{margin-top:3px}
 .tfna{position:absolute;z-index:4;left:50%;top:12px;transform:translateX(-50%);padding:6px 10px;border-radius:8px;
  background:var(--oi-raise);color:var(--oi-text);font-size:var(--oi-fs-sm);pointer-events:none}
 /* Market data's tab only where the column has no room */
