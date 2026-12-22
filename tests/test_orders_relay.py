@@ -69,7 +69,10 @@ class Hyperliquid:
             return {"balances": [], "tokenToAvailableAfterMaintenance": [[0, self.spot]]}
         if t == "clearinghouseState":
             lev, pnl = self.leverage, self.position * (self.mid - self.entry)
-            return {"withdrawable": self.withdrawable, "marginSummary": {"accountValue": "100.0"}, "assetPositions": [
+            #: ITS MARGIN USED, ITS POSITION'S (the asset page's account foot, framing 106, lot 6)
+            used = "1" if self.position else "0.0"
+            return {"withdrawable": self.withdrawable, "marginSummary": {"accountValue": "100.0", "totalMarginUsed": used},
+                    "assetPositions": [
                 {"type": "oneWay", "position": {
                     "coin": "AVAX", "szi": str(self.position), "entryPx": str(self.entry), "liquidationPx": None,
                     "leverage": dict(lev), "positionValue": str(abs(self.position) * self.mid),

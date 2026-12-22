@@ -49,9 +49,10 @@ def test_the_position_card_s_liquidation_loads_while_hyperliquid_is_not_read():
     assert "oi-sk" in _liq_cell(_card(None, None))
 
 
-def test_the_liquidation_follows_the_leverage_line_read_only():
+def test_the_liquidation_is_read_only_the_leverage_on_the_block_s_head():
     html = _card(10, "8.5")
-    assert html.index(">Leverage<") < html.index(">Liq. price<")
+    #: THE LEVERAGE HELD ON THE BLOCK'S HEAD (framing 106, lot 6), no longer a row
+    assert '<span class="phr">10× isolated</span></div>' in html and ">Leverage<" not in html
     line = html[html.index(">Liq. price<"):]
     line = line[:line.index("</div>")]
     assert "data-menu" not in line and "<button" not in line                       # nothing to press
@@ -72,7 +73,8 @@ def test_the_order_card_s_title_is_long_limit():
     state = {"coin": "AVAX", "panel": "prepared", "trade": {"direction": "long", "limit": "10.2", "stop": "10",
                                                             "target": "12"}}
     html = asset_page.side_summary(state)
-    assert '<div class="sumh">Long · Limit</div>' in html and "on the book" not in html.lower()
+    assert '<span class="sumh"><em class="pos">Long</em><i> · </i><span>Limit</span></span>' in html
+    assert "on the book" not in html.lower()
 
 
 def test_the_orders_tab_says_no_word_for_an_order_resting_a_part_filled_said():

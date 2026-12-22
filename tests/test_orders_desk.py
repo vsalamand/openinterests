@@ -130,8 +130,8 @@ def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path,
     ST.State(s.root, B, "testnet").set_opened("AVAX", {"stop": "10", "target": "12", "at": 1, "long": True})
     beta = _as_b(s, s.desk.asset_view, "AVAX")
     mine, theirs = rows(beta["panel"].split("<template")[0]), rows(trader["panel"])
-    assert mine.pop("Fees · Funding") == "—" and theirs.pop("Fees · Funding")             # never « unknown » (C18)
-    assert mine == theirs and len(mine) == 8 and "Liq. price" in mine and "Risk" not in mine, (mine, theirs)
+    assert mine.pop("Fees") == mine.pop("Funding") == "—" and theirs.pop("Fees") and theirs.pop("Funding")   # C18
+    assert mine == theirs and len(mine) == 7 and "Liq. price" in mine and "Risk" not in mine, (mine, theirs)
     strip = lambda h: " ".join(unescape(re.sub(r"<[^>]+>", " ", h)).split())             # noqa: E731
     assert strip(beta["panes"]["Positions"]) == strip(trader["panes"]["Positions"])
     assert 'data-go="close">Close position</button><template data-oi-close>' in beta["panel"]
@@ -175,19 +175,20 @@ def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_
         reads = [[b, given_fills if b["type"] == "userFillsByTime" else s.hl.info(b)] for b in bodies]
         v = _as_b(s, s.desk.shown_view, "AVAX", reads=reads)
         assert "reads" not in v                         # never a read asked for this figure alone (Codex, 3273ce2b)
-        return rows(v["panel"].split("<template")[0])["Fees · Funding"]
+        got = rows(v["panel"].split("<template")[0])
+        return f"{got['Fees']} · {got['Funding']}"                 # two rows (framing 106, lot 6)
     entry = fill("B", "2", "0.0", at + 1_000, 3, "0.0092", cloid)
     assert fees([fill("B", "1", "0.0", at - 600_000, 1, "0.40"), fill("A", "1", "1", at - 500_000, 2, "0.40"),
                  entry]) == "−$0.01 · $0.00"
-    assert fees([dict(entry, cloid="0x" + "99" * 16)]) == "—"                                # not its entry's
-    assert fees([]) == "—"                                                                   # not among them
+    assert fees([dict(entry, cloid="0x" + "99" * 16)]) == "— · —"                              # not its entry's
+    assert fees([]) == "— · —"                                                                 # not among them
     #: CODEX ADVERSARIAL REVIEW OF 3273ce2b: A PAGE AT HYPERLIQUID'S CAP may miss a fill of the position — unknown
     assert fees([entry] + [dict(fill("B", "1", "0.0", at + 2_000 + n, 10 + n, "0.1"), coin="BTC")
-                           for n in range(1999)]) == "—"
+                           for n in range(1999)]) == "— · —"
     #: A VIEW THE SERVER READS ITSELF (Codex re-pass on d87fc19e): the fills since its entry read once with the view
     s.hl.fills, asked, info = [entry], [], s.hl.info
     s.hl.info = lambda body: (asked.append(body["type"]), info(body))[1]
-    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])["Fees · Funding"] == "−$0.01 · $0.00"
+    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])["Fees"] == "−$0.01"
     assert asked.count("userFillsByTime") == 1
 
 
@@ -225,9 +226,9 @@ def test_a_signed_limit_reads_on_the_book_then_in_part_then_unprotected_and_paus
                     2: {"c": c["entry"], "px": "10.2", "b": True, "sz": "2", "orig": "2"},
                     3: {"c": c["target"], "tpsl": "tp", "px": "12", "b": False, "pos": False, "sz": "2", "parent": 2}}
     panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
-    assert '<div class="sumh">Long · Limit</div>' in panel and 'data-signed="1"' in panel
-    assert rows(panel) == {"Entry": "$10.200", "Stop": "$10.000", "Target": "$12.000", "RR": "9.0", "Risk": "$0.40",
-                           "Size": "2 AVAX · $20", "Leverage": "3× isolated"}
+    assert '<span class="sumh"><em class="pos">Long</em><i> · </i><span>Limit</span></span>' in panel and 'data-signed="1"' in panel
+    assert rows(panel) == {"Entry": "$10.200", "Stop": "$10.000", "Target": "$12.000", "RR": "9.0", "Risk": "−$0.40",
+                           "Size": "2 AVAX $20", "Leverage": "3× isolated"}
     #: « MODIFY ORDER » (lot L4): each price its window, as today's order on the book — never the trader's order route
     assert all(f'data-menu="{k}"' in panel for k in ("entry", "stop", "target")) and "data-order" not in panel
     s.hl.resting[1]["px"] = "9.9"                             # a change half applied: the stop as Hyperliquid holds it
@@ -237,7 +238,7 @@ def test_a_signed_limit_reads_on_the_book_then_in_part_then_unprotected_and_paus
     s.hl.fill_rest(D("0.5"))
     panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
     got = rows(panel)
-    assert '<div class="sumh">Long · partly filled</div>' in panel and got["Order"].startswith("1.5 at $10.200")
+    assert '<em class="pos">Long</em><i> · </i><span>partly filled</span>' in panel and got["Order"].startswith("1.5 at $10.200")
     assert got["Target"] == "+$0.75 $12.000" and f'data-tip="{asset_page.AFTER_ENTRY}"' in panel
     assert 'data-wz="cancel-rest">Cancel the rest' in panel and 'data-wz="reduce" disabled>' in panel
     assert 'data-menu="stop"' not in panel and 'data-menu="target"' in panel               # « Move target » offered

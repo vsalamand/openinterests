@@ -350,9 +350,10 @@ def test_the_idea_ticket_s_rows_hold_on_one_line_its_stop_s_one_i_opens(tmp_path
     p = browser.new_page(viewport={"width": width, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
-    rows = {k: p.locator(f'#oiprep .hr:has(> span:text-is("{k}"))') for k in ("Entry", "Stop")}
+    #: A LIMIT'S PRICE ROW « PRICE » (framing 106, lot 6)
+    rows = {k: p.locator(f'#oiprep .hr:has(> span:text-is("{k}"))') for k in ("Price", "Stop")}
     h = {k: r.bounding_box()["height"] for k, r in rows.items()}
-    assert h["Stop"] <= h["Entry"] + 1, h                                         # no row wraps, its risk beside it
+    assert h["Stop"] <= h["Price"] + 1, h                                         # no row wraps, its risk beside it
     assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     if os.environ.get("OI_SHOTS"):                     # the designer's look, on demand
         p.locator("#oiprep").screenshot(path=os.path.join(os.environ["OI_SHOTS"], f"idea-ticket-{width}.png"))

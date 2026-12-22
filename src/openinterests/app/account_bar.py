@@ -22,7 +22,21 @@ def figures(positions: list, states: dict, mode, spot, *, net: str = "test", ord
     it), `states` each dex's `clearinghouseState` by its name ("" Hyperliquid's own), `mode` its `userAbstraction`,
     `spot` its `spotClearinghouseState` — Available Portfolio's figure on the same reads, None while one is not read
     (never a part said as the whole); `orders` its open orders (`pending`)."""
-    return {"positions": positions, "available": available(states, mode, spot), "net": net, "orders": list(orders)}
+    return {"positions": positions, "available": available(states, mode, spot), "net": net, "orders": list(orders),
+            "used": margin_used(states)}
+
+
+def margin_used(states: dict) -> "D | None":
+    """THE MARGIN ITS POSITIONS HOLD (framing 106, lot 6, the ticket's foot: « Margin used », Hyperliquid's account
+    row): each dex's `marginSummary.totalMarginUsed` summed, as Hyperliquid states it; a dex unread or not stating it:
+    None, never a part said as the whole."""
+    total = D(0)
+    for st in states.values():
+        try:
+            total += D(str(st["marginSummary"]["totalMarginUsed"]))
+        except (KeyError, TypeError, ArithmeticError):
+            return None
+    return total if total.is_finite() else None
 
 
 def pending(book: list) -> list:
@@ -330,5 +344,9 @@ def bar(fig: dict) -> str:
 def payload(fig: dict) -> dict:
     """WHAT THE PAGE PUTS IN PLACE (`ui.LIVE_JS`, `oiAccountDraw`): the bar's part, the button's list and its lines'
     count (`k`), the tab and its count (`n`)."""
+    free, used = fig.get("available"), fig.get("used")
     return {"n": len(fig.get("positions") or []), "k": len(fig.get("positions") or []) + len(fig.get("orders") or []),
-            "bar": bar(fig), "list": listing(fig), "tab": tab(fig)}
+            "bar": bar(fig), "list": listing(fig), "tab": tab(fig),
+            #: THE ASSET PAGE'S TICKET FOOT (framing 106, lot 6): Available and Margin used, to the cent; unread, None
+            "foot": {"available": _usd(free) if free is not None else None,
+                     "used": _usd(used) if used is not None else None}}

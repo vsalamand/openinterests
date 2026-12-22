@@ -33,9 +33,10 @@ def test_place_order_works_visibly_and_a_refusal_is_said_in_the_block(tmp_path, 
     p.route("**/api/asset/place", lambda r: held.append(r))
     p.goto(srv.url())
     p.evaluate("window.scrollTo(0, 0)")
-    p.wait_for_selector(".adock:not([hidden])")
-    p.click(".adock .go")
-    p.wait_for_selector(".adock", state="hidden")
+    #: THE PHONE'S BAR (framing 106, lot 6, build rule 13): its side opens the ticket as a sheet, the same block
+    p.wait_for_selector(".pbar:not([hidden])")
+    p.click('.pbar [data-pb="long"]')
+    p.wait_for_function("document.documentElement.classList.contains('oisheet')")
     p.click('#oiprep [data-go="place"]')
     p.wait_for_timeout(150)
     assert p.get_attribute("#oiprep", "aria-busy") == "true" and p.is_disabled('#oiprep [data-go="place"]')
