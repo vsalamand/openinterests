@@ -7,7 +7,10 @@ double, the position of `tests/test_terminal_manage_journey._held` (AVAX long, i
 The framing's observable criteria (§6), one test each: nothing sent on release, the window open on the price dragged,
 rounded as it rounds; the same request as « Move stop »'s window for the same price; the stop in force drawn and named
 until Hyperliquid's read-back shows the new one, the price proposed « pending » meanwhile; Cancel or Escape, and a
-refusal, leave the stop in force; not draggable where the relay does not permit « Move stop »."""
+refusal, leave the stop in force; not draggable where the relay does not permit « Move stop ».
+
+Framing 106, lot 6b (`position-stop-1280`): released, the price proposed is said in the position's block first (« Move
+stop », « Keep $10.000 », `_window`), « Move stop » opening the same window; the lines named by their tags on the axis."""
 from __future__ import annotations
 
 import json
@@ -31,19 +34,24 @@ LINE_Y = (f"k => {{ const c = {CHART}; return c.chartElement().getBoundingClient
 PRICE_AT = (f"y => {{ const c = {CHART}; return c.oiSeries.coordinateToPrice(y - c.chartElement().getBoundingClientRect()"
             ".top); }")
 IN_FORCE = f"{CHART}.oiHeld.Stop.options().price"
-#: THE PRICE PROPOSED ON THE CHART: its line (price, style) and its name, else null
+#: THE PRICE PROPOSED ON THE CHART: its line (price, style), its tag's word and whether the tag is outlined (pending),
+#: else null — framing 106, lot 6b: each line named by its tag beside the axis (« Stop −$0.19 », « … · pending »)
 PROPOSED = (f"(() => {{ const c = {CHART}, l = c.oiProp; if (!l) return null; const o = l.options();"
-            " const n = [...document.querySelectorAll('#oichart .oiheld')].filter(t => /^New stop/.test(t.textContent))[0];"
-            " return {price: o.price, style: o.lineStyle, color: o.color, label: o.axisLabelColor,"
-            " name: n ? n.textContent : null}; })()")
+            " const n = ((c.oiTagPrim && c.oiTagPrim.items) || []).filter(t => t.key === 'Proposed')[0];"
+            " return {price: o.price, style: o.lineStyle, color: o.color, name: n ? n.word : null, out: n ? n.out : null};"
+            " })()")
 #: THE STOP IN FORCE'S LINE: its style
 IN_FORCE_STYLE = f"(() => {{ const o = {CHART}.oiHeld.Stop.options(); return [o.lineStyle, o.color]; }})()"
+#: THE LINES TAGGED ON THE AXIS (lot 6b): « Stop » the stop in force, « Proposed » the price proposed
+TAGGED = f"(() => {{ const t = {CHART}.oiTagPrim; return t ? t.items.filter(x => x.at !== null).map(x => x.key) : []; }})()"
+#: « MOVE STOP » IN THE POSITION'S BLOCK, the proposal said there
+MOVE = "#oiprep [data-oi-move]"
 #: THE STOP'S HANDLE (`oigrip`): shown, and its centre's height on the page; else null
 GRIP = ("(() => { const g = document.querySelector('#oichart .oigrip'); if (!g || g.hidden) return null;"
         " const r = g.getBoundingClientRect(); return r.top + r.height / 2; })()")
 #: WHERE THE STOP IS MOVED IN THE CAPTURES: just under the entry ($10.50), as Vincent's PUMP case
 UNDER_ENTRY = 10.4
-NAMES = "[...document.querySelectorAll('#oichart .oiheld')].filter(t => !t.hidden).map(t => t.textContent)"
+NAMES = TAGGED
 STOP_ROW = '#oiprep [data-row="stop"] [data-menu="stop"]'
 
 
@@ -79,11 +87,22 @@ def _y(p, price):
 
 
 def _apart(p):
-    """The names on the chart's left, none laid over another (their boxes)."""
-    boxes = p.evaluate("[...document.querySelectorAll('#oichart .oiheld')].filter(t => !t.hidden).map(t => {"
+    """The lines' tags beside the axis (framing 106, lot 6b), none laid over another (their boxes)."""
+    boxes = p.evaluate("[...document.querySelectorAll('#oichart > .oitag')].filter(t => !t.hidden).map(t => {"
                        " const r = t.getBoundingClientRect(); return [t.textContent, r.top, r.bottom]; })")
     boxes.sort(key=lambda b: b[1])
     return all(a[2] <= b[1] + 0.5 for a, b in zip(boxes, boxes[1:])), boxes
+
+
+def _window(p):
+    """FRAMING 106, LOT 6b (`position-stop-1280`): released, the price proposed is said in the position's block — no
+    window opened —; « Move stop » opens « Move stop »'s own window on it. Its Confirm takes no press for 600 ms."""
+    p.wait_for_selector(MOVE, state="visible", timeout=5000)
+    assert p.query_selector(".pm") is None
+    p.wait_for_timeout(450)                                     # a phone: the sheet opened takes no press for 400 ms
+    p.click(MOVE)
+    p.wait_for_selector(".pm .pin", state="visible", timeout=5000)
+    p.wait_for_timeout(650)
 
 
 def _x(p):
@@ -145,21 +164,21 @@ def _shot(p, name):
 
 @pytest.mark.parametrize("width", (1280, 400))
 def test_released_the_move_stop_window_opens_on_the_price_dragged_nothing_sent(stack, browser, width):
-    """§6 « nothing sent on release »: the stop line followed by a price proposed, its own line and name — the stop in
-    force where it is —; released, « Move stop »'s window (the block's stop's) open, its field the price dragged as the
-    window writes it; no request to the relay, nothing at Hyperliquid."""
+    """§6 « nothing sent on release »: the stop line followed by a price proposed, its own line and tag — the stop in
+    force where it is, dotted —; released, the proposal in the block, then « Move stop »'s window (the block's stop's)
+    open, its field the price dragged as the window writes it; no request to the relay, nothing at Hyperliquid."""
     p = _position(stack, browser, width)
     sent = _prepares(p)
     want = _drag(p, to=_y(p, UNDER_ENTRY), touch=width < 900)
-    p.wait_for_selector(".pm .pin", timeout=5000)
+    _window(p)
     assert p.inner_text(".pm h3").startswith("Stop")
     assert p.input_value(".pm .pin") == _field(want) and 10.3 < want < 10.5
     p.wait_for_timeout(500)                                     # the window's own preview drawn meanwhile
     got = p.evaluate(PROPOSED)
-    assert got and abs(got["price"] - want) < 1e-9 and got["name"] == "New stop", got
-    assert p.evaluate(IN_FORCE) == 10 and "Stop loss" in p.evaluate(NAMES)
+    assert got and abs(got["price"] - want) < 1e-9 and got["name"].startswith("Stop ") and not got["out"], got
+    assert p.evaluate(IN_FORCE) == 10 and p.evaluate(IN_FORCE_STYLE)[0] == 1     # the stop in force dotted
     ok, boxes = _apart(p)
-    assert ok, boxes                                            # Entry, Stop loss, New stop: each readable
+    assert ok, boxes                                            # Target, the stop proposed: each readable
     _shot(p, f"drag-stop-released-{width}.png")
     assert sent == [] and stack.hl.sent == []
 
@@ -179,7 +198,7 @@ def test_dragged_in_fullscreen_the_window_and_its_confirm_are_seen_fullscreen_le
     sent = _prepares(p)
     want = _drag(p, to=_y(p, UNDER_ENTRY), touch=width < 900)
     p.wait_for_function("!document.fullscreenElement && !document.querySelector('.chartcard.oifull')", timeout=5000)
-    p.wait_for_selector(".pm .pin", state="visible", timeout=5000)
+    _window(p)
     assert p.input_value(".pm .pin") == _field(want)
     go = p.locator(".pm .pgo")
     go.scroll_into_view_if_needed()
@@ -197,7 +216,7 @@ def test_cancel_or_escape_takes_the_price_proposed_away_the_stop_in_force_untouc
     sent = _prepares(p)
     before = p.evaluate("window.scrollY")
     _drag(p, to=_y(p, UNDER_ENTRY), touch=width < 900)
-    p.wait_for_selector(".pm .pin", timeout=5000)
+    _window(p)
     if how == "escape":
         p.keyboard.press("Escape")
     else:
@@ -206,9 +225,9 @@ def test_cancel_or_escape_takes_the_price_proposed_away_the_stop_in_force_untouc
     p.wait_for_selector(".pm", state="detached")
     p.wait_for_function(f"{PROPOSED} === null", timeout=2000)
     assert p.evaluate("window.oiProposal") is None
-    p.wait_for_function(f"{NAMES}.indexOf('Stop loss') >= 0", timeout=2000)
+    p.wait_for_function(f"{NAMES}.indexOf('Stop') >= 0", timeout=2000)
     assert p.evaluate(IN_FORCE) == 10
-    assert not [n for n in p.evaluate(NAMES) if n.startswith("New stop")]
+    assert not [n for n in p.evaluate(NAMES) if n == "Proposed"]
     p.wait_for_timeout(500)
     assert sent == [] and stack.hl.sent == []
     #: THE PAGE COMES BACK WHERE IT WAS (the audit of 071404ba: a `scrollTo` with no way back), the editor in the ticket
@@ -217,7 +236,7 @@ def test_cancel_or_escape_takes_the_price_proposed_away_the_stop_in_force_untouc
     _shot(p, f"drag-stop-cancelled-{width}.png")
     #: AND DRAGGED AGAIN, THE SAME AGAIN (nothing left of the first one)
     _drag(p, 20, touch=width < 900)
-    p.wait_for_selector(".pm .pin", timeout=5000)
+    _window(p)
 
 
 def test_confirm_prepares_exactly_what_the_window_prepares_for_the_same_price(stack, browser):
@@ -232,7 +251,7 @@ def test_confirm_prepares_exactly_what_the_window_prepares_for_the_same_price(st
         route.fulfill(status=409, content_type="application/json", body=json.dumps({"say": "Refused."}))
     p.route("**/api/orders/prepare", refuse)
     want = _drag(p, 30)
-    p.wait_for_selector(".pm .pin", timeout=5000)
+    _window(p)
     assert sent == []
     p.click(".pm .pmt .pgo")
     _toast(p, "Refused.")
@@ -259,7 +278,7 @@ def test_accepted_the_stop_in_force_stays_drawn_and_named_until_hyperliquid_s_re
     p = _position(stack, browser, width)
     style = p.evaluate(IN_FORCE_STYLE)
     want = _drag(p, to=_y(p, UNDER_ENTRY), touch=width < 900)
-    p.wait_for_selector(".pm .pin", timeout=5000)
+    _window(p)
     proposed = p.evaluate(PROPOSED)
     h = held_views(p)
     p.click(".pm .pmt .pgo")
@@ -272,13 +291,13 @@ def test_accepted_the_stop_in_force_stays_drawn_and_named_until_hyperliquid_s_re
     (move,) = [x["action"] for x in stack.hl.sent]
     assert move["type"] == "batchModify" and D(move["modifies"][0]["order"]["t"]["trigger"]["triggerPx"]) == D(str(want))
     pending = p.evaluate(PROPOSED)
-    assert pending and abs(pending["price"] - want) < 1e-9 and pending["name"] == "New stop · pending", pending
+    assert pending and abs(pending["price"] - want) < 1e-9 and pending["name"].endswith(" · pending") and pending["out"], pending
     assert pending["color"] != proposed["color"]               # pending: the same long dashes, fainter
     #: NEVER DRAWN AS THE STOP IN FORCE (independent product review of aeddd388): its style and its axis label apart;
     #: the stop in force keeps its own
-    assert [pending["style"], pending["color"]] != style and pending["label"] == "#0b0e13", (pending, style)
+    assert [pending["style"], pending["color"]] != style, (pending, style)
     assert p.evaluate(IN_FORCE_STYLE) == style == [2, "#F0616D"]
-    assert p.evaluate(IN_FORCE) == 10 and "Stop loss" in p.evaluate(NAMES)
+    assert p.evaluate(IN_FORCE) == 10 and "Stop" in p.evaluate(NAMES)
     ok, boxes = _apart(p)
     assert ok, boxes
     _shot(p, f"drag-stop-pending-{width}.png")
@@ -287,26 +306,35 @@ def test_accepted_the_stop_in_force_stays_drawn_and_named_until_hyperliquid_s_re
     _free(p)
     p.wait_for_function(f"{PROPOSED} === null", timeout=5000)
     assert abs(p.evaluate(IN_FORCE) - want) < 1e-9
-    assert not [n for n in p.evaluate(NAMES) if n.startswith("New stop")]
+    assert not [n for n in p.evaluate(NAMES) if n == "Proposed"]
     _shot(p, f"drag-stop-accepted-{width}.png")
 
 
 @pytest.mark.parametrize("width", (1280, 400))
 def test_refused_a_stop_over_the_price_keeps_the_stop_in_force_said_as_the_window_says_it(stack, browser, width):
-    """§6 « refusal leaves the stop in force »: a long's stop dragged over the price, Confirm — the relay's own refusal
-    said by the toast « Move stop »'s window says it with —; the price proposed gone, the stop in force where it was,
-    nothing at Hyperliquid."""
+    """§6 « refusal leaves the stop in force »: a long's stop proposed over the price — dragged there, the block says
+    it and holds « Move stop » (lot 6b); typed there in « Move stop »'s window, Confirm: the relay's own refusal said by
+    the toast the window says it with —; the price proposed gone, the stop in force where it was, nothing at
+    Hyperliquid."""
     p = _position(stack, browser, width)
     over = (p.evaluate(LINE_Y, "Entry") + p.evaluate(LINE_Y, "Target")) / 2     # over the price, under the Target
     want = _drag(p, to=over, touch=width < 900)
-    p.wait_for_selector(".pm .pin", timeout=5000)
-    assert want > 10.3
+    p.wait_for_selector(MOVE, state="visible", timeout=5000)
+    assert want > 10.5 and p.is_disabled(MOVE) and p.inner_text("#oiprep .oiofr .why") == "Wrong side of the price"
+    p.wait_for_timeout(450)
+    p.click("#oiprep [data-oi-keep]")
+    #: THE SHEET CLOSED (review of #1837, finding 4: the handle back proved nothing of it), the stop's handle back
+    p.wait_for_function(f"{PROPOSED} === null && !document.documentElement.classList.contains('oisheet')"
+                        f" && {GRIP} !== null", timeout=3000)
+    _drag(p, to=_y(p, UNDER_ENTRY), touch=width < 900)
+    _window(p)
+    p.fill(".pm .pin", _field(want))
     p.click(".pm .pmt .pgo")
     p.wait_for_selector(".oitoast.no", timeout=30000)
     said = p.inner_text(".oitoast.no")
     _free(p)
     p.wait_for_function(f"{PROPOSED} === null", timeout=5000)
-    p.wait_for_function(f"{NAMES}.indexOf('Stop loss') >= 0", timeout=2000)
+    p.wait_for_function(f"{NAMES}.indexOf('Stop') >= 0", timeout=2000)
     assert p.evaluate(IN_FORCE) == 10
     assert stack.hl.sent == [] and "Wrong side of the price" in said, said
     _shot(p, f"drag-stop-refused-{width}.png")
@@ -335,17 +363,18 @@ def test_not_draggable_where_the_relay_does_not_permit_move_stop(stack, browser,
 
 def test_on_a_phone_a_short_drag_s_tap_never_presses_the_sheet_it_opens(stack, browser):
     """Adversarial review, finding 1: a finger moved a few pixels — under a tap's threshold — on a stop line low on the
-    screen; released, the sheet opens under the finger: the tap's own click never presses its Confirm nor « Remove
-    stop »; nothing sent, the sheet open on the price dragged."""
+    screen; released, the sheet opens under the finger: the tap's own click never presses « Move stop » nor « Keep »
+    (lot 6b); nothing sent, the sheet open on the price dragged."""
     p = _position(stack, browser, 400)
     p.evaluate("(() => { const r = document.getElementById('oichart').getBoundingClientRect();"
                " window.scrollBy(0, r.bottom - innerHeight + 20); })()")
     p.wait_for_timeout(400)
     sent = _prepares(p)
     want = _drag(p, 3, touch=True)
-    p.wait_for_selector(".pm .pin", timeout=5000)
+    p.wait_for_selector(MOVE, state="visible", timeout=5000)
     p.wait_for_timeout(800)
-    assert p.query_selector(".pm .pin") and p.input_value(".pm .pin") == _field(want)
+    assert p.query_selector(".pm") is None and p.is_visible(MOVE)
+    assert p.inner_text('#oiprep [data-menu="stop"]').strip() == "$" + _field(want)
     assert sent == [] and stack.hl.sent == []
 
 
@@ -361,7 +390,7 @@ def test_released_off_the_chart_the_window_stays_open(stack, browser):
     for i in range(1, 7):
         p.mouse.move(x, y + (box["y"] + box["height"] + 40 - y) * i / 6)
     p.mouse.up()
-    p.wait_for_selector(".pm .pin", timeout=5000)
+    _window(p)
     p.wait_for_timeout(800)
     assert p.query_selector(".pm .pin") and sent == [] and stack.hl.sent == []
 
@@ -372,14 +401,14 @@ def test_accepted_its_read_back_late_the_new_stop_stays_pending_until_a_view_is_
     after « Stop updated » —; a view drawn, the new stop alone."""
     p = _position(stack, browser)
     want = _drag(p, 30)
-    p.wait_for_selector(".pm .pin", timeout=5000)
+    _window(p)
     h = held_views(p)
     p.click(".pm .pmt .pgo")
     _toast(p, "Stop updated")
     _free(p)
     p.wait_for_timeout(500)
     pending = p.evaluate(PROPOSED)
-    assert pending and pending["name"] == "New stop · pending" and abs(pending["price"] - want) < 1e-9, pending
+    assert pending and pending["name"].endswith(" · pending") and pending["out"] and abs(pending["price"] - want) < 1e-9, pending
     release(h)
     p.wait_for_function(f"{PROPOSED} === null", timeout=40000)
     p.wait_for_function(f"Math.abs({IN_FORCE} - {want}) < 1e-9", timeout=5000)
@@ -390,9 +419,9 @@ def test_refused_its_read_back_late_the_proposal_goes_at_once(stack, browser):
     gesture's end — the price proposed gone with the refusal, never left « pending » until a view is drawn; the stop in
     force where it is."""
     p = _position(stack, browser)
-    over = (p.evaluate(LINE_Y, "Entry") + p.evaluate(LINE_Y, "Target")) / 2
-    _drag(p, to=over)
-    p.wait_for_selector(".pm .pin", timeout=5000)
+    _drag(p, 30)
+    _window(p)
+    p.fill(".pm .pin", "10.8")                                  # over the price: the relay refuses it
     h = held_views(p)
     p.click(".pm .pmt .pgo")
     p.wait_for_selector(".oitoast.no", timeout=30000)
@@ -422,13 +451,15 @@ def test_one_price_on_the_line_in_the_window_and_in_the_request(stack, browser, 
     p.evaluate("document.querySelectorAll('.oitoast').forEach(t => t.remove())")
     sent = _prepares(p)
     want = _drag(p, to=_y(p, UNDER_ENTRY), touch=width < 900)
-    p.wait_for_selector(".pm .pin", timeout=5000)
+    _window(p)
     p.wait_for_timeout(600)
     field = p.input_value(".pm .pin")
     got = p.evaluate(PROPOSED)
     assert field == _field(want) and abs(got["price"] - float(field)) < 1e-12, (field, got)
-    line = p.evaluate(f"(() => {{ const o = {CHART}.oiProp.options(); return [o.price, o.axisLabelVisible]; }})()")
-    assert line == [float(field), True], line                  # the line's own label says the field's price
+    #: THE LINE'S OWN TAG ON THE AXIS SAYS THE FIELD'S PRICE (framing 106, lot 6b: the tag drawn by `chart_tags`)
+    line = p.evaluate(f"(() => {{ const t = {CHART}.oiTagPrim.items.filter(x => x.key === 'Proposed')[0];"
+                      " return t ? [t.price, t.text, t.at !== null] : null; })()")
+    assert line == [float(field), "$" + field, True], line
     #: ON A PHONE THE EDITOR IS IN THE TICKET, BROUGHT INTO VIEW (C6): the chart scrolled back to be measured
     p.locator("#oichart").scroll_into_view_if_needed()
     assert _crosshair_label(p, got["price"]) == 0              # never another price over it, the pointer resting there
@@ -458,6 +489,6 @@ def test_a_handle_on_the_stop_where_it_is_taken_and_a_finger_takes_it_within_22_
     p.wait_for_timeout(200)
     assert p.evaluate(GRIP) is None and p.evaluate(PROPOSED)   # taken: the handle gone, a price proposed
     cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-    p.wait_for_selector(".pm .pin", timeout=5000)
+    _window(p)
     p.keyboard.press("Escape")
     p.wait_for_function(f"{GRIP} !== null", timeout=3000)     # back on the stop once nothing is proposed

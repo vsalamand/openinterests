@@ -13,6 +13,7 @@
    "abc": [],
    "bars": [],
    "bg": "#0B0C0E",
+   "boxlab": "Long 250",
    "coin": "AVAX",
    "dec": 3,
    "entry": 10.2,
@@ -21,27 +22,31 @@
    "from": 1790899200,
    "held": [
     {
-     "color": "#58a6ff",
+     "color": "#ECEDEF",
      "name": "Entry",
      "price": 10.2,
+     "tag": "",
      "title": "Entry"
     },
     {
      "color": "#F0616D",
      "name": "Stop loss",
      "price": 10.0,
+     "tag": "Stop −$50.00",
      "title": "Stop"
     },
     {
      "color": "#3DD68C",
      "name": "Target",
      "price": 12.0,
+     "tag": "Target +$450.00",
      "title": "Target"
     },
     {
-     "color": "#E9B44C",
+     "color": "#F0616D",
      "name": "Liquidation",
      "price": 9.663157894736843,
+     "tag": "Liq. price",
      "title": "Liquidation"
     }
    ],
@@ -52,7 +57,16 @@
    "limit": null,
    "mode": "pre",
    "net": "test",
+   "pnl": {
+    "abs": false,
+    "at": 10.2,
+    "follow": false,
+    "qty": 250.0,
+    "short": false
+   },
+   "quiet": true,
    "stop": 10.0,
+   "tags": true,
    "target": 12.0,
    "target_kind": "price",
    "tf": "4H",

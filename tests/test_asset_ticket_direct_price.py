@@ -541,15 +541,23 @@ def test_a_drag_on_the_price_axis_scales_the_chart_one_in_the_pane_takes_the_sto
         if where == "axis":
             assert e is None
         else:
-            #: THE WINDOW ON THE PRICE DRAGGED, NO KEYBOARD RAISED BY A RELEASE, NOTHING SENT
+            #: THE WINDOW ON THE PRICE DRAGGED, NO KEYBOARD RAISED BY A RELEASE, NOTHING SENT — opened by « Move stop »,
+            #: the proposal said in the position's block first (framing 106, lot 6b)
+            assert e is None
+            p.click("#oiprep [data-oi-move]")
+            p.wait_for_timeout(300)
+            e = p.evaluate(ED)
             assert e and 0.079 < float(e["value"]) < 0.0815 and not e["active"], e
             p.keyboard.press("Escape")
             p.wait_for_timeout(200)
         assert p.evaluate("document.getElementById('oichart').oiChart.oiHeld.Stop.options().price") == 0.079
         assert data["writes"] == []
-        #: ITS HANDLE ON THE LEFT, NEVER BY THE PRICE AXIS
-        g = p.evaluate("(() => { const g = document.querySelector('#oichart .oigrip:not([hidden])'); return g ? g.offsetLeft : null; })()")
-        assert g is not None and g < 200, g
+        #: ITS HANDLE NEVER BY THE PRICE AXIS: at the box's left edge (framing 106, lot 6b, the mock-up's handle), 140 px
+        #: from the plot's edge at least
+        g = p.evaluate("(() => { const g = document.querySelector('#oichart .oigrip:not([hidden])'),"
+                       " c = document.getElementById('oichart').oiChart;"
+                       " return g ? [g.offsetLeft, Math.round(oiTagBoxX(c) + 7), c.paneSize().width] : null; })()")
+        assert g is not None and g[0] <= g[1] and g[2] - g[0] >= 100, g          # or left of its tag's word
         p.close()
 
 

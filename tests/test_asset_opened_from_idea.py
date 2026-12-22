@@ -105,7 +105,9 @@ def test_the_ticket_s_lines_keep_their_names(tmp_path, sdk_types):
     assert s.desk.prepare("AVAX", {"direction": "short", "kind": "limit", "entry": "10.4", "stop": "11",
                                    "target": "9.2"})["ok"]
     held = s.desk.asset_view("AVAX", idea="avax-short", ideas=True)["chart"]["held"]
-    assert [x["name"] for x in held] == ["Entry", "Stop loss", "Target"] and not any(x.get("idea") for x in held)
+    #: AND THE TICKET'S LIQ. PRICE (framing 106, lot 6b)
+    assert [x["name"] for x in held] == ["Entry", "Stop loss", "Target", "Liquidation"]
+    assert not any(x.get("idea") for x in held)
 
 
 # -- 3. the chart and Data open on the idea's unit ------------------------------------------------------------------
