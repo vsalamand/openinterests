@@ -60,7 +60,7 @@ def test_every_inline_script_of_the_asset_s_page_runs(path):
 def test_the_markets_column_read_apart_runs_its_own_scripts():
     """The Markets column's scripts: allowed whether or not the page carries them."""
     allowed = _allowed("")
-    for body in (markets_filters.SCRIPT, columns.SCRIPT, columns.PANE_SCRIPT, idea_list.SCRIPT):
+    for body in (markets_filters.SCRIPT, columns.SCRIPT, idea_list.SCRIPT):
         assert policy._sha(body) in allowed
 
 

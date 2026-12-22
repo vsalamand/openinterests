@@ -1,7 +1,7 @@
 """MARKETS M2 IN A REAL BROWSER (cadrage `openinterests-reviews/77-trade-like-a-machine/v2/build/M2/`, validated by Vincent
 on 2026-12-01): the themes' tabs switch in place and are kept; what the script draws is what the server writes next; a
-theme changed says « Edited » and « Reset view » gives it back; on a phone, the column chips — a tap shows a column, the
-open one's ▾ opens « Edit this column »; the search passes over the floor, never a column's condition; an Outlook tile's
+theme changed says « Edited » and « Reset view » gives it back; one list at a time, a tap on its pill opens it, on
+the open one its menu; the search passes over the floor, never a column's condition; an Outlook tile's
 address opens its theme, its universe and its column; back from an asset, the rows and the scroll as they were; the list
 never reorders under the finger; a market without a logo shows its initial."""
 from __future__ import annotations
@@ -113,20 +113,18 @@ def test_back_from_an_asset_the_rows_and_the_scroll_are_kept(tmp_path, browser):
     columns.save_view(scene.root, "movers")
     scene.render()
     p = _open(browser, scene.serve(), width=390)
-    p.click('#oichips [data-ct="0"]')
-    #: THE NEXT FIFTY LOADED AT THE LIST'S END, THEN THE PLACE
-    p.evaluate("window.scrollTo(0,document.body.scrollHeight)")
-    p.wait_for_function("document.querySelectorAll('.rd.ph [data-coin]').length>50")
+    p.click('.mls [data-l="0"]')
+    #: THE NEXT FIFTY ASKED AT THE LIST'S END, THEN THE PLACE
+    p.click('[data-g="more"]')
+    p.wait_for_function("document.querySelectorAll('#oitable tr[data-coin]').length>50")
     p.evaluate("window.scrollTo(0,3600)")
     p.wait_for_timeout(400)
     y = p.evaluate("window.scrollY")
     assert y > 3000
     p.reload()
-    p.wait_for_function("document.querySelectorAll('.rd.ph [data-coin]').length>50")
+    p.wait_for_function("document.querySelectorAll('#oitable tr[data-coin]').length>50")
     _until(lambda: abs(p.evaluate("window.scrollY") - y) < 4)
-    assert p.get_attribute(".rd.ph", "data-col") == "0"
-    #: THE COLUMN'S LINE STAYS ON TOP AND NAMES IT
-    assert p.is_visible(".rd.ph .chd.stuck .mct") and p.inner_text(".rd.ph .chd .mct") == "Gainers"
+    assert p.inner_text('.mls [aria-pressed="true"] span') == "Gainers"
 
 
 # -- the reviews of 417617ff (code and product, 2026-12-01) ----------------------------------------------------------

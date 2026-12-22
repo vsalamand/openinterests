@@ -25,6 +25,7 @@ import pytest
 
 from openinterests.app import columns, home_page, ui
 from tests import home_scene as S
+from tests import markets_table
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -154,6 +155,20 @@ def _lists(html) -> dict:
     return out
 
 
+def _markets_first_three(cap, bases, facts, config, now_ms):
+    """{theme: [[coin, …] per list]}: the first three rows of each list of Markets' own page at `config`."""
+    out = {}
+    for view, _ in columns.VIEWS:
+        cfg = dict(config, view=view)
+        out[view] = [markets_table.coins(columns.board(
+            cap, bases=bases, now_ms=now_ms, extra=facts,
+            #: the list alone in a theme without « All », its own period kept
+            config=dict(cfg, view="trend" if view == "trend" else "positioning",
+                        custom={"trend" if view == "trend" else "positioning": {"columns": [s]}})))[:3]
+            for s in columns.view_columns(cfg) if not columns.is_ideas(s)]
+    return out
+
+
 def _open(html) -> dict:
     return dict(re.findall(r'data-view="(\w+)" id="[^"]*">(?:<template data-l.*?</template>)*<div class="hl" data-l="([^"]+)"',
                            html, re.S))
@@ -166,6 +181,8 @@ def _coins(html) -> list:
 @pytest.mark.parametrize("config", (columns.default(), ACCOUNT), ids=("product", "account"))
 def test_each_list_s_rows_are_markets_own_for_the_same_setting(config):
     table = S.rows()
+    cap, bases, facts = S.real()
+    page = _markets_first_three(cap, bases, facts, config, cap["t_ms"])          # as Markets' own table draws them
     got = _lists(home_page.cards(table, config, cats=True))
     assert list(got) == [v for v, _ in columns.VIEWS]
     n = 0
@@ -174,6 +191,7 @@ def test_each_list_s_rows_are_markets_own_for_the_same_setting(config):
         want = [[c for c, _f in columns.ranked(table, s, scope=columns.scope_of(conf))[0]][:home_page.ROWS]
                 for s in columns.saved_columns(conf) if not columns.is_ideas(s)]
         assert [_coins(x) for k, x in lists.items() if k != "all"] == want, view
+        assert [x[:3] for x in want] == page[view], view
         n += sum(map(len, want))
     assert n >= 60
 

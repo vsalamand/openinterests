@@ -39,7 +39,7 @@ PART = {"account": ADDR, "chip": CHIP, "steps": 3,
         "ideas": {"taken": [TAKEN]}, "strategies": {"followed": [SHORT], "mine": [SHORT]}}
 #: WHAT A SCREEN SAYS OF THE COMMON STATE: a market's word missing, a taken idea listed, the product's view
 COMMON_SEEN = r"""() => { const bad = [];
-  const arb = document.querySelector('.board .row[data-coin="ARB"]');
+  const arb = document.querySelector('#oitable tr[data-coin="ARB"]');
   if (arb && !arb.querySelector('.pill')) bad.push('markets: ARB without its word');
   const v = document.querySelector('#oithemes .on');
   if (v && v.dataset.view !== 'positioning') bad.push('markets: view ' + v.dataset.view);
@@ -148,14 +148,14 @@ def test_a_session_ended_after_its_part_leaves_nothing_of_the_account(tmp_path, 
     s = Scene(tmp_path)
     p = s.open(browser, clock=True, watch=False)
     _filled(p)
-    assert p.query_selector(".top .achip") and p.query_selector('.board .row[data-coin="ARB"] .pill')
+    assert p.query_selector(".top .achip") and p.query_selector('#oitable tr[data-coin="ARB"] .pill')
     s.answer = (401, {"say": "Not signed in."})
     p.clock.run_for(61_000)
     p.wait_for_function("!document.querySelector('.top .achip:not(.aconn)')&&!document.querySelector('[data-oi-chip]')",
                         timeout=8000)
     assert p.query_selector(".top [data-oi-connect]")                       # the visitor's « Connect » in its place
     _filled(p)
-    assert not p.query_selector(".board .row .pill") and "Portfolio" not in p.inner_text("nav.desk")
+    assert not p.query_selector("#oitable tr .pill") and "Portfolio" not in p.inner_text("nav.desk")
     assert p.get_attribute("#oithemes .on", "data-view") == "levels"
 
 

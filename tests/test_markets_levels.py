@@ -7,6 +7,7 @@ from __future__ import annotations
 from decimal import Decimal as D
 
 from openinterests.app import columns, markets_filters
+from tests import markets_table as tb
 
 #: 2026-12-14 12:00 UTC: Q4 2026
 T = 1_765_713_600_000 + 365 * 86_400_000 - 86_400_000 + 12 * 3_600_000
@@ -86,12 +87,23 @@ def test_the_largest_move_first_whatever_its_sign():
     assert [c for c, _ in rows] == ["C", "A", "B"]
 
 
-def test_the_row_says_the_level_its_distance_and_the_move_under_it():
+def test_the_row_says_the_level_and_its_distance_the_price_placed_in_its_period():
     f = market("98.2", "100", "80", move="-20.4")
-    html = columns.row("BTC", f, spec=columns.effective(DAY, {"tf": "24h"}), href="/asset/btc/")
-    assert '<span class="nw">1.8% under</span> <span class="sd">High</span>' in html
-    assert '<div class="sub lvo neg">OI −20.4%</div>' in html
-    assert '<span class="pmv neg">−1.2%</span>' in html
+    assert tb.words(columns.level_words(f["lvl"]["day"], "day", "All")) == "1.8% under Prev day High"
+    #: UNDER ITS OWN LIST THE PERIOD IS SAID BY THE LIST; a quarter's or a year's, by the level itself
+    assert tb.words(columns.level_words(f["lvl"]["day"], "day", "Prev day")) == "1.8% under High"
+    assert tb.words(columns.level_words({"x": 0, "n": "0.0% over", "l": "Q4 High"}, "qy", "All")) == "At Q4 High"
+    #: THE DRAWING: from 24 % at the low to 76 % at the high, the price between them, past them beyond (framing 107)
+    place = lambda mark: float(columns.near_level(market(mark, "100", "80"), "day", {})["p"])
+    assert abs(place("100") - .76) < .001 and abs(place("80") - .24) < .001 and abs(place("90") - .5) < .001
+    assert .76 < place("100.5") < place("101") <= 1 and 0 <= place("79.2") < place("79.6") < .24
+    #: FURTHER THAN 1 % OUT, the words alone say it
+    assert columns.near_level(market("104", "100", "80"), "day", {})["p"] is None
+    #: A BOUND NOT READ, NO DRAWING: never a place guessed
+    one = market("98.2", "100", "80")
+    one["period_low"] = {}
+    got = columns.near_level(one, "day", {})
+    assert got is None or (got.get("p") is None and columns.range_drawing(got) == "")
 
 
 def test_a_period_the_pass_could_not_read_leaves_its_group_unknown():
@@ -136,15 +148,8 @@ def test_quarter_and_year_name_their_period():
     assert got["l"] == "Q4 High" and got["n"] == "1.3% under"
 
 
-def test_the_column_says_its_measure_and_period_its_editor_its_order():
-    html = columns.column({"A": market("101", "100", "80")}, DAY, states={}, hrefs={}, scope={"tf": "4h"})
-    assert '<div class="cdsc">Open interest % · 4h</div>' in html
-    assert 'class="cbtn" data-act="edit" aria-label="Column conditions"' in html and 'aria-label="Largest move first"' in html
-
-
 def test_the_asset_type_chip_says_all_markets():
     assert markets_filters.type_word([]) == "All markets"
-    assert 'return !t.length?"All markets"' in markets_filters.SCRIPT
 
 
 def test_a_level_percent_kept_from_a_tenth_to_ten_a_former_atr_share_read_as_one_percent():
@@ -157,7 +162,6 @@ def test_a_level_percent_kept_from_a_tenth_to_ten_a_former_atr_share_read_as_one
     assert clean(pct="0,3")["pct"] == "0.3"
     #: A « % » TYPED IS NOT KEPT (review of 817a2ece: « within 1.5%% », and « 1% » no longer the theme's own column)
     assert clean(pct="1.5%")["pct"] == "1.5" and clean(pct="1 %")["pct"] == "1"
-    assert 'la=ca?ca.value.trim().replace(",",".").replace(/\\s*%$/,""):""' in columns.SCRIPT
     #: A COLUMN SAVED WITH THE FORMER SHARE OF THE ATR: read as 1 %, the share dropped, never refused
     old = clean(atr="0.25")
     assert old["pct"] == "1" and "atr" not in old

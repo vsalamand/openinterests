@@ -11,6 +11,7 @@ import pytest
 
 from openinterests.app import columns
 
+from tests import markets_table as tb
 from tests.test_markets_columns import BASES, CAP, FACTS
 from tests.account_scene import mine
 
@@ -87,17 +88,14 @@ def test_funding_criterion_in_its_unit():
 def test_the_board_ranks_within_the_scope_and_the_page_carries_it():
     cfg = dict(MINE, scope={"tf": "24h", "types": ["Commodities"], "where": []})
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg)
-    head = page.split('<script id="oidata"')[0]
-    assert head.count('data-coin="xyz:GOLD"') == 2 and 'data-coin="BTC"' not in head
+    assert tb.coins(page) == ["xyz:GOLD"]
     doc = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
-    assert doc["config"]["scope"]["types"] == ["Commodities"] and "nocats" not in doc
+    assert doc["config"]["scope"]["types"] == ["Commodities"]
     #: WITHOUT A SETTING KEPT, the page carries the profile that kept nothing — its initial filter (metrics mandate §1.5,
-    #: 2da1addd) — and no flag
+    #: 2da1addd)
     plain = columns.board(CAP, bases=BASES, extra=FACTS)
     data = json.loads(plain.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
-    assert data["config"]["scope"] == columns.default()["scope"] and '"nocats"' not in plain
-    assert '"nocats":true' in columns.board(dict(CAP, categories={}), bases=BASES, extra=FACTS,
-                                            config=dict(columns.default(), scope={"tf": "24h", "types": ["Crypto"], "where": []}))
+    assert data["config"]["scope"] == columns.default()["scope"]
 
 
 def test_no_scope_changes_nothing():
@@ -188,15 +186,17 @@ def test_the_desk_keeps_the_scope_and_refuses_an_older_one(tmp_path):
 from tests.test_markets_columns_browser import Scene, _open, _settled, browser  # noqa: E402,F401
 
 def test_a_render_older_than_the_page_s_setting_never_replaces_it(tmp_path, browser):
-    scene = Scene(tmp_path)                                   # « My columns » kept: the former default set
-    p = _open(browser, scene.serve())
+    scene = Scene(tmp_path)                                   # Movers kept: the former default set
+    p = _open(browser, scene.serve(), query="?col=3")
     old = p.evaluate("JSON.parse(document.getElementById('oidata').textContent)")
-    p.click('[data-col="3"] [data-act="order"]')
-    p.wait_for_selector('[data-col="3"] [aria-label="Highest first"]')
+    was = p.evaluate("oiColumns.config().custom.movers.columns[3].order")
+    p.click('.mls [aria-pressed="true"]')
+    p.locator(".cpop .mit", has_text="Order").click()
+    p.locator(".cpop .mit", has_text="Highest first").click()
     _settled(p)
     #: the minute's refresh brings a page rendered before the tap: the tap stays
     p.evaluate("d => oiColumns.refresh(d)", old)
-    assert p.evaluate("oiColumns.config().columns[3].order") == "highest"
+    assert was != "highest" and p.evaluate("oiColumns.config().custom.movers.columns[3].order") == "highest"
 
 
 # -- the guarantee against its counter-cases (verification-contradictoire) ------------------------------------------

@@ -335,6 +335,60 @@ def fold(root, *, now_ms: int, most: int = FOLD_HOURS) -> int:
     return hours
 
 
+# -- the prices of a curve ---------------------------------------------------------------------------------------------
+
+#: THE MARKS MARKETS' CURVES ARE DRAWN ON (framing 107, BUILD-NOTES « Curves »): every capture of the last four hours, then
+#: the first after each hour for a day, then after each six hours for seven days — kept in one file, a capture added when it
+#: is new, never the seven days of captures read again (the minute's render: one processor, 200 MB)
+MARKS = DIR / "marks.json"
+MARK_EVERY = ((4 * H, 0), (DAY, H), (7 * DAY, 6 * H))
+_SLOT_MS = 12 * 60_000
+
+
+def _mark_kept(t: int, now_ms: int) -> bool:
+    """Is the capture of `t` one a curve is drawn on at `now_ms`?"""
+    return any(now_ms - t <= span and (not step or t % step < cap.STEP_MS // 2) for span, step in MARK_EVERY)
+
+
+def marks(root, capture: dict) -> dict:
+    """`{t_ms: {coin: mark}}`, THE MARKS KEPT UP TO `capture`, oldest first. A DAY NOT READ YET — the first run, or one the
+    render slept through — is read from its captures, one day file a call, the latest first: a curve gets its older points
+    over the next minutes, never at the cost of one."""
+    root, t = Path(root), int(capture["t_ms"])
+    doc = _load(root / MARKS, {})
+    doc = doc if isinstance(doc, dict) and isinstance(doc.get("at"), dict) else {}
+    kept, days = {int(k): v for k, v in (doc.get("at") or {}).items()}, set(doc.get("days") or ())
+    past = [k for k in kept if k <= t]
+    if t in kept and len(days) > OI15_DAYS:
+        return {k: kept[k] for k in sorted(past)}
+    last = max(past, default=None)
+    if last is None or t - last > _SLOT_MS:
+        #: CAPTURES MISSED SINCE THE LAST KEPT: their days are read again
+        first = last if last is not None else t - 7 * DAY
+        days -= {cap._day(x) for x in range(first // DAY * DAY, t + 1, DAY)}
+    kept[t] = {c: float(v[cap.MARK]) for c, v in capture["ctx"].items() if v is not None}
+    wanted = [cap._day(t - k * DAY) for k in range(OI15_DAYS + 1)]
+    day = next((d for d in wanted if d not in days), None)
+    if day is not None:
+        start = int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp() * 1000)
+        #: OUTSIDE THE RENDER'S MEMORY (`capture.memo` keeps what it decodes): one capture at a time, the wanted ones only
+        for at, line in _lines(root, start, min(t - 1, start + DAY - 1)):
+            if at not in kept and _mark_kept(at, t):
+                try:
+                    kept[at] = {c: float(v[cap.MARK]) for c, v in json.loads(line)["ctx"].items() if v is not None}
+                except (ValueError, KeyError, TypeError):
+                    continue
+        days.add(day)
+    kept = {k: kept[k] for k in sorted(kept) if _mark_kept(k, t) and k <= t}
+    _save(root / MARKS, {"days": sorted(d for d in days if d in wanted), "at": kept})
+    return kept
+
+
+def whole(root) -> bool:
+    """Is every day of the marks read (`marks`)?"""
+    return len((_load(Path(root) / MARKS, {}) or {}).get("days") or ()) > OI15_DAYS
+
+
 # -- funding: the fill -------------------------------------------------------------------------------------------------
 
 def want(root, coin: str, *, now_ms: int) -> None:

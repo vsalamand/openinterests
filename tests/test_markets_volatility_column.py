@@ -5,12 +5,11 @@ after the flows and before RSI 14 · 4H, the order size's own number (`chart.vol
 shown with a value."""
 from __future__ import annotations
 
-import re
 from decimal import Decimal as D
 
-from openinterests.app import columns, markets_filters
-
-from tests.test_markets_columns import BASES, CAP, FACTS, text
+from openinterests.app import columns
+from tests import markets_table as tb
+from tests.test_markets_columns import BASES, CAP, FACTS
 
 #: THE FACTS PASS'S VOLATILITY: BTC and WIF read, SUI too young (under 50 candles: unknown, nothing written)
 VOL = {"BTC": {"1D": "2.96"}, "WIF": {"1D": "8.96"}}
@@ -20,9 +19,7 @@ COL = {"metric": "volatility", "order": "highest", "window": "1D"}
 
 
 def board(scope=None):
-    cfg = dict(columns.default(), view="movers", custom={"movers": {"columns": [COL]}},
-               scope=scope or {"tf": "24h", "types": [], "where": []})
-    return columns.board(CAP, bases=BASES, extra=EXTRA, config=cfg).split('<script id="oidata"')[0]
+    return columns.board(CAP, bases=BASES, extra=EXTRA, config=tb.alone(COL, scope=scope))
 
 
 def test_a_metric_always_on_the_daily_candles_its_three_words():
@@ -42,23 +39,19 @@ def test_its_value_a_percent_with_one_decimal_never_toned():
     assert columns.tone("volatility", D("8.96")) == ""
 
 
-def test_the_column_ranks_the_markets_read_its_header_without_unit():
+def test_the_list_ranks_the_markets_read_its_head_without_unit():
     page = board()
-    assert re.findall(r'data-coin="([^"]+)"', page) == ["WIF", "BTC"]           # SUI not read: never shown
-    assert '<div class="px cv">9.0%</div>' in page and '<div class="px cv">3.0%</div>' in page
-    head = page.split('class="chd"')[1].split('class="row')[0]
-    assert '<span class="ctn">Volatility</span>' in head and "cmeta" not in head and "1D" not in text(head)
-    assert '<div class="cdsc">Daily price swing, 14 days</div>' in head
-    assert "2 markets" in text(page) and "Hyperliquid" not in text(page)
-    #: WHATEVER THE BAR: 4h and 7d read the Daily too
+    assert tb.coins(page) == ["WIF", "BTC"]                                      # SUI not read: never shown
+    assert tb.cell(page, "WIF", "m-ex") == ("9.0%", "") and tb.cell(page, "BTC", "m-ex") == ("3.0%", "")
+    assert tb.lists(page) == [(0, "Volatility", 2)] and "Volatility" in tb.heads(page)
+    #: WHATEVER THE PERIOD: 4h and 7d read the Daily too
     for tf in ("4h", "7d"):
-        assert '<div class="px cv">9.0%</div>' in board({"tf": tf, "types": [], "where": []}), tf
+        assert tb.cell(board({"tf": tf, "types": [], "where": []}), "WIF", "m-ex") == ("9.0%", ""), tf
 
 
-def test_a_criterion_in_percent_on_the_daily_candles_whatever_the_bar():
+def test_a_criterion_in_percent_on_the_daily_candles_whatever_the_period():
     crit = {"metric": "volatility", "op": "at_least", "v": ["3"]}
-    assert markets_filters.chip_text(crit) == "Volatility · 1D from 3%"
-    assert markets_filters.label(crit) == "Volatility · 1D"
+    assert tb.conditions(board({"tf": "7d", "types": [], "where": [crit]})) == ["Volatility from 3%"]
     t = columns.facts(CAP, BASES, EXTRA)
     scope = {"tf": "24h", "types": [], "where": [crit]}
     #: JUDGED AS SHOWN (lot 2, fifth review): BTC's 2.96 reads « 3.0% » and holds ≥ 3; at 3.5 % only WIF

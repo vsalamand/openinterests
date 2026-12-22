@@ -22,7 +22,7 @@ def bodies() -> list:
     from openinterests.app import asset_page, columns, dashboard, home_page, idea_list, markets_filters
     from openinterests.app import notifications_page, portfolio_page, profile_page, trades, ui, web
     from openinterests.execution import network
-    out = [asset_page.SCRIPT, markets_filters.SCRIPT, columns.SCRIPT, columns.PANE_SCRIPT, idea_list.SCRIPT,
+    out = [asset_page.SCRIPT, markets_filters.SCRIPT, columns.SCRIPT, idea_list.SCRIPT,
            policy.HANDLER, ui.VISITOR_BODY, home_page.JS, dashboard.JS, web.ENTRY_JS]
     from openinterests.app import limits_view
     for wrapped in (ui.SEARCH_JS, home_page.HOLD, notifications_page.JS, portfolio_page.JOURNAL_FILTER_JS,

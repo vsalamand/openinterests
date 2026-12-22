@@ -3,11 +3,13 @@ l'usage réel dans le produit »): the themes opened and the Levels rows opened,
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
 from openinterests.account import files as af
 from openinterests.app import columns, home_page, ui, usage
+from tests import home_scene as S
 
 A, B = "0x" + "a" * 40, "0x" + "b" * 40
 DAY = 1_765_713_600_000          # 2025-12-14 12:00 UTC
@@ -64,8 +66,11 @@ def test_a_levels_row_names_its_group_and_every_page_sends_the_use():
     from tests.test_markets_levels import market
     f = market("101", "100", "80")
     spec = columns.PROPOSED["levels"][0]
-    assert 'data-lv="day"' in columns.level_row("BTC", dict(f), spec=spec, href="/a/")
+    cap, bases, extra = S.real()
+    page = columns.board(cap, bases=bases, extra=extra, now_ms=cap["t_ms"] + 60_000, config=columns.default())
+    #: IN « ALL » A ROW NAMES THE LEVEL IT SPEAKS OF (framing 107), an asset's link each
+    assert set(re.findall(r'<a class="lk" href="[^"]+" data-lv=(\w+)>', page)) >= {"day", "week"}
     assert 'data-lv="day"' in home_page.card_row("BTC", dict(f), spec)
     #: ONLY A ROW THAT OPENS ITS ASSET (adverse review of 5efcd6ef: the asset's own row, a div, is no opening)
     assert 'closest("a[data-lv][href],' in ui.assets()[ui.SCRIPT_FILE]
-    assert '"/api/usage"' in ui.assets()[ui.SCRIPT_FILE] and 'data-lv="\'+esc(s.level)+\'"' in columns.SCRIPT
+    assert '"/api/usage"' in ui.assets()[ui.SCRIPT_FILE]

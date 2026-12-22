@@ -1417,9 +1417,9 @@ function chip(html){var s=document.querySelector("[data-oi-chip]");if(s){s.repla
   if(m)m.remove();b.replaceWith(frag(html));}
 //: MARKETS' DATA AS THE PAGE HOLDS IT — or as the minute's new version brings it —, the account's setting and words in
 //: place of the product's; its pages are the assets' (Markets' rows open their asset)
-function nd(p,d){var x=O.ctx(),src=d||x.D,ty=((p.markets.config||{}).scope||{}).types||[];
+function nd(p,d){var x=O.ctx(),src=d||x.D;
   return {facts:d?d.facts:x.F,states:p.markets.states||{},hrefs:src.hrefs||{},stale:src.stale,late_at:src.late_at,
-    nocats:src.cats_unread&&ty.length?true:undefined,config:p.markets.config};}
+    config:p.markets.config};}
 //: THE SETTING IS THE PART'S ALONE ON A COMMON PAGE (Codex on 0f8a8f43): Markets' own read of it (`fresh`, at the opening
 //: and back from the cache) never adopted — it may be another account's —; the part's adopted through the minute's
 //: path (`refresh`), the bar's saves under way respected
@@ -2566,10 +2566,8 @@ def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, e
     from openinterests.app import columns
     words, hrefs = market_states(fiches, held=held)
     #: EVERY ROW OPENS ITS ASSET'S PAGE — a strategy's trade there too (arbitrages G and L): no other page from Markets
-    live, strategies, untraded = ideas or ([], [], frozenset())
     home = shell("Markets", "Markets", columns.board(capture, bases=bases, states=words, hrefs={}, config=config,
-                                                     now_ms=now_ms, extra=extra, ideas=live, strategies=strategies,
-                                                     untraded=untraded, common=common), wide=True, common=common)
+                                                     now_ms=now_ms, extra=extra, common=common), wide=True, common=common)
     #: A PERSONAL ADDRESS ASKED WITHOUT A SESSION, ITS PAGE (`connect_page`): the dashboard sends it with its 401
     return {**assets(), MARKETS_FILE: home, **({CONNECT_FILE: connect_page()} if common else {}),
             "search.html": shell("Search", "Search", search_body(fiches, capture=capture, now_ms=now_ms), common=common),

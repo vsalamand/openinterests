@@ -1,36 +1,25 @@
-"""MARKETS' GLOBAL FILTERS, THE BAR (cadrage `openinterests-reviews/50-markets-global-filters`, maquettes v7 and D1 – D5
-validated by Vincent on 2026-11-09; lot L3).
+"""MARKETS' CONDITIONS AND ITS MENUS (framing 107, `openinterests-reviews/107-app-pages`, validated by Vincent on
+2026-12-22; the page's filters since framing 50, D1 to D5 of 2026-11-09).
 
-On a desktop, one row of menus on the line the search held: the asset types (several at once), the columns'
-timeframe, the two usual criteria — Volume Perps $ 24h and Open interest $ —, « + Filter » for any other metric,
-« Clear »; a criterion's menu is Fomo's « Market Cap ▾ » — All, presets, Min – Max, its period, its source. On a phone,
-one « Filters (n) » button and the timeframe; under them, a tag per active filter, removed by its ×; the button opens
-one sheet, a draft applied by « Show N markets » — the count live. Every criterion keeps its own period, said in its
-chip; the timeframe changes the columns only. Saved on the server (`/api/markets/scope`) with the version it changes;
-refused as older, the page takes the setting kept and a toast says « Not saved ».
+Everything that narrows the open list is a pill beside it: the list's own conditions, then the page's filters — the asset
+types, the $5M of 24h volume it opens with, any other figure. A pill opens its limits, its × removes it; a choice applies
+at once. The page's filters are saved on the server (`/api/markets/scope`), a list's in its theme
+(`/api/markets/columns`), each with the version it changes: refused as older, the page takes the setting kept; not saved,
+it goes back to what is saved and says so.
 
-The server writes the bar (`bar`); the page's script redraws it exactly (`SCRIPT`) from the same scope."""
+The server writes the pills (`conditions`, `pills`); the page's script draws the same from the same setting (`SCRIPT`)."""
 from __future__ import annotations
 
+import json
 from decimal import Decimal
 
 from . import columns as cl
 from openinterests.app.ui import h
 
-#: THE USUAL CRITERIA, ALWAYS SHOWN, and their presets (D3, validated): shortcuts, never defaults — the default is All
-STANDING = ("volume_usd", "oi")
-PRESETS = {"volume_usd": ("1M", "5M", "20M", "100M"), "oi": ("5M", "20M", "100M", "500M")}
 DOLLARS = ("oi", "volume_usd", "volume_spot", "spot_cvd", "cvd_perps")
-#: A CHIP'S THRESHOLD IN WORDS (M2: « Volume 24h from $5M »; « chiffre exact ou rien » — never « ≥ » before a figure)
-SYMBOL = {"at_least": "from ", "above": "above ", "at_most": "up to ", "below": "below "}
-CHEV = cl.CHEV
-FUNNEL = cl.FUNNEL
-
-
-def present_types(table: dict) -> list:
-    """The asset types the capture holds, Hyperliquid's order: the type menu lists those only."""
-    got = {f.get("type") for f in table.values()}
-    return [t for t in cl.TYPES[1:] if t in got]
+#: ONE PAIR OF WORDS FOR A FIGURE THAT HAS A SIGN (« above », « below »), « from » and « up to » for any other
+SIGNED = ("price_change", "oi_change", "funding", "volume_change", "spot_volume_change", "spot_cvd", "cvd_perps",
+          "spot_cvd_pct", "cvd_perps_pct")
 
 
 def money(text) -> str:
@@ -47,7 +36,7 @@ def money(text) -> str:
                 unit, word = units[i - 1]
                 q = (x / unit).quantize(Decimal("0.1"))
             q = q.normalize()
-            return f"${'−' if q < 0 else ''}{abs(q):f}{word}"
+            return f"{'−' if q < 0 else ''}${abs(q):f}{word}"
     return str(text)
 
 
@@ -60,25 +49,81 @@ def amount(metric: str, text) -> str:
     return s.replace("-", "−") + ("" if metric in ("rsi", "adx") else "×" if metric == "volume_x" else "%")
 
 
-def label(c: dict, tf: str = "24h") -> str:
-    """A criterion's name and THE PERIOD IT IS MEASURED ON, the timeframe chosen above (Vincent, 2026-11-09; metrics
-    mandate §0quater.4, 2026-11-11: « sa période doit rester explicite »): « Volume Perps $ 24h », « RSI 14 · 1D »;
-    Funding with its unit, a rate's, not a period: « Funding rate %/8h »; a metric without a period, its name alone."""
+def in_year(c: dict) -> dict:
+    """A FUNDING CONDITION SAID PER YEAR, as every figure of the page: 0.0038 %/h is 33.3 %."""
+    k = {"%/h": 8760, "%/8h": 1095}.get(c.get("window") or c.get("unit")) if c["metric"] == "funding" else None
+    if not k or any(cl.number(x) is None for x in c["v"]):
+        return c
+    return dict(c, v=[f"{(cl.number(x) * k).quantize(Decimal('0.1')).normalize():f}" for x in c["v"]])
+
+
+def limits(c: dict) -> str:
+    """« above 33.3% », « from $5M », « −2% to 2% »."""
+    c = in_year(c)
+    v = [amount(c["metric"], x) for x in c["v"]]
+    if c["op"] == "between":
+        return f"{v[0]} to {v[1]}"
+    signed = c["metric"] in SIGNED
+    return {"at_least": "above " if signed else "from ", "at_most": "below " if signed else "up to "}.get(c["op"], c["op"] + " ") + v[0]
+
+
+def subject(c: dict, scope: dict, *, own: bool) -> str:
+    """What a condition is on: « 24h volume » for the page's floor, always over 24 hours; an indicator with its candles."""
     m = c["metric"]
-    if m == "funding":
-        return f'Funding rate {c.get("unit") or "%/yr"}'
-    if m == "volume_usd":
-        #: THE FLOOR'S MEASURE, ALWAYS 24 HOURS (M2, `columns.crit_window`): « Volume 24h »
-        return "Volume 24h"
-    w = cl.tf_window(m, tf)
-    return cl.METRICS[m]["name"] + ("" if not w else f" · {w}" if m in cl.INDICATORS else f" {w}")
+    if m == "volume_usd" and not own:
+        return "24h volume"
+    if m == "oi":
+        return "OI"
+    if m in ("rsi", "adx"):
+        w = c.get("window") if own and scope.get("fixed") else cl.tf_window(m, "24h" if scope.get("fixed") else scope.get("tf") or "24h")
+        return f"{cl.FIGURES[m]} {w.lower()}"
+    return cl.FIGURES[m]
 
 
-def chip_text(c: dict, tf: str = "24h") -> str:
-    v = c["v"]
-    said = (f"{amount(c['metric'], v[0])}–{amount(c['metric'], v[1])}" if c["op"] == "between"
-            else SYMBOL[c["op"]] + amount(c["metric"], v[0]))
-    return f"{label(c, tf)} {said}"
+def own(spec: dict) -> list:
+    """A LIST'S CONDITIONS, a filter saved on its own figure among them (the former header's funnel)."""
+    f = spec.get("filter")
+    return ([dict(f, metric=spec["metric"], **({"window": spec["window"]} if spec.get("window") else {}))] if f else []) \
+        + [dict(c) for c in spec.get("where") or ()]
+
+
+def _implied(c: dict, page: dict, scope: dict) -> bool:
+    """« OI from $20M » is not said twice when the page asks for as much, on the same candles: an RSI of 1D says nothing of
+    one of 4h."""
+    m, tf = c["metric"], "24h" if scope.get("fixed") else scope.get("tf") or "24h"
+    return (m == page["metric"] and m not in ("volume_usd", "funding") and c["op"] == page["op"] == "at_least"
+            and cl.number(page["v"][0]) >= cl.number(c["v"][0])
+            and (c.get("window") if scope.get("fixed") else cl.tf_window(m, tf)) == cl.tf_window(m, tf))
+
+
+def conditions(lists: list, at: int, scope: "dict | None", *, view: str, fixed: bool = False) -> list:
+    """`[(id, words, removable)]`: the open list's conditions (`at`, its place; −1, « All »: what every list of the theme
+    asks, in Levels whose All is its lists' markets; Movers' is every market the page admits, no list's condition is said),
+    then the page's filters. LEVELS' « WITHIN 1% » IS NEVER REMOVED: « any distance » cannot be kept yet."""
+    scope = dict(scope or {}, **({"fixed": True} if fixed else {}))
+    where, open_ = scope.get("where") or [], lists[at:at + 1] if at >= 0 else lists if view == "levels" else []
+    out, same = [], (lambda f: all(f(x) == f(open_[0]) for x in open_))
+    if open_:
+        s = open_[0]
+        if s.get("level") and same(lambda x: x.get("pct")):
+            out.append(("level", f'Within {s.get("pct") or cl.LEVEL_PCT}%', view != "levels"))
+        if s.get("trend") and same(lambda x: x.get("trend")):
+            out.append(("trend", f'Trend 1d {s["trend"]}', True))
+        if s.get("type", "All") != "All" and same(lambda x: x.get("type")):
+            out.append(("type", s["type"], True))
+        for i, c in enumerate(own(s)):
+            if all(c in own(x) for x in open_) and not any(_implied(c, p, scope) for p in where):
+                out.append((f"own:{i}", f"{subject(c, scope, own=True)} {limits(c)}", True))
+    return out + [(f"page:{i}", f"{subject(c, scope, own=False)} {limits(c)}", True) for i, c in enumerate(where)]
+
+
+def pills(conds: list, scope: "dict | None", *, full: bool = False) -> str:
+    types = (scope or {}).get("types") or []
+    return "".join(f'<span class="mf set"><button type="button" data-edit="{i}">{h(w)}</button>'
+                   + (f'<button type="button" class="cx" data-cut="{i}" aria-label="Remove {h(w)}">{cl.ICONS["x"]}</button>' if cut else "")
+                   + "</span>" for i, w, cut in conds) \
+        + (f'<button type="button" class="mf{" set" if types else ""}" data-g="types">{h(type_word(types))}{cl.ICONS["chev"]}</button>') \
+        + ("" if full else f'<button type="button" class="mf add" data-g="add">{cl.ICONS["plus"]}Filter</button>')
 
 
 def type_word(types: list) -> str:
@@ -86,254 +131,264 @@ def type_word(types: list) -> str:
     return "All markets" if not types else ", ".join(types) if len(types) <= 2 else f"{types[0]} +{len(types) - 1}"
 
 
-def bar(scope: dict, fixed: bool = False) -> str:
-    """THE BAR, AS THE SCRIPT DRAWS IT (`SCRIPT`, `draw`): the desktop's row and the phone's line — the style shows one or
-    the other. The themes are tabs above it (M2, `columns.theme_tabs`); a theme without a timeframe (`fixed`, Trend)
-    shows none. A type chosen says itself on a phone too (an Outlook tile's universe seen, not only counted)."""
-    scope = scope or {"tf": "24h", "types": [], "where": []}
-    types, where, tf = scope.get("types") or [], scope.get("where") or [], scope.get("tf") or "24h"
-    by = {c["metric"]: c for c in where}
-    #: IN A THEME WITHOUT A TIMEFRAME THE CRITERIA ARE READ ON 24 HOURS (`columns.admit`): their chips say it
-    tf = "24h" if fixed else tf
-    #: « CLEAR » GIVES THE OPENING'S BAR BACK — the floor (M2) —, offered only when the bar is another
-    active = bool(types) or [(c["metric"], c["op"], list(c["v"])) for c in where] != [
+def narrowed(scope: "dict | None") -> bool:
+    """Is the page's filter another than the one it opens with (`columns.FLOOR`)?"""
+    scope = scope or {}
+    return bool(scope.get("types")) or [(c["metric"], c["op"], list(c["v"])) for c in scope.get("where") or ()] != [
         (cl.FLOOR["metric"], cl.FLOOR["op"], list(cl.FLOOR["v"]))]
-    tfc = "" if fixed else f'<button type="button" class="gch gtfc" data-g="tf">{h(tf)}{CHEV}</button>'
-    typ = f'<button type="button" class="gch{" on" if types else ""}" data-g="types">{h(type_word(types))}{CHEV}</button>'
-    row = (typ + tfc + '<span class="gsep"></span>'
-           + "".join(f'<button type="button" class="gch{" on" if m in by else ""}" data-g="ed" data-m="{m}">'
-                     f'{h(chip_text(by[m], tf) if m in by else label({"metric": m}, tf))}{CHEV}</button>' for m in STANDING)
-           + "".join(f'<button type="button" class="gch on" data-g="ed" data-m="{c["metric"]}">{h(chip_text(c, tf))}{CHEV}</button>'
-                     for c in where if c["metric"] not in STANDING)
-           + '<button type="button" class="gch gadd" data-g="add">+ Filter</button>'
-           + ('<button type="button" class="gclr" data-g="clear">Clear</button>' if active else ""))
-    n = (1 if types else 0) + len(where)
-    #: ON A PHONE, ONE LINE (Trade Ideas mandate §4.1, Vincent 2026-11-12: « on devrait arriver à tenir sur 1 seule
-    #: ligne »): the period, the type chosen, the filters as an icon with their number — read and removed in their sheet
-    phone = (f'<div class="gfr">{tfc}{typ if types else ""}<button type="button" class="gch gfil{" on" if n else ""}" '
-             f'data-g="sheet" aria-label="Filters">{FUNNEL}' + (f"{n}" if n else "") + "</button></div>")
-    return f'<div class="gfd">{row}</div><div class="gfm">{phone}</div>'
 
 
-#: THE BAR'S STYLE, from the product's own components: the type and timeframe menus are the header's drop-down (.dd),
-#: active in the column filter's green (.cbtn.on); the menus are the columns' (.cpop), a sheet on a phone
+#: THE FIGURES UNDER THEIR FAMILY, for a rank or a filter
+GROUPS = (("Price", ("price_change", "rsi", "adx", "volatility")), ("Positioning", ("oi", "oi_change", "funding")),
+          ("Volume", ("volume_usd", "volume_x", "volume_change", "volume_spot", "spot_volume_change")),
+          ("Flows", ("spot_cvd_pct", "cvd_perps_pct", "spot_cvd", "cvd_perps")))
+#: THE READY LIMITS: « < », up to or below; else from or above
+PRESETS = {"volume_usd": ("1M", "5M", "20M", "100M"), "oi": ("5M", "20M", "100M", "500M"),
+           "volume_spot": ("1M", "5M", "20M", "100M"), "rsi": (">50", ">70", "<50", "<30"), "adx": (">20", ">25", ">40"),
+           "volume_x": ("1.5", "2", "3"), "volatility": ("2", "5", "10"), "funding": (">10", ">30", "<-10", "<-30"),
+           "spot_cvd": (">1M", ">5M", "<-1M", "<-5M"), "cvd_perps": (">1M", ">5M", "<-1M", "<-5M")}
+#: THE VENUES A FLOW SUMS, behind its ⓘ (Vincent, 2026-12-01: « cache les toujours derrière des i »): what, where, a limit
+SOURCES = {"spot_cvd_pct": ("Spot bought by market orders minus spot sold by them, as a share of the spot volume on the same venues.",
+                            "Binance spot, Coinbase", "Coinbase is added when both hold every hour of the period. It stands alone "
+                            "where Binance has no pair."),
+           "cvd_perps_pct": ("Perps bought by market orders minus perps sold by them, as a share of the perps volume on Binance.",
+                             "Binance perps", "It is not Hyperliquid's flow.")}
+
 CSS = """
-.rhead.gfh{flex-wrap:wrap;align-items:flex-start;gap:10px 12px}.rhead .cap{margin-left:auto;padding-top:8px;white-space:nowrap}
-.rhead .cap.late{color:#F0C541}
-.gf{flex:1;min-width:0}.gfr,.gfd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.gfm{display:none}
-.gq{flex:none;display:inline-flex;align-items:center;gap:6px;height:34px;width:132px;padding:0 10px;border-radius:10px;
- border:1px solid var(--oi-line2);background:var(--oi-raise);margin-left:auto}
-.gq svg{width:15px;height:15px;flex:none;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linecap:round}
-.gq input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--oi-text);font:500 var(--oi-fs-sm) var(--oi-font)}
-.gq input::placeholder{color:var(--oi-dim)}.gq input::-webkit-search-cancel-button{filter:invert(.6)}
-.gq:focus-within{border-color:var(--oi-line2)}.rhead .gq+.cap{margin-left:0}
-@media(max-width:899px){.rhead.gfh{flex-wrap:wrap;align-items:center;row-gap:6px}.rhead.gfh .gf{flex:0 1 auto;min-width:0}
- .rhead.gfh .gfr{flex-wrap:nowrap}
- .rhead.gfh .cap{order:1;padding-top:0;margin-left:auto}.gfd{display:none}.gfm{display:block}
- /* ONE SEARCH ON A PHONE (M2): the top bar's, which opens any market */
- .rhead.gfh .gq{display:none}}
+/* the chips and the ticked lists of the strategy pages, not reached today (playbook.LAUNCH) */
 .gch{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 8px 0 12px;border-radius:10px;
  border:1px solid var(--oi-line2);background:var(--oi-raise);color:var(--oi-soft);font:500 var(--oi-fs-sm) var(--oi-font);cursor:pointer;
  white-space:nowrap}
-.gch.on{border-color:var(--oi-up);color:var(--oi-up);background:rgba(61,214,140,.08)}.gch.on .chev{stroke:var(--oi-up)}
-.gch.gadd{border-style:dashed;background:none;padding:0 12px}
-.gch.gview{color:var(--oi-text);border-color:var(--oi-field);background:var(--oi-chip)}
-.plist .pgrp{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.plist .pgrp:first-child{margin-top:0}
-.gfil{gap:6px;padding:0 12px}.gfil svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round}
-.gsep{flex:none;width:1px;height:22px;background:var(--oi-line2)}
-.gclr{flex:none;min-height:34px;padding:0 6px;border:0;background:none;color:var(--oi-sub);font:500 var(--oi-fs-sm) var(--oi-font);cursor:pointer}
-.gtags{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-top:10px}.gtags::-webkit-scrollbar{display:none}
-.gtag{flex:none;display:inline-flex;align-items:center;gap:2px;min-height:32px;padding:0 4px 0 12px;border-radius:16px;
- background:rgba(61,214,140,.10);color:var(--oi-up);font:500 var(--oi-fs-sm) var(--oi-font);white-space:nowrap}
-.gtag button{width:28px;height:28px;border:0;background:none;color:var(--oi-up);font-size:var(--oi-fs-lg);line-height:1;cursor:pointer}
+.gch.on{border-color:var(--oi-up);color:var(--oi-up);background:rgba(61,214,140,.08)}
 .gck button{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .gck .ck{color:var(--oi-up);font-weight:600;min-width:14px;text-align:right}
-.gsec{padding:4px 0 10px;border-bottom:1px solid var(--oi-chip)}.gsec .pseg{margin-bottom:10px}
-.gsec .pseg button{min-height:32px;padding:0 12px}
-.gempty{margin:16px;padding:26px 16px;text-align:center;border:1px dashed var(--oi-line2);border-radius:14px}
-.gempty:has(>.ppill){margin:0;padding:10px 16px;border:0;text-align:left}.gempty>.ppill{margin-top:0}
-.gempty b{display:block;font-size:var(--oi-fs-lg);font-weight:600;color:var(--oi-text)}
-.gempty button{margin-top:12px;min-height:40px;padding:0 16px;border-radius:12px;border:1px solid var(--oi-line2);background:none;color:var(--oi-text);
- font:500 var(--oi-fs-md) var(--oi-font);cursor:pointer}
-.chd2 .cmeta{color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.top .nsearch{width:36px;height:36px;border:0;background:none}.top .nsearch svg{width:21px;height:21px}
+/* MARKETS' MENUS: one panel under its button, a phone's sheet (framing 107); the toast of a change not saved */
+.cpop.mpop{width:316px;max-width:calc(100vw - 16px);padding:4px 0;overflow-y:auto;font-size:var(--oi-fs-xs);animation:mrise 120ms ease-out}
+.mpop button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.mit,.mtwo{width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 12px;text-align:left;white-space:nowrap}
+.mtwo .mit{flex:1;height:100%;padding:0}.mtwo .cx{width:24px;height:24px;margin-right:-5px}.mtwo .mit:hover{background:none}
+.mpop .mit:hover,.mtwo:hover{background:var(--oi-hover)}.mpop .mtwo .mit:hover{background:none}
+.mit .end{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--oi-sub)}.mit .end b{font-weight:500;color:var(--oi-text)}.mit .end .mi{width:14px;height:14px}
+.mpop hr{height:1px;margin:4px 0;border:0;background:var(--oi-line2)}.mh{padding:8px 12px 6px;font-size:var(--oi-fs-xxs);color:var(--oi-sub)}
+.mti{height:34px;display:flex;align-items:center;gap:4px;padding:0 12px}.mti b{font-weight:600}.mti .mbk{width:24px;height:24px;margin-left:-8px;padding:0;display:inline-flex;align-items:center;justify-content:center;color:var(--oi-sub)}.mti .mbk:hover{color:var(--oi-text)}
+.mcols{columns:2;column-gap:0}.mfam{break-inside:avoid}
+.mmm{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px 8px 6px}.mmm.one{grid-template-columns:1fr}
+.mmm label{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);color:var(--oi-sub)}
+.mmm label:focus-within{border-color:var(--oi-text)}.mmm label:has([aria-invalid=true]){border-color:var(--oi-down)}
+.cpop .mmm input{flex:1;width:100%;min-width:0;min-height:0;padding:0;border:0;outline:0;background:none;color:var(--oi-text);font:inherit;text-align:right}.cpop .mmm.nm input{text-align:left}
+.mnt{padding:4px 12px 10px;line-height:18px}.mnt p{margin:4px 0 0}.mnt b{font-weight:600}
+.mtoast{position:fixed;z-index:60;right:20px;bottom:20px;display:flex;align-items:center;gap:12px;min-height:44px;padding:10px 14px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-md);background:var(--oi-panel);box-shadow:var(--oi-shadow);font-size:var(--oi-fs-sm);animation:mrise 120ms ease-out}
+.mtoast button{border:0;padding:0;background:none;color:var(--oi-text);font:inherit;cursor:pointer}
+@keyframes mrise{from{opacity:0;transform:translateY(4px)}}@keyframes mslide{from{transform:translateY(100%)}}
+.mhd,.msf{display:none}
+@media(max-width:899px){
+ .cpop.mpop.sheet{width:auto;max-width:none;max-height:92vh;padding:0 0 calc(12px + env(safe-area-inset-bottom));animation:mslide 120ms ease-out}
+ .mhd{display:block;width:36px;height:4px;margin:8px auto 4px;border-radius:2px;background:var(--oi-field)}
+ .mpop .mit,.mtwo{height:48px;padding:0 16px;font-size:var(--oi-fs-ph)}.mpop .mtwo .mit{padding:0}.mit .mi,.mit .end .mi{width:18px;height:18px}.mpop .mar .mi{width:11px;height:11px}.mpop .mtwo .cx .mi{width:18px;height:18px}.mtwo .cx{width:44px;height:44px;margin-right:-12px}
+ .mti{height:48px;padding:0 16px;font-size:var(--oi-fs-ph)}.mti .mbk{width:40px;height:44px}.mh{padding:14px 16px 6px;font-size:var(--oi-fs-sm)}
+ .mmm{padding:8px 16px}.mmm label{height:48px;font-size:var(--oi-fs-ph)}.mnt{padding:4px 16px 8px;font-size:var(--oi-fs-phsm);line-height:21px}
+ .msf{display:grid;grid-template-columns:110px 1fr;gap:8px;margin-top:4px;padding:12px 16px 4px;border-top:1px solid var(--oi-line2)}
+ .msf .mit{justify-content:center;border-radius:var(--oi-r-md)}.mpop .msf .go,.mpop .msf .go:hover{background:var(--oi-up);color:var(--oi-bg);font-weight:600}
+ .mtoast{left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));font-size:var(--oi-fs-phsm)}.mtoast button{margin-left:auto}
+}
+@media(prefers-reduced-motion:reduce){.mpop,.mtoast{animation:none!important}}
 """
 
-
-#: THE BAR'S SCRIPT: it draws the bar exactly as `bar` writes it, opens its menus — the desktop's anchored, the phone's
-#: sheet a draft —, applies at once and keeps the scope on the server; a reply older than the last change is dropped
+_W = {"dollars": DOLLARS, "signed": SIGNED, "groups": GROUPS, "pre": PRESETS, "source": SOURCES, "max": cl.MAX_SCOPE}
+#: THE PILLS AND THE MENUS: drawn as `pills` writes them, applied at once, kept on the server; a reply older than the last
+#: change is dropped
 SCRIPT = r"""(function(){
-var O=window.oiColumns,G=document.getElementById("oifilters");if(!O||!G)return;
-var X=O.ctx(),M=X.M,TF=["1h","4h","24h","7d"],STANDING=["volume_usd","oi"],DOLLARS={oi:1,volume_usd:1,volume_spot:1,spot_cvd:1,cvd_perps:1},
-  PRESETS={volume_usd:["1M","5M","20M","100M"],oi:["5M","20M","100M","500M"]},SYM={at_least:"from ",above:"above ",at_most:"up to ",below:"below "},
-  CHEV='@CHEV@',FUN='@FUN@',CANDLE={"24h":"1D","7d":"1W"},seq=0;
-function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
-function num(t){var s=String(t==null?"":t).trim().replace(/−/g,"-").replace(/[,$%]/g,"");
-  var m=/^(-?\d+(?:\.\d+)?)\s*([KMBkmb]?)$/.exec(s);if(!m)return null;return +m[1]*({"":1,K:1e3,M:1e6,B:1e9})[m[2].toUpperCase()];}
-function trim(x){var s=(Math.round(x*10)/10).toFixed(1);return s.replace(/\.0$/,"");}
+var O=window.oiColumns,G=document.getElementById("oifilters"),PG=document.querySelector(".mk");if(!O||!G||!PG)return;
+var K=O.K,I=K.icons,W=@W@,D=O.ctx().D,M=D.metrics,esc=O.esc,num=O.num,cp=O.cp;
+function S(){return O.config().scope||{tf:"24h",types:[],where:[]};}
+//: A CONDITION IN WORDS, as `markets_filters.limits` and `subject` write it
+function trim(x){return (Math.round(x*10)/10).toFixed(1).replace(/\.0$/,"");}
 function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),us=[[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"],[1,""]],i=0;
-  while(i<4&&a<us[i][0])i++;if(i>0&&Math.round(a/us[i][0]*10)/10>=1000)i--;var u=us[i];
-  return "$"+(x<0?"−":"")+trim(a/u[0])+u[1];}
-function amount(m,t){if(DOLLARS[m])return money(t);var x=num(t),s=x==null?String(t):String(x);return s.replace("-","−")+(m==="rsi"||m==="adx"?"":m==="volume_x"?"×":"%");}
-
-//: A CRITERION IS MEASURED ON THE TIMEFRAME CHOSEN ABOVE (Vincent, 2026-11-09: « ce qui est mesuré, c'est en fonction
-//: du time frame qui est choisi »): its name alone; Funding its unit, a rate's, not a period
-function label(c){var m=c.metric;if(m==="funding")return "Funding rate "+(c.unit||"%/yr");if(m==="volume_usd")return "Volume 24h";
-  var tf=fixed()?"24h":(S().tf||"24h"),w=!M[m].windows.length?null:m==="volatility"?"1D":(m==="rsi"||m==="adx")?(CANDLE[tf]||tf):tf;
-  return M[m].name+(!w?"":(m==="rsi"||m==="adx"||m==="volatility")?" · "+w:" "+w);}
-//: A THEME WITHOUT A TIMEFRAME (M2's Trend, `columns.FIXED_VIEWS`): no timeframe chip
-function fixed(){return (X.D.fixed||[]).indexOf(O.config().view)>=0;}
-//: THE OPENING'S BAR, THE FLOOR ALONE (M2, `columns.FLOOR`): what « Clear » gives back
-function floor(){return [JSON.parse(JSON.stringify(X.D.floor))];}
-function initial(sc){var w=sc.where||[],f=X.D.floor;return !(sc.types||[]).length&&w.length===1&&w[0].metric===f.metric&&w[0].op===f.op
-  &&JSON.stringify(w[0].v)===JSON.stringify(f.v);}
-//: THE METRICS UNDER THEIR FAMILY'S NAME, as the column's editor
-function grouped(list,attr){var at={};list.forEach(function(m){at[m]=1;});return (X.D.fams||[{name:"",metrics:list}]).map(function(f){
-  var ms=f.metrics.filter(function(m){return at[m];});if(!ms.length)return "";return (f.name?'<div class="pgrp">'+esc(f.name)+"</div>":"")
-  +ms.map(function(m){return '<button type="button" '+attr+'="'+m+'">'+esc(M[m].name)+"</button>";}).join("");}).join("");}
-function chip(c){var v=c.v;return label(c)+" "+(c.op==="between"?amount(c.metric,v[0])+"–"+amount(c.metric,v[1]):SYM[c.op]+amount(c.metric,v[0]));}
+  while(i<4&&a<us[i][0])i++;if(i>0&&Math.round(a/us[i][0]*10)/10>=1000)i--;return (x<0?"−$":"$")+trim(a/us[i][0])+us[i][1];}
+function amount(m,t){if(W.dollars.indexOf(m)>=0)return money(t);var x=num(t),s=x==null?String(t):String(x);
+  return s.replace("-","−")+(m==="rsi"||m==="adx"?"":m==="volume_x"?"×":"%");}
+function inYear(c){var k=c.metric==="funding"&&{"%/h":8760,"%/8h":1095}[c.window||c.unit];
+  if(!k||c.v.some(function(x){return num(x)==null;}))return c;return Object.assign({},c,{v:c.v.map(function(x){return trim(num(x)*k);})});}
+function limits(c){c=inYear(c);var v=c.v.map(function(x){return amount(c.metric,x);}),sg=W.signed.indexOf(c.metric)>=0;if(c.op==="between")return v[0]+" to "+v[1];
+  return ({at_least:sg?"above ":"from ",at_most:sg?"below ":"up to "}[c.op]||c.op+" ")+v[0];}
+function subject(c,own){var m=c.metric;if(m==="volume_usd"&&!own)return "24h volume";if(m==="oi")return "OI";
+  if(m!=="rsi"&&m!=="adx")return K.fn[m];return K.fn[m]+" "+String(own&&O.fixed()&&c.window||cw(m)).toLowerCase();}
+function cw(m){var tf=O.fixed()?"24h":S().tf||"24h";return m==="volatility"?"1D":m==="rsi"||m==="adx"?{"24h":"1D","7d":"1W"}[tf]||tf:tf;}
+//: THE OPEN LIST'S CONDITIONS (`markets_filters.conditions`), a filter saved on its own figure among them
+function own(s){return (s.filter?[Object.assign({},s.filter,{metric:s.metric},s.window?{window:s.window}:{})]:[]).concat(s.where||[]);}
+function same(a,b){return a.metric===b.metric&&a.op===b.op&&JSON.stringify(a.v)===JSON.stringify(b.v)&&(a.window||"")===(b.window||"");}
+function implied(c,p){return c.metric===p.metric&&c.metric!=="volume_usd"&&c.metric!=="funding"&&c.op==="at_least"&&p.op==="at_least"&&num(p.v[0])>=num(c.v[0])
+  &&(!M[c.metric].windows.length||!O.fixed()||c.window===cw(c.metric));}
+function open_(){var c=O.config();return c.phone===-1?c.columns.filter(O.real):[c.columns[c.phone]].filter(O.real);}
+function ownConds(){var ls=open_(),s=ls[0],o=[],wh=S().where||[],lv=O.config().view==="levels";if(!s||(O.config().phone===-1&&!lv))return o;function ev(k){return ls.every(function(x){return x[k]===s[k];});}
+  if(s.level&&ev("pct"))o.push(["level","Within "+(s.pct||D.lpct)+"%",!lv]);
+  if(s.trend&&ev("trend"))o.push(["trend","Trend 1d "+s.trend,true]);
+  if((s.type||"All")!=="All"&&ev("type"))o.push(["type",s.type,true]);
+  own(s).forEach(function(c,i){if(ls.every(function(x){return own(x).some(function(y){return same(y,c);});})&&!wh.some(function(p){return implied(c,p);}))
+    o.push(["own:"+i,subject(c,true)+" "+limits(c),true]);});return o;}
+function conds(){return ownConds().concat((S().where||[]).map(function(c,i){return ["page:"+i,subject(c,false)+" "+limits(c),true];}));}
 function tword(t){return !t.length?"All markets":t.length<=2?t.join(", "):t[0]+" +"+(t.length-1);}
-function S(){var c=O.config();return c.scope||{tf:"24h",types:[],where:[]};}
-function draw(){var sc=S(),ty=sc.types||[],wh=sc.where||[],tf=sc.tf||"24h",by={},n=(ty.length?1:0)+wh.length;
-  wh.forEach(function(c){by[c.metric]=c;});
-  var tfc=fixed()?"":'<button type="button" class="gch gtfc" data-g="tf">'+esc(tf)+CHEV+"</button>";
-  var typ='<button type="button" class="gch'+(ty.length?" on":"")+'" data-g="types">'+esc(tword(ty))+CHEV+"</button>";
-  var row=typ+tfc+'<span class="gsep"></span>'
-   +STANDING.map(function(m){return '<button type="button" class="gch'+(by[m]?" on":"")+'" data-g="ed" data-m="'+m+'">'+esc(by[m]?chip(by[m]):label({metric:m}))+CHEV+"</button>";}).join("")
-   +wh.filter(function(c){return STANDING.indexOf(c.metric)<0;}).map(function(c){return '<button type="button" class="gch on" data-g="ed" data-m="'+c.metric+'">'+esc(chip(c))+CHEV+"</button>";}).join("")
-   +'<button type="button" class="gch gadd" data-g="add">+ Filter</button>'+(!initial(sc)?'<button type="button" class="gclr" data-g="clear">Clear</button>':"");
-  G.innerHTML='<div class="gfd">'+row+'</div><div class="gfm"><div class="gfr">'+tfc+(ty.length?typ:"")+'<button type="button" class="gch gfil'+(n?" on":"")+'" data-g="sheet" aria-label="Filters">'+FUN+(n?String(n):"")+"</button></div></div>";}
-//: THE TOAST, the asset page's (Vincent, 2026-11-08: the web's standard)
-function toast(title,line){var t=document.createElement("div");t.className="oitoast no";t.setAttribute("role","status");
-  t.innerHTML="<i></i><div><b>"+esc(title)+"</b><span>"+esc(line||"")+"</span></div>";document.body.appendChild(t);
-  setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},7000);}
-//: APPLIED AT ONCE, KEPT ON THE SERVER, ONE SAVE AT A TIME (independent review of L3: two quick taps sent the same
-//: version, the second refused as « changed elsewhere »): the page shows the last change at once; one request in
-//: flight, the next sent with the version the previous one returned — the latest change wins, never lost; refused
-//: by another device's newer setting, the kept one is taken back and said; failed, the last kept one
-var KEPT=JSON.parse(JSON.stringify(S())),WANT=null,BUSY=false;
-//: the setting to come back to is the one shown when a series of saves starts — another device's, brought by the
-//: minute's render, included (counter-review of L3: a refusal went back to the page's load, then erased it)
-function save(next){if(!BUSY&&!WANT)KEPT=copy();O.setScope(next);draw();WANT=next;if(!BUSY)flush();}
-function back(sc,v,title,line){WANT=null;BUSY=false;O.setScope(sc,v);draw();toast(title,line);}
+function draw(){var ty=S().types||[],h=conds().map(function(c){return '<span class="mf set"><button type="button" data-edit="'+c[0]+'">'+esc(c[1])+"</button>"
+    +(c[2]?'<button type="button" class="cx" data-cut="'+c[0]+'" aria-label="Remove '+esc(c[1])+'">'+I.x+"</button>":"")+"</span>";}).join("")
+    +'<button type="button" class="mf'+(ty.length?" set":"")+'" data-g="types">'+esc(tword(ty))+I.chev+"</button>"
+    +((S().where||[]).length>=W.max?"":'<button type="button" class="mf add" data-g="add">'+I.plus+"Filter</button>");
+  var a=document.activeElement,q=a&&G.contains(a)?a.dataset.edit?'[data-edit="'+a.dataset.edit+'"]':a.dataset.g?'[data-g="'+a.dataset.g+'"]':'[data-g="add"]':null;
+  if(G.innerHTML!==h)G.innerHTML=h;if(q&&!P){a=G.querySelector(q);if(a)a.focus({preventScroll:true});}}
+//: APPLIED AT ONCE, KEPT ON THE SERVER, ONE SAVE AT A TIME (independent review of L3): the page shows the last change; one
+//: request in flight, the next sent with the version the previous one returned; refused by a newer setting or failed, what
+//: is kept comes back and it is said, « Try again » asking for the change again, only on the setting it was made on.
+//: ONLY WHAT CHANGED IS SENT (`ch`: tf, types, where): a period or types visited from an address stay the visit's
+var KEPT=null,WANT=null,BUSY=false,VIS=null;
+function base(){return O.config().base||{};}
+function save(ch){if(!BUSY&&!WANT){KEPT=cp(base());VIS=O.visit();}O.setScope(Object.assign({},base(),ch),null,"types" in ch?null:undefined,"tf" in ch?null:undefined);
+  WANT=Object.assign(WANT||{},ch);if(!BUSY)flush();}
 function flush(){var mine=WANT;WANT=null;BUSY=true;
-  fetch("/api/markets/scope",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify({tf:mine.tf,types:mine.types,where:mine.where,v:O.config().scope_v})})
-  .then(function(r){return r.status===401?null:r.json();})
-  //: A VISITOR'S CHANGE ASKS « CONNECT » (UX-B1 decision 14, mockup 00b): the setting kept back, the window opened
-  //: AN ACCOUNT'S PAGE WHOSE SESSION ENDED (Codex on 8128e40f): read anew, nothing of the account kept
+  function back(sc,v){WANT=null;BUSY=false;O.setScope(sc,v,VIS[0],VIS[1]);}
+  function failed(){back(KEPT,null);var on=O.config().scope_v;O.toast("Not saved",function(){if(O.config().scope_v!==on)return O.toast(K.changed);save(mine);});}
+  O.post("/api/markets/scope",Object.assign({v:O.config().scope_v},mine)).then(function(r){return r.status===401?null:r.json();})
+  //: A VISITOR'S CHANGE ASKS « CONNECT » (UX-B1 decision 14), the setting kept back; an account whose session ended, the page anew
   .then(function(j){if(!j&&document.documentElement.hasAttribute("data-account"))return location.reload();
-    if(!j){WANT=null;BUSY=false;O.setScope(KEPT);draw();close();
-      return window.oiWalletLoad(function(){window.oiWallet.open();});}
-    if(j.ok){KEPT=j.scope;BUSY=false;if(WANT){O.config().scope_v=j.scope_v;return flush();}O.setScope(j.scope,j.scope_v);draw();return;}
-    if(j.stale){KEPT=j.scope;return back(j.scope,j.scope_v,"Not saved","Changed on another page; the setting kept is shown.");}
-    back(KEPT,null,"Not saved",j.say||"");})
-  .catch(function(){back(KEPT,null,"Not saved","No answer. Try again.");});}
-function copy(){return JSON.parse(JSON.stringify(S()));}
-var P=null,SC=null;
-function close(){if(P){P.remove();P=null;}if(SC){SC.remove();SC=null;}}
-function open(anchor,html){close();P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.innerHTML=html;
-  if(window.innerWidth<900||!anchor){SC=document.createElement("div");SC.className="cscrim";SC.onclick=close;document.body.appendChild(SC);
-    P.classList.add("sheet");document.body.appendChild(P);return P;}
-  var r=anchor.getBoundingClientRect();
-  document.body.appendChild(P);var w=P.offsetWidth;
-  P.style.top=(window.scrollY+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(window.scrollX+r.left,window.scrollX+innerWidth-w-8))+"px";return P;}
-//: THE TYPES OFFERED: the capture's, and those chosen even when absent from it (independent review of L3: never one
-//: dropped without a word)
-function present(){var got={},F=O.ctx().F;Object.keys(F).forEach(function(c){if(F[c].type)got[F[c].type]=1;});
-  (S().types||[]).forEach(function(t){got[t]=1;});
-  return ["Crypto","Stocks","Commodities","Indices","FX","Pre-IPO","Rates"].filter(function(t){return got[t];});}
-function typeMenu(a){var ty=S().types||[],all=present();
-  var p=open(a,'<div class="ph3">Asset type</div><div class="plist gck">'+["All"].concat(all).map(function(t){var on=t==="All"?!ty.length:ty.indexOf(t)>=0;
-    return '<button type="button" data-ty="'+esc(t)+'" class="'+(on?"on":"")+'">'+esc(t)+'<span class="ck">'+(on?"✓":"")+"</span></button>";}).join("")+"</div>");
-  p.onclick=function(e){var b=e.target.closest("[data-ty]");if(!b)return;var n=copy(),t=b.dataset.ty,i=(n.types||[]).indexOf(t);n.types=n.types||[];
-    if(t==="All")n.types=[];else if(i>=0)n.types.splice(i,1);else n.types.push(t);
-    //: every type ticked stays every type ticked — All lets in the markets Hyperliquid does not classify
-    n.types=all.filter(function(x){return n.types.indexOf(x)>=0;});save(n);typeMenu(G.querySelector('.gfd [data-g="types"]'));};}
-function tfMenu(a){var tf=S().tf||"24h";
-  var p=open(a,'<div class="ph3">Timeframe</div><div class="plist gck">'+TF.map(function(t){return '<button type="button" data-tf="'+t+'" class="'+(t===tf?"on":"")+'">'
-    +t+'<span class="ck">'+(t===tf?"✓":"")+"</span></button>";}).join("")+"</div>");
-  p.onclick=function(e){var b=e.target.closest("[data-tf]");if(!b)return;var n=copy();n.tf=b.dataset.tf;close();save(n);};}
-function find(sc,m){var w=sc.where||[];for(var i=0;i<w.length;i++)if(w[i].metric===m)return w[i];return null;}
-function seg(m,c){
-  if(m==="funding")return '<div class="pl">Unit</div><div class="pseg">'+["%/h","%/8h","%/yr"].map(function(u){return '<button type="button" data-unit="'+u+'" class="'+(u===(c.unit||"%/yr")?"on":"")+'">'+u+"</button>";}).join("")+"</div>";
-  return "";}
-function vals(m,c){var lo=c.op&&c.op!=="at_most"&&c.op!=="below"?(c.v||[])[0]:"",hi=c.op==="at_most"||c.op==="below"?(c.v||[])[0]:c.op==="between"?(c.v||[])[1]:"",cur=DOLLARS[m]?"$ ":"";
-  return '<div class="pvals"><input class="pv" data-m="'+m+'" data-k="lo" inputmode="decimal" placeholder="'+cur+'Min" value="'+esc(lo||"")+'"><span>–</span>'
-   +'<input class="pv" data-m="'+m+'" data-k="hi" inputmode="decimal" placeholder="'+cur+'Max" value="'+esc(hi||"")+'"></div>';}
-//: THE PRESETS: chips in the phone's sheet; on a desktop a list, All first (maquette s03, validated)
-function pre(m,c,has,list){var ps=PRESETS[m]||[];return '<div class="'+(list?"plist gpre":"pchips")+'"><button type="button" data-pre="" data-m="'+m+'" class="'+(has?"":"on")+'">All</button>'
-  +ps.map(function(x){var on=has&&c.op==="at_least"&&num(c.v[0])===num(x);return '<button type="button" data-pre="'+x+'" data-m="'+m+'" class="'+(on?"on":"")+'">From '+money(x)+"</button>";}).join("")+"</div>";}
-function read(p,m,keep){var lo=p.querySelector('.pv[data-m="'+m+'"][data-k=lo]').value.trim(),hi=p.querySelector('.pv[data-m="'+m+'"][data-k=hi]').value.trim();
-  var c=lo&&hi?{metric:m,op:"between",v:[lo,hi]}:lo?{metric:m,op:"at_least",v:[lo]}:hi?{metric:m,op:"at_most",v:[hi]}:null;
-  if(c&&keep.unit)c.unit=keep.unit;return c;}
-function keepOf(m,c){var o={};if(m==="funding")o.unit=(c&&c.unit)||"%/yr";return o;}
-function put(sc,m,c){sc.where=(sc.where||[]).filter(function(x){return x.metric!==m;});if(c)sc.where.push(c);
-  sc.where.sort(function(a,b){var ia=STANDING.indexOf(a.metric),ib=STANDING.indexOf(b.metric);return (ia<0?9:ia)-(ib<0?9:ib);});return sc;}
-//: A CRITERION'S MENU (desktop): its period or unit, All and the presets applied at once, Min – Max then Save; its source said
-function editor(a,m,draft){var c=draft||find(S(),m)||{metric:m},keep=keepOf(m,c),has=!!find(S(),m);
-  //: NO SOURCE SAID (Vincent, 2026-12-01: « cache les toujours derrière des i »; the column editor's rule, flow coverage):
-  //: a global filter reads the metric's own source — no choice, nothing shown
-  var srcs="";
-  var p=open(a,'<div class="ph3">'+esc(label(Object.assign({metric:m},keep)))+"</div>"+seg(m,keep)+pre(m,c,has&&!draft,true)+vals(m,c)+srcs
-    +'<div class="pfoot"><button type="button" class="pno">Cancel</button><button type="button" class="pgo">Save</button></div>');
-  p.oninput=function(){p.querySelectorAll("[data-pre]").forEach(function(b){b.classList.remove("on");});};
-  p.onclick=function(e){var b=e.target.closest("[data-pre]");if(b){var c2=b.dataset.pre?Object.assign({metric:m,op:"at_least",v:[b.dataset.pre]},keep):null;close();save(put(copy(),m,c2));return;}
-    var u=e.target.closest("[data-unit]");if(u){var d=read(p,m,keep)||{metric:m};d.unit=u.dataset.unit;editor(a,m,d);return;}
-    if(e.target.closest(".pno"))return close();if(e.target.closest(".pgo")){var c3=read(p,m,keep);close();save(put(copy(),m,c3));}};}
-function adder(a){var used={};(S().where||[]).forEach(function(c){used[c.metric]=1;});
-  var list=Object.keys(M).filter(function(m){return STANDING.indexOf(m)<0&&!used[m];});
-  var p=open(a,'<div class="ph3">Filter</div><div class="plist">'+grouped(list,"data-pick")+"</div>");
-  p.onclick=function(e){var b=e.target.closest("[data-pick]");if(b)editor(a,b.dataset.pick,{metric:b.dataset.pick});};}
-//: THE PHONE'S SHEET: every filter in one place, a draft — nothing applied before « Show N markets », the count live
-var DR=null;
-function sheet(focus){DR={tf:S().tf||"24h",types:(S().types||[]).slice(),where:JSON.parse(JSON.stringify(S().where||[])),keep:{},extra:[]};paint(focus);}
-function dcond(m){for(var i=0;i<DR.where.length;i++)if(DR.where[i].metric===m)return DR.where[i];return null;}
-function count(){return O.count({tf:S().tf,types:DR.types,where:DR.where});}
-function sec(m){var c=dcond(m),k=Object.assign(keepOf(m,c),DR.keep[m]||{});
-  return '<div class="gsec" data-sec="'+m+'"><div class="pl">'+esc(label(Object.assign({metric:m},k)))+"</div>"+seg(m,k).replace('<div class="pl">Period</div>',"").replace('<div class="pl">Unit</div>',"")
-   +pre(m,c||{},!!c)+vals(m,c||{})+"</div>";}
-function paint(focus){var all=present();
-  var types='<div class="gsec"><div class="pl">Asset type</div><div class="pchips">'+["All"].concat(all).map(function(t){
-    var on=t==="All"?!DR.types.length:DR.types.indexOf(t)>=0;return '<button type="button" data-dty="'+esc(t)+'" class="'+(on?"on":"")+'">'+esc(t)+"</button>";}).join("")+"</div></div>";
-  var ms=STANDING.concat(DR.where.map(function(c){return c.metric;}).filter(function(m){return STANDING.indexOf(m)<0;}))
-    .concat(DR.extra.filter(function(m){return STANDING.indexOf(m)<0&&!dcond(m);}));
-  //: in an asset's pane, the timeframe too — the bar is not there
-  var tfs="";
-  var p=open(null,'<div class="ph3">Filters</div>'+tfs+types+ms.map(sec).join("")+'<button type="button" class="padd" data-dadd="1">+ Filter</button>'
-    +'<div class="pfoot"><button type="button" class="pno" data-dclear="1">Clear</button><button type="button" class="pgo" data-show="1">Show '+count()+" markets</button></div>");
-  if(focus){var f=p.querySelector('[data-sec="'+focus+'"]');if(f)p.scrollTop=f.offsetTop-60;}
-  p.oninput=function(e){var i=e.target.closest(".pv");if(!i)return;var m=i.dataset.m,c=read(p,m,Object.assign(keepOf(m,dcond(m)),DR.keep[m]||{}));
-    put(DR,m,c);p.querySelector("[data-show]").textContent="Show "+count()+" markets";p.querySelectorAll('[data-pre][data-m="'+m+'"]').forEach(function(b){b.classList.remove("on");});};
-  p.onclick=function(e){var t=e.target,b=t.closest("[data-dty]");
-    if(b){var ty=b.dataset.dty,i=DR.types.indexOf(ty);if(ty==="All")DR.types=[];else if(i>=0)DR.types.splice(i,1);else DR.types.push(ty);paint();return;}
-    b=t.closest("[data-pre]");if(b){var m=b.dataset.m,k=Object.assign(keepOf(m,dcond(m)),DR.keep[m]||{});put(DR,m,b.dataset.pre?Object.assign({metric:m,op:"at_least",v:[b.dataset.pre]},k):null);paint(m);return;}
-    b=t.closest("[data-unit]");if(b){var m2=b.closest("[data-sec]").dataset.sec,c2=dcond(m2);DR.keep[m2]=DR.keep[m2]||{};
-      DR.keep[m2].unit=b.dataset.unit;if(c2)c2.unit=b.dataset.unit;paint(m2);return;}
-    if(t.closest("[data-dadd]")){var used={};DR.where.forEach(function(c){used[c.metric]=1;});DR.extra.forEach(function(x){used[x]=1;});
-      var list=Object.keys(M).filter(function(m){return STANDING.indexOf(m)<0&&!used[m];});
-      var q=open(null,'<div class="ph3">Filter</div><div class="plist">'+grouped(list,"data-dpick")+"</div>");
-      q.onclick=function(e2){var z=e2.target.closest("[data-dpick]");if(z){DR.extra.push(z.dataset.dpick);paint(z.dataset.dpick);}};
-      //: closing the list goes back to the sheet, its draft kept (independent review of L3)
-      if(SC)SC.onclick=function(){paint();};return;}
-    if(t.closest("[data-dclear]")){DR.types=[];DR.where=floor();paint();return;}
-    b=t.closest("[data-dtf]");if(b){DR.tf=b.dataset.dtf;paint();return;}
-    if(t.closest("[data-show]")){var n=copy();n.tf=DR.tf;n.types=DR.types;n.where=DR.where;close();save(n);}};}
-G.addEventListener("click",function(e){var b=e.target.closest("[data-g]");if(!b)return;var g=b.dataset.g,n;
-  if(g==="types")return typeMenu(b);if(g==="tf")return tfMenu(b);if(g==="ed")return window.innerWidth<900?sheet(b.dataset.m):editor(b,b.dataset.m);
-  if(g==="add")return adder(b);if(g==="sheet")return sheet();
-  if(g==="clear"){n=copy();n.types=[];n.where=floor();return save(n);}
-  if(g==="untype"){n=copy();n.types=[];return save(n);}
-  if(g==="unwhere"){return save(put(copy(),b.dataset.m,null));}});
-document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
-var Z=document.getElementById("oiempty");if(Z)Z.addEventListener("click",function(e){if(e.target.closest("[data-clear]")){var n=copy();n.types=[];n.where=floor();save(n);}});
-//: a tap that redrew a menu left its button detached: never a tap outside
-document.addEventListener("click",function(e){if(P&&e.target.isConnected&&!P.contains(e.target)&&!e.target.closest("#oifilters"))close();});
-window.oiFilters={draw:draw,sheet:sheet,busy:function(){return BUSY||!!WANT;},
-  //: AN OUTLOOK TILE'S UNIVERSE (M2): the asset type chosen as the type menu chooses it, kept
-  types:function(t){var n=copy();n.types=t.slice();save(n);},editor:function(m){return editor(G.querySelector('.gfd [data-m="'+m+'"]')||G.querySelector('.gfd [data-g="add"]'),m);},
-  typeMenu:function(){return typeMenu(G.querySelector('.gfd [data-g="types"]'));},tfMenu:function(){return tfMenu(G.querySelector('.gfd [data-g="tf"]'));},
-  adder:function(){return adder(G.querySelector('.gfd [data-g="add"]'));}};
-draw();
-})();""".replace("@CHEV@", CHEV.replace("'", "\\'")).replace("@FUN@", FUNNEL)
+    if(!j){back(KEPT,null);return O.connect();}
+    if(j.ok){KEPT=j.scope;BUSY=false;if(WANT){O.config().scope_v=j.scope_v;return flush();}O.setScope(j.scope,j.scope_v);return;}
+    if(j.stale){back(j.scope,j.scope_v);return O.toast(K.changed);}failed();})
+  .catch(failed);}
+function scope(f){var n=cp(S());n.types=n.types||[];n.where=n.where||[];f(n);
+  var ch={},was=S();["tf","types","where"].forEach(function(k){if(JSON.stringify(n[k])!==JSON.stringify(was[k]||(k==="tf"?"24h":[])))ch[k]=n[k];});if(Object.keys(ch).length)save(ch);}
+function clear(){scope(function(n){n.types=[];n.where=[cp(D.floor)];});}
+//: A LIST CHANGED, or every list of the theme in « All », in one save; its own filter read among its conditions, and
+//: put back in its place when they are more than a list holds (a former head's filter beside four)
+function lists(f){var c=O.config(),cs=cp(c.columns);cs.forEach(function(s,i){if(!O.real(s)||(c.phone>=0&&i!==c.phone))return;
+  s.where=own(s);delete s.filter;f(s,i,cs);
+  if(s.where.length>D.max[1]){var j=s.where.findIndex(function(x){return x.metric===s.metric&&(x.window||"")===(s.window||"");});if(j>=0){var g=s.where.splice(j,1)[0];s.filter={op:g.op,v:g.v};}}
+  if(!s.where.length)delete s.where;});O.save(cs);}
+//: A CONDITION CHANGED (`f` gives the new one) OR CUT
+function change(id,f){var a=id.split(":"),i=+a[1],ref=a[0]==="own"?cp(own(open_()[0])[i]):null;
+  if(a[0]==="page")return scope(function(n){if(f)n.where[i]=f(n.where[i]);else n.where.splice(i,1);});
+  lists(function(s){if(ref){for(var j=0;j<s.where.length;j++)if(same(s.where[j],ref)){if(f)s.where[j]=f(s.where[j]);else s.where.splice(j,1);return;}}
+    else if(f)f(s);else{delete s[a[0]];if(a[0]==="level")delete s.pct;}});}
+//: ONE PANEL UNDER ITS BUTTON, a sheet on a phone, its second levels drawn in the same place; Escape and a tap outside close
+//: it, the focus back on its button
+var P=null,SC=null,AN=null,H=[],EV=null;
+function close(back){if(!P)return;var had=P.contains(document.activeElement);P.remove();P=null;if(SC){SC.remove();SC=null;}
+  var b=AN&&PG.querySelector(AN);AN=null;if((had||back===true)&&b)b.focus({preventScroll:true});}
+function at(b){var k=["g","edit","l"].filter(function(x){return b.dataset[x]!=null;})[0];
+  return (b.closest(".mcb")?".mcb ":b.closest("#oitable")?"#oitable ":"")+"[data-"+k+'="'+b.dataset[k]+'"]'+(b.dataset.m?'[data-m="'+b.dataset.m+'"]':"");}
+function show(b,title,html,back,cls){var had=P&&P.contains(document.activeElement),ph=innerWidth<900,h=H;
+  if(!P){AN=at(b);P=document.createElement("div");P.setAttribute("role","dialog");had=EV&&EV.detail===0;
+    if(ph){SC=document.createElement("div");SC.className="cscrim";SC.onclick=close;document.body.appendChild(SC);}document.body.appendChild(P);}
+  P.className="cpop mpop"+(ph?" sheet":"")+(cls?" "+cls:"");P.setAttribute("aria-label",title||"Filter");
+  P.innerHTML=(ph?'<span class="mhd"></span>':"")+(title&&(ph||back||cls)?'<div class="mti">'+(back?'<button type="button" class="mbk" aria-label="Back">'+I.chevl+"</button>":"")+"<b>"+esc(title)+"</b></div>":"")+html;
+  P.onclick=function(e){if(e.target.closest(".mbk"))return back();var k=e.target.closest("[data-k]");if(k){EV=e;h[+k.dataset.k](k);}};
+  if(!ph){var a=PG.querySelector(AN)||b,r=a.getBoundingClientRect(),w=P.offsetWidth,right=!!a.closest("#oifilters");
+    P.style.left=Math.max(8,Math.min(right?r.right-w:r.left,innerWidth-w-8))+scrollX+"px";P.style.top=r.bottom+4+scrollY+"px";P.style.maxHeight=Math.max(200,innerHeight-r.bottom-16)+"px";}
+  var f=P.querySelector("[autofocus]");if(f&&!ph){f.focus();f.select();}else if(had){f=P.querySelector("button,input");if(f)f.focus({preventScroll:true});}}
+function it(w,end,f,cls,ti){H.push(f);return '<button type="button" class="mit'+(cls?" "+cls:"")+'" data-k="'+(H.length-1)+'"'+(ti?' title="'+esc(ti)+'"':"")+">"+w+(end==null?"":'<span class="end">'+end+"</span>")+"</button>";}
+function two(w,f,cut){var x=it(esc(w),null,f);H.push(cut);return '<div class="mtwo">'+x+'<button type="button" class="cx" data-k="'+(H.length-1)+'" aria-label="Remove '+esc(w)+'">'+I.x+"</button></div>";}
+//: A CONDITION'S LINE in a menu, its × when it can be removed
+function line(b,x,back){var f=function(){edit(b,x[0],back);};return x[2]?two(x[1],f,function(){change(x[0]);back();}):it(esc(x[1]),null,f);}
+function ck(x){return x?I.check:"";}
+function done(back){if(back)back();else close();}
+function choice(b,title,items,now,pick,back){H=[];show(b,title,items.map(function(x){return it(esc(x[1]),ck(x[0]===now),function(){pick(x[0]);done(back);});}).join(""),back);}
+//: A FIGURE AMONG ALL, under its family; what it measures on hover (`metrics.REGISTRY`)
+function figures(b,title,now,pick,back,extra){H=[];show(b,title,'<div class="mcols">'+W.groups.map(function(g){return '<div class="mfam"><div class="mh">'+g[0]+"</div>"
+    +g[1].map(function(m){return it(esc(K.fn[m]),ck(m===now),function(){pick(m);},"",M[m].desc);}).join("")+"</div>";}).join("")
+  +(extra?'<div class="mfam"><div class="mh">Market</div>'+extra.map(function(x){return it(x[1],null,function(){pick(x[0]);});}).join("")+"</div>":"")+"</div>",back,"wide");}
+//: WHAT A FIGURE MUST BE: ready limits, or a least and a most typed, applied on Enter or on leaving the field; a number not
+//: understood is marked and nothing applied (`typed.plain`: « 1,5 » is 1.5)
+function typed(t){t=String(t).trim();if(!t)return "";var m=/^(.*?)\s*([KMBkmb]?)$/.exec(t.replace(/−/g,"-").replace(/[%×]/g,"")),p=window.oiPlain?window.oiPlain(m[1].replace(/^-\$/,"$-")):m[1];
+  p=p==null?null:p.replace(/\s/g,"")+m[2].toUpperCase();return p!=null&&num(p)!=null?p:null;}
+//: « ABOVE 0% » IS ABOVE, as Gainers: 0 itself is neither side
+function side(m,lo,v){return W.signed.indexOf(m)>=0&&num(v)===0?lo?"below":"above":lo?"at_most":"at_least";}
+function editor(b,m,now,apply,back,title){now=now&&inYear(now);H=[];var u=function(c){if(m==="funding")c.window="%/yr";return c;},
+    pre=(W.pre[m]||[">0",">5","<0","<-5"]).map(function(x){return {metric:m,op:side(m,x.charAt(0)==="<",x.replace(/^[<>]/,"")),v:[x.replace(/^[<>]/,"")]};}),
+    lo=now&&/at_least|above|between/.test(now.op)?now.v[0]:"",hi=!now?"":/at_most|below/.test(now.op)?now.v[0]:now.op==="between"?now.v[1]:"";
+  show(b,title,pre.map(function(p){var w=limits(p);return it(esc(w.charAt(0).toUpperCase()+w.slice(1)),ck(now&&limits(now)===w),function(){apply(u(cp(p)));done(back);});}).join("")
+    +'<div class="mmm"><label><span>Min</span><input inputmode="decimal" value="'+esc(lo)+'"></label><label><span>Max</span><input inputmode="decimal" value="'+esc(hi)+'"></label></div>',back||null,"ed");
+  var F=[].slice.call(P.querySelectorAll("input"));
+  function read(){var v=F.map(function(x){return typed(x.value);});F.forEach(function(x,n){x.setAttribute("aria-invalid",v[n]===null);});
+    if(v[0]===null||v[1]===null||(!v[0]&&!v[1]))return false;var c={metric:m,op:v[0]&&v[1]?"between":side(m,!v[0],v[0]||v[1]),v:v.filter(Boolean)};
+    if(!now||now.op!==c.op||JSON.stringify(now.v)!==JSON.stringify(c.v)){now=c;apply(u(cp(c)));}return true;}
+  F.forEach(function(x){x.onchange=read;x.onkeydown=function(e){if(e.key==="Enter"&&read())done(back);};});}
+//: NEAR A LEVEL: which period, in a list; within how much of it, typed too (0.1 to 10)
+function levelEditor(b,back){var s=open_()[0],one=O.config().phone>=0;H=[];function put(k,v){lists(function(x){if(k==="level"){if(!x.name||lname(x.name))x.name=nameOf(v);if(!x.pct)x.pct=D.lpct;}x[k]=v;});levelEditor(b,back);}
+  show(b,"Level",(one?K.groups.map(function(g){return it(esc(O.name({name:nameOf(g)})),ck(s.level===g),function(){put("level",g);});}).join("")+"<hr>":"")
+    +["0.5","1","2"].map(function(p){return it("Within "+p+"%",ck(num(s.pct||D.lpct)===+p),function(){put("pct",p);});}).join("")
+    +'<div class="mmm one"><label><span>Within %</span><input inputmode="decimal" value="'+esc(s.pct||D.lpct)+'"></label></div>',back||null,"ed");
+  var i=P.querySelector("input");function read(){var v=typed(i.value),ok=v&&num(v)>=.1&&num(v)<=10;i.setAttribute("aria-invalid",!ok);if(ok&&num(v)!==num(s.pct||D.lpct))put("pct",v);return ok;}
+  i.onchange=read;i.onkeydown=function(e){if(e.key==="Enter"&&read())done(back);};}
+function nameOf(g){return D.proposed.levels.filter(function(x){return x.level===g;})[0].name;}
+function lname(n){return D.proposed.levels.some(function(x){return x.name===n;});}
+function product(n){return Object.keys(D.proposed).some(function(v){return D.proposed[v].some(function(x){return x.name===n;});})||!!D.readings[n];}
+//: THE TYPES OFFERED: the capture's, and those chosen even when absent from it (independent review of L3)
+function present(){var got={},F=O.ctx().F;Object.keys(F).forEach(function(c){if(F[c].type)got[F[c].type]=1;});(S().types||[]).forEach(function(t){got[t]=1;});return D.types.slice(1).filter(function(t){return got[t];});}
+function types(b,back){var now=S().types||[],all=present();H=[];
+  show(b,"Type",it("All markets",ck(!now.length),function(){scope(function(n){n.types=[];});types(b,back);})+all.map(function(t){return it(esc(t),ck(now.indexOf(t)>=0),function(){
+    scope(function(n){var i=n.types.indexOf(t);if(i>=0)n.types.splice(i,1);else n.types.push(t);n.types=D.types.filter(function(x){return n.types.indexOf(x)>=0;});});types(b,back);});}).join(""),back);}
+function edit(b,id,back){var a=id.split(":"),s=open_()[0],c;
+  if(id==="level")return levelEditor(b,back);
+  if(id==="trend")return choice(b,"Trend 1d",[["up","Up"],["down","Down"]],s.trend,function(v){change(id,function(x){x.trend=v;});},back);
+  if(id==="type")return choice(b,"Type",D.types.slice(1).map(function(t){return [t,t];}),s.type,function(v){change(id,function(x){x.type=v;});},back);
+  c=a[0]==="page"?(S().where||[])[+a[1]]:own(s)[+a[1]];if(!c)return;
+  //: A LIMIT CHANGED AGAIN WHILE ITS PANEL IS OPEN: the one it became, not the one it was
+  editor(b,c.metric,c,function(n){change(id,function(x){return a[0]==="page"?asPage(n):asOwn(n,x);});},back,subject(c,a[0]==="own"));}
+function asPage(n){if(n.window){n.unit=n.window;delete n.window;}return n;}
+function asOwn(n,x){var w=n.window||x&&x.window||O.win(n.metric);if(w)n.window=w;return n;}
+function put(l,c){for(var i=0;i<l.length;i++)if(l[i].metric===c.metric){l[i]=c;return;}l.push(c);}
+//: « + FILTER », THE PAGE'S: a figure, then its limits
+function add(b,back){figures(b,back?"Filter":"",null,function(m){var c=(S().where||[]).filter(function(x){return x.metric===m;})[0];
+  editor(b,m,c,function(n){scope(function(s){put(s.where,asPage(n));});if(!back)return;},back||function(){close();},subject({metric:m},false));},back);}
+//: THE OPEN LIST'S OWN MENU: what it ranks by, its order, its source, its signal, its conditions, its name
+function listMenu(b,sub){var c=O.config(),s=c.columns[c.phone],back=function(){listMenu(b);},src=M[s.metric].sources,chev=I.chevr;if(!O.real(s))return close();
+  if(sub==="rank")return figures(b,"Ranked by",s.metric,function(m){O.unsort();lists(function(x){x.metric=m;delete x.reading;delete x.source;var w=O.win(m);if(w)x.window=w;else delete x.window;});back();},back);
+  if(sub==="order")return choice(b,"Order",Object.keys(D.ordw).map(function(o){return [o,D.ordw[o]];}),s.order||"highest",function(v){O.unsort();lists(function(x){x.order=v;});},back);
+  if(sub==="source")return choice(b,"Source",src.map(function(x){return [x,x];}),s.source||M[s.metric].source,function(v){lists(function(x){if(v===M[x.metric].source)delete x.source;else x.source=v;});},back);
+  if(sub==="signal")return choice(b,"Signal",[["","None"]].concat(Object.keys(D.readings).map(function(r){return [r,O.name({name:r})];})),s.reading||"",function(v){O.unsort();lists(function(x){
+    if(!v)return delete x.reading;var r=cp(D.readings[v]),n=x.name;["filter","trend","level","pct","type","source"].forEach(function(k){delete x[k];});Object.assign(x,r,{where:r.where||[]});if(n&&!product(n))x.name=n;});},back);
+  if(sub==="cond")return figures(b,"Filter",null,function(m){
+      if(m==="level"){if(!s.level)lists(function(x){x.level="day";x.pct=D.lpct;});return levelEditor(b,back);}
+      if(m==="trend")return choice(b,"Trend 1d",[["up","Up"],["down","Down"]],s.trend,function(v){lists(function(x){x.trend=v;});},back);
+      if(m==="type")return choice(b,"Type",D.types.slice(1).map(function(t){return [t,t];}),s.type,function(v){lists(function(x){x.type=v;});},back);
+      editor(b,m,own(s).filter(function(x){return x.metric===m;})[0],function(n){lists(function(x){put(x.where,asOwn(n));});},back,subject({metric:m,window:O.win(m)},true));},
+    back,[["level","Level"],["trend","Trend 1d"],["type","Type"]]);
+  if(sub==="rename"){H=[];show(b,"Rename",'<div class="mmm one nm"><label><input autofocus maxlength="'+D.max[2]+'" aria-label="Name" value="'+esc(O.name(s))+'"></label></div>',back);
+    var i=P.querySelector("input"),was=i.value,set=function(){var v=i.value.trim();if(v&&v!==was){was=v;lists(function(x){x.name=v;});}};i.onchange=set;i.onkeydown=function(e){if(e.key==="Enter"){set();back();}};return;}
+  var o=O.origin(s),n=c.columns.filter(O.real).length;H=[];
+  show(b,innerWidth<900?O.name(s):"",(own(s).length>D.max[1]?"":it("Ranked by","<b>"+esc(K.fn[s.metric])+"</b>"+chev,function(){listMenu(b,"rank");}))+it("Order","<b>"+esc(D.ordw[s.order||"highest"])+"</b>"+chev,function(){listMenu(b,"order");})
+    +(src.length>1?it("Source","<b>"+esc(s.source||M[s.metric].source)+"</b>"+chev,function(){listMenu(b,"source");}):"")
+    +it("Signal","<b>"+esc(s.reading?O.name({name:s.reading}):"None")+"</b>"+chev,function(){listMenu(b,"signal");})+'<hr><div class="mh">Filters</div>'
+    +ownConds().map(function(x){return line(b,x,back);}).join("")
+    +(own(s).length<D.max[1]?it(I.plus+"Filter",null,function(){listMenu(b,"cond");}):"")+"<hr>"+it(I.pencil+"Rename",null,function(){listMenu(b,"rename");})
+    +(o?it(I.undo+"Reset",null,function(){var cs=cp(c.columns);cs[c.phone]=cp(o);O.unsort();O.save(cs);back();}):"")
+    +(n>1?it(I.trash+"Remove",null,function(){var cs=cp(c.columns),k=c.phone;cs.splice(k,1);close();var f=cs.findIndex(O.real);O.save(cs,K.all[c.view]?-1:Math.max(0,f));}):""));}
+//: A NEW LIST: one the theme had, or a figure to rank by; it opens at once
+function newList(b,by){var c=O.config();function put(s){var cs=cp(c.columns);cs.push(s);close();O.save(cs,cs.length-1);}
+  if(by)return figures(b,"Ranked by",null,function(m){var w=O.win(m),s={metric:m,order:"highest"};if(w)s.window=w;put(s);},function(){newList(b);});
+  var had=c.columns.filter(O.real).map(function(s){return (O.origin(s)||{}).name;}),gone=D.proposed[c.view].filter(function(p){return had.indexOf(p.name)<0;});H=[];
+  show(b,innerWidth<900?"New list":"",gone.map(function(p){return it(esc(O.name(p)),null,function(){put(cp(p));});}).join("")+(gone.length?"<hr>":"")+it("Ranked by",I.chevr,function(){newList(b,true);}));}
+//: A PHONE: the sort, then the filters, each in its sheet
+function sortSheet(b){var v=O.config().view,s=O.spec(),o=O.order(),ms=[s.metric].concat({levels:["level"],movers:["volume_x"],trend:["adx","rsi"],flows:["spot_cvd_pct","cvd_perps_pct"]}[v]||[],["price_change","volume_usd","oi","oi_change","funding"])
+    .filter(function(x,i,a){return a.indexOf(x)===i;});H=[];
+  show(b,"Sort",ms.map(function(m){return it(esc(O.named(m)),m===o.m?O.arrow(o.o):"",function(){O.turn(m);close();},m===o.m?"on":"");}).join(""));}
+function sheet(b){b=b||PG.querySelector('[data-g="sheet"]');var back=function(){sheet(b);},ty=S().types||[],c=O.config();H=[];
+  var h=it("Type","<b>"+esc(tword(ty))+"</b>"+I.chevr,function(){types(b,back);})+conds().map(function(x){return line(b,x,back);}).join("")
+    +((S().where||[]).length>=W.max?"":it(I.plus+"Filter",null,function(){add(b,back);}));
+  h+='<div class="msf">'+it("Clear",null,function(){clear();back();},"clr")+it("Show "+O.rows(c.phone).length,null,close,"go")+"</div>";show(b,"Filters",h);}
+//: A FLOW'S VENUES (Vincent, 2026-12-01: « cache les toujours derrière des i »)
+function sources(b){var m=b.dataset.m,x=W.source[m];H=[];show(b,K.fn[m],'<div class="mnt"><p>'+x[0]+"</p><p><b>"+x[1]+"</b>, every hour</p><p>"+x[2]+"</p></div>",null,"about");}
+PG.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;var d=b.dataset,g=d.g;
+  if(d.cut!=null){close();return change(d.cut);}
+  if(d.tf!=null){if(d.tf!==((S().tf)||"24h"))scope(function(n){n.tf=d.tf;});return;}
+  if(g==="clear"){close();return clear();}
+  if(!(d.edit!=null||(g&&g!=="more")||(d.l!=null&&+d.l>=0&&b.getAttribute("aria-pressed")==="true"&&b===OPEN)))return;
+  EV=e;var was=AN,q=at(b);if(P){close();if(was===q)return;}
+  if(d.edit!=null)return edit(b,d.edit);if(d.l!=null)return listMenu(b);
+  ({types:types,add:add,sheet:sheet,sort:sortSheet,"new":newList,source:sources}[g]||function(){})(b);});
+//: THE OPEN LIST'S PILL OPENS ITS MENU; one just chosen by this tap only opens the list
+var OPEN=null;PG.addEventListener("click",function(e){var b=e.target.closest("[data-l]");OPEN=b&&b.getAttribute("aria-pressed")==="true"?b:null;},true);
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&P){e.stopPropagation();close(true);}});
+document.addEventListener("click",function(e){if(P&&e!==EV&&e.target.isConnected&&!P.contains(e.target)&&!e.target.closest(".mk [data-g],.mk [data-edit],.mk [data-l]"))close();});
+window.oiFilters={draw:draw,count:function(){return conds().length+((S().types||[]).length?1:0);},busy:function(){return BUSY||!!WANT;},close:close,sheet:sheet,
+  //: AN OUTLOOK TILE'S UNIVERSE (M2): the asset type chosen as the menu chooses it, kept
+  types:function(t){scope(function(n){n.types=t.slice();});}};
+O.draw();
+})();""".replace("@W@", json.dumps(_W, separators=(",", ":"), ensure_ascii=False))
