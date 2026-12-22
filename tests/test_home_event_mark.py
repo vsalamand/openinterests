@@ -152,7 +152,7 @@ def test_the_marks_ride_in_the_home_part_s_one_response(desk_scene_marks):
     s = desk_scene_marks
     a = json.loads(_call(s.port, GET, W.HOME_PART_PATH, cookie=s.cookies["A"])[1])["watch"]["html"]
     b = json.loads(_call(s.port, GET, W.HOME_PART_PATH, cookie=s.cookies["B"])[1])["watch"]["html"]
-    
+    assert 'data-say="Swept Prev day High"' in a and "🧹" in a
     assert 'data-coin="BTC"' in b and "hev" not in b
     assert A != B
 

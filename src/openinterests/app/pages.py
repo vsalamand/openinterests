@@ -1219,12 +1219,15 @@ def home(root, cap, bases, extra, *, now_ms: int) -> str:
     late = columns.is_stale(cap, now_ms) or not cap
     table = columns.facts(cap, bases, extra, now_ms=now_ms) if cap else {}
     try:
-        win = home_oi.window(root, "30D")
+        win = home_oi.window(root, "24H")
     except Exception:                                   # noqa: BLE001 — unread: « N/A », never a page unrendered
         import logging
         logging.getLogger(__name__).exception("home open interest not read")
         win = {}
-    return home_page.page(win, table, cats=columns.categories_read(cap), late=late, read=not late)
+    #: THE STRIP'S OWN AGE: its sums come from a file of their own, which can stop while the capture goes on
+    oi_late = bool(win) and columns.is_stale({"t_ms": win["t"][-1]}, now_ms)
+    return home_page.page(win, table, cats=columns.categories_read(cap), late=late, read=not late, oi_late=oi_late,
+                          changes=home_page.total_changes(cap, bases))
 
 
 def outlook_doc(root) -> "dict | None":

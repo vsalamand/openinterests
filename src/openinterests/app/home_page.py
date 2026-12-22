@@ -28,12 +28,13 @@ from urllib.parse import urlencode
 from openinterests.app import columns as cl
 from openinterests.app import ui
 from openinterests.app.ui import h
+from openinterests.market.capture import MARK, OI
 
 D = Decimal
-H = 3_600_000
 #: THE PAGE'S PERIODS, Markets' own
 TIMEFRAMES = cl.TIMEFRAMES
-SPANS = {"1h": H, "4h": 4 * H, "24h": 24 * H, "7d": 168 * H}
+#: THE SHARE OF THE TOTAL A MARKET HELD BY ONE CAPTURE ALONE MAY WEIGH before its change is unknown
+UNPAIRED = D("0.005")
 #: THE ROWS A LIST SENDS: a phone's without a watchlist, the most any width shows
 ROWS = 10
 #: BESIDE A WATCHLIST, the most any width shows
@@ -165,8 +166,11 @@ def range_drawing(f: dict, group: "str | None") -> str:
         return ""
     x = (1 - END + (m / hi - 1) * 100 * END if m > hi else END - (1 - m / lo) * 100 * END if m < lo
          else END + (m - lo) / (hi - lo) * (1 - 2 * END))
+    #: 1 % JUDGED AS SHOWN, as the lists judge it: « 1.0% over » is drawn, at the end
     if not 0 <= x <= 1:
-        return ""
+        if lv["x"] > 1:
+            return ""
+        x = max(D(0), min(D(1), x))
     high = lv["l"].endswith("High")
     e = 1 - END if high else END
     return (f'<s style="left:{_pct(min(x, e))};width:{_pct(abs(x - e))}"></s><i{"" if high else " class=on"}></i>'
@@ -190,19 +194,19 @@ def _drawing(f: dict, view: str, spec: dict, tf: str) -> str:
 
 # -- open interest -----------------------------------------------------------------------------------------------------
 
-def total_changes(win: dict) -> dict:
-    """`{period: percent or None}`: THE TOTAL AGAINST ITSELF ONE PERIOD AGO, on the hours the capture keeps
-    (`home_oi.window`, the open hour last): the hour that closed nearest the period's start, None when none did within an
-    hour of it."""
-    t, usd = (win or {}).get("t") or [], ((win or {}).get("usd") or {}).get("Total") or []
-    out: dict = dict.fromkeys(TIMEFRAMES)
-    if not usd or not usd[-1]:
-        return out
-    for w, span in SPANS.items():
-        at = t[-1] - span
-        got = min(((abs(x + H - at), y) for x, y in zip(t[:-1], usd[:-1]) if x is not None and y), default=None)
-        if got and got[0] <= H:
-            out[w] = (D(usd[-1]) / D(got[1]) - 1) * 100
+def total_changes(cap: "dict | None", bases: "dict | None") -> dict:
+    """`{period: percent or None}`: THE TOTAL AGAINST ITSELF ONE PERIOD AGO, contracts times price over every market of
+    two captures — `bases`, the one kept within ten minutes of each period's start (`columns.bases`), each market's own
+    change beside it. None without that capture, or when the markets only one of the two holds weigh `UNPAIRED` of the
+    total: a dex not read is not a fall."""
+    dollars = lambda ctx: {c: D(v[OI]) * D(v[MARK]) for c, v in (ctx or {}).items()}               # noqa: E731
+    now, out = dollars((cap or {}).get("ctx")), dict.fromkeys(TIMEFRAMES)
+    total = sum(now.values())
+    for w in TIMEFRAMES:
+        was = dollars((bases or {}).get(w))
+        alone = sum((now.get(c) or was.get(c) for c in now.keys() ^ was.keys()), D(0))
+        if total and sum(was.values()) and alone < UNPAIRED * total:
+            out[w] = (total / sum(was.values()) - 1) * 100
     return out
 
 
@@ -221,7 +225,7 @@ def _late(late: bool) -> str:
     return f'<span class="hlate" role="status">{"Data delayed" if late else ""}</span>'
 
 
-def oi_block(win: dict, *, tf: str = "24h", late: bool = False) -> str:
+def oi_block(win: dict, *, changes: "dict | None" = None, tf: str = "24h", late: bool = False) -> str:
     """THE STRIP: the total, its change over each period (the style shows the page's), its three parts on one bar, the
     page's period. Late: each figure's place blurred; not read: « N/A »."""
     usd = {k: v[-1] for k, v in ((win or {}).get("usd") or {}).items() if v and v[-1] is not None}
@@ -239,8 +243,8 @@ def oi_block(win: dict, *, tf: str = "24h", late: bool = False) -> str:
     tone = lambda x: "" if late or not x else _tone("oi_change", x)                               # noqa: E731
     chg = "".join(f'<em data-w="{w}" class="{tone(x)}">'
                   f'{said(cl.value_text("oi_change", x) if x is not None else None, "+0.0%")}</em>'
-                  for w, x in total_changes(win).items())
-    return (f'<section class="hoi" id="hoi"><h2 class="lab">Open interest</h2><button type="button" class="hii" '
+                  for w, x in (changes or dict.fromkeys(TIMEFRAMES)).items())
+    return (f'<section class="hoi{" old" if late else ""}" id="hoi"><h2 class="lab">Open interest</h2><button type="button" class="hii" '
             f'data-sheet="hoinfo" aria-haspopup="dialog" aria-label="About open interest">{ui.ICON_INFO}</button>'
             f'<b class="tot">{said(usd_b(total) if total else None, "$00.00B")}</b>{chg}<div class="split">{bar}</div>'
             f'{_late(late)}{periods(tf)}{INFO}</section>')
@@ -434,9 +438,9 @@ def watch_row(coin: str, f: "dict | None", tf: str, *, late: bool = False, mark:
         ev = (f'<button type="button" class="hev" data-say="{name}" aria-label="{name}, {h(mark[1])}">'
               f'<span data-emoji-kept>{h(mark[0])}</span>{h(mark[1])}</button>')
     px = WAIT.format("$000.00") if late else h(ui.price_text(f["mark"])) if f and f.get("mark") is not None else NA
-    group = near(f) if f else None
+    group, levels = near(f) if f else None, (f or {}).get("lvl") or {}
     lv = (WAIT.format("0.0% under Prev day") if late else level_words(f, group) if group else
-          "" if any(((f or {}).get("lvl") or {}).values()) else NA)
+          "" if all(levels.get(g) for g in cl.LEVEL_GROUPS) else NA)
     curve = "" if late else (f'<svg class="hsp" data-t="{_figure(f, "price_change", tf)[1]}" viewBox="0 0 120 22" '
                               f'preserveAspectRatio="none" aria-hidden="true"></svg>')
     return (f'<div class="hwr" role="row" data-coin="{h(coin)}"><span class="st" role="cell"><button type="button" class="hst" '
@@ -501,19 +505,20 @@ def visitor_markets(table: dict, tf: str, *, cats: bool, read: bool = True) -> d
 
 # -- the page ----------------------------------------------------------------------------------------------------------
 
-def body(win: dict, table: dict, *, config: dict, cats: bool, late: bool, read: bool) -> str:
+def body(win: dict, table: dict, *, config: dict, cats: bool, late: bool, read: bool, changes: "dict | None" = None,
+         oi_late: bool = False) -> str:
     tf = ((config or {}).get("scope") or {}).get("tf") or "24h"
-    return (CSS + f'<main class="hm{" late" if late else ""}" id="hm" data-tf="{tf}">' + oi_block(win, tf=tf, late=late)
+    return (CSS + f'<main class="hm{" late" if late else ""}" id="hm" data-tf="{tf}">' + oi_block(win, changes=changes, tf=tf, late=late or oi_late)
             + '<section class="hwl" id="hwl" hidden></section>' + HOLD
             + markets_block(table, config, cats=cats, late=late, read=read) + f"</main><script>{JS}</script>")
 
 
 def page(win: dict, table: dict, *, config: "dict | None" = None, cats: bool = True, late: bool = False,
-         read: bool = True) -> str:
+         read: bool = True, changes: "dict | None" = None, oi_late: bool = False) -> str:
     """THE HOME, for everybody (`common`): `win`, the open interest's hours (`home_oi.window`); `table`, Markets' facts of
     the capture (`columns.facts`); `config`, the product's setting; `late`, the capture past its time; `read`, a capture
-    at all."""
-    html = body(win, table, config=config or cl.default(), cats=cats, late=late, read=read)
+    at all; `changes`, the total's (`total_changes`); `oi_late`, the open interest's own sums past their time."""
+    html = body(win, table, config=config or cl.default(), cats=cats, late=late, read=read, changes=changes, oi_late=oi_late)
     return ui.shell("Home", "Home", html, wide=True, common=True)
 
 
@@ -530,7 +535,8 @@ function store(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.
 function get(s,k){try{return window[s].getItem(k);}catch(e){return null;}}
 //: ONE PERIOD, wherever its buttons stand
 function press(tf){R.dataset.tf=tf;all(R,"button[data-tf]").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.tf===tf?"true":"false");});}
-function late(on){R.classList.toggle("late",!!on);all(R,".hlate").forEach(function(e){e.textContent=on?"Data delayed":"";});}
+//: LATE, the strip on its own data's age too (`old`)
+function late(on){R.classList.toggle("late",!!on);all(R,".hlate").forEach(function(e){e.textContent=on||e.closest(".hoi.old")?"Data delayed":"";});}
 function wait(e,on){e.classList.toggle("hwait",on);if(on)e.setAttribute("aria-busy","true");else e.removeAttribute("aria-busy");
   if(e===L)e.toggleAttribute("inert",on);}
 //: A BLOCK REDRAWN KEEPS THE KEYBOARD WHERE IT WAS
@@ -547,8 +553,23 @@ function open(th,key){var d=th.querySelector(".hl"),t=all(th,"template[data-l]")
   if(!t||!d)return;var o=document.createElement("template");o.dataset.l=d.dataset.l;while(d.firstChild)o.content.appendChild(d.firstChild);
   d.appendChild(t.content);d.dataset.l=key;t.replaceWith(o);
   all(th.querySelector('template[id^="hl-"]').content,"[data-l]").forEach(function(b){b.setAttribute("aria-checked",b.dataset.l===key?"true":"false");});}
+//: THE MINUTE'S FIGURES UNDER A RESTING POINTER: written in place at once, cell by cell; a market no longer there loses its
+//: figures; what waits for the pointer to leave is the order alone (`HELD`), the rest of the new version with it
+var HOV=window.matchMedia("(hover:hover)"),HELD={};
+function on(k){return HOV.matches&&!!document.querySelector((k==="w"?"#hwl .hwr":"#hmkc .hr")+":hover");}
+function cells(o,n){var a=[].slice.call(o.children),b=[].slice.call(n.children);if(a.length!==b.length){o.innerHTML=n.innerHTML;return;}
+  a.forEach(function(x,i){var y=b[i],s=x.querySelector(".hsp"),t=y.querySelector(".hsp");if(s&&t)s.setAttribute("data-t",t.dataset.t);else if(x.outerHTML!==y.outerHTML)x.replaceWith(y);});}
+function fresh(os,ns){var by={};ns.forEach(function(n){by[n.dataset.coin]=n;});os.forEach(function(o){var n=by[o.dataset.coin];if(n)return cells(o,n);
+  all(o,".pc,.lw,.hrg,.md,.fg,.fs,.wp,.wc,.wv,.wlv,.wo,.ws,.wi,.wd,.wf").forEach(function(e){e.innerHTML='<span class="wt" aria-hidden="true">00.0%</span>';});});}
+function draw(k,html,put,soft){delete HELD[k];if(!soft||!on(k)||R.classList.contains("late"))return put();HELD[k]=put;
+  var t=document.createElement("template");t.innerHTML=html;if(k==="w")return fresh(all(WL,".hwr"),all(t.content,".hwr"));
+  VIEWS.forEach(function(v){var o=theme(L,v),n=theme(t.content,v);if(!o||!n)return;open(n,o.querySelector(".hl").dataset.l);
+    var l=n.querySelector(".hl");fresh(all(o,".hl .hr"),l.dataset.l===o.querySelector(".hl").dataset.l?all(l,".hr"):[]);});}
+function flush(){["w","l"].forEach(function(k){if(HELD[k]&&!on(k))HELD[k]();});}
+document.addEventListener("mouseover",flush);document.documentElement.addEventListener("mouseleave",function(){setTimeout(flush,0);});
 //: NEW LISTS, the ones open staying open (a period's, the minute's); the account's first ones, as chosen
-function lists(html,first){var t=document.createElement("template");t.innerHTML=html;VIEWS.forEach(function(v){var n=theme(t.content,v),o=theme(L,v);
+function lists(html,first,soft){draw("l",html,function(){put(html,first);},soft);}
+function put(html,first){delete HELD.l;var t=document.createElement("template");t.innerHTML=html;VIEWS.forEach(function(v){var n=theme(t.content,v),o=theme(L,v);
     if(n)open(n,CH[v]||(!first&&o?o.querySelector(".hl").dataset.l:""));});
   keep(function(){L.textContent="";L.appendChild(t.content);});}
 VIEWS.forEach(function(v){var n=CH[v]&&theme(L,v);if(n)open(n,CH[v]);});
@@ -556,30 +577,33 @@ VIEWS.forEach(function(v){var n=CH[v]&&theme(L,v);if(n)open(n,CH[v]);});
 function tab(v){if(VIEWS.indexOf(v)<0)return;L.dataset.t=v;all(R,".htabs [data-t]").forEach(function(b){b.setAttribute("aria-selected",b.dataset.t===v?"true":"false");});}
 tab(get("sessionStorage",TK));
 //: THE ACCOUNT'S PART: its watchlist and its lists; a visitor's (401), the product's lists, no watchlist
-var ME=null,VIS=false,FIRST=true,SEQ=0,VTF="24h",Q=[],BUSY=false,V=null;
+var ME=null,VIS=false,FIRST=true,SEQ=0,VTF="24h",Q=[],BUSY=false,V=null,PEND=null,TF0=R.dataset.tf;
 function has(n){R.classList.toggle("w",n>0);}
-function watch(w){if(!w||!w.n){WL.hidden=true;WL.textContent="";has(0);store(WK,null);wait(WL,false);return;}
-  V=w.v;keep(function(){WL.innerHTML=w.html;WL.hidden=false;has(w.n);});wait(WL,false);store(WK,String(w.n));sparks(w.tf);}
-function own(j){ME=j;VIS=false;watch(j.watch);lists(j.markets.html,FIRST);press(j.markets.tf);late(j.markets.late);wait(L,false);FIRST=false;}
-function visitor(){var was=ME;ME=null;VIS=true;Q=[];watch(null);if(was)return asked(VTF);wait(L,false);FIRST=false;}
-function failed(){if(ME)press(ME.markets.tf);if(WL.querySelector(".hsk"))watch(null);wait(WL,false);wait(L,false);FIRST=false;}
-function part(){if(BUSY||Q.length)return;var n=++SEQ,over=false,tm=setTimeout(function(){over=true;if(n===SEQ)failed();},5000);
+function watch(w,soft){if(!w||!w.n){delete HELD.w;WL.hidden=true;WL.textContent="";has(0);store(WK,null);wait(WL,false);return;}
+  V=w.v;store(WK,String(w.n));draw("w",w.html,function(){delete HELD.w;keep(function(){WL.innerHTML=w.html;WL.hidden=false;has(w.n);});wait(WL,false);sparks(w.tf);},soft);sparks(w.tf);}
+function own(j,soft){ME=j;VIS=false;late(j.markets.late);watch(j.watch,soft);lists(j.markets.html,FIRST,soft);press(j.markets.tf);wait(L,false);FIRST=false;
+  if(PEND){var tf=PEND;PEND=null;period(tf);}}
+function visitor(soft){var was=ME,tf=PEND;ME=PEND=null;VIS=true;Q=[];watch(null);if(tf&&tf!==VTF){FIRST=false;return asked(tf,VTF);}if(was)return asked(VTF);wait(L,false);FIRST=false;}
+function failed(){PEND=null;press(ME?ME.markets.tf:VIS?VTF:TF0);if(WL.querySelector(".hsk"))watch(null);wait(WL,false);wait(L,false);FIRST=false;}
+function part(soft){if(BUSY||Q.length)return;var n=++SEQ,over=false,tm=setTimeout(function(){over=true;if(n===SEQ)failed();},5000);
   fetch("/api/home/part",{cache:"no-store"}).then(function(r){if(over||n!==SEQ)return;clearTimeout(tm);
     if(r.status===401||r.status===403)return visitor();if(!r.ok)throw r.status;
-    return r.json().then(function(j){if(n===SEQ)own(j);});}).catch(function(){if(n===SEQ&&!over){clearTimeout(tm);failed();}});}
+    return r.json().then(function(j){if(n===SEQ)own(j,soft);});}).catch(function(){if(n===SEQ&&!over){clearTimeout(tm);failed();}});}
 function post(u,b){return fetch(u,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(b)})
   .then(function(r){return r.json();}).catch(function(){return {};});}
 function no(){if(window.oiUI)window.oiUI.toast(false,"Not saved","");}
 //: THE PERIOD: an account's is Markets' own, saved; a visitor's, the visit's
 function period(tf){if(TFS.indexOf(tf)<0||tf===R.dataset.tf)return;var was=R.dataset.tf;press(tf);wait(L,true);if(!WL.hidden)wait(WL,true);
+  //: NOBODY KNOWN YET (the part on its way): the choice held, applied and saved once it says whose page this is
+  if(!ME&&!VIS){PEND=tf;return;}
   if(!ME)return asked(tf,was);var sc=ME.markets.scope||{};SEQ++;
   post("/api/markets/scope",{tf:tf,types:sc.types||[],where:sc.where||[],v:ME.markets.scope_v}).then(function(j){if(!j.ok)no();part();});}
-function asked(tf,was){var n=++SEQ;fetch("/api/home/markets?tf="+encodeURIComponent(tf),{cache:"no-store"})
-  .then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){if(n!==SEQ)return;VTF=j.tf;lists(j.html);press(j.tf);wait(L,false);})
+function asked(tf,was,soft){var n=++SEQ;fetch("/api/home/markets?tf="+encodeURIComponent(tf),{cache:"no-store"})
+  .then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){if(n!==SEQ)return;VTF=j.tf;lists(j.html,false,soft);press(j.tf);wait(L,false);})
   .catch(function(){if(n===SEQ){if(was)press(was);wait(L,false);}});}
 //: A STAR TAKES ITS MARKET OUT AT ONCE, the keyboard on the next one's; saved one after another, each on the version the
 //: last returned; refused, the list as kept comes back and it is said
-function unstar(b){var c=b.dataset.star,rs=all(WL,".hwr"),r=b.closest(".hwr"),i=rs.indexOf(r),n=rs.length-1;SEQ++;r.remove();
+function unstar(b){var c=b.dataset.star,rs=all(WL,".hwr"),r=b.closest(".hwr"),i=rs.indexOf(r),n=rs.length-1;SEQ++;delete HELD.w;r.remove();
   var k=WL.querySelector(".n");if(k)k.textContent=String(n);var s=all(WL,".hst");if(s.length)s[Math.min(i,s.length-1)].focus({preventScroll:true});else watch(null);
   Q.push(c);save();}
 function save(again){if(BUSY)return;if(!Q.length)return part();BUSY=true;var c=Q[0];post("/api/watchlist",{coin:c,on:false,v:V}).then(function(j){BUSY=false;
@@ -622,13 +646,12 @@ function sparks(tf){if(!WIDE.matches)return;all(WL,".hsp").forEach(function(e){v
     e.innerHTML=DRAWN[k]='<polyline points="'+xs.map(function(v,i){return (i*120/(xs.length-1)).toFixed(1)+","+(21-(v-lo)/sp*20).toFixed(1);}).join(" ")+'"/>';},
   function(){});});}
 WIDE.addEventListener("change",function(){if(ME&&ME.watch.n)sparks(ME.watch.tf);});
-//: THE MINUTE'S NEW VERSION, DRAWN IN PLACE: the strip; the lists, the product's for a visitor at its period, the
-//: account's part read again otherwise. No order moves under a pointer: the lists wait until it leaves the rows
-var NEW=null;
-window.oiInPlace=function(nw){NEW=nw;take();return true;};
-function take(){if(!NEW)return;if(WIDE.matches&&document.querySelector(".hm .hr:hover,.hm .hwr:hover"))return setTimeout(take,500);
-  var nw=NEW,o=nw.querySelector("#hoi"),l=nw.querySelector("#hmkc"),tf=R.dataset.tf;NEW=null;if(o)el("hoi").innerHTML=o.innerHTML;
-  late(nw.querySelector("#hm.late"));press(tf);if(!VIS)return part();if(VTF==="24h"){if(l)lists(l.innerHTML);}else asked(VTF);}
+//: THE MINUTE'S NEW VERSION, DRAWN IN PLACE AT ONCE: the strip; « Data delayed »; the lists, the product's for a visitor at
+//: its period, the account's part read again otherwise
+window.oiInPlace=function(nw){var o=nw.querySelector("#hoi"),l=nw.querySelector("#hmkc"),tf=R.dataset.tf,s=el("hoi");
+  if(o){s.className=o.className;[].slice.call(s.children).forEach(function(x,i){var y=o.querySelector(":scope>:nth-child("+(i+1)+")");
+    if(y&&!x.matches(".htf,button,template"))x.innerHTML=y.innerHTML,x.className=y.className;});}
+  late(nw.querySelector("#hm.late"));press(tf);if(!VIS)part(!PEND);else if(VTF==="24h"){if(l)lists(l.innerHTML,false,true);}else asked(VTF,null,true);return true;};
 part();
 //: BACK ON THE PAGE FROM THE BROWSER'S CACHE: read again
 window.addEventListener("pageshow",function(e){if(e.persisted&&!VIS)part();});
@@ -648,6 +671,7 @@ CSS = """<style>
 .hi{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .hm .hlate{color:var(--oi-amber);white-space:nowrap}
 .wrap:has(.hm.late) .tape .tpx,.wrap:has(.hm.late) .tape em{filter:blur(4px);opacity:.5;color:var(--oi-sub)}
+.hm.late .hoi :is(.tot,em,.lab~span):not(:has(.wt)){filter:blur(4px);opacity:.5}
 .htf{display:inline-flex;gap:2px}.hm .htf button{height:24px;padding:0 7px;border-radius:var(--oi-r-sm);color:var(--oi-sub)}
 .hm .htf button:hover{background:var(--oi-raise);color:var(--oi-text)}.hm .htf [aria-pressed=true]{background:var(--oi-chip);color:var(--oi-text)}
 /* the strip */
@@ -715,7 +739,7 @@ CSS = """<style>
 @media (max-width:959px){.hm{--g:158fr 78fr 74fr 188fr 98fr 72fr 106fr;--mp:.304910}.hwt .wo{display:none}}
 @media (max-width:899px){
 .hm{padding:24px 0 12px;font-size:var(--oi-fs-phsm)}
-.hoi{flex-wrap:wrap;height:auto;padding:0 16px}.hoi>.htf,.hoi>.hlate{display:none}.hm .hii{margin-right:4px;padding:8px 4px}.hm .tot{font-size:18px}
+.hoi{flex-wrap:wrap;height:auto;padding:0 16px}.hoi>.htf,.hm.late .hoi>.hlate{display:none}.hoi>.hlate{order:1;margin-right:0}.hm .hoi.old>em{display:none}.split{order:2}.hm .hii{margin-right:4px;padding:8px 4px}.hm .tot{font-size:18px}
 .split{flex:0 0 100%;max-width:none;margin:0;font-size:var(--oi-fs-xs)}.split .k{gap:4px}
 .hm .htf button{position:relative;height:44px;padding:0 10px}.hm .htf [aria-pressed=true]{background:none;isolation:isolate}.hm .htf [aria-pressed=true]::before{content:"";position:absolute;inset:6px 0;z-index:-1;border-radius:var(--oi-r-sm);background:var(--oi-chip)}
 .hper{display:flex;align-items:center;justify-content:flex-end;gap:4px;height:44px;margin-top:16px;padding:0 8px 0 16px}.hm.w .hper{display:none}

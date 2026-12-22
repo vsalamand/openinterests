@@ -331,22 +331,112 @@ def test_a_list_chosen_is_kept_on_the_device_and_no_unknown_value_is_taken(brows
     assert not errors
 
 
-def test_the_minute_s_version_keeps_the_choice_and_waits_for_the_pointer_to_leave(browser, home_site):
+#: THE MINUTE'S NEW VERSION, as the shell hands it over
+AGAIN = "() => fetch('/home/').then(r => r.text()).then(t => window.oiInPlace(new DOMParser().parseFromString(t, 'text/html')))"
+
+
+def _next_part(p, change):
+    """The account's next part, as `change(doc)` makes it."""
+    def answer(route):
+        doc = route.fetch().json()
+        change(doc)
+        route.fulfill(json=doc)
+    p.route("**/api/home/part", answer)
+
+
+def _swap(html, one, two):
+    """Two rows of a table exchanged."""
+    rows = re.findall(r'<div class="hwr".*?</div>', html, re.S)
+    a, b = (next(r for r in rows if f'data-coin="{c}"' in r) for c in (one, two))
+    return html.replace(a, "@").replace(b, a).replace("@", b)
+
+
+def test_under_a_resting_pointer_figures_are_new_at_once_and_only_the_order_waits(browser, home_site):
     s, base, cookies = home_site
+    _live_event(s, "ETH")
     p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
     _home(p, base)
     _choose(p, "flows", "spot-selling")
-    parts = []
-    p.on("request", lambda r: parts.append(r.url) if r.url.endswith("/api/home/part") else None)
+    assert p.locator("#hwl .hev").count() == 1
     p.locator("#hwl .hwr").first.hover()
-    again = "() => fetch('/home/').then(r => r.text()).then(t => window.oiInPlace(new DOMParser().parseFromString(t, 'text/html')))"
-    assert p.evaluate(again) is True
-    p.wait_for_timeout(700)
-    assert not parts
+
+    def change(doc):
+        #: ITS EVENT ENDED, ITS PRICE NEW, ITS ROW SECOND
+        html = re.sub(r'<button type="button" class="hev".*?</button>', "", doc["watch"]["html"])
+        html = re.sub(r'(data-coin="ETH".*?<span class="wp" role="cell">)[^<]*', r"\g<1>$7,777.7", html, flags=re.S)
+        doc["watch"]["html"] = _swap(html, "ETH", "xyz:NVDA")
+    _next_part(p, change)
     with p.expect_response("**/api/home/part"):
-        p.mouse.move(2, 2)
-    p.wait_for_timeout(200)
-    assert _open(p, "flows") == "spot-selling" and _watched(p) == ["ETH", "xyz:NVDA"]
+        assert p.evaluate(AGAIN) is True
+    p.wait_for_function("document.querySelector('#hwl [data-coin=\"ETH\"] .wp').textContent === '$7,777.7'")
+    assert p.locator("#hwl .hev").count() == 0
+    assert _watched(p) == ["ETH", "xyz:NVDA"] and p.locator("#hwl .hsp polyline").count() == 2
+    p.mouse.move(2, 2)
+    p.wait_for_function("document.querySelector('#hwl .hwr').dataset.coin === 'xyz:NVDA'")
+    assert _open(p, "flows") == "spot-selling"
+
+
+def test_under_a_resting_pointer_a_list_never_keeps_an_old_figure(browser, home_site):
+    s, base, cookies = home_site
+    p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
+    _home(p, base)
+    rows = p.locator('#hmkc [data-view="movers"] .hl .hr')
+    first, second = rows.nth(0).get_attribute("data-coin"), rows.nth(1).get_attribute("data-coin")
+    rows.nth(1).hover()
+
+    def change(doc):
+        #: THE FIRST LEAVES THE LIST; THE SECOND'S FIGURE IS NEW
+        def th(m):
+            t = re.sub(rf'<a class="hr"[^>]*data-coin="{first}".*?</a>', "", m.group(0), flags=re.S)
+            return re.sub(rf'(data-coin="{second}".*?<span class="fg[^"]*">)[^<]*', r"\g<1>+55.5%", t, flags=re.S)
+        doc["markets"]["html"] = re.sub(r'<section class="hth" data-view="movers".*?</section>', th, doc["markets"]["html"], flags=re.S)
+    _next_part(p, change)
+    old = rows.nth(0).locator(".fg").inner_text()
+    p.evaluate(AGAIN)
+    p.wait_for_function("[...document.querySelectorAll('#hmkc [data-view=\"movers\"] .hl .fg')].some(e => e.textContent === '+55.5%')")
+    #: NOTHING MOVED; the one that left has no figure any more
+    assert rows.nth(0).get_attribute("data-coin") == first and rows.nth(1).get_attribute("data-coin") == second
+    assert rows.nth(0).locator(".fg .wt").count() == 1 and old not in rows.nth(0).inner_text()
+    p.mouse.move(2, 2)
+    p.wait_for_function(f"document.querySelector('#hmkc [data-view=\"movers\"] .hl .hr').dataset.coin === '{second}'")
+
+
+def test_data_delayed_is_said_at_once_under_a_resting_pointer(browser, home_site):
+    s, base, cookies = home_site
+    p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
+    _home(p, base)
+    p.locator("#hwl .hwr").first.hover()
+    _next_part(p, lambda doc: doc["markets"].update(late=True))
+    p.evaluate(AGAIN)
+    p.wait_for_selector("#hm.late")
+    assert p.get_by_text("Data delayed").locator("visible=true").count() == 1
+    #: THE STRIP'S FIGURES TOO
+    assert p.evaluate("getComputedStyle(document.querySelector('#hoi .tot')).filter") == "blur(4px)"
+
+
+@pytest.mark.parametrize("who", ("account", "visitor"))
+def test_a_period_chosen_before_the_part_is_held_then_applied(browser, home_site, who):
+    s, base, cookies = home_site
+    p = _page(browser, base, 1280, s.now_ms(), cookies["B"] if who == "account" else None)
+    held, asked = [], []
+    p.route("**/api/home/part", lambda r: held.append(r))
+    p.on("request", lambda r: asked.append(r.url) if "/api/home/markets" in r.url or "/api/markets/scope" in r.url else None)
+    p.goto(base + "/home/")
+    p.locator('#hoi [data-tf="4h"]').click()
+    p.wait_for_timeout(300)
+    #: HIS CHOICE SHOWN, NOTHING ASKED FOR ANYONE YET
+    assert p.locator('#hoi [data-tf="4h"]').get_attribute("aria-pressed") == "true" and not asked and len(held) == 1
+    p.unroute("**/api/home/part")
+    held[0].continue_()
+    p.wait_for_selector("#hmkc:not(.hwait)")
+    p.wait_for_function("document.querySelector('#hmkc [data-view=\"movers\"] .fh').textContent.includes('4h')")
+    assert p.locator('#hoi [data-tf="4h"]').get_attribute("aria-pressed") == "true"
+    if who == "account":
+        assert _watched(p) == ["ETH", "xyz:NVDA"] and "xyz:NVDA" not in json.dumps(_lists(p))
+        with af.account(B):
+            assert columns.load(s.root)["scope"]["tf"] == "4h" and columns.load(s.root)["scope"]["types"] == ["Crypto"]
+    else:
+        assert all("/api/home/markets" in u for u in asked) and p.locator("#hwl").is_hidden()
 
 
 def test_a_phone_shows_one_theme_at_a_time(browser, home_site):

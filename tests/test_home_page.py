@@ -43,7 +43,7 @@ def _text(x):
 # -- the strip ---------------------------------------------------------------------------------------------------------
 
 def _strip(html):
-    return re.search(r'<section class="hoi".*?</section>', html, re.S).group(0)
+    return re.search(r'<section class="hoi[^"]*".*?</section>', html, re.S).group(0)
 
 
 def test_dollars_in_billions_a_tie_upward():
@@ -61,19 +61,51 @@ def test_the_strip_says_the_total_and_its_three_parts_which_make_it():
     assert abs(sum(D(p[2]) for p in parts) - 100) <= D("0.2")
 
 
-def test_the_total_s_change_is_against_itself_one_period_ago():
-    #: AN HOUR'S ROW IS ITS CLOSE; the open hour last, 33 minutes in
-    t0, h = 1_796_083_200_000, home_page.H
-    t = [t0 + k * h for k in range(200)] + [t0 + 200 * h + 33 * 60_000]
-    got = home_page.total_changes({"t": t, "usd": {"Total": [100 + k for k in range(200)] + [400]}})
-    #: 24 hours before 200 h 33: the hour that closed at 177 h, row 176; 1 h before: the one closed at 200 h
-    assert got["24h"] == (D(400) / D(276) - 1) * 100 and got["1h"] == (D(400) / D(299) - 1) * 100
-    assert got["7d"] == (D(400) / D(100 + 32) - 1) * 100
-    #: NO HOUR KEPT THERE: unread, never another period's
-    short = home_page.total_changes({"t": t[-10:], "usd": {"Total": [5] * 10}})
-    assert short["24h"] is None and short["7d"] is None and short["1h"] == 0
-    assert set(home_page.total_changes({}).values()) == {None}
-    assert _text(re.search(r'<em data-w="7d"[^>]*>(.*?)</em>', _strip(S.page("one", with_history=False))).group(1)) == "N/A"
+def _ctx(**markets):
+    """{coin: a capture's five values}, `coin=(contracts, price)`; « xyz_A » is xyz:A."""
+    return {c.replace("_", ":"): [str(q), str(px), str(px), "0", "0"] for c, (q, px) in markets.items()}
+
+
+def test_the_total_s_change_is_measured_between_two_captures_one_period_apart():
+    cap = {"t_ms": 1, "ctx": _ctx(BTC=(10, 100), xyz_A=(100, 5))}                  # $1,500
+    got = home_page.total_changes(cap, {"1h": _ctx(BTC=(10, 80), xyz_A=(100, 4)), "24h": _ctx(BTC=(10, 100), xyz_A=(100, 5)),
+                                        "7d": {}})
+    #: CONTRACTS TIMES PRICE ON BOTH SIDES; no capture kept within ten minutes of the period's start: unread
+    assert got == {"1h": D("25"), "4h": None, "24h": D(0), "7d": None}
+    assert set(home_page.total_changes(None, {}).values()) == {None}
+
+
+def test_a_capture_missing_a_market_of_weight_never_reads_as_a_change():
+    cap = {"t_ms": 1, "ctx": _ctx(BTC=(10, 100), xyz_A=(100, 5), NEW=(1, 1))}
+    #: XYZ UNREAD AN HOUR AGO: unknown, never +50 %; a small market listed since counts
+    got = home_page.total_changes(cap, {"1h": _ctx(BTC=(10, 100)), "4h": _ctx(BTC=(10, 100), xyz_A=(100, 5))})
+    assert got["1h"] is None and got["4h"] == (D(1501) / D(1500) - 1) * 100
+
+
+def test_the_strip_s_change_is_the_captures_own():
+    from openinterests.market import capture
+    cap, bases, _facts = S.real()
+    dollars = lambda ctx: sum(D(v[capture.OI]) * D(v[capture.MARK]) for v in ctx.values())        # noqa: E731
+    want = columns.value_text("oi_change", (dollars(cap["ctx"]) / dollars(bases["24h"]) - 1) * 100)
+    assert _text(re.search(r'<em data-w="24h"[^>]*>(.*?)</em>', _strip(S.page("several"))).group(1)) == want
+
+
+def test_the_strip_is_late_on_its_own_data_s_age(tmp_path):
+    """The capture current, the open interest's sums older than it may be: the strip alone says it."""
+    from openinterests.app import pages
+    cap, bases, facts = S.real()
+    now = cap["t_ms"] + 60_000
+    def drawn(age):
+        with S.history(False):
+            S.write_history(tmp_path / str(age), 48, now - age * 60_000)
+            return pages.home(tmp_path / str(age), cap, bases, facts, now_ms=now)
+    old, fresh = drawn(20), drawn(5)
+    assert "Data delayed" in _strip(old) and "$" not in re.sub(r'<span class="wt".*?</span>', "", _text_of_strip(old))
+    assert "Data delayed" not in _strip(fresh) and '<main class="hm late"' not in old and 'class="hr" ' in old
+
+
+def _text_of_strip(html):
+    return _strip(html).split("<template")[0]
 
 
 def test_the_i_says_the_source_and_the_limits_never_on_the_page_itself():
@@ -233,6 +265,8 @@ def test_a_range_shows_the_price_between_its_low_and_its_high_never_further_than
     at = lambda px: re.search(r'<b style="left:([\d.]+)%"', home_page.range_drawing(market(px, "100", "80"), "day") or "")  # noqa: E731
     assert float(at("90").group(1)) == 50 and float(at("100").group(1)) == 76 and float(at("80").group(1)) == 24
     assert float(at("100.5").group(1)) == 88 and at("101.1") is None and at("79") is None
+    #: JUDGED AS SHOWN, as the list is: « 1.0% over » is in it, and drawn at the end
+    assert float(at("101.04").group(1)) == 100 and float(at("79.18").group(1)) == 0
     words = lambda px, listed=None: _text(home_page.level_words(market(px, "100", "80"), "day", listed))   # noqa: E731
     assert words("99.9") == "0.1% under Prev day High" and words("99.9", "Prev day") == "0.1% under High"
     assert words("80.01") == "At Prev day Low"
@@ -276,8 +310,13 @@ def test_a_watched_market_says_its_nearest_level_within_one_percent():
     from tests.test_markets_levels import market
     cell = lambda f: _watched(home_page.watch_block({"A": f}, ["A"], "24h"))["A"]["wlv"]          # noqa: E731
     assert cell(market("99.3", "100", "80")) == "0.7% under Prev day High"
-    assert cell(market("98", "100", "80")) == ""                                 # read, none near
     assert cell({k: v for k, v in market("99.3", "100", "80").items() if k != "lvl"}) == "N/A"
+    #: FAR ONLY ONCE EVERY GROUP WAS READ: one unread could be the near one
+    far = {"x": D("5"), "n": "5.0% over", "l": "Low"}
+    f = market("98", "100", "80")
+    f["lvl"] = dict.fromkeys(columns.LEVEL_GROUPS, far)
+    assert cell(f) == ""
+    assert cell(dict(f, lvl=dict(f["lvl"], month=None))) == "N/A"
 
 
 def test_a_late_capture_never_shows_its_price_as_current():
