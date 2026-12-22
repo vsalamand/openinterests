@@ -35,8 +35,9 @@ def test_the_ticket_s_rows_leverage_first_and_the_risk_beside_the_stop(tmp_path,
     page = s.desk.asset_page("avax", "0")
     rows = _rows(page)
     #: THE LEVERAGE UNDER MARKET / LIMIT (the Testnet price only on Testnet), THEN ENTRY, SIZE, STOP, TARGET
-    assert [r for r in rows if r != "Testnet price"] == ["Leverage", "Entry", "Size", "Stop", "Target", "RR", "Funding",
-                                                         "Liq. price"]
+    #: A LIMIT'S PRICE ROW « PRICE », MARGIN AND FEES LAST (framing 106, lot 6)
+    assert [r for r in rows if r != "Testnet price"] == ["Leverage", "Price", "Size", "Stop", "Target", "RR", "Funding",
+                                                         "Liq. price", "Margin", "Fees"]
     assert "Good till cancelled" not in page and "<span>Risk" not in page.split('id="oiprep"')[1].split("<template")[0]
     #: THE RISK BESIDE THE STOP: 82.1 AVAX × 0.2 = $16.42, the button that opens the Risk sheet; the gain beside the Target
     stop = re.search(r'<div class="hr ef" data-row="stop">.*?</b></div>', page, re.S).group(0)
@@ -45,7 +46,7 @@ def test_the_ticket_s_rows_leverage_first_and_the_risk_beside_the_stop(tmp_path,
     assert '<em class="hat pos" data-tv>+$147.78</em>' in page              # 82.1 × (12 − 10.2)
     #: THE ENTRY WITHOUT A ⓘ
     entry = re.search(r'<div class="hr ef" data-row="entry"><span>([^<]*)(<button[^>]*class="oii")?', page)
-    assert entry.group(1) == "Entry" and entry.group(2) is None
+    assert entry.group(1) == "Price" and entry.group(2) is None
 
 
 def test_the_gauge_s_100_is_the_profile_s_size_at_the_quote_and_a_size_typed_its_share(tmp_path, monkeypatch,
@@ -56,13 +57,13 @@ def test_the_gauge_s_100_is_the_profile_s_size_at_the_quote_and_a_size_typed_its
     assert (fig["qty"], fig["size_max"], fig["size_max_by"], fig["size_pct"]) == ("82.1", "82.1", sizing.BY_DAILY, 100)
     assert "size_max_tip" not in fig                             # framing 88, C17: no ⓘ beside the gauge
     g = _gauge(s.desk.asset_page("avax", "0"))
-    assert 'data-smax="82.1"' in g and 'value="100"' in g and "<b>100</b> %" in g and g.count('class="sgk on"') == 4
+    assert 'data-smax="82.1"' in g and 'value="100"' in g and "<b>100</b>%" in g and g.count('class="sgk on"') == 5
     assert "oii" not in g and "data-tip" not in g
     #: A SIZE TYPED, ITS SHARE: 41 of 82.1 → 50 %, the marks at 25 and 50 lit
     s.desk.prepare("AVAX", {"size": "41"})
     fig = s.desk.asset("AVAX")["figures"]
     assert (fig["qty"], fig["size_max"], fig["size_pct"]) == ("41", "82.1", 50)
-    assert _gauge(s.desk.asset_page("avax", "0")).count('class="sgk on"') == 2
+    assert _gauge(s.desk.asset_page("avax", "0")).count('class="sgk on"') == 3      # 0, 25 and 50 of five stops (framing 106, lot 6)
 
 
 def test_without_the_daily_move_the_100_is_the_max_loss_at_this_stop(tmp_path, monkeypatch, sdk_types):
