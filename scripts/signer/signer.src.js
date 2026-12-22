@@ -1,17 +1,20 @@
 // THE SIGNER (trading plan, lot L1; beta Mainnet mandate rev. 3 §5) — source of src/openinterests/orders/signer/signer.js,
 // bundled once by build.sh. It runs on its own origin (OI_SIGNER_ORIGIN), in an invisible iframe of our pages, and keeps
-// one agent key per account and network in ITS OWN localStorage, under a mark of both (the network named, the account's
+// each account's agent keys, by network, in ITS OWN localStorage, under a mark of both (the network named, the account's
 // SHA-256 truncated — security review 2026-11-18, M1: a Testnet « renew » never replaces a Mainnet key), never the address.
 // No message returns the key. Four messages, from the app's origin only (any other: silence):
-//   address {account}          the address of this browser's agent key for the account, or null — never a key made
-//   renew {account}            at « Enable trading »: a NEW key for the account, the one held before replaced; its address
+//   address {account, agent}   `agent` if this browser holds its key for the account, else null; no `agent` named, the
+//                              last key made — never a key made
+//   renew {account}            at « Enable trading »: a NEW key for the account BESIDE those held — the one in use stays
+//                              until our server records the new one as the account's agent (`held`); its address
 //                              REGISTERED WITH OUR SERVER BY THIS ORIGIN ITSELF, with the session's cookie (security
 //                              review 2026-11-18, I3: never carried by the page, which could swap in its own) — then
 //                              told to the page (trading plan rev. 2 §3: the approval replaces the former agent under
 //                              the same name — an agent's address is never approved again once replaced)
 //   sign {account, prep, shown} fetches THE ACTION OUR SERVER PREPARED under `prep` (given once, 30 s, the live
-//                              session's, its checks passed), checks it, computes its hash itself and signs: {r, s, v}
-//   erase {account}            at « Disable trading » (lot L6), once the agent is replaced: this browser's key forgotten
+//                              session's, its checks passed), checks it, computes its hash itself and signs with the
+//                              key of THE AGENT OUR SERVER NAMES in it: {r, s, v}
+//   erase {account}            at « Disable trading » (lot L6), once the agent is replaced: this browser's keys forgotten
 // What it signs, nothing else: an order, a cancel, a modify, a leverage, a noop (Hyperliquid's « Invalidate Pending
 // Nonce »: the nonce of an exit whose outcome is unknown marked used, `orders/relay.py` `_settle`) — of exactly the shape built by
 // `orders/actions.py`, on a perpetual market — Hyperliquid's own or a builder dex's (HIP-3) — never spot (M2); for this
@@ -28,19 +31,33 @@ import { encode } from "@msgpack/msgpack";
 
 const APP = document.documentElement.dataset.app;              // written by our server, never by a page
 const MAINNET = document.documentElement.dataset.mainnet === "true";
-const MAX_LIFE_MS = 30000, NONCE_SLACK_MS = 60000;
+const MAX_LIFE_MS = 30000, NONCE_SLACK_MS = 60000, KEPT_MS = 3600000;
 const ADDRESS = /^0x[0-9a-f]{40}$/, ID = /^[0-9a-f]{32}$/;
 
 const NETWORK = MAINNET ? "mainnet" : "testnet";
 const slot = (account) => "oi.agent." + NETWORK + "." + bytesToHex(sha256(utf8ToBytes(account))).slice(0, 16);
-function key(account) {
-  const hex = localStorage.getItem(slot(account));
-  return hex ? hexToBytes(hex) : null;
+// THE KEYS HELD FOR THE ACCOUNT, OLDEST FIRST (2026-12-22: « Renew » wrote the new key over the one in use, lost if the
+// wallet, our server or Hyperliquid then refused): each in a slot of its own, `<slot>.<when made>.<its address, cut>` —
+// written once, never over another, so two tabs never lose each other's —; the plain slot, a key made before that day.
+// WHICH ONE SIGNS IS NEVER DECIDED HERE NOR BY THE PAGE: the agent our server records — approved by the main wallet and
+// accepted by Hyperliquid — named in each action it prepares (`sign`). A key never approved can do nothing
+function held(account) {
+  const mark = slot(account);
+  return Object.keys(localStorage).filter((k) => k === mark || k.startsWith(mark + "."))
+    .map((name) => ({ name, born: Number(name.slice(mark.length + 1).split(".")[0]), hex: localStorage.getItem(name) }))
+    .filter((k) => k.hex).map((k) => ({ ...k, sk: hexToBytes(k.hex), agent: addressOf(hexToBytes(k.hex)) }))
+    .sort((a, b) => a.born - b.born);
 }
 function renew(account) {
-  const sk = secp256k1.utils.randomSecretKey();
-  localStorage.setItem(slot(account), bytesToHex(sk));
+  const sk = secp256k1.utils.randomSecretKey(), last = held(account).pop();
+  const born = Math.max(Date.now(), last ? last.born + 1 : 0);
+  localStorage.setItem([slot(account), born, addressOf(sk).slice(2, 10)].join("."), bytesToHex(sk));
   return sk;
+}
+// THE KEYS MADE BEFORE THE ONE THAT SIGNS ARE FORGOTTEN: Hyperliquid replaced the agent before it, never approved again —
+// but one less than an hour old kept, its approval perhaps under way in another tab (ten minutes at most, `relay.py`)
+function forget(account, used) {
+  for (const k of held(account)) if (k.born < used.born && k.born < Date.now() - KEPT_MS) localStorage.removeItem(k.name);
 }
 const addressOf = (sk) => "0x" + bytesToHex(keccak_256(secp256k1.getPublicKey(sk, false).slice(1)).slice(-20));
 // « ENABLE TRADING »: a new key, its address registered by THIS origin with the session's cookie (I3) — refused or
@@ -116,25 +133,27 @@ const digest = (hash) => keccak_256(concatBytes(Uint8Array.of(0x19, 0x01), DOMAI
 
 async function sign(msg) {
   if (!ADDRESS.test(msg.account) || typeof msg.prep !== "string" || !ID.test(msg.prep)) throw new Error("bad request");
-  if (!key(msg.account)) throw new Error("no key");
+  if (!held(msg.account).length) throw new Error("no key");
   const res = await fetch(APP + "/api/orders/prepared?id=" + msg.prep, { credentials: "omit", cache: "no-store" });
   // OUR ROUTE SAYS ITS AGENT WAS REPLACED SINCE (409): another browser enabled trading
   if (res.status === 409) throw new Error("another agent");
   if (!res.ok) throw new Error("not prepared");
   const p = await res.json(), now = Date.now();
-  // THE KEY READ NOW, AFTER THE FETCH (Codex adversarial review of 4024ae92): one renewed meanwhile never lets the key
-  // held before sign — the key signing is the one stored at this instant, and it must be the action's agent
-  const sk = key(msg.account);
-  if (!sk) throw new Error("no key");
+  // THE KEYS READ NOW, AFTER THE FETCH (Codex adversarial review of 4024ae92): one erased meanwhile never signs. The key
+  // signing is the action's agent's, the one our server records at this fetch and again at the relay — replaced: refused
+  const mine = held(msg.account);
+  if (!mine.length) throw new Error("no key");
   if (p.account !== msg.account) throw new Error("another account");
-  if (p.agent !== addressOf(sk)) throw new Error("another agent");
+  const used = mine.find((k) => k.agent === p.agent);
+  if (!used) throw new Error("another agent");
   if (p.isMainnet !== MAINNET) throw new Error("another network");
   // A SIGNATURE DIES BY ITSELF: its deadline at most 30 s ahead of THIS clock, its nonce of now
   if (!isInt(p.expiresAfter) || p.expiresAfter <= now || p.expiresAfter - now > MAX_LIFE_MS) throw new Error("expiresAfter out of bounds");
   if (!isInt(p.nonce) || Math.abs(p.nonce - now) > NONCE_SLACK_MS) throw new Error("nonce out of bounds");
   if (JSON.stringify(summary(p.action)) !== JSON.stringify(msg.shown)) throw new Error("not what the page shows");
   // RFC 6979 deterministic, low-s; « recovered » = recovery byte || r || s; r and s as the SDK writes them
-  const sig = secp256k1.sign(digest(actionHash(p.action, p.nonce, p.expiresAfter)), sk, { prehash: false, format: "recovered" });
+  const sig = secp256k1.sign(digest(actionHash(p.action, p.nonce, p.expiresAfter)), used.sk, { prehash: false, format: "recovered" });
+  forget(msg.account, used);
   const hexInt = (b) => "0x" + BigInt("0x" + bytesToHex(b)).toString(16);
   return { r: hexInt(sig.slice(1, 33)), s: hexInt(sig.slice(33, 65)), v: 27 + sig[0] };
 }
@@ -148,8 +167,11 @@ window.addEventListener("message", async (event) => {
     if (msg.type === "address" || msg.type === "renew" || msg.type === "erase") {
       if (!ADDRESS.test(msg.account)) throw new Error("bad account");
       if (msg.type === "renew") reply.result = await enroll(msg.account);
-      else if (msg.type === "erase") localStorage.removeItem(slot(msg.account));
-      else { const sk = key(msg.account); reply.result = sk ? addressOf(sk) : null; }
+      else if (msg.type === "erase") held(msg.account).forEach((k) => localStorage.removeItem(k.name));
+      else {
+        const mine = held(msg.account), k = "agent" in msg ? mine.find((x) => x.agent === msg.agent) : mine.pop();
+        reply.result = k ? k.agent : null;
+      }
     } else if (msg.type === "sign") reply.result = await sign(msg);
     else throw new Error("unknown message type");
     reply.ok = true;

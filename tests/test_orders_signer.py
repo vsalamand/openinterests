@@ -213,6 +213,63 @@ def test_i3_m1_a_new_key_is_registered_by_the_signer_s_origin_itself_under_its_n
     assert slots and all(k.startswith("oi.agent.testnet.") for k in slots), slots
 
 
+def _signs(p, s, agent, step):
+    """Whether the signer signs, now, an action our server prepared for `agent` (its record of the account's agent)."""
+    now = int(time.time() * 1000)
+    return _sign(p, s, {"account": A, "agent": agent, "nonce": now + step, "expiresAfter": now + 20_000, "isMainnet": False,
+                        "action": {"type": "updateLeverage", "asset": 4, "isCross": False, "leverage": 3}})
+
+
+def _held(s):
+    q = s.ctx.new_page()
+    q.goto(s.sig + "/")
+    got = q.evaluate("Object.keys(localStorage).length")
+    q.close()
+    return got
+
+
+@pytest.mark.parametrize("refused", (True, False))
+def test_a_renewal_not_approved_leaves_the_key_in_use_signing_even_after_a_reload(scene, refused):
+    """Defect read on 2026-12-22: « Renew » wrote the new key over the one in use before anything approved it — refused by
+    our server, by the wallet or by Hyperliquid, this browser could no longer place, change nor close anything."""
+    s = scene
+    _key(s, A, V["key"])
+    p = _app(s)
+    s.App.refuse = refused                                        # not registered; else registered, never approved
+    assert p.evaluate("m => callSigner(m, null, 4000)", {"type": "renew", "account": A})["ok"] is not refused
+    assert _signs(p, s, V["address"], 1).get("ok") is True
+    p.reload()
+    p.wait_for_timeout(500)
+    asked = p.evaluate("m => callSigner(m)", {"type": "address", "account": A, "agent": V["address"]})
+    assert asked["result"] == V["address"] and _signs(p, s, V["address"], 2).get("ok") is True
+
+
+def test_the_agent_our_server_records_names_the_key_that_signs_whatever_the_presses_and_tabs(scene):
+    """Two tabs press « Renew »: neither loses the other's key. The page reads which address is held, never chooses the
+    key that signs; the first signature of the agent recorded forgets the keys before it — never one an hour young, whose
+    approval may be under way elsewhere —; « Disable trading » forgets them all."""
+    s = scene
+    _key(s, A, V["key"])
+    p, q = _app(s), _app(s)
+    one, two = (x.evaluate("m => callSigner(m, null, 4000)", {"type": "renew", "account": A})["result"] for x in (p, q))
+    assert len({one, two, V["address"]}) == 3 and _held(s) == 3
+    held = lambda a: p.evaluate("m => callSigner(m)", {"type": "address", "account": A, "agent": a})["result"]  # noqa: E731
+    assert [held(a) for a in (V["address"], one, two)] == [V["address"], one, two] and held("0x" + "d4" * 20) is None
+    assert _signs(p, s, "0x" + "d4" * 20, 1)["error"] == "another agent" and _held(s) == 3
+    assert _signs(p, s, two, 2)["ok"] is True                     # approved: the former key forgotten, the young one kept
+    assert held(V["address"]) is None and held(one) == one
+    assert _signs(p, s, V["address"], 3)["error"] == "another agent"
+    assert _signs(q, s, one, 4)["ok"] is True and held(two) == two       # a later record: never lost to an older one's
+    #: A KEY MADE OVER AN HOUR AGO, its approval over since: forgotten by the first signature of one made after it
+    r = s.ctx.new_page()
+    r.goto(s.sig + "/")
+    r.evaluate("""() => { const [k] = Object.keys(localStorage).sort(), v = localStorage.getItem(k), at = k.split('.');
+      localStorage.removeItem(k); at[4] = String(Date.now() - 3700000); localStorage.setItem(at.join('.'), v); }""")
+    assert held(one) == one and _signs(q, s, two, 5)["ok"] is True and held(one) is None and _held(s) == 1
+    assert p.evaluate("m => callSigner(m)", {"type": "erase", "account": A})["ok"] is True and _held(s) == 0
+    assert _signs(p, s, two, 6)["error"] == "no key"
+
+
 def _refusals():
     now = int(time.time() * 1000)
     lev = {"type": "updateLeverage", "asset": 4, "isCross": False, "leverage": 3}
@@ -281,15 +338,15 @@ def test_d_nothing_but_the_prepared_action_shown_for_this_account_s_agent_within
                                                                                          "cloid": "0x" + "ab" * 16}]}))):
         got = _sign(p, s, dict(ok, nonce=now + 10 + k, action=action))
         assert got["ok"] is True, (asset, got)
-    #: THE KEY READ AT THE SIGNATURE, NOT AT THE REQUEST (Codex adversarial review of 4024ae92): renewed while the action
-    #: is fetched — the key held before never signs; an action our route says is another agent's (409): « another agent »
+    #: A RENEWAL MADE WHILE THE ACTION IS FETCHED never takes the key in use away: the action is its agent's, still the
+    #: one recorded — signed; replaced since, our route says so (409): « another agent », nothing signed
     ok2 = dict(ok, nonce=now + 1)
     ident = hashlib.md5(json.dumps(ok2, sort_keys=True).encode()).hexdigest()
     s.prepared[ident] = ok2
     got = p.evaluate("""([m, r]) => { const w = callSigner(m, null, 4000); callSigner(r); return w; }""",
                      [{"type": "sign", "account": A, "prep": ident, "shown": shown(ok2["action"])},
                       {"type": "renew", "account": A}])
-    assert got.get("ok") is False and got["error"] == "another agent"
+    assert got.get("ok") is True
     s.prepared["4" * 32] = 409
     assert p.evaluate("m => callSigner(m, null, 4000)", {"type": "sign", "account": A, "prep": "4" * 32,
                                                          "shown": []})["error"] == "another agent"

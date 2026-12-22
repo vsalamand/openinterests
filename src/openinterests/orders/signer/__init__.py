@@ -18,7 +18,7 @@ from openinterests.account import routes
 ENV = "OI_SIGNER_ORIGIN"
 HERE = Path(__file__).parent
 #: THE SHA-256 OF THE COMMITTED BUNDLE — the fast suite compares; a rebuilt bundle is committed with its new value
-BUNDLE_SHA256 = "169ffefdd99c413b12a808a1fcbef831db6136a01ad6161575d1d88da9c6a162"
+BUNDLE_SHA256 = "55598a03077b1947f738509c87040638bf9a023f2b0b1b9e388aeb0a5c528c78"
 
 
 #: THIS MACHINE'S NAMES: the scenes' two ports of one host (`scripts/wallet/serve_local.py`)

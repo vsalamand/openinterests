@@ -359,6 +359,88 @@ def test_a_key_another_browser_replaced_is_never_used_its_press_leads_to_enable_
     _no_developer_text(p1)
 
 
+def _renew(p, stack):
+    p.goto(stack.origin + "/portfolio/settings/")
+    p.wait_for_function("() => window.oiWallet !== undefined", timeout=10000)
+    p.click("[data-oi-renew]")
+    p.wait_for_selector(".oien .pbox")
+    p.click(".oien .eg")
+
+
+def _places(p, stack, agent):
+    """The asset opened again: « Place order », pressed, signed by the key of `agent` and sent to Hyperliquid."""
+    stack.hl.sent.clear()
+    p.goto(stack.origin + "/asset/avax/")
+    p.wait_for_function(PLACE.replace("'Place order'", "'Place order' && !b.disabled"), timeout=15000)
+    given = []
+    p.context.on("response", lambda r: given.append(r.json()["agent"])
+                 if "/api/orders/prepared" in r.url and r.status == 200 else None)
+    p.click(GO)
+    for _ in range(200):
+        if stack.hl.position:
+            break
+        p.wait_for_timeout(100)
+    assert stack.hl.position and given and set(given) == {agent}
+    assert ST.State(stack.root, B, "testnet").agent()["address"] == agent
+
+
+@pytest.mark.parametrize("case", ("refused in the wallet", "not registered", "refused by Hyperliquid",
+                                  "closed before it is sent"))
+def test_a_renewal_that_does_not_end_leaves_this_browser_trading_with_its_key(stack, browser, case):
+    """Defect read on 2026-12-22: « Renew » wrote the new key over the one in use at the press — whatever then failed,
+    the page said « Enable trading » while Settings said « Enabled until », and the position could not be closed."""
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    agent = ST.State(stack.root, B, "testnet").agent()["address"]
+    p.wait_for_function(PLACE, timeout=15000)
+    if case == "not registered":
+        p.context.route("**/api/orders/agent/register", lambda r: r.fulfill(status=409, body="{}"))
+    elif case == "refused by Hyperliquid":
+        stack.hl.refuse_types = {"approveAgent"}
+    elif case == "refused in the wallet":
+        p.evaluate("() => window.__fw.set({refuse: {eth_signTypedData_v4: 'reject'}})")
+    else:
+        p.route("**/api/orders/agent/approve", lambda r: None)             # held: the page closed meanwhile
+    with p.context.expect_event("request", lambda r: "/agent/register" in r.url):
+        _renew(p, stack)
+    if case == "closed before it is sent":
+        p.wait_for_timeout(1000)
+        q = p.context.new_page()
+        p.close()
+        p = q
+    else:
+        p.wait_for_function("() => !document.querySelector('.oien .eg').disabled", timeout=15000)
+    stack.hl.refuse_types = set()
+    _places(p, stack, agent)
+
+
+@pytest.mark.parametrize("case", ("ended", "its page's answer lost", "Hyperliquid's answer and list lost"))
+def test_a_renewal_applied_is_the_key_that_signs_even_when_its_answer_is_lost(stack, browser, case):
+    """Applied at Hyperliquid, the former agent is replaced there: the new key is the one this browser signs with, though
+    the page never heard it."""
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    former = ST.State(stack.root, B, "testnet").agent()["address"]
+    p.wait_for_function(PLACE, timeout=15000)
+    info = stack.hl.info
+    if case == "its page's answer lost":
+        p.route("**/api/orders/agent/approve", lambda r: (r.fetch(), r.abort()))
+    elif case != "ended":
+        def unread(body):
+            if body["type"] == "extraAgents":
+                raise OSError("down")
+            return info(body)
+        stack.hl.lose, stack.hl.info = {"approveAgent"}, unread
+    _renew(p, stack)
+    for _ in range(150):
+        if stack.hl.agents[0]["address"] != former:
+            break
+        p.wait_for_timeout(100)
+    p.wait_for_timeout(1500)
+    stack.hl.lose, stack.hl.info = set(), info
+    new = stack.hl.agents[0]["address"]
+    assert new != former
+    _places(p, stack, new)
+
+
 def test_a_key_check_unanswered_never_shows_place_order_and_is_asked_again(stack, browser):
     """Codex adversarial re-pass on e7eb28ce: the account enabled elsewhere, this browser's check unanswered (the agent's
     record unread) — « Place order » stays unseen, its place kept; answered on a retry: « Enable trading »."""
