@@ -297,7 +297,7 @@ def lines(sig: "dict | None") -> list:
     trigger; a Ready its entry zone's two bounds, its stop and its target."""
     if not sig:
         return []
-    grey = "#8B8B93"
+    grey = "#9299A3"
     out = [{"price": float(sig["level"]), "title": "Level", "color": grey, "idea": True, "name": "Level"},
            {"price": float(sig["invalidation"]), "title": "Invalid", "color": grey, "idea": True, "role": "bound",
             "name": "Invalid"}]
@@ -306,8 +306,8 @@ def lines(sig: "dict | None") -> list:
         lo, hi = sorted((pl["close"], pl["worst"]))
         out += [{"price": float(x), "title": f"Idea entry {k}", "color": "#58a6ff", "idea": True, "role": "bound",
                  "name": "Idea entry zone"} for k, x in (("low", lo), ("high", hi))]
-        out += [{"price": float(pl["stop"]), "title": "Idea stop", "color": "#FB7185", "idea": True, "name": "Idea stop"},
-                {"price": float(pl["target"]), "title": "Idea target", "color": "#4ADE80", "idea": True,
+        out += [{"price": float(pl["stop"]), "title": "Idea stop", "color": "#F0616D", "idea": True, "name": "Idea stop"},
+                {"price": float(pl["target"]), "title": "Idea target", "color": "#3DD68C", "idea": True,
                  "name": "Idea target"}]
         return out
     if sig.get("objective") is not None:

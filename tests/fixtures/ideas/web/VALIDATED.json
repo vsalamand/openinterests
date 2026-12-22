@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "library-list": "d4aeed852b8ad2b85a94c84659be2195a7a6e550d63c98f30248b63b18d51fb8",
-  "playbook-builder": "0998e622e6e19955fa9d71d9a9c937219d1d798830d1c43021bd8ebcf54832b1",
-  "playbook-fiche": "e89ee52f151ec987061b9e22113d24dea0c53ce5355ddb6d8328775890320fe0",
-  "playbook-new": "925cd617da6405c2a5820d219475ee67a960473b5ff44a51471d6d52bbe110ff",
+  "library-list": "2d95316bd6e84683754d6181b9cc6de05809e71ef6311023d948efa53a325449",
+  "playbook-builder": "9442514093ede8aee891c1f36e475833a6c468bbab04f44e70d2951088090d83",
+  "playbook-fiche": "b0ee8b657af8086328c980ddd040b1f2a82ade04f426b20091a0eb5473fdb874",
+  "playbook-new": "31ad07415af853f0fc14d7668bee422e187bb9c350b5d8d56a36fce8b7b88275",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -387,5 +387,19 @@
   "from": "framing 93-markets-levels, lot 4: the market banner on every page (bmad/design-direction-home-swing)",
   "head": "9f566199de4887f66ea7374b139a4fda53306afe",
   "status": "validated by Vincent, 2026-12-14"
+ },
+ "redesign-107-pages": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« ok pour les trois points. » (bar, Home, Markets, the whole app's colours) and « oiu j'accepte tout » (Portfolio, Risk, Set my risk, Trade journal)",
+  "pages": [
+   "library-list",
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-new"
+  ],
+  "from": "framing 107-app-pages, mock-ups 60e7c847 and a25f46e2 of openinterests-reviews: top bar, Markets, Home, Risk, Set my risk, Trade journal; the other pages move by the bar and the colours only",
+  "head": "4ffe055d6",
+  "status": "validated by Vincent, 2026-12-22"
  }
 }

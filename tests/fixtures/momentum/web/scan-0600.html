@@ -1,50 +1,52 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Open Interests</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"><style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"><style>
+/* the tokens `pages.py`'s rules read (app/ui.py): these pages do not link oi.css */
+:root{--oi-text:#ECEDEF;--oi-soft:#ECEDEF;--oi-sub:#9299A3;--oi-chip:#1C1F24;--oi-up:#3DD68C;--oi-amber:#E9B44C}
 *{box-sizing:border-box}
 html,body{max-width:100%;overflow-x:hidden}
-html,body{margin:0;background:#0A0A0B;color:#F2F2F0;font-size:17px;
- font-family:'IBM Plex Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+html,body{margin:0;background:#0B0C0E;color:#ECEDEF;font-size:17px;
+ font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;
  -webkit-text-size-adjust:100%}
 body{padding-bottom:104px}
 a{color:inherit;text-decoration:none;display:block}
 .n{font-variant-numeric:tabular-nums}
-.sec{color:#9A9A96;font-size:14px}
-.pos{color:#4ADE80}.neg{color:#FB7185}.neu{color:#8C8C88}.warn{color:#F0A93B}
-.marque{font-size:16px;font-weight:600;letter-spacing:-.01em;color:#F2F2F0}
+.sec{color:#9299A3;font-size:14px}
+.pos{color:#3DD68C}.neg{color:#F0616D}.neu{color:#9299A3}.warn{color:#E9B44C}
+.marque{font-size:16px;font-weight:600;letter-spacing:-.01em;color:#ECEDEF}
 .grow{flex-grow:1}
 .wrap{max-width:960px;margin:0 auto}
 .top{padding:16px 20px 0;display:flex;align-items:center;gap:10px}
-.dot{width:6px;height:6px;border-radius:3px;background:#4ADE80}
-.dot.warn{background:#F0A93B}
+.dot{width:6px;height:6px;border-radius:3px;background:#3DD68C}
+.dot.warn{background:#E9B44C}
 .hero{padding:18px 20px 20px}
 h1{margin:0;font-size:34px;font-weight:600;letter-spacing:-.015em;line-height:1.1}
 .kpi{display:flex;align-items:baseline;gap:14px;margin-top:14px}
 .kpi .v{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
-.kpi .k{font-size:16px;color:#9A9A96}
+.kpi .k{font-size:16px;color:#9299A3}
 .item{border-top:1px solid rgba(255,255,255,.09);padding:18px 20px}
 .row{display:flex;align-items:center;gap:10px}
 .row .name{font-size:18px;font-weight:600;white-space:nowrap}
 .right{text-align:right}
 .right .v{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
 .right .v.small{font-size:19px}
-svg.chev{width:9px;height:15px;flex:none;fill:none;stroke:#6E6E6A;stroke-width:1.8;
+svg.chev{width:9px;height:15px;flex:none;fill:none;stroke:#5C626C;stroke-width:1.8;
  stroke-linecap:round}
-.bar{position:relative;height:8px;background:#26262C;margin:18px 19px 0 0}
+.bar{position:relative;height:8px;background:#262A31;margin:18px 19px 0 0}
 .bar i{position:absolute;top:0;bottom:0;display:block}
-.bar u{position:absolute;top:-5px;width:2px;height:18px;background:#8C8C88;display:block}
+.bar u{position:absolute;top:-5px;width:2px;height:18px;background:#9299A3;display:block}
 .bar b{position:absolute;top:-5px;width:18px;height:18px;margin-left:-9px;
- border-radius:9px;background:#F2F2F0;border:3px solid #0A0A0B;display:block}
+ border-radius:9px;background:#ECEDEF;border:3px solid #0B0C0E;display:block}
 .legend{display:flex;margin:9px 19px 0 0;font-variant-numeric:tabular-nums}
 .legend>*{width:33%;font-size:14.5px}
 .legend .m{width:34%;text-align:center}
 .legend .e{text-align:right}
-.legend span{display:block;font-size:14px;color:#8C8C88;font-variant-numeric:normal}
+.legend span{display:block;font-size:14px;color:#9299A3;font-variant-numeric:normal}
 .chips{display:flex;gap:22px;padding:0 20px 2px}
 .chips button{font:inherit;font-size:15px;min-height:40px;padding:0;border:0;
- border-bottom:2px solid transparent;background:none;color:#9A9A96;cursor:pointer}
-.chips button.on{color:#F2F2F0;border-bottom-color:#F2F2F0;font-weight:500}
+ border-bottom:2px solid transparent;background:none;color:#9299A3;cursor:pointer}
+.chips button.on{color:#ECEDEF;border-bottom-color:#ECEDEF;font-weight:500}
 .state{display:flex;align-items:center;gap:10px;padding:10px 20px 0}
 .state b{font-size:15px;font-weight:600;letter-spacing:.1em}
 .state .p{width:9px;height:9px;border-radius:5px}
@@ -52,24 +54,24 @@ svg.chev{width:9px;height:15px;flex:none;fill:none;stroke:#6E6E6A;stroke-width:1
  font-variant-numeric:tabular-nums;margin-top:20px}
 .kv{display:flex;align-items:baseline;gap:12px;padding:14px 20px;
  border-top:1px solid rgba(255,255,255,.09);font-size:16px}
-.kv .k{color:#9A9A96}
+.kv .k{color:#9299A3}
 .kv .v{font-weight:500;font-variant-numeric:tabular-nums}
-.note{padding:14px 20px;font-size:14.5px;line-height:1.5;color:#9A9A96}
+.note{padding:14px 20px;font-size:14.5px;line-height:1.5;color:#9299A3}
 .back{padding:14px 20px 4px;font-size:16px;min-height:44px}
-.banner{margin:14px 20px;padding:14px 16px;border-left:2px solid #F0A93B;background:#15130E}
-.banner.crit{border-color:#FB7185;background:#170F10}
+.banner{margin:14px 20px;padding:14px 16px;border-left:2px solid #E9B44C;background:#15130E}
+.banner.crit{border-color:#F0616D;background:#170F10}
 .banner b{display:block;font-size:17px;font-weight:600}
 .banner .sec{margin-top:4px}
 .hide{display:none}
-.split{display:flex;height:7px;background:#26262C;margin-top:22px}
+.split{display:flex;height:7px;background:#262A31;margin-top:22px}
 .tail{flex-grow:1;border-top:1px solid rgba(255,255,255,.09);min-height:24px}
 .desk{display:none}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;
- padding-bottom:env(safe-area-inset-bottom);background:#0A0A0B;
+ padding-bottom:env(safe-area-inset-bottom);background:#0B0C0E;
  border-top:1px solid rgba(255,255,255,.09);z-index:2}
 nav.tabs a{flex-grow:1;min-height:62px;display:flex;flex-direction:column;align-items:center;
- justify-content:center;gap:4px;font-size:12px;color:#8C8C88}
-nav.tabs a.on{color:#F2F2F0;font-weight:600}
+ justify-content:center;gap:4px;font-size:12px;color:#9299A3}
+nav.tabs a.on{color:#ECEDEF;font-weight:600}
 nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;
  stroke-linecap:round;stroke-linejoin:round}
 @media(min-width:900px){
@@ -89,57 +91,57 @@ nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1
 <span class="dot"></span>
 <span class="sec">10:00</span></div>
 <style>
-.sub{padding:0 20px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#9A9A96;font-size:15px}
+.sub{padding:0 20px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--oi-sub);font-size:15px}
 .pill{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
- padding:3px 8px;border-radius:4px;background:#1B1B1F;color:#C8C8C4;white-space:nowrap}
-.pill.go{background:#13241A;color:#4ADE80}.pill.warn{background:#2A2214;color:#F0A93B}
-.pill.off{background:#1B1B1F;color:#9A9A96}
+ padding:3px 8px;border-radius:4px;background:var(--oi-chip);color:var(--oi-soft);white-space:nowrap}
+.pill.go{background:#13241A;color:var(--oi-up)}.pill.warn{background:#2A2214;color:var(--oi-amber)}
+.pill.off{background:var(--oi-chip);color:var(--oi-sub)}
 .kpis{display:flex;gap:28px;padding:18px 20px 6px}.kpis div{display:flex;flex-direction:column}
 .kpis b{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
-.kpis span{font-size:13px;color:#9A9A96}
-.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#9A9A96}
-.ok{color:#4ADE80;font-weight:600;margin-right:8px}
+.kpis span{font-size:13px;color:var(--oi-sub)}
+.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--oi-sub)}
+.ok{color:var(--oi-up);font-weight:600;margin-right:8px}
 details.fold{border-top:1px solid rgba(255,255,255,.09)}
 details.fold>summary{list-style:none;cursor:pointer;padding:18px 20px;display:flex;align-items:center;gap:10px}
 details.fold>summary::-webkit-details-marker{display:none}
 details.fold>summary .t{font-size:17px}
 details.fold>summary svg.chev{transition:transform .15s}
 details.fold[open]>summary svg.chev{transform:rotate(90deg)}
-.item .name small{font-size:14px;font-weight:400;color:#9A9A96;margin-left:6px}
+.item .name small{font-size:14px;font-weight:400;color:var(--oi-sub);margin-left:6px}
 .right .sec{display:block}
 .empty{padding:26px 20px 8px}.empty b{display:block;font-size:22px;font-weight:600}
-.empty span{display:block;margin-top:6px;color:#9A9A96;font-size:15px}
+.empty span{display:block;margin-top:6px;color:var(--oi-sub);font-size:15px}
 </style><style>
 .chartbox{height:300px;border-top:1px solid rgba(255,255,255,.09);border-bottom:1px solid rgba(255,255,255,.09)}
-.chartnote{padding:6px 20px 0;font-size:12.5px;color:#9A9A96}
+.chartnote{padding:6px 20px 0;font-size:12.5px;color:#9299A3}
 .tfbar{display:flex;gap:6px;padding:0 20px 10px}
-.tfbar button{font:600 12px 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:.04em;color:#9A9A96;background:#141417;border:1px solid rgba(255,255,255,.09);border-radius:6px;padding:5px 10px}
-.tfbar button.on{color:#0A0A0B;background:#F2F2F0;border-color:#F2F2F0}.tfbar button.off{opacity:.4}
+.tfbar button{font:600 12px Inter,system-ui,sans-serif;letter-spacing:.04em;color:#9299A3;background:#14161A;border:1px solid rgba(255,255,255,.09);border-radius:6px;padding:5px 10px}
+.tfbar button.on{color:#0B0C0E;background:#ECEDEF;border-color:#ECEDEF}.tfbar button.off{opacity:.4}
 .lines{padding:12px 20px 4px;display:flex;flex-direction:column;gap:6px;font-size:16px;font-variant-numeric:tabular-nums}
 .lines b{font-weight:600}
 .trio{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;border-top:1px solid rgba(255,255,255,.09);border-bottom:1px solid rgba(255,255,255,.09)}
 .trio div{padding:12px 20px;border-right:1px solid rgba(255,255,255,.09)}.trio div:last-child{border-right:0}
 .trio b{display:block;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
-.trio span{font-size:13px;color:#9A9A96}
+.trio span{font-size:13px;color:#9299A3}
 .next{margin:14px 20px;padding:12px 14px;border:1px solid rgba(255,255,255,.12);border-radius:10px;font-size:15px}
-.spark{width:120px;height:56px;flex:none;border-radius:6px;background:#141417}
+.spark{width:120px;height:56px;flex:none;border-radius:6px;background:#14161A}
 .prow{display:flex;gap:14px;align-items:center;padding:14px 20px;border-top:1px solid rgba(255,255,255,.09)}
 .prow .w{flex:1;min-width:0}.prow .t{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.prow .t b{font-size:18px;font-weight:600}.prow .s{font-size:14px;color:#9A9A96;font-variant-numeric:tabular-nums}
+.prow .t b{font-size:18px;font-weight:600}.prow .s{font-size:14px;color:#9299A3;font-variant-numeric:tabular-nums}
 .chips2{display:flex;flex-wrap:wrap;gap:8px;padding:4px 20px 14px}
-.chips2 span{font-size:13px;font-weight:500;padding:4px 9px;border-radius:6px;background:#1B1B1F;color:#C8C8C4}
-.decide{margin:14px 20px 6px;padding:14px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:#111114}
-.decide h3{margin:0 0 6px;font-size:16px;font-weight:600}.decide p{margin:6px 0;font-size:14.5px;color:#C8C8C4}
-.decide .why{color:#F0A93B}.decide .ok{color:#4ADE80}.decide .muted{color:#9A9A96;font-size:13px}
-.decide .row2{display:flex;gap:10px;margin-top:12px}.decide button{flex:1;font:600 16px 'IBM Plex Sans',system-ui,sans-serif;padding:13px 10px;border-radius:10px;border:0}
-.decide .go{background:#F2F2F0;color:#0A0A0B}.decide .no{background:#1B1B1F;color:#F2F2F0;border:1px solid rgba(255,255,255,.14)}
+.chips2 span{font-size:13px;font-weight:500;padding:4px 9px;border-radius:6px;background:#1C1F24;color:#ECEDEF}
+.decide{margin:14px 20px 6px;padding:14px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:#15171B}
+.decide h3{margin:0 0 6px;font-size:16px;font-weight:600}.decide p{margin:6px 0;font-size:14.5px;color:#ECEDEF}
+.decide .why{color:#E9B44C}.decide .ok{color:#3DD68C}.decide .muted{color:#9299A3;font-size:13px}
+.decide .row2{display:flex;gap:10px;margin-top:12px}.decide button{flex:1;font:600 16px Inter,system-ui,sans-serif;padding:13px 10px;border-radius:10px;border:0}
+.decide .go{background:#ECEDEF;color:#0B0C0E}.decide .no{background:#1C1F24;color:#ECEDEF;border:1px solid rgba(255,255,255,.14)}
 .decide button:disabled{opacity:.35}.decide.busy{pointer-events:none}.decide button.doing:disabled{opacity:1}
 .decide .lines{padding:6px 0 0;font-size:15px}
-.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#9A9A96}
+.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#9299A3}
 .track{position:relative;height:6px;border-radius:3px;margin:6px 20px 4px}
 .track i{position:absolute;top:-4px;width:2px;height:14px}
-.tl{display:flex;justify-content:space-between;padding:0 20px 14px;font-size:13px;color:#9A9A96;font-variant-numeric:tabular-nums}
-</style><div class="hero" style="padding-bottom:8px"><h1>Scan</h1></div><div class="sub"><span>4h close · Sun 4 Oct, 04:00 UTC (06:00 Paris)</span><span>· Rules v3</span></div><div class="group">1 plan</div><a class="prow" href="/trade/3"><svg class="spark" viewBox="0 0 120 56" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="120" y1="3.0" y2="3.0" stroke="#4ADE80" stroke-width="1"/><line x1="0" x2="120" y1="29.4" y2="29.4" stroke="#58a6ff" stroke-width="1"/><line x1="0" x2="120" y1="33.1" y2="33.1" stroke="#FB7185" stroke-width="1"/><polyline points="0.0,39.7 4.1,41.1 8.3,45.6 12.4,45.9 16.6,51.6 20.7,52.0 24.8,49.1 29.0,51.0 33.1,53.0 37.2,51.6 41.4,45.1 45.5,46.3 49.7,45.1 53.8,42.9 57.9,41.8 62.1,39.7 66.2,34.3 70.3,26.9 74.5,27.0 78.6,27.9 82.8,30.1 86.9,31.4 91.0,31.6 95.2,31.2 99.3,28.6 103.4,32.1 107.6,31.1 111.7,29.5 115.9,28.8 120.0,28.4" fill="none" stroke="#C8C8C4" stroke-width="1.3"/></svg><div class="w"><div class="t"><b>AAVE</b><span class="pill go">In position</span></div><div class="s">RR 7.2 from the fill · +0.3R now</div><div class="s">stop 177.91 · Target 207.77</div></div></a><div class="group">Watchlist · in Daily trend, no pause yet · 10</div><div class="chips2"><span>AVAX</span><span>BNB</span><span>BTC</span><span>CRV</span><span>MON</span><span>PUMP</span><span>STRK</span><span>SUI</span><span>WLD</span><span>BRENTOIL</span></div><details class="fold"><summary><span class="t">Excluded</span><span class="grow"></span><span class="sec">329</span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><details class="fold" data-kind="excluded"><summary><span class="t">24 h volume ≤ $5 M</span><span class="grow"></span><span class="sec"><b class="n" style="color:#F2F2F0">287</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">0G, 2Z, ACE, ADA, AERO, AIXBT, ALGO, ALT, ANIME, APE, APEX, APT, AR, ASTER, ATOM, AVNT, AXS, AZTEC, BABY, BANANA, BCH, BERA, BIGTIME, BIO, BLUR, BOME, BRETT, BSV, CAKE, CASHCAT, CC, CELO, CFX, CHIP, COMP, DASH, DOT, DYDX, DYM, EIGEN, ENS, ETC, ETHFI, FET, FIL, FOGO, GALA, GAS, GMT, GMX, GOAT, GRAM, GRASS, GRIFFAIN, HBAR, HEMI, HMSTR, HYPER, ICP, IMX, INIT, INJ, IO, IOTA, JTO, JUP, KAITO, KAS, LAYER, LDO, LINEA, MANTA, ME, MEGA, MELANIA, MEME, MERL, MET, MINA, MNT, MOODENG, MORPHO, MOVE, NEO, NIL, NOT, NXPC, OP, ORDI, PAXG, PENDLE, PENGU, PEOPLE, PNUT, POL, POLYX, POPCAT, PROVE, PURR, PYTH, RENDER, RESOLV, REZ, RSR, RUNE, S, SAGA, SEI, SKR, SKY, SNX, SOPH, SPX, STABLE, STBL, STX, SUPER, SUSHI, SYRUP, TIA, TNSR, TRB, TRUMP, TRX, TURBO, UMA, USUAL, VIRTUAL, VVV, W, WCT, WIF, WLFI, XAI, XLM, YGG, ZEN, ZETA, ZK, ZORA, io:ANTH, io:DRAM, io:EWY, io:GPRO, io:IONQ, io:NBIS, io:OAI, kBONK, kFLOKI, kLUNC, kNEIRO, kPEPE, kSHIB, mkts:BVIV, mkts:SMALL2000, mkts:US500, mkts:USBOND, mkts:USTECH, para:10Y, para:2Y, para:30Y, para:AAOI, para:ANSEM, para:AVGO, para:BTCD, para:CIEN, para:CIFR, para:COHR, para:CRDO, para:CRWD, para:GLW, para:IGV, para:IREN, para:LRCX, para:MELI, para:NET, para:OTHERS, para:RDDT, para:SMCI, para:SOFI, para:STX, para:TER, para:TOTAL2, para:TREAD, para:TTWO, para:UNITREE, para:VST, xyz:AAOI, xyz:AAPL, xyz:AMAT, xyz:AMD, xyz:AMZN, xyz:ARM, xyz:ASML, xyz:AVGO, xyz:BABA, xyz:BB, xyz:BE, xyz:BIRD, xyz:BMNR, xyz:BOT, xyz:BX, xyz:COIN, xyz:COPPER, xyz:COST, xyz:CRCL, xyz:CRWD, xyz:CRWV, xyz:CVX, xyz:CXMT, xyz:DELL, xyz:DKNG, xyz:EBAY, xyz:EUR, xyz:EWJ, xyz:EWT, xyz:EWY, xyz:EWZ, xyz:GBP, xyz:GEV, xyz:GIGADEV, xyz:GME, xyz:GOOGL, xyz:HIMS, xyz:HO, xyz:HOOD, xyz:HYUNDAI, xyz:IBM, xyz:IREN, xyz:JP225, xyz:JPY, xyz:KIOXIA, xyz:KORU, xyz:KR200, xyz:KSTR, xyz:LITE, xyz:LLY, xyz:LYTE, xyz:MAGS, xyz:META, xyz:MINIMAX, xyz:MRNA, xyz:MRVL, xyz:MSFT, xyz:MSTR, xyz:NATGAS, xyz:NBIS, xyz:NCLD, xyz:NET, xyz:NFLX, xyz:NOK, xyz:NOW, xyz:NVDA, xyz:ORCL, xyz:OURA, xyz:PALLADIUM, xyz:PLATINUM, xyz:PLTR, xyz:PURRDAT, xyz:QCOM, xyz:QNT, xyz:RDDT, xyz:RIVN, xyz:RKLB, xyz:SHAZ, xyz:SHEIN, xyz:SILVER, xyz:SKHY, xyz:SMH, xyz:SMSN, xyz:SNDK, xyz:SNXX, xyz:SOFTBANK, xyz:SOXL, xyz:SPCX, xyz:STRC, xyz:TLT, xyz:TSLA, xyz:TSM, xyz:UNITREE, xyz:URNM, xyz:USAR, xyz:WDC, xyz:XBI, xyz:XLE, xyz:ZHIPU, xyz:ZM</p></details><details class="fold" data-kind="excluded"><summary><span class="t">no 7-day outperformance</span><span class="grow"></span><span class="sec"><b class="n" style="color:#F2F2F0">12</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">ARB, ENA, ETH, LTC, NEAR, ONDO, SOL, TAO, UNI, XMR, XRP, xyz:INTC</p></details><details class="fold" data-kind="excluded"><summary><span class="t">no confirmed structure (pivot high, then a higher low, price between)</span><span class="grow"></span><span class="sec"><b class="n" style="color:#F2F2F0">10</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">AVAX, BNB, BTC, CRV, MON, PUMP, STRK, SUI, WLD, xyz:BRENTOIL</p></details><details class="fold" data-kind="excluded"><summary><span class="t">RSI out of band</span><span class="grow"></span><span class="sec"><b class="n" style="color:#F2F2F0">9</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">DOGE, FARTCOIN, HYPE, SAND, XPL, ZEC, ZRO, xyz:CL, xyz:DRAM</p></details><details class="fold" data-kind="excluded"><summary><span class="t">ADX ≤ 22</span><span class="grow"></span><span class="sec"><b class="n" style="color:#F2F2F0">4</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">xyz:MU, xyz:SKHX, xyz:SP500, xyz:XYZ100</p></details><details class="fold" data-kind="excluded"><summary><span class="t">below the 50 EMA</span><span class="grow"></span><span class="sec"><b class="n" style="color:#F2F2F0">3</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">LIT, xyz:CBRS, xyz:GOLD</p></details><details class="fold" data-kind="excluded"><summary><span class="t">daily history too short</span><span class="grow"></span><span class="sec"><b class="n" style="color:#F2F2F0">3</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">PONS, USELESS, io:SNDK</p></details><details class="fold" data-kind="excluded"><summary><span class="t">open interest not rising</span><span class="grow"></span><span class="sec"><b class="n" style="color:#F2F2F0">1</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">LINK</p></details></details><div class="group">More</div><a class="item" href="strategy.html"><div class="row"><span><span class="name">Strategy</span><span class="sec" style="display:block;margin-top:3px">Momentum Breakout Swing · read-only</span></span><span class="grow"></span><span class="right"><span class="sec">Rules v3</span></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></div></a><a class="item" href="scans.html"><div class="row"><span><span class="name">Previous scans</span><span class="sec" style="display:block;margin-top:3px">the last 30 days</span></span><span class="grow"></span><span class="right"></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></div></a><div class="tail"></div>
+.tl{display:flex;justify-content:space-between;padding:0 20px 14px;font-size:13px;color:#9299A3;font-variant-numeric:tabular-nums}
+</style><div class="hero" style="padding-bottom:8px"><h1>Scan</h1></div><div class="sub"><span>4h close · Sun 4 Oct, 04:00 UTC (06:00 Paris)</span><span>· Rules v3</span></div><div class="group">1 plan</div><a class="prow" href="/trade/3"><svg class="spark" viewBox="0 0 120 56" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="120" y1="3.0" y2="3.0" stroke="#3DD68C" stroke-width="1"/><line x1="0" x2="120" y1="29.4" y2="29.4" stroke="#58a6ff" stroke-width="1"/><line x1="0" x2="120" y1="33.1" y2="33.1" stroke="#F0616D" stroke-width="1"/><polyline points="0.0,39.7 4.1,41.1 8.3,45.6 12.4,45.9 16.6,51.6 20.7,52.0 24.8,49.1 29.0,51.0 33.1,53.0 37.2,51.6 41.4,45.1 45.5,46.3 49.7,45.1 53.8,42.9 57.9,41.8 62.1,39.7 66.2,34.3 70.3,26.9 74.5,27.0 78.6,27.9 82.8,30.1 86.9,31.4 91.0,31.6 95.2,31.2 99.3,28.6 103.4,32.1 107.6,31.1 111.7,29.5 115.9,28.8 120.0,28.4" fill="none" stroke="#ECEDEF" stroke-width="1.3"/></svg><div class="w"><div class="t"><b>AAVE</b><span class="pill go">In position</span></div><div class="s">RR 7.2 from the fill · +0.3R now</div><div class="s">stop 177.91 · Target 207.77</div></div></a><div class="group">Watchlist · in Daily trend, no pause yet · 10</div><div class="chips2"><span>AVAX</span><span>BNB</span><span>BTC</span><span>CRV</span><span>MON</span><span>PUMP</span><span>STRK</span><span>SUI</span><span>WLD</span><span>BRENTOIL</span></div><details class="fold"><summary><span class="t">Excluded</span><span class="grow"></span><span class="sec">329</span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><details class="fold" data-kind="excluded"><summary><span class="t">24 h volume ≤ $5 M</span><span class="grow"></span><span class="sec"><b class="n" style="color:var(--oi-text)">287</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">0G, 2Z, ACE, ADA, AERO, AIXBT, ALGO, ALT, ANIME, APE, APEX, APT, AR, ASTER, ATOM, AVNT, AXS, AZTEC, BABY, BANANA, BCH, BERA, BIGTIME, BIO, BLUR, BOME, BRETT, BSV, CAKE, CASHCAT, CC, CELO, CFX, CHIP, COMP, DASH, DOT, DYDX, DYM, EIGEN, ENS, ETC, ETHFI, FET, FIL, FOGO, GALA, GAS, GMT, GMX, GOAT, GRAM, GRASS, GRIFFAIN, HBAR, HEMI, HMSTR, HYPER, ICP, IMX, INIT, INJ, IO, IOTA, JTO, JUP, KAITO, KAS, LAYER, LDO, LINEA, MANTA, ME, MEGA, MELANIA, MEME, MERL, MET, MINA, MNT, MOODENG, MORPHO, MOVE, NEO, NIL, NOT, NXPC, OP, ORDI, PAXG, PENDLE, PENGU, PEOPLE, PNUT, POL, POLYX, POPCAT, PROVE, PURR, PYTH, RENDER, RESOLV, REZ, RSR, RUNE, S, SAGA, SEI, SKR, SKY, SNX, SOPH, SPX, STABLE, STBL, STX, SUPER, SUSHI, SYRUP, TIA, TNSR, TRB, TRUMP, TRX, TURBO, UMA, USUAL, VIRTUAL, VVV, W, WCT, WIF, WLFI, XAI, XLM, YGG, ZEN, ZETA, ZK, ZORA, io:ANTH, io:DRAM, io:EWY, io:GPRO, io:IONQ, io:NBIS, io:OAI, kBONK, kFLOKI, kLUNC, kNEIRO, kPEPE, kSHIB, mkts:BVIV, mkts:SMALL2000, mkts:US500, mkts:USBOND, mkts:USTECH, para:10Y, para:2Y, para:30Y, para:AAOI, para:ANSEM, para:AVGO, para:BTCD, para:CIEN, para:CIFR, para:COHR, para:CRDO, para:CRWD, para:GLW, para:IGV, para:IREN, para:LRCX, para:MELI, para:NET, para:OTHERS, para:RDDT, para:SMCI, para:SOFI, para:STX, para:TER, para:TOTAL2, para:TREAD, para:TTWO, para:UNITREE, para:VST, xyz:AAOI, xyz:AAPL, xyz:AMAT, xyz:AMD, xyz:AMZN, xyz:ARM, xyz:ASML, xyz:AVGO, xyz:BABA, xyz:BB, xyz:BE, xyz:BIRD, xyz:BMNR, xyz:BOT, xyz:BX, xyz:COIN, xyz:COPPER, xyz:COST, xyz:CRCL, xyz:CRWD, xyz:CRWV, xyz:CVX, xyz:CXMT, xyz:DELL, xyz:DKNG, xyz:EBAY, xyz:EUR, xyz:EWJ, xyz:EWT, xyz:EWY, xyz:EWZ, xyz:GBP, xyz:GEV, xyz:GIGADEV, xyz:GME, xyz:GOOGL, xyz:HIMS, xyz:HO, xyz:HOOD, xyz:HYUNDAI, xyz:IBM, xyz:IREN, xyz:JP225, xyz:JPY, xyz:KIOXIA, xyz:KORU, xyz:KR200, xyz:KSTR, xyz:LITE, xyz:LLY, xyz:LYTE, xyz:MAGS, xyz:META, xyz:MINIMAX, xyz:MRNA, xyz:MRVL, xyz:MSFT, xyz:MSTR, xyz:NATGAS, xyz:NBIS, xyz:NCLD, xyz:NET, xyz:NFLX, xyz:NOK, xyz:NOW, xyz:NVDA, xyz:ORCL, xyz:OURA, xyz:PALLADIUM, xyz:PLATINUM, xyz:PLTR, xyz:PURRDAT, xyz:QCOM, xyz:QNT, xyz:RDDT, xyz:RIVN, xyz:RKLB, xyz:SHAZ, xyz:SHEIN, xyz:SILVER, xyz:SKHY, xyz:SMH, xyz:SMSN, xyz:SNDK, xyz:SNXX, xyz:SOFTBANK, xyz:SOXL, xyz:SPCX, xyz:STRC, xyz:TLT, xyz:TSLA, xyz:TSM, xyz:UNITREE, xyz:URNM, xyz:USAR, xyz:WDC, xyz:XBI, xyz:XLE, xyz:ZHIPU, xyz:ZM</p></details><details class="fold" data-kind="excluded"><summary><span class="t">no 7-day outperformance</span><span class="grow"></span><span class="sec"><b class="n" style="color:var(--oi-text)">12</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">ARB, ENA, ETH, LTC, NEAR, ONDO, SOL, TAO, UNI, XMR, XRP, xyz:INTC</p></details><details class="fold" data-kind="excluded"><summary><span class="t">no confirmed structure (pivot high, then a higher low, price between)</span><span class="grow"></span><span class="sec"><b class="n" style="color:var(--oi-text)">10</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">AVAX, BNB, BTC, CRV, MON, PUMP, STRK, SUI, WLD, xyz:BRENTOIL</p></details><details class="fold" data-kind="excluded"><summary><span class="t">RSI out of band</span><span class="grow"></span><span class="sec"><b class="n" style="color:var(--oi-text)">9</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">DOGE, FARTCOIN, HYPE, SAND, XPL, ZEC, ZRO, xyz:CL, xyz:DRAM</p></details><details class="fold" data-kind="excluded"><summary><span class="t">ADX ≤ 22</span><span class="grow"></span><span class="sec"><b class="n" style="color:var(--oi-text)">4</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">xyz:MU, xyz:SKHX, xyz:SP500, xyz:XYZ100</p></details><details class="fold" data-kind="excluded"><summary><span class="t">below the 50 EMA</span><span class="grow"></span><span class="sec"><b class="n" style="color:var(--oi-text)">3</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">LIT, xyz:CBRS, xyz:GOLD</p></details><details class="fold" data-kind="excluded"><summary><span class="t">daily history too short</span><span class="grow"></span><span class="sec"><b class="n" style="color:var(--oi-text)">3</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">PONS, USELESS, io:SNDK</p></details><details class="fold" data-kind="excluded"><summary><span class="t">open interest not rising</span><span class="grow"></span><span class="sec"><b class="n" style="color:var(--oi-text)">1</b></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></summary><p class="note">LINK</p></details></details><div class="group">More</div><a class="item" href="strategy.html"><div class="row"><span><span class="name">Strategy</span><span class="sec" style="display:block;margin-top:3px">Momentum Breakout Swing · read-only</span></span><span class="grow"></span><span class="right"><span class="sec">Rules v3</span></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></div></a><a class="item" href="scans.html"><div class="row"><span><span class="name">Previous scans</span><span class="sec" style="display:block;margin-top:3px">the last 30 days</span></span><span class="grow"></span><span class="right"></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg></div></a><div class="tail"></div>
 </div>
 <nav class="tabs mob"><a class="" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l8-7 8 7"></path><path d="M6 11v8h12v-8"></path></svg>Positions</a><a class="" href="journal.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5z"></path><path d="M8 10h8M8 14h5"></path></svg>Journal</a><a class="" href="performance.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"></path><path d="M7 19v-6M12 19V7M17 19v-9"></path></svg>Performance</a><a class="on" href="markets/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><path d="M20 20l-4.5-4.5"></path></svg>Screener</a></nav>
 <script>

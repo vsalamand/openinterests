@@ -6,13 +6,13 @@ other; each proposed column lists only the markets its written rule holds; a pro
 from __future__ import annotations
 
 import json
-import re
 from decimal import Decimal as D
 
 import pytest
 
-from openinterests.app import columns, markets_filters
+from openinterests.app import columns
 from tests import account_scene
+from tests import markets_table as tb
 from tests.price_scene import priced
 
 T = 1_793_000_000_000
@@ -90,7 +90,8 @@ def test_a_profile_that_kept_my_columns_opens_on_levels_its_filter_kept_the_floo
     assert got["scope_v"] == VINCENT["scope_set_at_ms"]
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=got)
     assert 'class="on" data-view="levels"' in page
-    assert page.split('<div class="board">')[1].split("<script")[0].count('<section class="rd') == 4
+    assert [n for _i, n, _c in tb.lists(page)] == ["All", "Prev day", "Prev week", "Prev month", "Quarter, year"]
+    assert tb.conditions(page) == ["Within 1%", "OI from $20M", "24h volume from $5M", "OI from $5M"]
 
 
 def test_changing_or_resetting_a_theme_never_touches_the_rest_of_the_profile(tmp_path):
@@ -151,11 +152,10 @@ def test_a_profile_that_never_kept_a_filter_opens_on_24h_and_the_floor(tmp_path)
     assert got["scope"] == columns.INITIAL_SCOPE == dict(NO_FILTER, where=[columns.FLOOR]) and "scope_v" not in got
     assert got["view"] == "levels" and got["mine"] is False
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=got)
-    #: THE FLOOR'S CHIP ON, NO « CLEAR » — it would give the same bar back
-    bar = page.split('id="oifilters"')[1].split("</div></div>")[0]
-    assert '<button type="button" class="gch on" data-g="ed" data-m="volume_usd">Volume 24h from $5M' in bar
-    assert "Clear" not in bar
-    assert markets_filters.chip_text({"metric": "volume_usd", "op": "at_least", "v": ["1M"]}, "4h") == "Volume 24h from $1M"
+    #: THE FLOOR SAID, over 24 hours whatever the period, beside what the lists ask
+    assert tb.conditions(page) == ["Within 1%", "OI from $20M", "24h volume from $5M"]
+    at_4h = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(got, scope=dict(got["scope"], tf="4h")))
+    assert tb.conditions(at_4h)[-1] == "24h volume from $5M"
 
 
 def test_a_filter_kept_since_the_floor_is_never_touched_even_empty(tmp_path):
@@ -198,35 +198,20 @@ def test_flows_spot_floor_keeps_a_tiny_spot_volume_out_of_every_column_ranked_by
     assert columns.cond_text(e["where"][2]) == "Volume Spot $ 4h from $1M"
 
 
-def test_a_combined_column_says_its_rule_and_its_second_measure():
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="flows", scope=NO_FILTER))
-    #: A THEME COLUMN SAYS ITS CAPTION, ITS VENUES BEHIND AN ⓘ (M2)
-    assert '<div class="cdsc">Spot CVD % · 2% and above<button type="button" class="pfi cdi"' in page
-    aero = page.split('data-col="0"')[1].split('data-coin="AERO"')[1].split("</a>")[0]
-    assert '+25.5%</div><div class="sub lv">Perps −9.5%</div>' in aero
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="positioning", scope=NO_FILTER))
-    assert '<div class="cdsc">OI % · up 2% and more · price down</div>' in page
-    nvda = page.split('data-col="1"')[1].split('data-coin="xyz:NVDA"')[1].split("</a>")[0]
+def test_a_list_of_several_conditions_says_each_and_shows_each_figure():
+    flows = columns.board(CAP, bases=BASES, extra=FACTS, config=tb.alone(columns.PROPOSED["flows"][0], "flows"))
+    assert tb.conditions(flows) == ["CVD spot % above 2%", "Volume spot from $1M"]
+    assert tb.cell(flows, "AERO", "m-cs") == ("+25.5%", "pos") and tb.cell(flows, "AERO", "m-cp") == ("−9.5%", "neg")
+    shorts = columns.board(CAP, bases=BASES, extra=FACTS, config=tb.alone(columns.PROPOSED["positioning"][1]))
+    assert tb.lists(shorts)[0][1] == "New shorts" and tb.conditions(shorts) == ["OI % above 2%", "Change below 0%"]
     #: SIGNED, NEVER AN ARROW (Vincent, 2026-11-14: « les variations signées partout (« −3.2% », « +3.2% »), plutôt que les flèches »)
-    assert "+42.9%</div><div class=\"sub lv\">Price −4.5%" in nvda
-    #: A NAMED COLUMN WHOSE RULE DOES NOT SAY ITS METRIC keeps it under its name
-    squeeze = {"metric": "volume_change", "order": "highest", "name": "Squeeze watch",
-               "where": [{"metric": "funding", "window": "%/yr", "op": "below", "v": ["0"]}]}
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=mine([squeeze]))
-    assert '<div class="chd2"><span class="cmeta">Volume %</span></div>' in page
-    #: A COLUMN OF ONE METRIC keeps its level: the 24h volume under Rel. volume
-    rel = mine([{"metric": "volume_x", "order": "highest", "window": "24h"}])
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=rel)
-    assert '>7.5×</div><div class="sub lv">$40.0M</div>' in page.split('data-coin="AERO"')[1].split("</a>")[0]
-    #: ITS PERIOD SAID WHEN THE BAR'S IS ANOTHER (UX-M2, Vincent 2026-11-11): the 24h volume never read as the 7 days'
+    assert tb.cell(shorts, "xyz:NVDA", "m-oc") == ("+42.9%", "pos") and tb.cell(shorts, "xyz:NVDA", "m-ch") == ("−4.5%", "neg")
+    #: THE VOLUME COLUMN FOLLOWS THE PERIOD, never the 24 hours' under another: not read here, « N/A »
+    rel = tb.alone({"metric": "volume_x", "order": "highest", "window": "24h"})
+    assert tb.cell(columns.board(CAP, bases=BASES, extra=FACTS, config=rel), "AERO", "m-vo") == ("$40.0M", "")
     for tf in ("1h", "4h", "7d"):
         page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(rel, scope=dict(NO_FILTER, tf=tf)))
-        aero = page.split('data-coin="AERO"')[1].split("</a>")[0]
-        assert '<div class="sub lv">$40.0M · 24h</div>' in aero, tf
-    #: …and under Volume %, the same level (its family); the open interest's, a level now, without a period
-    for w, said in (("7d", "$40.0M · 24h"), ("1h", "$40.0M · 24h"), ("24h", "$40.0M"), (None, "$40.0M")):
-        assert columns.level_text("volume_change", D("40000000"), w) == said
-    assert columns.level_text("oi_change", D("9000000"), "7d") == "$9.0M"
+        assert tb.cell(page, "AERO", "m-vo") == ("N/A", ""), tf
 
 
 # -- Volume × -------------------------------------------------------------------------------------------------------
@@ -242,15 +227,12 @@ def test_volume_x_ranks_and_filters_markets_at_each_period(tf):
 
 # -- the phone ------------------------------------------------------------------------------------------------------
 
-def test_columns_with_names_of_32_characters_each_named_whole_in_the_phones_chips():
-    """ON A PHONE THE THEME'S COLUMNS ARE CHIPS (M2): each title whole, its count; no tab bar that runs off the screen."""
+def test_lists_with_names_of_32_characters_each_named_whole():
     names = [f"Spot + · Perps − watch list no {i}"[:32] for i in range(4)]
     assert all(len(n) == 32 for n in names)
     page = columns.board(CAP, bases=BASES, extra=FACTS,
                          config=mine([{"metric": "price_change", "order": "highest", "name": n} for n in names]))
-    assert 'id="oitabs"' not in page
-    chips = page.split('<div class="csw" id="oichips">')[1].split("</div>")[0]
-    assert re.findall(r"<span>([^<]+)</span><b>(\d+)</b>", chips) == [(n, "5") for n in names]
+    assert tb.lists(page) == [(-1, "All", 5)] + [(i, n, 5) for i, n in enumerate(names)]
 
 
 # -- independent review, before presenting ----------------------------------------------------------------------------

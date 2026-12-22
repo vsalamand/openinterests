@@ -252,7 +252,7 @@ def test_the_page_script_draws_the_design_system_s_dot_spoken_new_and_the_risk_d
     assert "pg.innerHTML=served;steps();tabs();if(window.oiPfDraw)window.oiPfDraw();if(window.oiNewDraw)" in js
     css = ui.CSS
     for rule in ('nav.desk a[href="portfolio/"],nav.tabs a[href="portfolio/"]{position:relative}',
-                 'nav.desk a[href="portfolio/"] .odot{top:8px;right:-10px}',
-                 'nav.tabs a[href="portfolio/"] .odot{top:10px;right:calc(50% - 16px)}',
+                 'nav.desk a[href="portfolio/"] .odot{top:0;right:-9px}',
+                 'nav.tabs a[href="portfolio/"] .odot{top:12px;right:auto;left:calc(50% + 12px)}',
                  ".mdn.idot{display:inline-flex;align-items:center;gap:6px}.mdn.idot .odot{position:static}"):
         assert rule in css

@@ -1,5 +1,5 @@
 """MARKETS GOES ON AND STAYS PUT (Vincent's test, 2026-11-03): « pourquoi toutes les colonnes d'assets sont limitées à
-50, alors qu'il y en a 186 … charger la suite » — the next fifty when the list's end comes into view; and the minute's
+50, alors qu'il y en a 186 … charger la suite » — the next fifty asked at the list's end; and the minute's
 new figures drawn in place, never a reload that loses the scroll and the rows loaded."""
 from __future__ import annotations
 
@@ -29,8 +29,8 @@ class Big(Scene):
         return files["markets/index.html"]
 
 
-def _rows(p, col=0) -> int:
-    return p.locator(f'[data-col="{col}"] .row').count()
+def _rows(p) -> int:
+    return p.locator("#oitable tr[data-coin]").count()
 
 
 def test_the_minute_s_figures_are_drawn_in_place_the_scroll_and_rows_kept(tmp_path, browser):
@@ -39,16 +39,20 @@ def test_the_minute_s_figures_are_drawn_in_place_the_scroll_and_rows_kept(tmp_pa
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     #: THE PAGE'S CLOCK AT THE CAPTURE'S TIME: on today's date the scene's capture would be late and the page, on its own
-    #: clock (« D4 », 821ef29a), would empty the board — the scroll lost to the data delayed, not to the minute
+    #: clock (« D4 », 821ef29a), would empty the table — the scroll lost to the data delayed, not to the minute
     import datetime
     p.clock.install(time=datetime.datetime.fromtimestamp(CAP["t_ms"] / 1000, datetime.timezone.utc))
-    p.goto(url)
+    p.goto(url + "?col=0")
     p.evaluate("window.oiSamePage = 1")
-    p.locator('[data-col="0"] .rfoot').scroll_into_view_if_needed()
-    p.wait_for_function("() => document.querySelectorAll('[data-col=\"0\"] .row').length === 100")
+    assert _rows(p) == 50
+    p.click('[data-g="more"]')
+    assert _rows(p) == 100
+    p.click('[data-g="more"]')
+    assert _rows(p) == 120 and p.locator('[data-g="more"]').count() == 0
+    p.evaluate("window.scrollTo(0, 2500)")
     y = p.evaluate("window.scrollY")
     scene.capture = dict(BIG, ctx=dict(BIG["ctx"], C000=["1000", "3.75", "3.75", "0.00001", "5000000"]))
     scene.render()
     p.clock.run_for(62_000)
-    p.wait_for_function("() => document.querySelector('[data-coin=\"C000\"] [data-px]').textContent === '$3.7500'")
-    assert p.evaluate("window.oiSamePage") == 1 and _rows(p) == 100 and p.evaluate("window.scrollY") == y
+    p.wait_for_function("() => document.querySelector('[data-coin=\"C000\"]').textContent.includes('$3.7500')")
+    assert p.evaluate("window.oiSamePage") == 1 and _rows(p) == 120 and p.evaluate("window.scrollY") == y

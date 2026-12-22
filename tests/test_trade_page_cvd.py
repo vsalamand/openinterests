@@ -39,7 +39,7 @@ def test_the_pane_exists_only_with_a_binance_spot_pair():
 
 def test_the_pane_s_drawing_is_the_browser_s_on_binance_spot():
     js = chart.CVD_JS
-    assert "https://data-api.binance.vision/api/v3/klines" in js and "#9A9A96" in js and '(span ? "Binance spot + Coinbase" : "Binance spot") + " \\u00b7 "' in js
+    assert "https://data-api.binance.vision/api/v3/klines" in js and "#9299A3" in js and '(span ? "Binance spot + Coinbase" : "Binance spot") + " \\u00b7 "' in js
     assert "oiCvd(" in chart.SWITCH_JS and "lineStyle: 2" in js and "oiCvdDone(el, false)" in js     # the dashed zero, hidden on failure
     assert "Math.min(0, r.priceRange.minValue)" in js                          # the zero always in view
     assert chart.CVD_JS in chart.library()

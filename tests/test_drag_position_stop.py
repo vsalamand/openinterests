@@ -277,7 +277,7 @@ def test_accepted_the_stop_in_force_stays_drawn_and_named_until_hyperliquid_s_re
     #: NEVER DRAWN AS THE STOP IN FORCE (independent product review of aeddd388): its style and its axis label apart;
     #: the stop in force keeps its own
     assert [pending["style"], pending["color"]] != style and pending["label"] == "#0b0e13", (pending, style)
-    assert p.evaluate(IN_FORCE_STYLE) == style == [2, "#FB7185"]
+    assert p.evaluate(IN_FORCE_STYLE) == style == [2, "#F0616D"]
     assert p.evaluate(IN_FORCE) == 10 and "Stop loss" in p.evaluate(NAMES)
     ok, boxes = _apart(p)
     assert ok, boxes

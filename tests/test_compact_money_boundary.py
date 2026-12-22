@@ -63,7 +63,7 @@ def _chart_text() -> str:
     return "\n".join(v for v in vars(chart).values() if isinstance(v, str) and "function " in v)
 
 
-CHIPS = [(999_950, "$1M"), (999_949, "$999.9K"), (5_000_000, "$5M"), (1_500_000_000, "$1.5B"), (-999_950, "$−1M")]
+CHIPS = [(999_950, "$1M"), (999_949, "$999.9K"), (5_000_000, "$5M"), (1_500_000_000, "$1.5B"), (-999_950, "−$1M")]
 
 
 @pytest.mark.parametrize("x, want", CHIPS)
@@ -72,9 +72,9 @@ def test_a_typed_amount_on_a_chip_chooses_its_unit_after_rounding(x, want):
     assert mf.money(str(x)) == want
 
 
-def test_the_chip_scripts_choose_their_unit_after_rounding():
-    from openinterests.app import columns, markets_filters as mf
-    for script in (columns.SCRIPT, mf.SCRIPT):
+def test_the_filters_script_chooses_its_unit_after_rounding():
+    from openinterests.app import markets_filters as mf
+    for script in (mf.SCRIPT,):
         src = "function num(t){return t==null?null:+t;};" + (_fn(script, "trim") + ";" if "function trim(" in script else "") \
             + _fn(script, "money")
-        assert _node(src, "[money(999950), money(999949), money(-999950)]") == '["$1M","$999.9K","$−1M"]'
+        assert _node(src, "[money(999950), money(999949), money(-999950)]") == '["$1M","$999.9K","−$1M"]'

@@ -45,7 +45,6 @@ def _capture_alone(tmp_path, monkeypatch):
 def test_the_history_before_the_capture_and_the_capture_make_one_series_and_a_gap_stays_empty(tmp_path, monkeypatch):
     """Lot 5 (framing `90-home-watchlist/LOT5.md`): the history file's rows before the capture's first hour, never one of
     its hours again; the months without data no row, a break in every line (never zero, never a line across)."""
-    from openinterests.app import home_page
     start = ms("2026-12-01T00:00:00")
     for k in range(48):
         put(tmp_path, start + k * H + MIN, BTC=(k + 1, 1))
@@ -71,10 +70,6 @@ def test_the_history_before_the_capture_and_the_capture_make_one_series_and_a_ga
     hole = [k for k, x in enumerate(t) if last < x < start + 3 * H]
     assert [t[k] for k in hole] == list(range(last + 4 * H, start + 3 * H, 4 * H))       # its width kept, step by step
     assert all(got["usd"][f][k] is None for f in home_oi.FAMILIES for k in hole)
-    #: A PERIOD WHOSE START THE DATA REACH: 24H (the capture), 180D (the history from 10 Jun), All; 7D, 30D and 90D start
-    #: in the gap (never two days of capture stretched over them); 1Y before the history
-    on = home_page.enabled(got)
-    assert [p for p, x in on.items() if x] == ["24H", "180D", "All"]
 
 
 def test_an_hour_the_history_cannot_price_hip3_keeps_a_total_of_every_market_it_knows():

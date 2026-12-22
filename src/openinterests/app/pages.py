@@ -100,26 +100,26 @@ def _banner(record) -> str:
 #: with a chevron that open a page, big figures, chips that filter, the plan
 #: drawn on one axis. No paragraph at the first level, no underlined link.
 UI = """<style>
-.sub{padding:0 20px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#9A9A96;font-size:15px}
+.sub{padding:0 20px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--oi-sub);font-size:15px}
 .pill{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
- padding:3px 8px;border-radius:4px;background:#1B1B1F;color:#C8C8C4;white-space:nowrap}
-.pill.go{background:#13241A;color:#4ADE80}.pill.warn{background:#2A2214;color:#F0A93B}
-.pill.off{background:#1B1B1F;color:#9A9A96}
+ padding:3px 8px;border-radius:4px;background:var(--oi-chip);color:var(--oi-soft);white-space:nowrap}
+.pill.go{background:#13241A;color:var(--oi-up)}.pill.warn{background:#2A2214;color:var(--oi-amber)}
+.pill.off{background:var(--oi-chip);color:var(--oi-sub)}
 .kpis{display:flex;gap:28px;padding:18px 20px 6px}.kpis div{display:flex;flex-direction:column}
 .kpis b{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
-.kpis span{font-size:13px;color:#9A9A96}
-.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#9A9A96}
-.ok{color:#4ADE80;font-weight:600;margin-right:8px}
+.kpis span{font-size:13px;color:var(--oi-sub)}
+.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--oi-sub)}
+.ok{color:var(--oi-up);font-weight:600;margin-right:8px}
 details.fold{border-top:1px solid rgba(255,255,255,.09)}
 details.fold>summary{list-style:none;cursor:pointer;padding:18px 20px;display:flex;align-items:center;gap:10px}
 details.fold>summary::-webkit-details-marker{display:none}
 details.fold>summary .t{font-size:17px}
 details.fold>summary svg.chev{transition:transform .15s}
 details.fold[open]>summary svg.chev{transform:rotate(90deg)}
-.item .name small{font-size:14px;font-weight:400;color:#9A9A96;margin-left:6px}
+.item .name small{font-size:14px;font-weight:400;color:var(--oi-sub);margin-left:6px}
 .right .sec{display:block}
 .empty{padding:26px 20px 8px}.empty b{display:block;font-size:22px;font-weight:600}
-.empty span{display:block;margin-top:6px;color:#9A9A96;font-size:15px}
+.empty span{display:block;margin-top:6px;color:var(--oi-sub);font-size:15px}
 </style>"""
 
 
@@ -230,7 +230,7 @@ def _excluded_rows(record, *, hidden) -> str:
     rows = []
     for reason, count in record["counts"].items():
         coins = ", ".join(h(c) for c in sorted(by_reason.get(reason, [])))
-        rows.append(_fold(h(reason), f'<b class="n" style="color:#F2F2F0">{count}</b>',
+        rows.append(_fold(h(reason), f'<b class="n" style="color:var(--oi-text)">{count}</b>',
                           f'<p class="note">{coins}</p>', kind="excluded", hidden=hidden))
     return "".join(rows)
 
@@ -1199,6 +1199,7 @@ def common_pages(root, *, rendered_ms: int) -> dict:
     with account_files.common():
         cap = capture.latest(root, now_ms=rendered_ms)
         bases, extra = columns.bases(root, cap), _markets_facts(root)
+        extra = dict(extra or {}, curves=_curves(root, cap, bases))
         got = ui.pages([], capture=cap, now_ms=rendered_ms, held={}, bases=bases,
                        config=columns.default(), extra=extra, common=True)
         got[ui.HOME_FILE] = home(root, cap, bases, extra, now_ms=rendered_ms)
@@ -1207,24 +1208,44 @@ def common_pages(root, *, rendered_ms: int) -> dict:
     return dict(got, **{chart.LIBRARY_FILE: chart.library()})
 
 
+def _curves(root, cap, bases) -> dict:
+    """MARKETS' CURVES (`columns.curves`), from the captures on disk; not read, none: never a page unrendered."""
+    from openinterests.app import columns
+    try:
+        return columns.curves(root, cap, bases)
+    except Exception:                                   # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("markets' curves not read")
+        return {}
+
+
 def home(root, cap, bases, extra, *, now_ms: int) -> str:
-    """THE HOME (framing 90, lot 4, `app/home_page.py`), nobody's, from what the common pass holds: the open interest's
-    All period (`home_oi.window`, the capture's files) and Markets' facts at the minute, as Markets' own page ranks them
+    """THE HOME (framing 107, `app/home_page.py`), nobody's, from what the common pass holds: the open interest's last
+    hours (`home_oi.window`, the capture's files) and Markets' facts at the minute, as Markets' own page ranks them
     (`ui.pages`, `columns.board`) — the product's setting; the account's part put in place by the page. A capture late
-    or absent gives no figure: its cards « — », « Data delayed » beside Markets' period. Market Outlook and Trade
+    or absent gives no figure: their places blurred, « Data delayed » beside the period. Market Outlook and Trade
     Signals no longer on it (Vincent, 2026-12-09: « Oui, tout retirer »): their bricks still run, nothing here reads
     them."""
     from openinterests.app import columns, home_page
     from openinterests.market import home_oi
     late = columns.is_stale(cap, now_ms) or not cap
-    table = columns.facts(cap, bases, extra, now_ms=now_ms) if cap else {}
+    win, changes, oi_late, table, failed = {}, {}, False, {}, False
     try:
-        win = home_oi.window(root, "All")
-    except Exception:                                   # noqa: BLE001 — unread: an empty chart, never a page unrendered
+        table = columns.facts(cap, bases, extra, now_ms=now_ms) if cap else {}
+    except Exception:                                   # noqa: BLE001 — the lists say « Data delayed »
+        import logging
+        failed = True
+        logging.getLogger(__name__).exception("home facts not read")
+    try:
+        win = home_oi.window(root, "24H")
+        #: THE STRIP'S OWN AGE: its sums come from a file of their own, which can stop while the capture goes on
+        oi_late = bool(win) and columns.is_stale({"t_ms": win["t"][-1]}, now_ms)
+        changes = home_page.total_changes(cap, bases)
+    except Exception:                                   # noqa: BLE001 — unread: « N/A », never a page unrendered
         import logging
         logging.getLogger(__name__).exception("home open interest not read")
-        win = {}
-    return home_page.page(win, table, cats=columns.categories_read(cap), late=late, read=not late)
+    return home_page.page(win, table, cats=columns.categories_read(cap), late=late, read=bool(table) and not late, oi_late=oi_late,
+                          changes=changes, failed=failed)
 
 
 def outlook_doc(root) -> "dict | None":
@@ -1542,7 +1563,7 @@ function show(iv){{box.innerHTML='<div class="tradingview-widget-container__widg
 var s=document.createElement('script');s.src={json.dumps(WIDGET_JS)};s.async=true;
 s.text=JSON.stringify({{symbol:{symbol},interval:iv,timezone:"Europe/Paris",theme:"dark",
 style:"1",locale:"en",width:"100%",height:420,hide_side_toolbar:true,allow_symbol_change:false,
-backgroundColor:"#0A0A0B"}});box.appendChild(s);}}
+backgroundColor:"#0B0C0E"}});box.appendChild(s);}}
 document.querySelectorAll('[data-iv]').forEach(function(b){{b.addEventListener('click',function(){{
 document.querySelectorAll('[data-iv]').forEach(function(x){{x.classList.remove('on')}});
 b.classList.add('on');show(b.dataset.iv);}});}});show("D");}})();</script>

@@ -42,6 +42,10 @@ def test_an_idea_draws_its_entry_named_beside_its_stop_and_target(direction):
     #: a bound — inside it « Copy trade »'s limit fills at once —, never drawn as a limit resting
     assert e["role"] == "bound" and e["idea"] is True
     assert all(x.get("name") for x in got.values())
+    #: ITS NAME IN ITS LINE'S COLOUR: `oiHeldNames` compares the colours these lines carry, the entry's blue the rest's — a
+    #: palette changed on one side alone read « 20-candle high » blue as an entry (review of the shell lot, 2026-12-22)
+    names = chart.library()
+    assert all(f'line === "{x["color"]}"' in names for t, x in got.items() if t != "Idea entry")
 
 
 # -- 2. the order resting: its price drawn and named -----------------------------------------------------------------
@@ -138,10 +142,10 @@ def _payload(bars, held):
             "indicators": True}
 
 
-IDEA = [{"price": 0.10495, "title": "Level", "color": "#8B8B93", "idea": True, "name": "20-candle high"},
+IDEA = [{"price": 0.10495, "title": "Level", "color": "#9299A3", "idea": True, "name": "20-candle high"},
         {"price": 0.11011, "title": "Idea entry", "color": "#58a6ff", "idea": True, "role": "bound", "name": "Idea max buy"},
-        {"price": 0.10266, "title": "Idea stop", "color": "#FB7185", "idea": True, "name": "Idea stop"},
-        {"price": 0.12501, "title": "Idea target", "color": "#4ADE80", "idea": True, "name": "Idea target"}]
+        {"price": 0.10266, "title": "Idea stop", "color": "#F0616D", "idea": True, "name": "Idea stop"},
+        {"price": 0.12501, "title": "Idea target", "color": "#3DD68C", "idea": True, "name": "Idea target"}]
 
 
 # -- 6. the EMAs' colours (Vincent, 2026-12-01, on the validation page: « couleurs des EMA: 20 rouge, 50 bleu foncé, 200

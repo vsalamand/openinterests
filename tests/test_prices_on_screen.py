@@ -54,8 +54,8 @@ def test_the_proposed_prices_are_written_as_the_panel_writes_them(tmp_path, sdk_
 def test_a_position_s_lines_are_named_entry_stop_loss_target(tmp_path, sdk_types):
     from openinterests.app import asset_page
     state = {"held": {"lines": [{"price": 10.2, "title": "Entry", "color": "#58a6ff", "name": "Filled"},
-                                {"price": 10.0, "title": "Stop", "color": "#FB7185"},
-                                {"price": 12.0, "title": "Target", "color": "#4ADE80"}]}}
+                                {"price": 10.0, "title": "Stop", "color": "#F0616D"},
+                                {"price": 12.0, "title": "Target", "color": "#3DD68C"}]}}
     p = asset_page.chart_payload("AVAX", state, [], now_ms=1_793_000_000_000, net="test")
     assert [(l["title"], l.get("name")) for l in p["held"]] == [("Entry", "Entry"), ("Stop", "Stop loss"),
                                                                 ("Target", "Target")]

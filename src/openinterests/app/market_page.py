@@ -55,14 +55,14 @@ CSS = """
 .chartcard{margin:12px 16px 0;padding:10px 0 4px;border-radius:12px;background:var(--oi-panel);border:1px solid var(--oi-chip);overflow:hidden}
 .chartcard .tfbar{padding:0 10px 10px}.chartcard .chartbox{margin-top:0}
 .tfbar button{min-width:48px;min-height:36px;border-radius:8px;border:1px solid var(--oi-line2);background:transparent;
- color:var(--oi-soft);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif}
+ color:var(--oi-soft);font:500 var(--oi-fs-sm) var(--oi-font)}
 .tfbar button.on{background:var(--oi-text);color:var(--oi-bg);border-color:var(--oi-text)}.tfbar button.off{opacity:.4}
 .dock .decide{margin:0;padding:0;border:0;background:none}
 .dock .decide h3{margin:0 0 4px;font-size:var(--oi-fs-md);font-weight:600;text-align:center}
 .dock .decide p{margin:0 0 8px;font-size:var(--oi-fs-sm);color:var(--oi-sub);text-align:center}
 .dock .decide .ok{color:var(--oi-up)}
 .dock .decide .row2{display:flex;gap:8px}
-.dock .decide button{flex:1;min-height:48px;border-radius:12px;font:600 var(--oi-fs-lg) 'IBM Plex Sans',system-ui,sans-serif}
+.dock .decide button{flex:1;min-height:48px;border-radius:12px;font:600 var(--oi-fs-lg) var(--oi-font)}
 .dock .decide .go{background:var(--oi-up);border:1px solid var(--oi-up);color:#06210F}
 .dock .decide .no{background:transparent;border:1px solid var(--oi-line2);color:var(--oi-text)}
 .dock .decide .cl{background:transparent;border:1px solid var(--oi-line2);color:var(--oi-down);font-weight:500}
@@ -85,7 +85,7 @@ POSITION_CSS = """
 .held .ph{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .held .tag{font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-up);background:#12301D;border-radius:6px;padding:3px 8px}
 .held .tag.short{color:var(--oi-down);background:#2A1418}
-.held .ph b{font-size:var(--oi-fs-xxl);font-weight:600;color:var(--oi-up);font-variant-numeric:tabular-nums}
+.held .ph b{font-size:var(--oi-fs-xl);font-weight:600;color:var(--oi-up);font-variant-numeric:tabular-nums}
 .held.loss .ph b{color:var(--oi-down)}
 .held .hrs{margin-top:12px;border-top:1px solid #26262B}
 .held .hr{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #1C1C20;font-size:var(--oi-fs-md)}
@@ -125,12 +125,12 @@ details.fold summary .chev{transform:rotate(90deg);transition:transform .15s}det
 .bact .decide h3{margin:0 0 6px;font-size:var(--oi-fs-md);font-weight:600}.bact .decide p{margin:0 0 8px;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
 .bact .decide .why{margin:0 0 8px;padding:0;border:0;background:none;color:var(--oi-amber);font-size:var(--oi-fs-sm)}
 .bact .decide .ok{color:var(--oi-up)}.bact .decide .row2{display:flex;gap:8px}
-.bact .decide button{flex:1;min-height:48px;border-radius:12px;font:600 var(--oi-fs-lg) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.bact .decide button{flex:1;min-height:48px;border-radius:12px;font:600 var(--oi-fs-lg) var(--oi-font);cursor:pointer}
 .bact .decide .go{background:var(--oi-up);border:1px solid var(--oi-up);color:#06210F}
 .bact .decide .no{background:transparent;border:1px solid var(--oi-line2);color:var(--oi-text)}
 .bact .decide .cl{background:transparent;border:1px solid #3A2228;color:var(--oi-down);font-weight:500}
 .bact .decide .row3{display:flex;gap:8px;margin-bottom:8px}.bact .decide .mv{min-height:44px;font-size:var(--oi-fs-md);font-weight:500;background:transparent;border:1px solid var(--oi-line2);color:var(--oi-text)}
-.bact .decide .mvin{display:flex;gap:8px;margin-bottom:8px}.bact .decide .mvin input{flex:1;min-width:0;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--oi-line2);background:#0B0B0D;color:var(--oi-text);font:500 var(--oi-fs-lg) 'IBM Plex Sans',system-ui,sans-serif}
+.bact .decide .mvin{display:flex;gap:8px;margin-bottom:8px}.bact .decide .mvin input{flex:1;min-width:0;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--oi-line2);background:#0B0B0D;color:var(--oi-text);font:500 var(--oi-fs-lg) var(--oi-font)}
 .bact .decide .mvs{margin:0 0 10px}.bact .decide .mvs .hr{border:0;padding:5px 0}.bact .decide .mvs b.amb{color:var(--oi-amber)}
 .bact .decide button:disabled{opacity:.35;cursor:default}.bact .decide button.doing:disabled{opacity:1}
 .bact .decide.busy{pointer-events:none}
@@ -183,7 +183,7 @@ MOCK_CSS = '''
 .tc{margin:14px 16px 0;border:1px solid #26262B;border-radius:16px;background:#121214;padding:16px 16px 14px}
 .tc .rk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;margin-top:14px;gap:8px}
 .tc .rk i{display:block;font-style:normal;font-size:var(--oi-fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--oi-sub)}
-.tc .rk b{display:block;font-size:var(--oi-fs-xxl);font-weight:600;line-height:1.1;margin-top:3px;font-variant-numeric:tabular-nums}
+.tc .rk b{display:block;font-size:var(--oi-fs-xl);font-weight:600;line-height:1.1;margin-top:3px;font-variant-numeric:tabular-nums}
 .tc .rk span{display:block;font-size:var(--oi-fs-sm);color:var(--oi-sub);margin-top:3px;font-variant-numeric:tabular-nums}
 .tc .rk .m{text-align:center}
 .tc .rk .e{text-align:right}
@@ -196,7 +196,7 @@ MOCK_CSS = '''
 .tc .bases{font-size:var(--oi-fs-sm);color:var(--oi-sub);margin-top:10px;line-height:1.4}
 .tc .tag{display:inline-block;font-size:var(--oi-fs-sm);font-weight:600;padding:3px 8px;border-radius:6px;background:#13241A;color:var(--oi-up)}
 .tc .big{display:flex;justify-content:space-between;align-items:flex-end;margin-top:12px;gap:12px}
-.tc .big b{display:block;font-size:var(--oi-fs-xxl);font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.1}
+.tc .big b{display:block;font-size:var(--oi-fs-xl);font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.1}
 .tc .big span{display:block;font-size:var(--oi-fs-sm);color:var(--oi-sub);margin-top:4px}
 .tc .big .r{text-align:right}
 .tc .lv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px dashed #2E2E34;margin-top:14px;padding-top:12px;gap:8px}
@@ -1026,8 +1026,8 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
                      cvd=_cvd_param(top))
         p = dict(p, net=net, keys=chart.key_levels(f, float(n["basis"])),
                  held=[dict({"price": float(n["basis"]), "title": "Entry", "color": "#58a6ff"}, **entry_role(f)),
-                                   {"price": float(n["stop"]), "title": "Stop", "color": "#FB7185"},
-                                   {"price": float(f["target"]["price"]), "title": "Target", "color": "#4ADE80"}])
+                                   {"price": float(n["stop"]), "title": "Stop", "color": "#F0616D"},
+                                   {"price": float(f["target"]["price"]), "title": "Target", "color": "#3DD68C"}])
         if f.get("wait") or f.get("limit_order"):
             #: A PREPARED ENTRY'S PLAN DRAWN AT ITS OWN PRICE (independent review of 29cfa67c): its box where its line is
             p = dict(p, entry=float(n["basis"]))
@@ -1081,7 +1081,7 @@ def entry_role(f) -> dict:
 
 #: THE LIQUIDATION'S LINE, the app's amber (`ui.CSS` `--oi-amber`): apart from the stop's red, the Target's green and the
 #: entry's blue
-LIQ_COLOUR = "#F0A93B"
+LIQ_COLOUR = "#E9B44C"
 
 
 def held_lines(pos, orders, f, liq=None) -> list:
@@ -1098,9 +1098,9 @@ def held_lines(pos, orders, f, liq=None) -> list:
         out.append(dict({"price": float(f["partial"]["px"]), "title": "Limit", "color": "#58a6ff", "role": "placed",
                          "name": "Limit"}, **({"axis": False} if same else {})))
     if stops:
-        out.append({"price": float(stops[-1]["trigger"]), "title": "Stop", "color": "#FB7185"})
+        out.append({"price": float(stops[-1]["trigger"]), "title": "Stop", "color": "#F0616D"})
     if sale:
-        out.append({"price": float(f["target"]["price"]), "title": "Target", "color": "#4ADE80"})
+        out.append({"price": float(f["target"]["price"]), "title": "Target", "color": "#3DD68C"})
     #: ITS LIQUIDATION ON THE CHART (Vincent, 2026-11-25 15:46, an open BTC short on Mainnet: « le niveau de liquidation
     #: n'est pas affiché sur le chart ? »): Hyperliquid's `liquidationPx` as the position is read — a reduce or a leverage
     #: change moves it at the next read —, dashed as the planned prices, named; none when Hyperliquid states none. Not an

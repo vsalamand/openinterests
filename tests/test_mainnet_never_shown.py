@@ -17,6 +17,7 @@ from openinterests.execution import network
 from openinterests.execution import testnet as tn
 from openinterests.notify import momentum_texts as tg
 from openinterests.notify import recommendations as rt
+from tests import markets_table
 from tests.momentum_v3_example import v3_fiche
 from tests.test_ideas_use_plan import _idea
 from tests.test_momentum_telegram import closed
@@ -47,7 +48,8 @@ def test_an_idea_s_card_and_the_lists_of_ideas_never_show_mainnet():
     assert "<span>Price</span>" in card and '<div class="ig">Trigger</div>' in card and "<span>Funding</span>" in card
     listed = idea_list.section([dict(idea, coin="SOL")], {}, strategies=[], states={}, now_ms=0)
     spec = {"metric": "price_change", "window": "24h", "order": "highest"}
-    column = columns.column({"AVAX": dict(F, type="Crypto", price_change={"24h": D("2")})}, spec, states={}, hrefs={})
+    from tests.test_markets_views import BASES, CAP, FACTS
+    column = columns.board(CAP, bases=BASES, extra=FACTS, config=markets_table.alone(spec)).split('<script id="oidata"')[0]
     for html in (card, listed, column):
         assert "Mainnet" not in html, html
 

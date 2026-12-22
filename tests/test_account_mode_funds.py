@@ -189,8 +189,8 @@ def test_risk_s_free_margin_is_the_book_s_its_mode_s(tmp_path, doc, free):
         _book(tmp_path, doc)
         got = profile_page.free_margin(tmp_path, now_ms=NOW)
         assert got == D(free)
-    card = profile_page.risk_cards(alloc=None, dd=None, risk=None, account=None, free=got)
-    assert f'Available to trade</span><span class="pv">{profile_page.cents(got)}' in card
+    card = profile_page.sizing_rows(alloc=D(100), dd=None, risk=None, account=None, free=got)
+    assert f'Available to trade <b>{profile_page.cents(got)}</b>' in card
     rows = pf.balances(_book(tmp_path, doc), _spot(doc))
     assert f"{pf._usd(got)} available to trade" in pf.balances_row(rows)
     assert "Free on" not in card and "free to trade" not in pf.balances_row(rows)

@@ -116,9 +116,9 @@ def test_on_a_desktop_the_column_shows_beside_the_chart_and_the_page_opens_on_po
     assert got["column"] and got["tiles"] == 6 and got["tab"] == "Positions" and not got["mdTab"], got
     assert got["sw"] == 1440 and not errors, (got, errors)
     #: THE NINE TILES WHOLE IN THE FIRST SCREEN, NO PILL CUT (mock-up v7b `1440-arrivee`, its 280 px column), judged in
-    #: one face on every machine: offline, the page's IBM Plex Sans (Google Fonts) falls back to the machine's sans, and
+    #: one face on every machine: offline, the page's Inter (Google Fonts) falls back to the machine's sans, and
     #: the CI runner's DejaVu Sans is wider than the Mac's (Cause: full proof 48001908763 cut « Shorts pay · 8.8% APR »)
-    why = p.evaluate("""async () => {var f=new FontFace('IBM Plex Sans','local("Arial"), local("Liberation Sans")');
+    why = p.evaluate("""async () => {var f=new FontFace('Inter','local("Arial"), local("Liberation Sans")');
       document.fonts.add(f);try{await f.load();}catch(e){return String(e);}await document.fonts.ready;return null;}""")
     assert why is None, f"neither Arial nor Liberation Sans (fonts-liberation on Linux) could be loaded: {why}"
     whole = p.evaluate("""() => {var t=[...document.querySelectorAll('#oimd .mdc')],l=t[t.length-1].getBoundingClientRect();

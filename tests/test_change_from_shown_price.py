@@ -13,6 +13,7 @@ import pytest
 from openinterests.app import columns, ui
 from openinterests.ideas import trade_ideas
 from openinterests.market import capture, markets_facts as mf, metrics
+from tests import markets_table as tb
 
 H = 3_600_000
 #: 2026-12-21 22:17 UTC, a capture; the hourly pass valued the markets at 21:40, on candles closed at 21:00
@@ -57,7 +58,7 @@ def test_an_earlier_price_not_read_is_no_change_never_the_hourly_figure():
     got = table(cap({INTC: "101.05"}, {}), {})[INTC]
     assert got["price_change"] == dict.fromkeys(("1h", "4h", "24h", "7d"))
     row = ui.search_rows(cap({INTC: "101.05"}, {}), bases={}, extra=EXTRA, now_ms=T + 60_000)["rows"][0]
-    assert row["d"] == "—"
+    assert row["d"] is None
 
 
 def test_a_late_capture_gives_no_change():
@@ -67,11 +68,10 @@ def test_a_late_capture_gives_no_change():
 
 def test_losers_and_gainers_rank_the_change_shown():
     spec = {"metric": "price_change", "window": "24h", "where": [{"metric": "price_change", "op": "below", "v": ["0"]}]}
-    page = columns.board(CAP, bases=BASES, extra=EXTRA, now_ms=T + 60_000,
-                         config=dict(columns.default(), view="movers", scope={"tf": "24h", "types": [], "where": []}))
-    gainers = page.split('data-col="0"')[1].split('data-col="1"')[0]
-    losers = page.split('data-col="1"')[1].split('data-col="2"')[0]
-    assert "INTC" in gainers and "INTC" not in losers and "ONDO" in losers
+    got = {}
+    for name, one in (("gainers", columns.PROPOSED["movers"][0]), ("losers", columns.PROPOSED["movers"][1])):
+        got[name] = tb.coins(columns.board(CAP, bases=BASES, extra=EXTRA, now_ms=T + 60_000, config=tb.alone(one)))
+    assert INTC in got["gainers"] and INTC not in got["losers"] and ONDO in got["losers"]
     assert columns.value(table()[ONDO], spec["metric"], spec["window"]) == D(-19)
 
 

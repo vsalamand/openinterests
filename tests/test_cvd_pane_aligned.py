@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from openinterests.market import chart
 
-UP, DOWN, FLAT = "#4ADE80", "#FB7185", "#9A9A96"         # the candles' palette; the pane's neutral line
+UP, DOWN, FLAT = "#3DD68C", "#F0616D", "#9299A3"         # the candles' palette; the pane's neutral line
 
 
 def test_the_pane_scrolls_and_scales_and_links_both_ways():

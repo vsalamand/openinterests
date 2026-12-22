@@ -576,8 +576,8 @@ function oiNamed(el, c, s, t, tfs) {
 var OI_ROLE_STYLE = {plan: [2, 1], bound: [4, 1], limit: [2, 1], placed: [2, 1]};
 //: A PRICE PROPOSED BY A DRAG, ITS HANDLE AND ITS LINE IN ITS ROLE'S COLOUR (framing 84; a resting order's lines,
 //: Vincent, 2026-12-01): the stop red, the entry blue, the Target green — fainter once pending
-var OI_PROPOSED_COLOUR = {Stop: "#FB7185", Entry: "#58a6ff", Target: "#4ADE80"};
-var OI_PROPOSED_FAINT = {Stop: "rgba(251,113,133,.5)", Entry: "rgba(88,166,255,.5)", Target: "rgba(74,222,128,.5)"};
+var OI_PROPOSED_COLOUR = {Stop: "#F0616D", Entry: "#58a6ff", Target: "#3DD68C"};
+var OI_PROPOSED_FAINT = {Stop: "rgba(240,97,109,.5)", Entry: "rgba(88,166,255,.5)", Target: "rgba(61,214,140,.5)"};
 //: THE REAL FILLS, a mark at the candle of their moment and at their price (the four journeys' review, 2026-10-29)
 function oiFillMarks(fills, bars, tfs) {
   //: ONLY ON ITS OWN CANDLE (Vincent's review, 2026-10-29: a fill at 04:02 was marked on the 00:00 candle — antedated):
@@ -620,9 +620,9 @@ function oiHeldNames(el, c, s, xs) {
     //: read the entry's blue; pushed apart by levels close together, a name kept no tie to its line): red, green, amber,
     //: grey as their lines, the entries' blue
     var key = x.key === "Proposed" ? x.role : x.key, line = String(x.color || "").toUpperCase();
-    var col = key === "Stop" || line === "#FB7185" ? "#ff7b72"
-            : key === "Target" || line === "#4ADE80" ? "#56d4b0" : key === "Liquidation" || line === "#F0A93B" ? "#F0A93B"
-            : line === "#8B8B93" ? "#C9C9C4" : "#9ecbff";
+    var col = key === "Stop" || line === "#F0616D" ? "#ff7b72"
+            : key === "Target" || line === "#3DD68C" ? "#56d4b0" : key === "Liquidation" || line === "#E9B44C" ? "#E9B44C"
+            : line === "#9299A3" ? "#C9C9C4" : "#9ecbff";
     n.style.cssText = OI_NAME_CSS + "color:" + col;
     el.appendChild(n); return n; });
   //: TWO NAMES AT ONE PRICE NEVER LAID OVER EACH OTHER (the four journeys' review, 2026-10-29): « Filled » and the
@@ -676,7 +676,7 @@ function oiLegend(el, c, s, p) {
       priceLineVisible: false});
     c.priceScale("vol").applyOptions({scaleMargins: {top: .87, bottom: 0}, visible: false});
     v.setData(vols.map(function (k) { return {time: k.time, value: k.volume,
-      color: k.close >= k.open ? "rgba(74,222,128,.45)" : "rgba(251,113,133,.45)"}; }));
+      color: k.close >= k.open ? "rgba(61,214,140,.45)" : "rgba(240,97,109,.45)"}; }));
   }
   var box = el.querySelector(".ohlc");
   if (!box) { box = document.createElement("div"); box.className = "ohlc"; el.appendChild(box); }
@@ -748,7 +748,7 @@ function oiLegend(el, c, s, p) {
     hover = q && q.time !== undefined && index[q.time] !== undefined ? index[q.time] : null; show(); });
   c.oiLegend = show;
   //: THE LEGEND MEASURED AGAIN WHEN THE PAGE'S FONTS ARRIVE (the code review of f7b81693: on every first visit the top
-  //: kept for the legend, `oiReserve`, and the names under it stayed as the fallback font drew them; IBM Plex loads with
+  //: kept for the legend, `oiReserve`, and the names under it stayed as the fallback font drew them; Inter loads with
   //: `display=swap`): that top read again, the legend and the names laid again — no name's width is read. ON EVERY
   //: CHART WITH A LEGEND, names or none (the code review of dfe358b1: an asset page without a position or an idea never
   //: had it). Let go when the page draws the chart again (`c.oiFontsOff`), or at the next font for a chart it no
@@ -793,8 +793,8 @@ function oiDrawChart(el, p, o) {
     crosshair: web ? {mode: 0, vertLine: {color: "#55555A", style: 2, labelBackgroundColor: "#26262B"},
                                 horzLine: {color: "#55555A", style: 2, labelBackgroundColor: "#26262B"}}
                    : {mode: small ? 2 : 0}});
-  var s = c.addSeries(L.CandlestickSeries, {upColor: "#4ADE80", downColor: "#FB7185", borderVisible: false,
-    wickUpColor: "#4ADE80", wickDownColor: "#FB7185", priceLineVisible: web && !p.to, lastValueVisible: web && !p.to,
+  var s = c.addSeries(L.CandlestickSeries, {upColor: "#3DD68C", downColor: "#F0616D", borderVisible: false,
+    wickUpColor: "#3DD68C", wickDownColor: "#F0616D", priceLineVisible: web && !p.to, lastValueVisible: web && !p.to,
     priceLineColor: "%(price_line_colour)s", priceLineStyle: %(price_line_style)d,
     //: THE STOP AND THE TARGET ALWAYS IN THE FRAME, on either side (grouped validation, 2026-10-15: a short's Target,
     //: under its candles, fell out of HOOD's picture — the frame assumed a long's Target above, its stop under)
@@ -861,9 +861,9 @@ function oiDrawChart(el, p, o) {
     var known = function (x) { return typeof x === "number" && isFinite(x) && x > 0; };
     //: A PREPARED ENTRY'S PRICE APPLIED ON ITS PAGE (M3, lot P4): `oiPlanEntry`, kept across a timeframe switch
     var e0 = window.oiPlanEntryAt != null ? window.oiPlanEntryAt : p.entry;
-    c.oiBoxes = [null, known(p.stop) && known(e0) ? new Box(p.stop, e0, "rgba(251,113,133,.2)") : null];
+    c.oiBoxes = [null, known(p.stop) && known(e0) ? new Box(p.stop, e0, "rgba(240,97,109,.2)") : null];
     //: A TARGET KNOWN AT THE FILL ONLY (B, « 2R from the fill »; user review of 747ab456): no reward box before it
-    if (!p.target_rule && known(p.target) && known(e0)) c.oiBoxes[0] = new Box(e0, p.target, "rgba(74,222,128,.16)");
+    if (!p.target_rule && known(p.target) && known(e0)) c.oiBoxes[0] = new Box(e0, p.target, "rgba(61,214,140,.16)");
     c.oiBoxes.forEach(function (b) { if (b) s.attachPrimitive(b); });
   }
   c.oiP = p;
@@ -876,8 +876,8 @@ function oiDrawChart(el, p, o) {
     s.createPriceLine({price: price, color: color, lineWidth: w, lineStyle: style, lineVisible: !!drawn,
       axisLabelVisible: axis, title: small || web ? "" : title}); }
   if (!web && p.entry !== null) {
-    line(p.target, "#4ADE80", "Target", 0, 2, false); line(p.entry, "#58a6ff", p.entry_label, 0, 2, false);
-    line(p.stop, "#FB7185", "Stop", 0, 2, false);
+    line(p.target, "#3DD68C", "Target", 0, 2, false); line(p.entry, "#58a6ff", p.entry_label, 0, 2, false);
+    line(p.stop, "#F0616D", "Stop", 0, 2, false);
     //: THE WORST ENTRY, NAMED BY ITS SIDE (Vincent, 2026-10-15): « Entry ≤ » on a long, « Entry ≥ » on a short
     if (p.limit !== null && !small) {
       //: A LIMIT ORDER, SOLID AND NAMED (the four journeys' review, 2026-10-29); an immediate entry's worst price a bound
@@ -1093,7 +1093,7 @@ function oiTicks(c, xs) {
     .replace("%(price_line_colour)s", PRICE_LINE_COLOUR).replace("%(price_line_style)d", str(PRICE_LINE_STYLE)) \
     .replace("%(fit_pct)d", str(FIT_PCT))
 #: THE BLOCKS' SURFACE, the web chart's background (`market.CSS` `.chartcard`)
-SURFACE = "#111113"
+SURFACE = "#15171B"
 
 
 
@@ -1136,7 +1136,7 @@ function oiCvdSpan(rows, now, cb, tfs) {
 //: where the CVD is known — Binance spot's cumulative sum, or Binance spot + Coinbase over `oiCvdSpan`'s run —, a
 //: whitespace bar where it is not (a candle a venue lacks, the forming one), never interpolated nor collapsed; each
 //: segment coloured by its direction, green rising, red falling, neutral when flat or after a whitespace bar
-var OI_CVD_UP = "#4ADE80", OI_CVD_DOWN = "#FB7185", OI_CVD_FLAT = "#9A9A96";
+var OI_CVD_UP = "#3DD68C", OI_CVD_DOWN = "#F0616D", OI_CVD_FLAT = "#9299A3";
 //: THE AGGREGATE ONLY OVER THE WHOLE LOADED RANGE (Vincent, 2026-10-16: Coinbase collected since 2026-10-14 17:00 UTC,
 //: the 4H pane of ~40 days drew its last two days only and looked cut): Binance spot + Coinbase when their common run
 //: holds every closed bar of the chart Binance spot holds; else Binance spot alone over every one of them — never two
@@ -1259,8 +1259,8 @@ function oiTfLabel(w) { return {"1D": "D", "1W": "W"}[w] || String(w).toLowerCas
 //: FRAMING 106, LOT 2 (the chart type menu of the mock-ups, TradingView's): Bars, Candles, Hollow candles, Volume candles,
 //: Line, Area, Heikin Ashi. TPO and Session volume profile are indicators (under « Indicators », as TradingView's), no
 //: longer types: a type kept as one of them reads Candles (`oiStoreOld`), its indicator still on
-var OI_CT = ["bars", "candles", "hollow", "vcandles", "line", "area", "heikin"], OI_UP = "#4ADE80", OI_DN = "#FB7185",
-    OI_NONE = "rgba(0,0,0,0)", OI_UP_DIM = "rgba(74,222,128,.32)", OI_DN_DIM = "rgba(251,113,133,.32)";
+var OI_CT = ["bars", "candles", "hollow", "vcandles", "line", "area", "heikin"], OI_UP = "#3DD68C", OI_DN = "#F0616D",
+    OI_NONE = "rgba(0,0,0,0)", OI_UP_DIM = "rgba(61,214,140,.32)", OI_DN_DIM = "rgba(240,97,109,.32)";
 function oiVcPaint(c, g) {
   var s = c.oiSeries, d = s.data(), ts = c.timeScale(), r = ts.getVisibleLogicalRange(), vb = {};
   if (!d.length || !r || !c.oiVol) return;
@@ -1612,7 +1612,7 @@ function oiTimeframes(el, bar, p) {
                     .filter(function (q) { return q.time >= from; });
         if (!got.length) return;
         var dd = c.oiSeries.data(), last = dd[dd.length - 1];
-        function vol(q) { return {time: q.time, value: q.v, color: q.close >= q.open ? "rgba(74,222,128,.45)" : "rgba(251,113,133,.45)"}; }
+        function vol(q) { return {time: q.time, value: q.v, color: q.close >= q.open ? "rgba(61,214,140,.45)" : "rgba(240,97,109,.45)"}; }
         if (got[0].time < last.time) {
           //: A CANDLE BEFORE THE LAST REWRITTEN: the series set again with it, the zoom kept
           var ts = c.timeScale(), zoom = ts.getVisibleLogicalRange(), by = {};

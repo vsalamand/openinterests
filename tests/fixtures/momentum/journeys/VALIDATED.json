@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "e418e6b6011c985ec2358080a2cfebbc3d146dabc5e80ab431bc44192e7c65f4",
-  "journeys-wait-page-b": "d1a9f8bf5fccaea1dc13a55bfffb205b2296756b15a08226e1a292376aecfbd5",
-  "journeys-wait-page-c": "3ac09b79f48a4088d37e7ddbad2de9ec80fcd2cbfb58ec74f25d1a8e5f45bc0b"
+  "journeys-positions-orders": "f026d82fa4cf0762e92af47a89428710b5eea3708993826e52a8583fd9b080f8",
+  "journeys-wait-page-b": "9c979e67a42c4a1b4a81bbb98c890e97e6cb4ef3085a9002fb3024041cf62040",
+  "journeys-wait-page-c": "4f1713bb02e182dbefa20b98ac48c3827f90018dc00ed5920815442765fe99fb"
  },
  "validated": {
   "by": "Vincent",
@@ -353,5 +353,18 @@
   "from": "story 7.4 (framing 95-spotting-notifications, reviews e39426f9, screens menu-account-1280-menu and menu-account-400-menu): Notifications row in the account menu",
   "head": "62c7b3e4adb00fd1c06fce4bd6d05ab8b53055d4",
   "status": "validated by Vincent, 2026-12-21"
+ },
+ "redesign-107-pages": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« ok pour les trois points. » (bar, Home, Markets, the whole app's colours) and « oiu j'accepte tout » (Portfolio, Risk, Set my risk, Trade journal)",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "from": "framing 107-app-pages, mock-ups 60e7c847 and a25f46e2 of openinterests-reviews: top bar, Markets, Home, Risk, Set my risk, Trade journal; the other pages move by the bar and the colours only",
+  "head": "4ffe055d6",
+  "status": "validated by Vincent, 2026-12-22"
  }
 }

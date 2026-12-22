@@ -71,14 +71,15 @@ def test_mainnet_s_mark_keeps_mainnet_s_change():
 # -- 2. the asset page's Markets column, on the capture's network ---------------------------------------------------
 
 def test_markets_names_no_network_in_its_foot_on_either(monkeypatch):
-    """The same rows on Markets, the same foot; Mainnet never shown (Vincent, 2026-11-22)."""
+    """The same rows on Markets on either; Mainnet never shown (Vincent, 2026-11-22)."""
     from openinterests.execution import network
-    f = {"type": "Crypto", "mark": D(1), "price_change": {"24h": D("2")}, "volume": D(5), "oi": D(1), "funding": None}
+    from tests import markets_table as tb
+    from tests.test_markets_columns import BASES, CAP, FACTS
     spec = {"metric": "price_change", "window": "24h", "order": "highest"}
     for net in (network.TESTNET, network.MAINNET):
         monkeypatch.setenv(network.ENV, net)
-        html = columns.column({"AVAX": f}, spec, states={}, hrefs={})
-        assert "Mainnet" not in html, net
+        page = columns.board(CAP, bases=BASES, extra=FACTS, config=tb.alone(spec))
+        assert tb.coins(page) and "Mainnet" not in tb.drawn(page), net
 
 
 # -- 6. the open interest's change on a fixed window --------------------------------------------------------------

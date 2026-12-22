@@ -104,7 +104,6 @@ def test_an_order_placed_elsewhere_says_not_managed_alone():
 
 def test_markets_and_ideas_tags_draw_nothing_for_an_order_resting():
     assert columns.tag(WORD) == "" and columns.tag("Long") == '<span class="pill side">Long</span>'
-    assert 'if(st==="On the book")st="";' in columns.SCRIPT
     assert 'if(!w||w==="On the book")return "";' in ideas_page.JS
 
 

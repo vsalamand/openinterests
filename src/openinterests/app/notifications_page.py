@@ -19,17 +19,17 @@ HREF = "/profile/notifications"
 
 CSS = """<style>
 .ntime{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
-.ntime .nt{flex:1;text-align:left;border:0;background:none;color:#F2F2F0;padding:6px 0;font-size:var(--oi-fs-lg);font-weight:600;
+.ntime .nt{flex:1;text-align:left;border:0;background:none;color:var(--oi-text);padding:6px 0;font-size:var(--oi-fs-lg);font-weight:600;
  font-family:inherit;font-variant-numeric:tabular-nums;cursor:pointer}
-.ntime .nx{width:36px;height:36px;border-radius:10px;border:1px solid #2A2A2F;background:#141416;color:#9A9A96;font-size:var(--oi-fs-lg);
+.ntime .nx{width:36px;height:36px;border-radius:10px;border:1px solid var(--oi-line2);background:var(--oi-raise);color:var(--oi-sub);font-size:var(--oi-fs-lg);
  cursor:pointer}
 .ndays{display:flex;gap:6px;margin:6px 0 2px}.ndays button{flex:1;min-height:36px;border-radius:10px;padding:0;cursor:pointer;
- border:1px dashed #3A3A40;background:transparent;color:#9A9A96;font:500 var(--oi-fs-sm) inherit;font-family:inherit}
-.ndays button[aria-pressed=true]{border:1px solid #4A4A52;background:#26262B;color:#F2F2F0}
-.nsum{padding:12px 0 14px;font-size:var(--oi-fs-md);color:#9A9A96;font-variant-numeric:tabular-nums}.nadd{margin:12px 0 4px}
-.nsave{margin-top:22px}.nsave button{width:100%;min-height:48px;border-radius:12px;border:0;background:#F2F2F0;color:#0B0B0D;
- font-size:var(--oi-fs-md);font-weight:600;font-family:inherit;cursor:pointer}.nsave button[disabled]{background:#1A1A1D;color:#7A7A76}
-.nsave .neg{min-height:20px;margin-top:8px;font-size:var(--oi-fs-sm);color:#F87171}
+ border:1px dashed var(--oi-field);background:transparent;color:var(--oi-sub);font:500 var(--oi-fs-sm) inherit;font-family:inherit}
+.ndays button[aria-pressed=true]{border:1px solid var(--oi-check);background:var(--oi-line2);color:var(--oi-text)}
+.nsum{padding:12px 0 14px;font-size:var(--oi-fs-md);color:var(--oi-sub);font-variant-numeric:tabular-nums}.nadd{margin:12px 0 4px}
+.nsave{margin-top:22px}.nsave button{width:100%;min-height:48px;border-radius:12px;border:0;background:var(--oi-text);color:var(--oi-bg);
+ font-size:var(--oi-fs-md);font-weight:600;font-family:inherit;cursor:pointer}.nsave button[disabled]{background:var(--oi-chip);color:var(--oi-sub)}
+.nsave .neg{min-height:20px;margin-top:8px;font-size:var(--oi-fs-sm);color:var(--oi-down)}
 </style>"""
 
 JS = r"""<script>(function(){

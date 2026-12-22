@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import re
 
-from openinterests.app import columns
+from openinterests.app import columns, markets_filters
+from tests import markets_table as tb
 from tests.test_markets_default_view import BASES, CAP, FACTS, NO_FILTER
 
 VENUES = re.compile(r"Binance|Coinbase|Hyperliquid")
@@ -21,18 +22,10 @@ def test_no_combined_rule_names_a_venue():
     assert not VENUES.search(columns.rule_text(spec) or "")
 
 
-def test_no_column_s_foot_names_a_venue_server_and_script():
-    for view in ("movers", "flows"):
+def test_the_page_names_no_venue_but_behind_its_i():
+    for view in columns.VIEW_IDS:
         page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view=view, scope=NO_FILTER))
-        feet = [re.sub(r"<[^>]+>", " ", f) for f in re.findall(r'<div class="rfoot">(.*?)</div>', page)]
-        assert feet and not [f for f in feet if VENUES.search(f)], feet
-    assert "M[s.metric].source));" not in columns.SCRIPT and '+" · "+(s.source' not in columns.SCRIPT
-
-
-def test_the_column_editor_offers_a_source_only_where_it_is_a_choice():
-    """Ergonomics review of 2026-12-01: a Source row only for a metric of two venues or more, never for a CVD Spot (it
-    sums its venues), never a disabled venue."""
-    js = columns.SCRIPT
-    assert "M[s.metric].sources.length>1&&!SPOT2[s.metric]?'<div class=\"pl\">Source</div>" in js
-    pseg = js.split('<div class="pl">Source</div>')[1].split("p.querySelector")[0]
-    assert "disabled" not in pseg and "Hyperliquid" not in pseg
+        assert not VENUES.search(tb.words(tb.drawn(page))), view
+    #: THE FLOWS' VENUES BEHIND THEIR ⓘ, one for each of the two figures
+    assert set(re.findall(r'data-g="source" data-m="([^"]+)"', tb.drawn(page))) == set(markets_filters.SOURCES)
+    assert all(VENUES.search(x[1]) for x in markets_filters.SOURCES.values())

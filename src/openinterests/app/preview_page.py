@@ -13,18 +13,18 @@ from openinterests.app import market_page as market, ui
 
 from openinterests.app import edit_page, strategy_pages as pages
 
-CSS = ("<style>.srow{display:flex;gap:10px;align-items:center;padding:12px 16px;border-top:1px solid #1E1E22;cursor:pointer}"
-       ".srow .mid{flex:1}.srow .sub,.vrow .rsn,.meta{color:#9A9A96;font-size:13px}.srow.open{background:#141416}"
-       ".vrow{display:grid;grid-template-columns:18px 1fr auto;gap:2px 10px;padding:10px 16px;border-top:1px solid #1E1E22}"
-       ".vrow .st{font-weight:600}.vrow .st.pass{color:#4ADE80}.vrow .st.fail{color:#FB7185}.vrow .st.undecidable{color:#FBBF24}"
-       ".vrow .at{color:#6E6E6A;font-size:12.5px;margin-left:6px}.vrow .val{text-align:right;font-variant-numeric:tabular-nums}"
-       ".vrow .rsn{grid-column:2/4}.prow{display:flex;gap:10px;padding:9px 16px;border-top:1px solid #1E1E22}"
+CSS = ("<style>.srow{display:flex;gap:10px;align-items:center;padding:12px 16px;border-top:1px solid var(--oi-line);cursor:pointer}"
+       ".srow .mid{flex:1}.srow .sub,.vrow .rsn,.meta{color:var(--oi-sub);font-size:13px}.srow.open{background:var(--oi-raise)}"
+       ".vrow{display:grid;grid-template-columns:18px 1fr auto;gap:2px 10px;padding:10px 16px;border-top:1px solid var(--oi-line)}"
+       ".vrow .st{font-weight:600}.vrow .st.pass{color:var(--oi-up)}.vrow .st.fail{color:var(--oi-down)}.vrow .st.undecidable{color:var(--oi-amber)}"
+       ".vrow .at{color:var(--oi-dim);font-size:12.5px;margin-left:6px}.vrow .val{text-align:right;font-variant-numeric:tabular-nums}"
+       ".vrow .rsn{grid-column:2/4}.prow{display:flex;gap:10px;padding:9px 16px;border-top:1px solid var(--oi-line)}"
        ".prow b{font-weight:500;min-width:84px;flex:none}.prow .fig{font-variant-numeric:tabular-nums}.prow .sub{margin-left:auto;"
-       "color:#9A9A96;font-size:13px;text-align:right}.meta{margin:8px 16px;line-height:1.5}"
-       ".pill.no{color:#9A9A96;background:#1E1E22}.trow{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:9px 16px;border-top:1px solid #1E1E22}"
+       "color:var(--oi-sub);font-size:13px;text-align:right}.meta{margin:8px 16px;line-height:1.5}"
+       ".pill.no{color:var(--oi-sub);background:var(--oi-chip)}.trow{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:9px 16px;border-top:1px solid var(--oi-line)}"
        ".trow b{font-weight:500}.trow .fig{text-align:right;font-variant-numeric:tabular-nums}.trow .sub{grid-column:1/3;"
-       "color:#9A9A96;font-size:13px}.msg{margin:4px 16px 12px;padding:12px;border-radius:12px;"
-       "background:#141416;border:1px solid #2A2A2F;line-height:1.45}</style>")
+       "color:var(--oi-sub);font-size:13px}.msg{margin:4px 16px 12px;padding:12px;border-radius:12px;"
+       "background:var(--oi-raise);border:1px solid var(--oi-line2);line-height:1.45}</style>")
 
 SCRIPT = r"""
 (function () {

@@ -133,16 +133,19 @@ def _answer_icons(p):
     p.route(ICON, lambda r: r.fulfill(status=200, content_type="image/svg+xml", body=SVG))
 
 
-def _open(browser, url, width=1280):
+def _open(browser, url, width=1280, query=""):
     p = browser.new_page(viewport={"width": width, "height": 900})
+    p.set_default_timeout(8000)
     _answer_icons(p)
-    p.goto(url)
+    #: THE PAGE'S CLOCK AT THE CAPTURE'S: on today's date the page would call it late
+    p.add_init_script(f"{{const d=Date.now;const o={CAP['t_ms']}-d();Date.now=()=>d()+o;}}")
+    p.goto(url + query)
     return p
 
 
 def _board(p) -> str:
-    """The board as the browser holds it; a logo hidden by its own error (Hyperliquid unreachable here) aside."""
-    return re.sub(r' style="visibility: hidden;"', "", p.evaluate("document.querySelector('.board').innerHTML"))
+    """The table as the browser holds it; a logo hidden by its own error (Hyperliquid unreachable here) aside."""
+    return re.sub(r' style="visibility: hidden;"', "", p.evaluate("document.getElementById('oitable').innerHTML"))
 
 
 def _settled(p):
@@ -154,50 +157,44 @@ def test_the_script_redraws_exactly_what_the_server_wrote(tmp_path, browser):
     scene = Scene(tmp_path)
     p = _open(browser, scene.serve())
     #: A DEX'S MARKET AMONG THEM, ITS ICON SHOWN: the fallback never rewrote what is compared
-    p.wait_for_function("(()=>{const i=document.querySelector('.board .row.cr:has(.dex) img.logo');"
+    p.wait_for_function("(()=>{const i=document.querySelector('#oitable tr:has(.dex) img.logo');"
                         "return !!i&&i.complete&&i.naturalWidth>0})()")
     before = _board(p)
     p.evaluate("oiColumns.draw()")
-    assert _board(p) == before and before.count('class="row cr"') > 0
+    assert _board(p) == before and before.count("<tr data-net") > 0
     assert "data-oi-" not in before
 
 
 def test_an_open_menu_is_never_closed_by_the_minute(tmp_path, browser):
     """Vincent's test (2026-11-03): « au bout d'un moment, quand j'ouvre un filtre ou une colonne, la window se ferme
     toute seule » — a custom column lost. The page's minute refresh waits while a menu is open."""
+    import datetime
     scene = Scene(tmp_path)
     url = scene.serve()
     p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.clock.install()
+    _answer_icons(p)
+    p.clock.install(time=datetime.datetime.fromtimestamp(CAP["t_ms"] / 1000, datetime.timezone.utc))
     p.goto(url)
     p.evaluate("window.oiSamePage = 1")
-    p.click('[data-col="1"] [data-act="menu"]')
+    p.click('#oifilters [data-g="add"]')
     p.wait_for_selector(".cpop")
-    _settled(p)
     index = scene.site / "markets" / "index.html"
-    index.write_text(index.read_text().replace('<div class="board">', '<div class="board"><!-- the next minute -->', 1))
+    index.write_text(index.read_text().replace('<div class="oi-markets">', '<div class="oi-markets"><!-- the next minute -->', 1))
     p.clock.run_for(62_000)
     p.wait_for_timeout(800)
     assert p.evaluate("window.oiSamePage") == 1 and p.locator(".cpop").count() == 1
 
 
 def test_a_reading_chosen_from_another_reading_is_that_reading_alone(tmp_path, browser):
-    """Review of 817a2ece: on a column that is a reading (« OI rising as price rises », Positioning's own), choosing
-    another reading carried the first one's conditions into it (« price above 0 » and « price below 0 »): an empty column
-    for good. A reading chosen replaces the reading; only the conditions the user added to it are kept."""
+    """Review of 817a2ece: on a list that is a reading (« OI rising as price rises »), choosing another carried the first
+    one's conditions into it (« price above 0 » and « price below 0 »): an empty list for good."""
     scene = Scene(tmp_path)
-    url = scene.serve()
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(url)
-    p.click('[data-col="1"] [data-act="menu"]')
-    p.wait_for_selector(".cpop")
-    p.click('.cpop [data-r="OI rising as price rises"]')
-    p.click('.cpop [data-r="OI rising as price falls"]')
-    p.click(".cpop .pgo")
+    p = _open(browser, scene.serve(), query="?theme=positioning&col=0")
+    p.click('.mls [aria-pressed="true"]')
+    p.locator(".cpop .mit", has_text="Signal").click()
+    p.locator(".cpop .mit", has_text=p.evaluate("oiColumns.name({name:'OI rising as price falls'})")).click()
     _settled(p)
-    kept = columns.load(scene.root)["custom"]["movers"]["columns"][1]
+    kept = columns.load(scene.root)["custom"]["positioning"]["columns"][0]
     want = columns.clean_columns({"columns": [dict(columns._readings.answer_column("OI rising as price falls"),
                                                    name="OI rising as price falls",
                                                    reading="OI rising as price falls")]})["columns"][0]

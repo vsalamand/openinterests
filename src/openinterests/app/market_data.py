@@ -363,18 +363,18 @@ CSS = """
 /* MARKET DATA (framing 88, lot 2): the period, then nine tiles of two rows — the name and its pill, the figure and its
    curve */
 .md .mdin{padding:12px 10px 20px}
-.mdin .mdh h2{margin:4px 4px 10px;font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;color:var(--oi-text)}
+.mdin .mdh h2{margin:4px 4px 10px;font:600 var(--oi-fs-md) var(--oi-font);color:var(--oi-text)}
 .mdseg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:3px;border-radius:10px;background:var(--oi-raise);margin:0 0 10px}
-.mdseg button{min-height:30px;border:0;border-radius:8px;background:none;color:var(--oi-sub);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.mdseg button{min-height:30px;border:0;border-radius:8px;background:none;color:var(--oi-sub);font:500 var(--oi-fs-sm) var(--oi-font);cursor:pointer}
 .mdseg button[aria-selected="true"]{background:var(--oi-line2);color:var(--oi-text);font-weight:600}
 .mdc{border:1px solid var(--oi-line);border-radius:12px;padding:7px 10px;margin-bottom:6px;background:var(--oi-bg)}
-.mdc.hot.pos{border-color:rgba(74,222,128,.35)}.mdc.hot.neg{border-color:rgba(251,113,133,.35)}
+.mdc.hot.pos{border-color:rgba(61,214,140,.35)}.mdc.hot.neg{border-color:rgba(240,97,109,.35)}
 .mdr{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:22px}
 .mdn{flex:none;color:var(--oi-sub);font-size:var(--oi-fs-sm);white-space:nowrap}.mdn i{font-style:normal}
 .mdp{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 6px;border-radius:6px;
  background:var(--oi-line);color:var(--oi-soft);font-size:var(--oi-fs-xs);font-weight:600}
-.mdp.hot{color:var(--oi-text)}.mdp.hot.pos{color:var(--oi-up);background:rgba(74,222,128,.12)}
-.mdp.hot.neg{color:var(--oi-down);background:rgba(251,113,133,.12)}.mdp.na{color:var(--oi-dim);background:none;padding:2px 0}
+.mdp.hot{color:var(--oi-text)}.mdp.hot.pos{color:var(--oi-up);background:rgba(61,214,140,.12)}
+.mdp.hot.neg{color:var(--oi-down);background:rgba(240,97,109,.12)}.mdp.na{color:var(--oi-dim);background:none;padding:2px 0}
 .mdp.oi-sk{min-width:96px;min-height:18px}
 .mdb{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:28px;margin-top:2px}
 .mdf b{font-size:var(--oi-fs-lg);font-weight:600;color:var(--oi-text);font-variant-numeric:tabular-nums}
@@ -394,7 +394,7 @@ CSS = """
 .mdin .mdsk{display:block;height:64px;margin-bottom:8px;border-radius:12px}
 /* THE COMBINED LINE (C11, the mock-up v8c's `.rcmb`): one line under the period, in its side's colour */
 .mdcb{margin:0 0 8px;padding:8px 10px;border-radius:10px;background:var(--oi-raise);color:var(--oi-text);
- font:600 var(--oi-fs-sm)/1.35 'IBM Plex Sans',system-ui,sans-serif}
+ font:600 var(--oi-fs-sm)/1.35 var(--oi-font)}
 .mdcb.pos{background:#13241A;color:var(--oi-up)}.mdcb.neg{background:#2A1418;color:var(--oi-down)}
 .mdin[data-period="1h"] .mdcb:not([data-p="1h"]),.mdin[data-period="4h"] .mdcb:not([data-p="4h"]),
 .mdin[data-period="24h"] .mdcb:not([data-p="24h"]),.mdin[data-period="7d"] .mdcb:not([data-p="7d"]){display:none}
