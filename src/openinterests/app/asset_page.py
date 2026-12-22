@@ -3686,7 +3686,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .oitoast>i{flex:none;width:20px;height:20px;margin-top:1px;border-radius:50%;background:var(--oi-up) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.6 2.6L14 7.6' stroke='%230B0B0D' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px no-repeat}
 .oitoast.wait>i{background:none;box-sizing:border-box;border:2px solid var(--oi-sub);border-right-color:transparent;animation:oirot .8s linear infinite}
 .oitoast.no>i{background:#F87171 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 7l6 6M13 7l-6 6' stroke='%230B0B0D' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/20px no-repeat}
-.oitoast.info{align-items:center}.oitoast.info>i{background:var(--oi-line2);color:var(--oi-text);font:600 var(--oi-fs-xs)/20px 'IBM Plex Sans',system-ui,sans-serif;font-style:normal;text-align:center}
+.oitoast.info{align-items:center}.oitoast.info>i{background:var(--oi-line2);color:var(--oi-text);font:600 var(--oi-fs-xs)/20px var(--oi-font);font-style:normal;text-align:center}
 @media (max-width:899px){.oitoast{left:16px;right:16px;bottom:auto;top:calc(12px + env(safe-area-inset-top));width:auto}}
 @keyframes oirot{to{transform:rotate(360deg)}}.oisp{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;margin-right:8px;animation:oirot .8s linear infinite}
 /* A ROW CHANGED BY A SIGNED GESTURE (L3 + L4 scene, 2026-11-18): its value a spinner in its own place, its size kept */
