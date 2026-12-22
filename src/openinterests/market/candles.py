@@ -876,8 +876,9 @@ def touch_capturing(folder, now: float) -> None:
 NIGHT_RUNNING, NIGHT_S, NIGHT_ASK_S, NIGHT_TOO_HEAVY = "night-running", 20.0, 5.0, 3600.0
 #: WHAT READS BESIDE THE NIGHT (review of #1825): the capture and its own funding reads (« series »: the predicted
 #: funding, AD-94, and the funding kept per hour, stale past the night otherwise), and the reads a person waits on — a
-#: ticket's proposed prices, the pre-order review's map worker, the strategy editor
-NIGHT_BESIDE = frozenset(("capture", "series", PROPOSED, "preorder", "strategy-editor", NIGHT))
+#: ticket's proposed prices, the pre-order review's map worker, the strategy editor; and spotting's hourly run, whose
+#: 01:00 close is never dropped late for the night (adversarial review of #1825)
+NIGHT_BESIDE = frozenset(("capture", "series", PROPOSED, "preorder", "strategy-editor", "spotting", NIGHT))
 
 
 def night_running(folder, now: float) -> bool:

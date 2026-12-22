@@ -154,16 +154,21 @@ def paced(root, net: str, *, clock=time.time, sleep=time.sleep, end_s=None):
     ask = network.reader(net)
     end = clock() + (END_S if end_s is None else end_s)
     unread: list = []
+    #: ONE READ REFUSED, NONE MORE UNTIL `read.part()` (adversarial review of #1825: the orders refused and the funding
+    #: still read, a pass wrote every R « not read » over the last one's): `run` opens each account's and each person's
+    #: part with it
+    stopped = [False]
 
     def refused(body):
         req = body.get("req") if isinstance(body.get("req"), dict) else {}
         unread.append(f"{body.get('type')} {str(body.get('user') or body.get('coin') or req.get('coin') or '')[:10]}"
                       .strip())
+        stopped[0] = True
         return Incomplete(f"no room before the night's end: {body.get('type')} not read")
 
     def read(body):
         left = end - clock()
-        if left <= 0:
+        if left <= 0 or stopped[0]:
             raise refused(body)
         pacer.within = left
         try:
@@ -172,6 +177,7 @@ def paced(root, net: str, *, clock=time.time, sleep=time.sleep, end_s=None):
             raise refused(body) from None
         return ask(body)
     read.unread = unread
+    read.part = lambda: stopped.__setitem__(0, False)
     return read, lambda: {"weight": pacer.total, "unread": len(unread)}
 
 
@@ -192,9 +198,13 @@ def account_pass(root, net: str, address: str, *, now_ms: int, read, insights_ru
             said["insights"] = f"{type(exc).__name__}: {exc}"[:200]
         rec = insights.record(root, net) or {}
         #: COMPLETE ONLY AS THE RECORD SAYS IT (review of b1193d08): a pass that read part of the account returns too
+        #: AND ITS CONTEXT COMPLETE TOO (adversarial review of #1825): its profiles and G1's rows read whole, else the
+        #: person's part waits — never effects, candidates or a version on a part
         if "insights" not in said:
             status = (rec.get("last") or {}).get("status")
-            said["insights"] = "complete" if status == insights.COMPLETE else f"pass {status or 'not recorded'}"
+            ctx = ((rec.get("last") or {}).get("context") or {}).get("status")
+            said["insights"] = "complete" if status == insights.COMPLETE and ctx == insights.COMPLETE else \
+                f"pass {status or 'not recorded'}" if status != insights.COMPLETE else f"pass complete, context {ctx}"
     folder = account_files.account_root(root, address, net)
     entries = join.read_entries(folder / join.TRADING_FILE)
     #: THE JOURNAL KEEPS 64 ENTRIES (`orders.state.JOURNALED`), THE RECORD'S `joined` EVERY ONE ITS PASSES LOOKED AT
@@ -339,9 +349,11 @@ def run(root, net: str, *, now_ms: int, read, person_path=None, insights_run=Non
     #: THE FILE'S PERSON FIRST, each person's accounts then its own part: a night cut short (its hour, a switch) has
     #: served Vincent's (adversarial review of b1193d08)
     first = (person.read(person_path) or {}).get("person")
+    part = getattr(read, "part", None) or (lambda: None)
     for name in sorted(by_person, key=lambda n: (n != first, n)):
         passes = {}
         for address in by_person[name]:
+            part()
             try:
                 passes[address] = account_pass(root, net, address, now_ms=now_ms, read=read,
                                                insights_run=insights_run)
@@ -350,6 +362,13 @@ def run(root, net: str, *, now_ms: int, read, person_path=None, insights_run=Non
                 out["accounts"][address] = {"failed": f"{type(exc).__name__}: {exc}"[:200]}
         if not passes:
             continue
+        #: AN ACCOUNT OF HIS NOT COMPLETE, NO PERSON'S PART (adversarial review of #1825): no effect, candidate, version
+        #: or week's file from a part — every session waits for the next night
+        waiting = [a for a in by_person[name] if (out["accounts"].get(a) or {}).get("insights") != "complete"]
+        if waiting:
+            out["persons"][name] = {"ended": 0, "running": 0, "waiting": waiting}
+            continue
+        part()
         try:
             out["persons"][name] = person_pass(Path(root) / net / person.COACH / name, passes, now_ms=now_ms,
                                                read=read, readers_of=readers_of, spotting_root=root)

@@ -642,7 +642,10 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter, 
         funding = AH.funding(root, net, address, now_ms=now_ms, read=said)
         outcome("funding", funding is not None, said, **({} if funding is None else {"rows": len(funding)}))
     last = {"at_ms": now_ms, "status": NOT_READ, "reads": reads}
-    if fills is None or funding is None:
+    #: THE ORDERS UNREAD, A RECORD OF TRADES KEPT (adversarial review of #1825): a pass without them would write every
+    #: trade's R and stop « not read » and an empty G1 over the last pass's — the record kept as it is, its status « not
+    #: read »; a first pass still shows its dollars, its R « not read » (HR-REQ-74)
+    if fills is None or funding is None or (orders is None and rec.get("trades")):
         #: NO FIGURE (HR-REQ-81): never an empty history; the next view reads again
         last["ms"] = {"total": round((clock() - start) * 1000)}
         rec["last"] = last

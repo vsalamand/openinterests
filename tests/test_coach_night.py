@@ -64,10 +64,14 @@ def _readers(read, now_ms, sessions):
     return (lambda coin, at: _candles([99, 99, 94]), lambda coin: {})
 
 
+#: A COMPLETE PASS AS THE NIGHT COUNTS ONE: S1 and its context
+COMPLETE = {"status": "complete", "context": {"status": "complete"}}
+
+
 def _pass(root, net, address, **kw):
     """The insights pass's double: a complete record without trades, as `insights.run` writes it."""
     (Path(root) / net / "accounts" / address / "history-insights.json").write_text(
-        json.dumps({"last": {"status": "complete"}, "trades": []}))
+        json.dumps({"last": COMPLETE, "trades": []}))
 
 
 def _night(tmp_path, root, now_ms, readers=_readers):
@@ -119,7 +123,7 @@ def test_the_night_counts_a_simple_fact_apart_from_its_combined_fact(tmp_path):
     def with_trades(root_, net, address, **kw):
         trades = [trade("a", "-1", ["D1", "D4"]), trade("b", "-1", ["D4"]), trade("c", "1", [], ["D4"])]
         (Path(root_) / net / "accounts" / address / "history-insights.json").write_text(
-            json.dumps({"last": {"status": "complete"}, "trades": trades if address == A else []}))
+            json.dumps({"last": COMPLETE, "trades": trades if address == A else []}))
     got = night.run(root, NET, now_ms=MONDAY, read=None, person_path=tmp_path / "person.json",
                     insights_run=with_trades, readers_of=_readers, log=None)
     assert "version" in got["persons"]["vincent"], got
@@ -172,13 +176,13 @@ def test_an_entry_gone_from_the_journal_but_kept_by_the_record_is_sent_and_count
 
     def kept(root_, net, address, **kw):
         (Path(root_) / net / "accounts" / address / "history-insights.json").write_text(json.dumps(
-            {"last": {"status": "complete"}, "trades": [],
+            {"last": COMPLETE, "trades": [],
              "joined": {"c1": {"coin": "BTC", "at": T + 60_000, "long": True, "gtc": gtc, "item": None,
                                "looked_ms": T}}}))
     #: AN ENTRY KEPT BEFORE ITS KIND WAS (no `gtc`, second delta review): its session never written, not abandoned
     def old(root_, net, address, **kw):
         (Path(root_) / net / "accounts" / address / "history-insights.json").write_text(json.dumps(
-            {"last": {"status": "complete"}, "trades": [],
+            {"last": COMPLETE, "trades": [],
              "joined": {"c1": {"coin": "BTC", "at": T + 60_000, "long": True, "item": None, "looked_ms": T}}}))
     night.run(root, NET, now_ms=MONDAY, read=None, person_path=tmp_path / "person.json", insights_run=old,
               readers_of=_readers, log=None)
@@ -392,6 +396,99 @@ def test_reads_refused_at_the_night_s_end_leave_the_context_pending_its_profiles
     assert [r["target_near"] for r in got["trades"] if r["opened_ms"] < NOW] == [True, True]
 
 
+def _complete_with_g1(tmp_path):
+    """Account A after a complete pass (two BTC trades, profiles formed), its rows each « target under a day's move »
+    as a pass with known targets leaves them: `(the double, the record)`."""
+    from openinterests.account import context as C, files as af, history as AH, insights as I
+    from tests.test_history_profiles import NOW, T0, Hyperliquid, long_trade, market
+    hl = Hyperliquid()
+    market(hl, "BTC")
+    hl.fills[A] = long_trade(T0, oid=1, exit="90") + long_trade(T0 + DAY, oid=3)
+    hl.orders[A] = []
+    with af.account(A):
+        first = I.run(tmp_path, NET, A, now_ms=NOW, read=hl)
+        assert first["last"]["context"]["status"] == C.COMPLETE
+        path = AH.folder(tmp_path, NET) / I.FILE
+        rec = json.loads(path.read_text())
+        rec["trades"] = [dict(r, target_near=True) for r in rec["trades"]]
+        path.write_text(json.dumps(rec))
+    return hl, rec
+
+
+def _record(tmp_path) -> dict:
+    from openinterests.account import files as af, insights as I
+    with af.account(A):
+        return I.record(tmp_path, NET)
+
+
+def test_the_orders_refused_and_the_funding_read_the_record_stays_as_it_was(tmp_path):
+    """Adversarial review of #1825 (36d84c98): the orders (120) refused, the funding (45) still read, a pass wrote every
+    trade's R and stop « not read » and an empty G1 over the last complete pass's. A pass without its orders now keeps
+    the record of trades as it is, its status « not read »; and the night reads nothing more for that account once it
+    refused one read."""
+    from openinterests.account import files as af, insights as I
+    from tests.test_history_profiles import NOW, long_trade
+    hl, before = _complete_with_g1(tmp_path)
+    hl.fills[A] += long_trade(NOW + 60_000, oid=5, hold=60_000)          # a new fill: the orders read again
+
+    def refusing(body):
+        if body["type"] == "historicalOrders":
+            raise night.Incomplete("no room before the night's end: historicalOrders not read")
+        return hl(body)
+    with af.account(A):
+        got = I.run(tmp_path, NET, A, now_ms=NOW + 10 * 60_000, read=refusing)
+    assert got["last"]["status"] == I.NOT_READ and not got["last"]["reads"]["orders"]["ok"]
+    after = _record(tmp_path)
+    assert {k: v for k, v in after.items() if k != "last"} == {k: v for k, v in before.items() if k != "last"}
+
+
+def test_a_night_stopped_between_s1_and_its_context_then_a_pending_pass_keeps_g1_s_rows(tmp_path):
+    """Adversarial review of #1825 (36d84c98): S1's rows were written without « target under a day's move »; a night
+    killed before its context, then a pass whose context was pending, emptied G1's set. S1's write carries it now."""
+    from openinterests.account import files as af, insights as I
+    from tests.test_history_profiles import NOW
+    from openinterests.account import context as C, history as AH
+    hl, _rec = _complete_with_g1(tmp_path)
+    with af.account(A):
+        (AH.folder(tmp_path, NET) / C.FILE).unlink()   # its markets' candles kept no longer: read again
+
+    class Killed(BaseException):
+        """The unit's stop, between S1's write and the context's first read."""
+
+    def killed(body):
+        if body["type"] in ("candleSnapshot", "fundingHistory"):
+            raise Killed()
+        return hl(body)
+    with af.account(A), pytest.raises(Killed):
+        I.run(tmp_path, NET, A, now_ms=NOW + 10 * 60_000, read=killed)
+    assert [r.get("target_near") for r in _record(tmp_path)["trades"]] == [True, True]
+
+    def ending(body):
+        if body["type"] in ("candleSnapshot", "fundingHistory"):
+            raise night.Incomplete(f"no room before the night's end: {body['type']} not read")
+        return hl(body)
+    with af.account(A):
+        got = I.run(tmp_path, NET, A, now_ms=NOW + 20 * 60_000, read=ending)
+    assert got["last"]["context"]["status"] == "pending", got["last"]["context"]
+    assert [r["target_near"] for r in got["trades"]] == [True, True]
+
+
+def test_an_account_whose_context_is_pending_holds_its_person_s_part(tmp_path):
+    """Adversarial review of #1825 (36d84c98): S1 complete and its context pending read « complete », and the person's
+    effects, candidates and version ran on it. Complete now only when both are; else no person's part, no version."""
+    root = _tree(tmp_path)
+
+    def pending(root_, net, address, **kw):
+        (Path(root_) / net / "accounts" / address / "history-insights.json").write_text(
+            json.dumps({"last": {"status": "complete", "context": {"status": "pending"}}, "trades": []}))
+    got = night.run(root, NET, now_ms=MONDAY, read=None, person_path=tmp_path / "person.json", insights_run=pending,
+                    readers_of=_readers, log=None)
+    assert got["accounts"][A]["insights"] == "pass complete, context pending"
+    assert got["persons"]["vincent"] == {"ended": 0, "running": 0, "waiting": [A, B]}
+    assert not (root / NET / "coach" / "vincent" / "catalogue" / "current.json").exists()
+    assert night.failures(got) == []
+
+
 def test_the_capture_s_funding_and_the_reads_a_person_waits_on_never_stand_aside_for_the_night(tmp_path, monkeypatch):
     """Review of #1825 (e3b5fbb9): the capture's own « series » reads (the predicted funding, AD-94, and the funding
     kept per hour), the pre-order review's map worker and the strategy editor read beside the night; the Markets pass
@@ -407,8 +504,9 @@ def test_the_capture_s_funding_and_the_reads_a_person_waits_on_never_stand_aside
         cd.touch_night(folder, now - 5)
         return cd.SharedPacer(folder, who, clock=lambda: now).admit(20)
     got = {who: admitted(who)
-           for who in ("series", "preorder", "strategy-editor", "markets-facts", "spotting-counters", "hypotheses")}
-    assert got == {"series": True, "preorder": True, "strategy-editor": True, "markets-facts": False,
+           for who in ("series", "preorder", "strategy-editor", "spotting", "markets-facts", "spotting-counters",
+                       "hypotheses")}
+    assert got == {"series": True, "preorder": True, "strategy-editor": True, "spotting": True, "markets-facts": False,
                    "spotting-counters": False, "hypotheses": False}
 
 
@@ -458,6 +556,12 @@ def test_on_testnet_a_night_read_heavier_than_the_ceiling_is_refused_at_once_nev
     assert slept == [] and read.unread == [f"userFills {A[:10]}"]
     assert not cd.night_running(folder, t[0])
     assert cd.SharedPacer(folder, "markets-facts", clock=lambda: t[0]).admit(20)
+    #: ONE READ REFUSED, NONE MORE FOR THAT PART, even one that fits (adversarial review of 36d84c98); the next part reads
+    with pytest.raises(night.Incomplete):
+        read({"type": "allMids"})
+    read.part()
+    t[0] += 60
+    assert read({"type": "userFunding", "user": A, "startTime": 0}) == []
 
 
 def test_the_night_imports_no_order_path(tmp_path):
