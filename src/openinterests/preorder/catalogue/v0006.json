@@ -2,7 +2,11 @@
  "version": "v0006",
  "source": {
   "file": "97-pre-order-review/CATALOGUE.md",
-  "commit": "6e77d7dc2deb3f477ef13a5e9444542a9521bd47"
+  "commit": "6e77d7dc2deb3f477ef13a5e9444542a9521bd47",
+  "words": {
+   "file": "97-pre-order-review/round-29-rsi-divergence/VALIDATION.md",
+   "commit": "d15ab3cac9092776fb8db9512d304a6485227cc3"
+  }
  },
  "families": [
   "Stop",
@@ -1924,31 +1928,31 @@
    "trace_only": false,
    "order": 52,
    "left": {
-    "long": "Bearish divergence",
-    "short": "Bullish divergence"
+    "long": "Bearish RSI div {unit}",
+    "short": "Bullish RSI div {unit}"
    },
    "right": {
-    "long": "RSI {unit}, high {price}",
-    "short": "RSI {unit}, low {price}"
+    "long": "Higher high {price}",
+    "short": "Lower low {price}"
    },
    "example": {
     "long": {
      "unit": "4h",
-     "price": "$668.40"
+     "price": "$655.76"
     },
     "short": {
      "unit": "4h",
-     "price": "$655.10"
+     "price": "$612.62"
     }
    },
    "text": {
     "long": {
-     "left": "Bearish divergence",
-     "right": "RSI 4h, high $668.40"
+     "left": "Bearish RSI div 4h",
+     "right": "Higher high $655.76"
     },
     "short": {
-     "left": "Bullish divergence",
-     "right": "RSI 4h, low $655.10"
+     "left": "Bullish RSI div 4h",
+     "right": "Lower low $612.62"
     }
    }
   },
@@ -1962,12 +1966,12 @@
    "trace_only": false,
    "order": 53,
    "left": {
-    "long": "Bearish divergence",
-    "short": "Bullish divergence"
+    "long": "Bearish RSI div {unit}",
+    "short": "Bullish RSI div {unit}"
    },
    "right": {
-    "long": "RSI {unit}, high {price}",
-    "short": "RSI {unit}, low {price}"
+    "long": "Higher high {price}",
+    "short": "Lower low {price}"
    },
    "example": {
     "long": {
@@ -1981,12 +1985,12 @@
    },
    "text": {
     "long": {
-     "left": "Bearish divergence",
-     "right": "RSI 1D, high $673.20"
+     "left": "Bearish RSI div 1D",
+     "right": "Higher high $673.20"
     },
     "short": {
-     "left": "Bullish divergence",
-     "right": "RSI 1D, low $650.80"
+     "left": "Bullish RSI div 1D",
+     "right": "Lower low $650.80"
     }
    }
   },
@@ -1996,35 +2000,35 @@
    "horizons": [
     "intraday"
    ],
-   "colour": "trace",
-   "trace_only": true,
+   "colour": "white",
+   "trace_only": false,
    "order": 54,
    "left": {
-    "long": "Bullish divergence",
-    "short": "Bearish divergence"
+    "long": "Bullish RSI div {unit}",
+    "short": "Bearish RSI div {unit}"
    },
    "right": {
-    "long": "RSI {unit}, low {price}",
-    "short": "RSI {unit}, high {price}"
+    "long": "Lower low {price}",
+    "short": "Higher high {price}"
    },
    "example": {
     "long": {
      "unit": "4h",
-     "price": "$655.10"
+     "price": "$612.62"
     },
     "short": {
      "unit": "4h",
-     "price": "$668.40"
+     "price": "$655.76"
     }
    },
    "text": {
     "long": {
-     "left": "Bullish divergence",
-     "right": "RSI 4h, low $655.10"
+     "left": "Bullish RSI div 4h",
+     "right": "Lower low $612.62"
     },
     "short": {
-     "left": "Bearish divergence",
-     "right": "RSI 4h, high $668.40"
+     "left": "Bearish RSI div 4h",
+     "right": "Higher high $655.76"
     }
    }
   },
@@ -2034,16 +2038,16 @@
    "horizons": [
     "swing"
    ],
-   "colour": "trace",
-   "trace_only": true,
+   "colour": "white",
+   "trace_only": false,
    "order": 55,
    "left": {
-    "long": "Bullish divergence",
-    "short": "Bearish divergence"
+    "long": "Bullish RSI div {unit}",
+    "short": "Bearish RSI div {unit}"
    },
    "right": {
-    "long": "RSI {unit}, low {price}",
-    "short": "RSI {unit}, high {price}"
+    "long": "Lower low {price}",
+    "short": "Higher high {price}"
    },
    "example": {
     "long": {
@@ -2057,12 +2061,12 @@
    },
    "text": {
     "long": {
-     "left": "Bullish divergence",
-     "right": "RSI 1D, low $650.80"
+     "left": "Bullish RSI div 1D",
+     "right": "Lower low $650.80"
     },
     "short": {
-     "left": "Bearish divergence",
-     "right": "RSI 1D, high $673.20"
+     "left": "Bearish RSI div 1D",
+     "right": "Higher high $673.20"
     }
    }
   },
@@ -2815,8 +2819,8 @@
    "trace_only": false,
    "order": 76,
    "left": {
-    "long": "✓ Nothing flagged",
-    "short": "✓ Nothing flagged"
+    "long": "✓ Nothing against your long",
+    "short": "✓ Nothing against your short"
    },
    "right": {
     "long": "",
@@ -2828,11 +2832,11 @@
    },
    "text": {
     "long": {
-     "left": "✓ Nothing flagged",
+     "left": "✓ Nothing against your long",
      "right": ""
     },
     "short": {
-     "left": "✓ Nothing flagged",
+     "left": "✓ Nothing against your short",
      "right": ""
     }
    }

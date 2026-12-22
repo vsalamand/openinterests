@@ -73,8 +73,8 @@ def test_the_alert_s_readings_are_the_page_s_not_usual_pills_in_the_tiles_order(
     words = sf.readings(row, "reclaim")
     #: THE TWO READINGS THE ALERT KEEPS BEYOND THE PAGE'S ROWS (framing 95, validated 2026-12-16; Vincent, 2026-12-22:
     #: « Le rsi divergence est important »), LAST, IN THEIR ORDER, BY THEIR OWN RULES
-    assert words[-2:] == [readings.volatility(row)["words"], market_data.ALERT_DIVERGENCE] == \
-        ["Volatility expanding", "RSI divergence"]
+    assert words[-2:] == [readings.volatility(row)["words"], market_data.alert_divergence(1, "1h")] == \
+        ["Volatility expanding", "Bullish RSI div 1h"]
     #: THE REST, EACH AS THE COLUMN'S ONE STATUS WORD SAYS IT (framing 106, `market_data.status`): the page's hot pills
     said = [market_data.status(w) for w in words[:-2]]
     page = _hot_pills(market_data.column(COIN, row, period="1h"), "1h")
@@ -87,12 +87,13 @@ def test_the_alert_s_readings_are_the_page_s_not_usual_pills_in_the_tiles_order(
 def test_an_alert_says_rsi_divergence_on_a_regular_divergence_only_and_volatility_when_hot():
     """Framing 95 (Vincent, 2026-12-16), restored after the asset page's lot 1 dropped them (Vincent, 2026-12-22: « Le rsi
     divergence est important. Et c'est quelque chose que je regarde pour confirmer un trade »): a regular divergence of
-    RSI 14 at the period's unit is « RSI divergence », no side; its zone alone says nothing; Volatility its rule's words
-    when hot."""
+    RSI 14 at the period's unit is said by its side and unit as the ticket says it, « Bullish RSI div 1h » (round 29,
+    Vincent's « ok » of 2026-12-22, in place of « RSI divergence »); its zone alone says nothing; Volatility its rule's
+    words when hot."""
     assert market_data.alert_readings({"rsi": {"1h": D("75")}}, "1h") == []
     assert market_data.alert_readings({"rsi": {"1h": D("25")}}, "1h") == []
-    assert market_data.alert_readings({"rsi": {"1h": D("55")}, "rsi_div": {"1h": "1"}}, "1h") == ["RSI divergence"]
-    assert market_data.alert_readings({"rsi": {"1h": D("75")}, "rsi_div": {"1h": "-1"}}, "1h") == ["RSI divergence"]
+    assert market_data.alert_readings({"rsi": {"1h": D("55")}, "rsi_div": {"1h": "1"}}, "1h") == ["Bullish RSI div 1h"]
+    assert market_data.alert_readings({"rsi": {"1h": D("75")}, "rsi_div": {"1h": "-1"}}, "1h") == ["Bearish RSI div 1h"]
     assert market_data.alert_readings({"rsi": {"1h": D("55")}, "rsi_div": {"1h": "0"}}, "1h") == []
     assert market_data.alert_readings({"volatility_x": {"90d": D("3")}}, "1h") == ["Volatility expanding"]
     assert market_data.alert_readings({"volatility_x": {"90d": D("0.5")}}, "1h") == ["Volatility compressed"]
@@ -148,15 +149,17 @@ def _merged_from_candles(root, divergent: set, ended: frozenset = frozenset()):
 def test_a_4h_or_daily_regular_divergence_through_the_facts_pass_is_in_a_24h_alert(tmp_path, divergent, said):
     """Review of #1819: the facts pass wrote the divergence on the hour alone, so a 24-hour alert (Swing, the default
     style; a funding flip) could never say « RSI divergence ». Vincent, 2026-12-22, « Et la divergence sur les bougies
-    4h ? »: from real candles, a regular divergence on the 4h or on the Daily is said, once, no unit; neither, nothing."""
+    4h ? »: from real candles, a regular divergence on the 4h or on the Daily is said, once, by its side and the Daily
+    first, then the 4h (round 29); neither, nothing."""
     got, row = _merged_from_candles(tmp_path, divergent)
     assert got["rsi_div"]["4h"] == ("-1" if "4h" in divergent else "0")
     assert got["rsi_div"]["1D"] == ("-1" if "1d" in divergent else "0")
     assert row["rsi_div"]["4h"] == D(got["rsi_div"]["4h"]) and row["rsi_div"]["1D"] == D(got["rsi_div"]["1D"])
+    want = ["Bearish RSI div 1D"] if "1d" in divergent else ["Bearish RSI div 4h"] if divergent else []
     for words in (sf.readings(row, "reclaim", "24h"), sf.readings(row, "funding_flip")):
-        assert words.count(market_data.ALERT_DIVERGENCE) == (1 if said else 0), words
+        assert [w for w in words if "RSI" in w] == want, words
     #: THE CLOSED HOUR READS ITS 1H ALONE: neither the 4h nor the Daily
-    assert (market_data.ALERT_DIVERGENCE in sf.readings(row, "reclaim")) == (row["rsi_div"]["1h"] != 0)
+    assert any("RSI" in w for w in sf.readings(row, "reclaim")) == (row["rsi_div"]["1h"] != 0)
 
 
 @pytest.mark.parametrize("ended", [frozenset({"4h"}), frozenset({"1d"})])
@@ -166,14 +169,26 @@ def test_at64_an_ended_4h_or_daily_divergence_is_in_no_alert(tmp_path, ended):
     got, row = _merged_from_candles(tmp_path, set(), ended)
     assert got["rsi_div"]["4h"] == got["rsi_div"]["1D"] == "0"
     for words in (sf.readings(row, "reclaim", "24h"), sf.readings(row, "funding_flip")):
-        assert market_data.ALERT_DIVERGENCE not in words, words
+        assert not any("RSI" in w for w in words), words
 
 
 def test_at64_a_closed_hour_alert_never_says_a_4h_divergence():
     """AT-64: a 1h window reads the 1h alone; a standing 4h divergence says nothing there."""
     row = {"rsi": {"1h": D("55"), "4h": D("55")}, "rsi_div": {"1h": D("0"), "4h": D("-1"), "1D": D("0")}}
-    assert market_data.ALERT_DIVERGENCE not in market_data.alert_readings(row, "1h")
-    assert market_data.alert_readings(row, "24h").count(market_data.ALERT_DIVERGENCE) == 1
+    assert market_data.alert_readings(row, "1h") == []
+    assert market_data.alert_readings(row, "24h") == ["Bearish RSI div 4h"]
+
+
+def test_round_29_a_24h_alert_says_the_daily_first_then_the_4h_by_its_own_side():
+    """Round 29 (PRD 4.7 rule 7): 24 hours read the Daily, then the 4h, the first standing said once, each by its own
+    side; the 1h on the closed hour."""
+    row = {"rsi": {"1h": D("55"), "4h": D("55"), "1D": D("55")},
+           "rsi_div": {"1h": D("1"), "4h": D("-1"), "1D": D("1")}}
+    assert market_data.RSI_UNITS["24h"] == ("1D", "4h")
+    assert market_data.alert_readings(row, "24h") == ["Bullish RSI div 1D"]
+    assert market_data.alert_readings(dict(row, rsi_div={"1h": D("1"), "4h": D("-1"), "1D": D("0")}), "24h") == [
+        "Bearish RSI div 4h"]
+    assert market_data.alert_readings(row, "1h") == ["Bullish RSI div 1h"]
 
 
 def test_a_funding_flip_never_repeats_the_funding_reading():

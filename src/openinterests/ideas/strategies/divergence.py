@@ -176,7 +176,7 @@ def standing(candles: list, n: int = TILE_PIVOT, span: tuple = TILE_RANGE) -> "d
 
 def last_regular(candles: list, n: int = TILE_PIVOT, span: tuple = TILE_RANGE) -> "str | None":
     """« bullish », « bearish » or None: the side of the one detection (`standing`) while it has not ended — the facts
-    pass's `rsi_div`, the alerts' « RSI divergence »."""
+    pass's `rsi_div`, the alerts' « Bullish RSI div 1h »."""
     got = standing(candles, n, span)
     return None if got is None or got["ended"] else got["side"]
 

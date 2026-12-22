@@ -146,11 +146,17 @@ def test_fifty_two_events_split_between_events_the_first_message_counting_the_wh
 def test_no_rendered_message_holds_a_direction_word():
     lines = _hour(52) + [{"event": _level("SOL", dt.RECLAIM, ["PDL"], "1", "1"),
                           "readings": ["Spot buying", "Perps selling", "New longs", "Long liquidation",
-                                       "Shorts pay · 12.0% APR", "RSI divergence", "Volatility expanding"]}]
+                                       "Shorts pay · 12.0% APR", "Bullish RSI div 1h", "Volatility expanding"]},
+                       {"event": _level("ETH", dt.RECLAIM, ["PDH"], "1", "1"),
+                        "readings": ["Bearish RSI div 1D", "Bearish RSI div 4h"]}]
     for m in tx.messages(CLOSE, lines, BASE):
         assert tx.direction_words(m["text"]) == []
         assert "≈" not in m["text"] and "≤" not in m["text"] and "—" not in m["text"]
+    #: SP-REQ-14 EXEMPTS THE TWO EXACT NAMES ONLY (round 29, Vincent's « ok » of 2026-12-22): any other side word stays
     assert tx.direction_words("Bullish divergence") == ["bullish"]
+    for words in ("Bullish RSI divergence", "bullish RSI div 1h", "Bearish RSI div 2h", "Bearish RSI div 4hx",
+                  "Bullish RSI div 1h · bullish"):
+        assert tx.direction_words(words) in (["bullish"], ["bearish"]), words
 
 
 def test_the_link_carries_the_market_and_the_event_id_only():

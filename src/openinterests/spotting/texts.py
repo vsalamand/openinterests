@@ -28,6 +28,9 @@ MESSAGE_CHARS = 3_900
 DIRECTION_WORDS = ("bullish", "bearish", "buy", "sell", "long entry", "short entry", "go long", "go short", "enter",
                    "entry", "target", "take profit", "pump", "dump", "moon", "rally", "breakout", "breakdown",
                    "uptrend", "downtrend", "recommended", "recommend", "signal", "opportunity")
+#: THE TWO NAMES SP-REQ-14 EXEMPTS (round 29, Vincent's « ok » of 2026-12-22; `market_data.ALERT_DIVERGENCE`): a
+#: pattern's standard name, « Bullish RSI div 1h », « Bearish RSI div 4h », exactly so; any other side word stays banned
+EXEMPT_NAMES = re.compile(r"(?<![\w])(?:Bullish|Bearish) RSI div (?:1h|4h|1D)(?![\w])")
 
 
 #: `asset.mark.swept`, `asset.mark.held`, `asset.mark.funding` (COPY.md): the event named, without its level or sign
@@ -171,6 +174,7 @@ def plain(html: str) -> str:
 
 
 def direction_words(text: str) -> list:
-    """The words of the direction list a text holds (AD-20's negative test)."""
-    low = plain(text).lower()
+    """The words of the direction list a text holds (AD-20's negative test), the two exempt names (`EXEMPT_NAMES`) left
+    out."""
+    low = EXEMPT_NAMES.sub(" ", plain(text)).lower()
     return [w for w in DIRECTION_WORDS if re.search(rf"(?<![\w]){re.escape(w)}(?![\w])", low)]

@@ -1,6 +1,7 @@
 """THE SELECTION INTO THREE ROWS (epic-pre-order-review, PRD 4.4 « The selection », steps 1 to 9; technical design 2.0.0,
-S1.3; contract `selection`): from every fact computed for the order as typed, at most three rows under « Place order »,
-one per family, reds on top, then the families' fixed order, then the status rows in the free slots. Every fired fact
+S1.3; contract `selection`; step 10 from round 29, PRD 4.7): from every fact computed for the order as typed, at most
+three rows under « Place order », one per family, reds on top, then the families' fixed order, then the status rows in
+the free slots, then a reading on the order's side (C1), last and never alone. Every fired fact
 not shown is returned with the step that dropped it (PO-REQ-58). Pure.
 
 Rank (PO-REQ-12): red before amber, then the lower effect (the costlier on his trades; every effect is zero until the
@@ -31,8 +32,8 @@ def _drawn(catalogue, fact: dict, side: str) -> dict:
             **({"link": fact["link"]} if fact.get("link") and right else {})}
 
 
-def _status(catalogue, fid: str, figures: "dict | None" = None) -> dict:
-    left, right = catalogue.status(fid, figures)
+def _status(catalogue, fid: str, figures: "dict | None" = None, side: str = "long") -> dict:
+    left, right = catalogue.status(fid, figures, side)
     return {"id": fid, "left": left, "right": right, "colour": "white"}
 
 
@@ -122,5 +123,14 @@ def select(facts: "list | None", catalogue, ranks: "dict | None" = None, *, side
     #: STEP 9: the tick, only when nothing fired at step 1, every applicable series is read and a target is set; facts
     #: fired but all dropped as repeats or as already said show no flag and no tick (a series not read still says so)
     if not flagged and not unread and not no_target:
-        rows = [_status(catalogue, cat_mod.NOTHING)]
+        rows = [_status(catalogue, cat_mod.NOTHING, side=side)]
+    #: STEP 10, A READING ON THE ORDER'S SIDE (C1; round 29, PRD 4.7 rules 3 and 4): white, always last, in the slot
+    #: left free after « Not read » and « No target »; never alone (no flag and no tick shown: recorded only, its fact
+    #: kept); no slot left: dropped as the third rule drops
+    readings = [f for f in facts if f["fired"] and f["colour"] == "white" and f["id"] not in cat_mod.STATUS_IDS]
+    for f in sorted(readings, key=lambda f: _row(catalogue, f)["order"]):
+        if rows and len(rows) < ROWS:
+            rows.append(dict(_drawn(catalogue, f, side), colour="white"))
+        elif rows:
+            dropped.append({"id": f["id"], "step": THREE})
     return {"rows": rows, "dropped": dropped}

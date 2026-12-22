@@ -771,7 +771,7 @@ def g5(ctx: Ctx) -> dict:
 
 # -- Momentum (G14, C1): the RSI divergence (design 2.9.0, AD-123; PRD 4.6, PO-REQ-114 to PO-REQ-119) -----------------
 
-#: A UNIT AS THE ROW'S PROOF WRITES IT (« RSI 4h, high $668.40 », « RSI 1D, low $650.80 »)
+#: A UNIT AS THE ROW'S NAME WRITES IT (« Bearish RSI div 4h », « Bullish RSI div 1D »; round 29)
 RSI_UNIT = {"1h": "1h", "4h": "4h", "1d": "1D"}
 #: EACH UNIT'S JUDGEMENT, recorded (PO-REQ-119): a young market, its series not read, no divergence, one ended by a close
 #: beyond its second pivot, one silenced by a strong trend against it, one standing
@@ -861,8 +861,8 @@ def g14(ctx: Ctx) -> dict:
 
 
 def c1(ctx: Ctx) -> dict:
-    """C1 (PO-REQ-118): the RSI divergence said runs with the order; computed and recorded, drawn by no version until
-    Vincent validates its mock-up (v0006 keeps it in its trace list)."""
+    """C1 (PO-REQ-118): the RSI divergence said runs with the order; white, drawn last and never alone (round 29,
+    `select` step 10)."""
     return _momentum_fact(ctx, "C1", against=False)
 
 

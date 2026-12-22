@@ -9,8 +9,8 @@ Each version is the rows of the slices it serves (`VERSIONS`): `v0001` S1's, `v0
 `v0003` S3's words (design 2.3.0, AD-80, AD-82; PRD 4.5): G1 « Target too close » with its two proofs, T2 naming its
 average without « % along », and PROFILE; `v0004` S5's rows (design 2.7.0, AD-99, AD-100), G7 and T3 recorded only
 (`TRACE_V0004`), I5 intraday only, the thresholds it packages (`THRESHOLDS_V0004`) and the predicted rate read;
-`v0006` S8's (design 2.9.0, AD-123): G14 and C1 in Momentum after Trend, C1 recorded only (`TRACE_V0006`), G13
-shown, G4 over D2 and G13. A version once packaged is built again equal from the same table, the table
+`v0006` S8's (design 2.9.0, AD-123): G14 and C1 in Momentum after Trend, C1 white, G13 shown, G4 over D2 and G13,
+the words of G14, C1 and the tick as round 29 validated them after the table (`WORDS_V0006`). A version once packaged is built again equal from the same table, the table
 at its own commit (`SOURCES`; the record names the version).
 
 Usage: python3 scripts/catalogue_build.py [--catalogue <CATALOGUE.md>] [--version vNNNN] [--check]"""
@@ -78,10 +78,30 @@ READS_V0004 = {"predicted_funding": True}
 TRACE_V0005 = TRACE_V0004 + ("G8", "I6", "T6")
 READS_V0005 = dict(READS_V0004, profiles=True, hl_flow=True, ratio=True, dvol=True)
 #: v0006'S SETTINGS (design 2.9.0, AD-123; PRD 4.6, the table at 6e77d7dc): v0005's rows as served but G13, amber by
-#: the table (Vincent, 2026-12-22, the standards rule, PO-REQ-120); G14 and C1 in Momentum, after Trend; C1 RECORDED
-#: ONLY until Vincent validates its mock-up (PRD « Product specifics »): a later version takes it off this list, as a
-#: « shown » answer did for G7 and T3
-TRACE_V0006 = TRACE_V0005 + ("C1",)
+#: the table (Vincent, 2026-12-22, the standards rule, PO-REQ-120); G14 and C1 in Momentum, after Trend; C1 SHOWN, white
+#: as the table writes it, since Vincent validated its mock-up (round 29, « ok », 2026-12-22): no row added to v0005's
+#: trace list
+TRACE_V0006 = TRACE_V0005
+#: v0006'S WORDS VALIDATED AFTER THE TABLE (round 29, `97-pre-order-review/round-29-rsi-divergence/VALIDATION.md` at
+#: `WORDS_SOURCE_V0006`; PRD 4.7 rules 1 and 2): G14 and C1 « {Bearish|Bullish} RSI div {unit} | {Higher high|Lower low}
+#: {price} », the side first, then the indicator, then the unit, the proof the second pivot by its standard word; the
+#: tick « ✓ Nothing against your long » (« your short »). Each replaces the table's words of its row, examples the
+#: round's figures (the swing ones the table's own)
+WORDS_SOURCE_V0006 = {"file": "97-pre-order-review/round-29-rsi-divergence/VALIDATION.md",
+                      "commit": "d15ab3cac9092776fb8db9512d304a6485227cc3"}
+_BEARISH = lambda unit, price: (f"Bearish RSI div {unit}", f"Higher high {price}")  # noqa: E731
+_BULLISH = lambda unit, price: (f"Bullish RSI div {unit}", f"Lower low {price}")  # noqa: E731
+
+
+def _sides(long: tuple, short: tuple) -> dict:
+    return {"long_left": long[0], "long_right": long[1], "short_left": short[0], "short_right": short[1]}
+
+
+WORDS_V0006 = {("G14", "intraday"): _sides(_BEARISH("4h", "$655.76"), _BULLISH("4h", "$612.62")),
+               ("G14", "swing"): _sides(_BEARISH("1D", "$673.20"), _BULLISH("1D", "$650.80")),
+               ("C1", "intraday"): _sides(_BULLISH("4h", "$612.62"), _BEARISH("4h", "$655.76")),
+               ("C1", "swing"): _sides(_BULLISH("1D", "$650.80"), _BEARISH("1D", "$673.20")),
+               ("NOTHING", "both"): _sides(("✓ Nothing against your long", ""), ("✓ Nothing against your short", ""))}
 #: THE FAMILIES' FIXED ORDER ON SCREEN (PRD « The selection », step 6; PO-REQ-08)
 FAMILIES = ("Stop", "Target", "Flow", "Positioning", "Volatility", "Trend", "Levels", "Liquidations", "Session",
             "Your day", "Your habits", "Rules", "Profile")
@@ -156,10 +176,12 @@ RIGHT_5 = {"I6": rf"(?P<low>{_PX}) to (?P<high>{_PX}) (?:today|this week)",
            "D10": r"Net (?P<share>[+−]\d+(?:\.\d+)?%) (?:this hour|in 24h)",
            "I8": r"(?P<pct>\d+(?:\.\d+)?)% (?P<per>an hour|a day)",
            "G8": r"(?P<event>.+?) in (?P<when>\d+(?:h| days))"}
-#: FROM v0006 (S8): the unit said and its second pivot's price (« RSI 4h, high $668.40 »); its kind, high or low, fixed by
-#: the row's side
-_RSI = rf"RSI (?P<unit>1h|4h|1D), (?:high|low) (?P<price>{_PX})"
-RIGHT_6 = {"G14": _RSI, "C1": _RSI}
+#: FROM v0006 (S8, round 29): the unit said in the name (« Bearish RSI div 4h »), its second pivot's price in the proof
+#: (« Higher high $655.76 »); the side and the pivot's kind fixed by the row's side
+_RSI_NAME = r"(?:Bearish|Bullish) RSI div (?P<unit>1h|4h|1D)"
+_RSI_PIVOT = rf"(?:Higher high|Lower low) (?P<price>{_PX})"
+RIGHT_6 = {"G14": _RSI_PIVOT, "C1": _RSI_PIVOT}
+LEFT_6 = {"G14": _RSI_NAME, "C1": _RSI_NAME}
 T2_AVERAGE_3 = r"(?P<days>\d+)-day average before target"
 #: G1'S PROOF IN S1 IS ITS MARKET FIGURE (PO-REQ-83): the table's « S1: … » part of its right words; FROM S3 its R over
 #: the set, the « from S3: … » part (v0003)
@@ -277,7 +299,8 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
     if fifth:
         right_of = dict(right_of, **RIGHT_5)
     if sixth:
-        right_of = dict(right_of, **RIGHT_6)
+        right_of, left_of = dict(right_of, **RIGHT_6), dict(left_of, **LEFT_6)
+        found = [dict(r, **WORDS_V0006.get((r["id"], r["horizon"]), {})) for r in found]
     trace, only = ((TRACE_V0006, {}) if sixth else (TRACE_V0005, {}) if fifth else
                    (TRACE_V0004, ONLY_V0004) if fourth else ((), {}))
     families = FAMILIES_V0006 if sixth else FAMILIES
@@ -332,7 +355,10 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
             #: PROFILE'S PROOF IN R (AD-80, PO-REQ-45): G1's words for his R over a set, only when the profile's n is
             #: What costs' count; else the table's dollars
             x["right_by"] = {"usd": dict(x["right"]), "r": dict(by[("G1", "swing")]["right_by"]["r"])}
-    doc = {"version": version, "source": {"file": str(SOURCE), "commit": source_commit},
+    source = {"file": str(SOURCE), "commit": source_commit}
+    if sixth:
+        source["words"] = dict(WORDS_SOURCE_V0006)
+    doc = {"version": version, "source": source,
            "families": list(families), "combined": COMBINED_V0006 if sixth else COMBINED, "repeats": REPEATS,
            "levels": LEVELS,
            "max_chars": 40, "rows": rows}

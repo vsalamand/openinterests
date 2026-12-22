@@ -198,14 +198,15 @@ def test_checking_ready_held_and_an_answer_for_an_older_revision_dropped(tmp_pat
     now = rq.body(answered)
     assert now["why"] == "change" and now["base"] > mid["base"]
     assert _texts(p) == ["Checking\u2026"]
-    #: THE CURRENT ANSWER DRAWN; A TICKET WITH NOTHING AGAINST IT: « ✓ Nothing flagged », its tick drawn
+    #: THE CURRENT ANSWER DRAWN; A TICKET WITH NOTHING AGAINST IT: « ✓ Nothing against your long » (round 29), its
+    #: tick drawn
     rq.answer(answered, {"base": now["base"], "hash": "c" * 64, "html": NOTHING})
     p.wait_for_selector('#rv .rv-row[data-id="NOTHING"] svg')
-    assert _texts(p) == ["Nothing flagged"]
+    assert _texts(p) == ["Nothing against your long"]
     srv.server.shutdown()
 
 
-#: -- S8 (design 2.9.0, AD-123, AT-65, AT-66): G14 and G13 are amber rows of the validated form, C1 draws nothing ----------
+#: -- S8 (design 2.9.0, AD-123, AT-65, AT-66; round 29): G14 and G13 amber rows of the validated form, C1 white, last ------
 
 
 def _momentum(order, m, h, said=None) -> dict:
@@ -214,14 +215,56 @@ def _momentum(order, m, h, said=None) -> dict:
     return select(facts, tf.V6, side=order["side"], said=said), facts
 
 
-def test_at65_c1_fired_alone_is_recorded_and_the_rows_are_nothing_flagged_alone():
-    """PO-REQ-118: C1 computed and recorded, never drawn until Vincent validates its mock-up (v0006's trace list)."""
-    m = tf.diverging(**{"4h": tf.standing("bullish", "655.10")})
+def test_round_29_c1_under_the_tick_that_names_its_scope_long_and_short():
+    """Round 29 (Vincent's « ok », 2026-12-22; PRD 4.7 rules 2 and 5): nothing against the order, the tick says what it
+    checked, « ✓ Nothing against your long » (« your short »), and C1, white, is the last row under it."""
+    m = tf.diverging(**{"4h": tf.standing("bullish", "612.62")})
     got, facts = _momentum(tf.ticket(target=tf.ID_TARGET), m, tf.ID_H)
     c1 = next(f for f in facts if f["id"] == "C1")
-    assert c1["fired"] and c1["figures"] == {"unit": "4h", "price": "$655.10"}
-    assert got == {"rows": [{"id": cm.NOTHING, "left": "✓ Nothing flagged", "right": "", "colour": "white"}],
-                   "dropped": []}
+    assert c1["fired"] and c1["figures"] == {"unit": "4h", "price": "$612.62"}
+    assert [(r["id"], r["left"], r["right"], r["colour"]) for r in got["rows"]] == [
+        (cm.NOTHING, "✓ Nothing against your long", "", "white"),
+        ("C1", "Bullish RSI div 4h", "Lower low $612.62", "white")]
+    assert got["dropped"] == []
+    short = tf.ticket(side="short", stop="674", target="656")
+    got, _f = _momentum(short, tf.diverging(**{"4h": tf.standing("bearish", "655.76")}), tf.ID_H)
+    assert [(r["id"], r["left"], r["right"], r["colour"]) for r in got["rows"]] == [
+        (cm.NOTHING, "✓ Nothing against your short", "", "white"),
+        ("C1", "Bearish RSI div 4h", "Higher high $655.76", "white")]
+    #: NO READING: THE TICK ALONE, IN ITS SCOPED WORDS
+    got, _f = _momentum(short, tf.diverging(), tf.ID_H)
+    assert got["rows"] == [{"id": cm.NOTHING, "left": "✓ Nothing against your short", "right": "", "colour": "white"}]
+
+
+def _flag(fid: str, colour: str = "amber", **more) -> dict:
+    """A fired fact of v0006 intraday, as `facts.evaluate` writes one, its figures not needed by the selection."""
+    return {"id": fid, "fired": True, "colour": colour, "horizon": "intraday", "applicable": True, "unread": [],
+            "figures": {}, "levels": [], **more}
+
+
+def test_round_29_c1_is_last_after_not_read_and_no_target_and_never_alone():
+    """PRD 4.7 rules 3 and 4: the free slot goes to « Not read », then « No target », then C1; C1 never stands alone:
+    every flag already said, no tick shown, it is recorded only (its fact kept, no row, no step)."""
+    m = tf.diverging(**{"4h": tf.standing("bullish", "612.62")})
+    order = tf.ticket(target=tf.ID_TARGET)
+    momentum = list(tf.momentum_of(order, m, tf.ID_H).values())
+    no_target = _flag(cm.NO_TARGET, "white")
+    unread = _flag("D4", colour=None, fired=False, unread=["Spot flow"])
+    #: A FLAG AND « NO TARGET »: C1 THIRD
+    got = select([_flag("I3")] + momentum + [no_target], tf.V6, side="long")
+    assert [(r["id"], r["colour"]) for r in got["rows"]] == [("I3", "amber"), (cm.NO_TARGET, "white"), ("C1", "white")]
+    #: « NOT READ » AND « NO TARGET » TAKE THE FREE SLOTS FIRST: NO ROOM LEFT, C1 DROPPED BY THE THIRD RULE
+    got = select([_flag("I3")] + momentum + [unread, no_target], tf.V6, side="long")
+    assert [r["id"] for r in got["rows"]] == ["I3", cm.NOT_READ, cm.NO_TARGET]
+    assert got["dropped"] == [{"id": "C1", "step": "three"}]
+    #: « NO TARGET » ALONE, NO FLAG: C1 BESIDE IT, LAST
+    got = select(momentum + [no_target], tf.V6, side="long")
+    assert [r["id"] for r in got["rows"]] == [cm.NO_TARGET, "C1"]
+    #: EVERY FLAG ALREADY SAID: NO ROW, NO TICK, C1 NEVER ALONE
+    i3 = _flag("I3")
+    said = [dict(select([i3], tf.V6, side="long")["rows"][0], side="long")]
+    got = select([i3] + momentum, tf.V6, side="long", said=said)
+    assert got == {"rows": [], "dropped": [{"id": "I3", "step": "already said"}]}
 
 
 def test_at65_g14_said_today_on_the_same_pivot_is_already_said_a_new_second_pivot_is_shown():
@@ -229,13 +272,13 @@ def test_at65_g14_said_today_on_the_same_pivot_is_already_said_a_new_second_pivo
     order = tf.ticket(target=tf.ID_TARGET)
     first, _f = _momentum(order, tf.diverging(**{"4h": tf.standing("bearish", "668.40")}), tf.ID_H)
     assert [(r["id"], r["left"], r["right"], r["colour"]) for r in first["rows"]] == [
-        ("G14", "Bearish divergence", "RSI 4h, high $668.40", "amber")]
+        ("G14", "Bearish RSI div 4h", "Higher high $668.40", "amber")]
     said = [dict(r, side="long") for r in first["rows"]]
     again, _f = _momentum(order, tf.diverging(**{"4h": tf.standing("bearish", "668.40")}), tf.ID_H, said=said)
     assert again == {"rows": [], "dropped": [{"id": "G14", "step": "already said"}]}
     newer = tf.diverging(**{"4h": tf.standing("bearish", "669.90", t=tf.CLOSE - 4 * tf.H)})
     later, _f = _momentum(order, newer, tf.ID_H, said=said)
-    assert [(r["id"], r["right"]) for r in later["rows"]] == [("G14", "RSI 4h, high $669.90")]
+    assert [(r["id"], r["right"]) for r in later["rows"]] == [("G14", "Higher high $669.90")]
 
 
 def _crowded(**over):

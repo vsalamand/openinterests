@@ -1075,7 +1075,7 @@ def test_at65_a_long_under_a_standing_bearish_4h_divergence_fires_g14_amber_with
     got = momentum_of(ticket(target=ID_TARGET), diverging(**{"4h": standing("bearish", "668.40")}), ID_H)
     g14, c1 = got["G14"], got["C1"]
     assert g14["fired"] and g14["colour"] == "amber" and not c1["fired"]
-    assert V6.words(V6.row("G14", "intraday"), "long", g14["figures"]) == ("Bearish divergence", "RSI 4h, high $668.40")
+    assert V6.words(V6.row("G14", "intraday"), "long", g14["figures"]) == ("Bearish RSI div 4h", "Higher high $668.40")
     assert g14["levels"] == [f"rsi_4h@{CLOSE - 20 * H}"] and g14["values"]["said"] == "4h"
 
 
@@ -1084,7 +1084,7 @@ def test_at65_the_short_s_mirror_under_a_bullish_4h_divergence():
                       diverging(**{"4h": standing("bullish", "655.10")}), ID_H)
     assert got["G14"]["fired"] and not got["C1"]["fired"]
     assert V6.words(V6.row("G14", "intraday"), "short", got["G14"]["figures"]) == (
-        "Bullish divergence", "RSI 4h, low $655.10")
+        "Bullish RSI div 4h", "Lower low $655.10")
 
 
 @pytest.mark.parametrize("adx, di, fires", [("25", ("30", "15"), False), ("24", ("30", "15"), True),
@@ -1113,15 +1113,20 @@ def test_at65_a_silenced_higher_unit_leaves_the_word_to_the_lower_one():
 
 
 def test_at65_swing_a_bullish_1d_and_a_bearish_4h_for_a_long_says_c1_on_the_1d_and_records_the_4h():
-    """PO-REQ-115: the higher unit said whatever the lower's side; C1 fired, never drawn by v0006 (its trace list)."""
+    """PO-REQ-115: the higher unit said whatever the lower's side; C1 fired, white, drawn last under the tick (round
+    29)."""
     m = diverging(unit="1d", **{"1d": standing("bullish", "650.80"), "4h": standing("bearish", "668.40")})
     got = momentum_of(ticket(target=SW_TARGET), m, SW_H)
     c1, g14 = got["C1"], got["G14"]
     assert c1["fired"] and not g14["fired"] and c1["values"]["said"] == "1d"
-    assert V6.words(V6.row("C1", "swing"), "long", c1["figures"]) == ("Bullish divergence", "RSI 1D, low $650.80")
+    assert V6.words(V6.row("C1", "swing"), "long", c1["figures"]) == ("Bullish RSI div 1D", "Lower low $650.80")
     assert c1["values"]["units"]["4h"]["state"] == "standing" and c1["values"]["units"]["1d"]["state"] == "standing"
-    #: C1 IS RECORDED ONLY at v0006 (PO-REQ-118): its colour « trace », no row drawn
-    assert c1["colour"] == "trace" and "C1" not in [r["id"] for r in select(list(got.values()), V6)["rows"]]
+    #: C1 SHOWN WHITE (round 29, PRD 4.7 rules 2 to 5): the tick names its scope, the reading under it, last
+    assert c1["colour"] == "white"
+    assert select(list(got.values()), V6, side="long")["rows"] == [
+        {"id": cm.NOTHING, "left": "✓ Nothing against your long", "right": "", "colour": "white"},
+        {"id": "C1", "left": "Bullish RSI div 1D", "right": "Lower low $650.80", "colour": "white", "horizon": "swing",
+         "levels": [f"rsi_1d@{CLOSE - 20 * H}"]}]
 
 
 def test_at65_an_ended_divergence_says_nothing_and_never_hands_the_word_on():

@@ -115,9 +115,10 @@ class Catalogue:
         got = ranks.get(unit)
         return Decimal(0) if got is None else Decimal(str(got))
 
-    def status(self, fid: str, figures: "dict | None" = None) -> tuple:
-        """A status row's words (both sides alike)."""
-        return self.words(self.any_row(fid), "long", figures)
+    def status(self, fid: str, figures: "dict | None" = None, side: str = "long") -> tuple:
+        """A status row's words on the order's `side`: alike on both sides but the tick's from v0006 (round 29,
+        « ✓ Nothing against your long », « your short »)."""
+        return self.words(self.any_row(fid), side, figures)
 
 
 def _read(path: Path) -> dict:
@@ -142,7 +143,7 @@ def split_stop(doc: dict) -> None:
 #: THE STATUS ROWS, never a proposal
 STATUS_IDS = frozenset((CHECKING, NOTHING, NOT_READ, NO_TARGET))
 #: A READING ROW NO ANSWER COLOURS (PRD 4.6, PO-REQ-92: « never colour C1, white by its row »): never proposed, never
-#: moved — its display comes with the version built on Vincent's validated mock-up
+#: moved, white whatever his answers (round 29: never green, never « confirmed »)
 NEVER_COLOURED = frozenset(("C1",))
 
 
