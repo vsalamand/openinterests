@@ -171,6 +171,9 @@ REVIEW_PATH = "/api/asset/review"
 #: A REVIEW'S REASONS (contract `review_request.why`): a change drawn, the same state still shown 3 s later, a pending
 #: review asked again
 REVIEW_WHY = ("change", "held", "ready")
+#: THE TICKET FILLED FROM A LIVE EVENT (epic-spotting-notifications, story 7.3; AD-16, contract `ticket_fill`): one press
+#: sets the ticket's stop and target for its own side, through its one save path (`Desk.prepare`) — never an order
+SPOTTING_FILL_PATH = "/api/asset/spotting-fill"
 #: THE REVIEW'S OWN LEAF LOCK, the press's never (its worker's start, each account's lock of its record)
 _PREORDER_START = threading.Lock()
 #: THE BOOKS' BUILD (S5.4, `Desk._books`): a leaf lock held only while the object is built, nothing called under it
@@ -186,6 +189,23 @@ _LAPS: "_CV[dict | None]" = _CV("oi_laps", default=None)
 #: THE SIDE OF THE IDEA THE PAGE WAS OPENED FROM (Vincent, 2026-11-21: « Oui sur un ticket vierge, sans écraser une
 #: préparation »): read by `_preparation` alone, for a ticket with nothing saved — set by the page and its view only
 _IDEA_SIDE: "_CV[str | None]" = _CV("oi_idea_side", default=None)
+
+
+#: THE ALERT THE PAGE WAS OPENED FROM (`?spot=<event_id>`, sixteen hex digits; story 7.3, SP-REQ-15, SP-REQ-33): read by
+#: the event card alone, never a value of the event — the record is read by its id (AD-7)
+_SPOT: "_CV[str | None]" = _CV("oi_spot", default=None)
+
+
+@contextmanager
+def spot_link(event_id):
+    """Within, the page's alert is `event_id` when it is one (sixteen hex digits), else none."""
+    import re
+    ok = isinstance(event_id, str) and re.fullmatch(r"[0-9a-f]{16}", event_id)
+    token = _SPOT.set(event_id if ok else None)
+    try:
+        yield
+    finally:
+        _SPOT.reset(token)
 
 
 @contextmanager
@@ -259,7 +279,7 @@ PART_PATH = "/api/account/part"
 #: A PAGE'S ROUTES, THE SERVER'S READS OUTSIDE ANY GESTURE (Vincent's objection to #1445, O1): within the pages' share of
 #: the minute (`orders.budget.background`), never the entries' nor the exits'
 PAGE_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH, WARM_PATH, PANE_PATH, SERIES_PATH, TOOL_PATH,
-               "/api/orders/nostop", REVIEW_PATH)
+               "/api/orders/nostop", REVIEW_PATH, SPOTTING_FILL_PATH)
 #: A SIGNED ASSET PAGE OPEN (framing 67, « Recommandation » 2): a signed session's request on an asset's page, its view or
 #: its preparation says so (`budget.Budget.present`) — on Testnet the background then reads at its lower level, so that an
 #: entry's whole reservation fits beside it. A visitor's never
@@ -297,7 +317,8 @@ def _routes() -> dict:
                              MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH,
                              *("/api/" + p for p in PRESSES)), TRADER), **dict.fromkeys(ACCOUNT_POSTS, MARKET),
             #: AN ASSET'S VIEW ASKED AGAIN WITH THE READS ITS BROWSER MADE OF ITS ACCOUNT (trading plan, lot L5)
-            **dict.fromkeys(ORDER_POSTS + (LEAVE_PATH, PREPARE_PATH, ASSET_VIEW_PATH, TOOL_PATH, REVIEW_PATH), OWN)}
+            **dict.fromkeys(ORDER_POSTS + (LEAVE_PATH, PREPARE_PATH, ASSET_VIEW_PATH, TOOL_PATH, REVIEW_PATH,
+                                           SPOTTING_FILL_PATH), OWN)}
     return {**{("GET", p): k for p, k in get.items()}, **{("POST", p): k for p, k in post.items()}}
 
 
@@ -305,7 +326,7 @@ ROUTES = _routes()
 #: AN ASSET'S VIEW AND ITS PREPARATION, THE ONE SWITCH (trading plan §2, lot L2): the trader's account keeps today's path,
 #: byte for byte; any other account its own, signed (`Desk._signed`) — only where signed trading is configured, else
 #: refused as before (403)
-SIGNED_ROUTES = (ASSET_VIEW_PATH, LEAVE_PATH, PREPARE_PATH, TOOL_PATH, REVIEW_PATH)
+SIGNED_ROUTES = (ASSET_VIEW_PATH, LEAVE_PATH, PREPARE_PATH, TOOL_PATH, REVIEW_PATH, SPOTTING_FILL_PATH)
 
 
 def _sig(html: str, ident: str) -> str:
@@ -1298,10 +1319,15 @@ class Desk:
         #: THE LEVELS A TICKET NEEDS (framing 74, lot 4): a SIGNED ticket's Target is optional (4A, no revision), its stop
         #: too under R8 (4B, `revision.stop_optional`) — then its size typed sizes it; the trader's own ticket keeps both
         #: (mandate §6.7: its circuit exits by them)
+        #: THE TARGET REQUIRED ON THE TRADER'S TICKET ONLY (spotting story 7.3, AD-16's target rule; Vincent, 2026-12-17,
+        #: `spot-manual-no-target`): any other account's ticket with a stop sizes from the stop alone (capital contract
+        #: R8), signed or not — the trader's path byte for byte (`request.is_trader`; « single » mode is the trader's)
+        from openinterests.account import request
         from openinterests.orders.revision import stop_optional
         signed = self._signed()
         unstopped = signed and stop_optional() and not d.get("stop")
-        if price is None or not d.get("stop") and not unstopped or not d.get("target") and not signed:
+        trader = request.is_trader(self._account(), root)
+        if price is None or not d.get("stop") and not unstopped or not d.get("target") and trader:
             return out
         try:
             rec = manual.build(coin=coin, direction=d["direction"], entry={"kind": d["kind"], "price": str(price)},
@@ -3454,7 +3480,10 @@ class Desk:
             word = None
         chip = ui.account_chip(network.shown())
         with _lap("view.ticket"):
-            panel = asset_page.ticket(dict(st, now_px=self._now_px(coin)), row)
+            #: THE EVENT'S CARD ABOVE THE TICKET (spotting story 7.3, AD-16, AD-21): from `live`, the event store and
+            #: the account's `state` — files only, nothing asked of Hyperliquid
+            spot = self._spot_card(root, coin, st, now_ms)
+            panel = asset_page.ticket(dict(st, now_px=self._now_px(coin), **({"spot": spot} if spot else {})), row)
         return {"state": st, "panel": panel, "chart": p, **said,
                 "chip": chip, "pill": asset_page.pill(asset_page.side_of(word, st)),
                 #: NO DATE AND TREND LINE OVER THE UNITS (Vincent, 2026-12-06: « retirer ligne date/tendance au-dessus
@@ -3482,6 +3511,169 @@ class Desk:
         who = account_files.named()
         #: EVERY SIGNED-IN ACCOUNT HAS ITS NOTIFICATIONS (story 7.4): the held banner leads there
         return limits_view.for_page(root, who, now_ms, notifications=bool(who))
+
+    # -- the ticket filled from a live event (epic-spotting-notifications, story 7.3; AD-16, AD-17, AD-21) -------------
+
+    def _spot_kept(self, root, coin, record, now_ms) -> tuple:
+        """`(candles, funding, daily)`: the market's kept closed 1h candles, its kept funding over the event's life and
+        its kept Daily candles — files the spotting run and the passes keep, nothing asked of Hyperliquid."""
+        from openinterests.market import daily_cache, kept_series
+        from openinterests.market.kept_candles import stored
+        from openinterests.spotting import detect as dt
+        close = int(record["close_ms"])
+        funding = (kept_series.funding_hours(root, coin, close - 2 * dt.DAY, int(now_ms))
+                   if record["kind"] == dt.FUNDING_FLIP else {})
+        daily = (daily_cache._load(root, coin) or {}).get("rows") or []
+        return stored(root, coin, "1h"), funding, daily
+
+    def _spot_card(self, root, coin, st, now_ms) -> "dict | None":
+        """THE EVENT'S CARD ABOVE THE TICKET (SP-REQ-24, SP-REQ-33, SP-REQ-67 to SP-REQ-69): on a preparation of a
+        signed-in account whose spotting `state` is active, the coin's live event (`live`), its line and its close time,
+        and the button for the ticket's own side — hidden once a press set this side, back on another; the alert the
+        page was opened from (`?spot=`), not live, said ended. An event this account's press found ended: ended, its
+        button's place kept. None otherwise; unreadable, none — never the ticket lost."""
+        from openinterests.app import ui
+        from openinterests.spotting import counters as ct, detect as dt, fill as sf, live, store, texts
+        who = self._account()
+        if not who or not isinstance(st, dict) or st.get("panel") != "prepare" or st.get("not_traded"):
+            return None
+        try:
+            folder = account_files.account_root(root, who)
+            if ct.state(folder, now_ms) != ct.ACTIVE:
+                return None
+            entry, asked = live.live(root, now_ms).get(coin), _SPOT.get()
+            record = store.event(root, entry["id"], int(entry["close_ms"])) if entry else None
+            if record is None and asked:
+                record = store.event(root, asked, now_ms)
+                entry = None
+            if record is None or record.get("coin") != coin:
+                return None
+            self._spot_opened(folder, record, now_ms)
+            level = record.get("levels") or []
+            line = texts.mark(record) + ("" if record["kind"] == dt.FUNDING_FLIP or not level
+                                         else " " + ui.price_text(Decimal(str(level[0]["price"]))))
+            card = {"id": record["id"], "line": line, "time": f"{texts.close_time(int(record['close_ms']))} UTC"}
+            ended = self._per_account("spot_ended").get(coin)
+            if ended and ended.get("id") == record["id"]:
+                #: A PRESS AFTER THE END (SP-REQ-33, `spot-ended-at-press`): « Ended » with its end, the button's place
+                #: kept empty at its height so nothing under the card moves
+                return dict(card, time=f"Ended {ended['end']}", ended=True, gap=True)
+            if entry is None:
+                #: OPENED BY ITS LINK, NOT LIVE (AD-21): ended, no button and nothing in its place (`asset-ended`)
+                candles, funding, _daily = self._spot_kept(root, coin, record, now_ms)
+                end = sf.ended_at(record, candles, funding, now_ms) or int(now_ms)
+                return dict(card, time=f"Ended {sf.end_text(end, now_ms)}", ended=True)
+            side = (st.get("draft") or {}).get("direction") or st.get("side") or "long"
+            done = self._per_account("spot_filled").get(coin) or {}
+            pressed = done.get("id") == record["id"] and done.get("side") == side
+            target = (st.get("draft") or {}).get("target")
+            return dict(card, side=side, set=pressed,
+                        none=("None above" if side == "long" else "None below")
+                        if pressed and done.get("none") and not target else None)
+        except Exception:                                   # noqa: BLE001 — the ticket stays, without its card
+            log.exception("web spotting card %s", coin)
+            return None
+
+    def _spot_opened(self, folder, record, now_ms) -> None:
+        """AD-17: THE ACCOUNT THE ALERT REACHED OPENS ITS LINK — `opened`, once, only for an account whose log holds
+        `sent` for the event; any other open (signed out, another account, a preview) logs nothing."""
+        from openinterests.spotting import store
+        asked = _SPOT.get()
+        if asked != record["id"]:
+            return
+        seen = self._per_account("spot_opened")
+        if seen.get(asked):
+            return
+        fates = [x.get("fate") for x in store.fates(folder, asked, int(record["close_ms"]))]
+        seen[asked] = True
+        if "sent" in fates and "opened" not in fates:
+            store.log(folder, {"t_ms": int(now_ms), "event_id": asked, "fate": "opened", "coin": record["coin"],
+                               "kind": record["kind"]})
+
+    def spotting_fill(self, coin, body) -> "tuple[int, dict]":
+        """THE ONE PRESS (AD-16, contract `ticket_fill`): `{event_id, base}`, the ticket's revision as the page holds it.
+        In this order: `changed` (another page changed the ticket), `ended` (judged now on the kept 1h closes and funding
+        means), the side the ticket's own (its draft's, else the blank ticket's as `_preparation` draws it), the stop and
+        the target computed (`spotting.fill`) — `stop_passed`, `no_stop_level` —, then `Desk.prepare` with `{base, stop,
+        target}` (and `direction` on a blank ticket, the side drawn): what it answers, its own refusals included. Never
+        `kind`, `entry`, `size`, `risk`, `lev` nor `origin`; never an order. Each refusal writes nothing."""
+        import re
+        from openinterests.ideas.strategies import levels as lv
+        from openinterests.orders import manual
+        from openinterests.spotting import fill as sf, send as sd, store
+        from openinterests.app import ui
+        b = body if isinstance(body, dict) else {}
+        event_id, base = b.get("event_id"), b.get("base")
+        if (not isinstance(coin, str) or not coin or not isinstance(event_id, str)
+                or not re.fullmatch(r"[0-9a-f]{16}", event_id) or isinstance(base, bool) or not isinstance(base, int)):
+            return 400, {"say": "Refused."}
+        root, now_ms = Path(self.service._momentum), int(self.clock() * 1000)
+        record = store.event(root, event_id, now_ms)
+        if record is None or record.get("coin") != coin:
+            return 400, {"say": "Refused."}
+        #: 1. ANOTHER PAGE CHANGED THE TICKET
+        if str(base) != str(manual.revision(root, coin)):
+            return 200, {"refused": sf.CHANGED}
+        #: 2. THE EVENT ENDED, JUDGED NOW (exact between a close and the run that rewrites `live.json`)
+        candles, funding, daily = self._spot_kept(root, coin, record, now_ms)
+        end = sf.ended_at(record, candles, funding, now_ms)
+        if end is not None:
+            said = sf.end_text(end, now_ms)
+            self._per_account("spot_ended")[coin] = {"id": event_id, "end": said}
+            return 200, {"refused": sf.ENDED, "end": f"Ended {said}"}
+        #: 3. THE SIDE THE TICKET'S OWN: its draft's, else the blank ticket's as `_preparation` draws it
+        d = manual.draft(root, coin)
+        if d is None:
+            born = self._born_of(coin, b.get("idea")) if isinstance(b.get("idea"), str) and b.get("idea") else None
+            with idea_side(born):
+                side = _IDEA_SIDE.get() or "long"
+        else:
+            side = d.get("direction") if d.get("direction") in ("long", "short") else "long"
+        #: 4. THE PRICE THE TICKET READS (`_preparation`'s, never a read of its own) AND THE MARKET'S SIZE DECIMALS
+        with self.service.display_reads():
+            got = self.service._prix_testnet(coin)
+        try:
+            szd = {a["name"]: int(a["szDecimals"]) for a in self._universe_of(coin)}[coin]
+        except Exception:                                   # noqa: BLE001 — unread: nothing set, said
+            szd = None
+        if got is None or szd is None:
+            return 200, {"ok": False, "say": "Not available"}
+        mid = Decimal(str(got[0]))
+        res = sf.fill(record, side, mid, lv.key_levels(daily, [], at_ms=now_ms), szd, candles)
+        #: 5. THE STOP PASSED, OR NO LEVEL TO STOP A FUNDING FLIP: one neutral line, nothing written
+        if res.get("refused") == sf.STOP_PASSED:
+            return 200, {"refused": sf.STOP_PASSED, "say": f"Price passed the stop {ui.price_text(res['stop'])}"}
+        if res.get("refused") == sf.NO_STOP_LEVEL:
+            return 200, {"refused": sf.NO_STOP_LEVEL,
+                         "say": f"No previous high or low {'under' if side == 'long' else 'over'} {ui.price_text(mid)}"}
+        if res.get("unread"):
+            return 200, {"ok": False, "say": "Not available"}
+        changes = {"base": base, "stop": format(res["stop"], "f"),
+                   "target": "" if res["target"] is None else format(res["target"], "f"), "page": True}
+        if d is None:
+            changes["direction"] = side
+        #: THE PRESS NOTED BEFORE THE TICKET IS DRAWN (SP-REQ-69): its answer's card already without its button; a save
+        #: refused gives the former note back
+        filled = self._per_account("spot_filled")
+        was = filled.get(coin)
+        filled[coin] = {"id": event_id, "side": side, "none": res["target"] is None}
+        out = {}
+        try:
+            out = self.prepare(coin, changes)
+        finally:
+            if not out.get("ok"):
+                filled.pop(coin, None)
+                if was is not None:
+                    filled[coin] = was
+        if out.get("ok"):
+            folder = account_files.account_root(root, self._account()) if self._account() else None
+            #: AD-8: `filled` IN THE ACCOUNT'S LOG — never before its alert left (a line logged first would keep the
+            #: alert of this close from leaving: `send.deliver` sends only events with no fate yet)
+            if folder is not None and (store.fates(folder, event_id, int(record["close_ms"]))
+                                       or now_ms >= int(record["close_ms"]) + sd.WINDOW_MS):
+                store.log(folder, {"t_ms": now_ms, "event_id": event_id, "fate": "filled", "coin": coin,
+                                   "kind": record["kind"], "side": side})
+        return 200, out
 
     def set_history_name(self, body) -> tuple:
         """A PROFILE NAMED FROM ITS FILTERED TRADE JOURNAL (history report S3, HR-REQ-59 to HR-REQ-62): `{key: its
@@ -5537,7 +5729,9 @@ def _handler(desk: Desk):
                                                              lambda: desk.shown_view(coin, reads=reads, **kept)))
                         start = time.perf_counter()
                         kept_display = getattr(desk.service, "display_kept", None) if after else None
-                        with budget.yields() as yielded, kept_display() if kept_display else nullcontext():
+                        #: THE ALERT THE PAGE WAS OPENED FROM (`?spot=`, story 7.3): its event card, by the event's id
+                        with budget.yields() as yielded, kept_display() if kept_display else nullcontext(), \
+                                spot_link((q.get("spot") or [None])[0]):
                             out = desk.shown_view(coin, reads=reads, held="held" in q, **kept)
                         clock.add("view", start)
                         #: DRAWN AROUND A READ REFUSED FOR WANT OF THE PAGES' SHARE (framing 67, « États »: a cold
@@ -5565,7 +5759,8 @@ def _handler(desk: Desk):
             import contextlib
             #: A PLAN CHANGE IS A DISPLAY (2026-11-04: 0.36–0.76 s, Testnet read afresh under the press lock): it keeps the
             #: draft and shows the block — nothing sent; the press verifies the figures again (§0septies.2)
-            if urlparse(self.path).path in (PREPARE_PATH, ASSET_VIEW_PATH, TOOL_PATH, REVIEW_PATH, *ACCOUNT_POSTS):
+            if urlparse(self.path).path in (PREPARE_PATH, ASSET_VIEW_PATH, TOOL_PATH, REVIEW_PATH, SPOTTING_FILL_PATH,
+                                            *ACCOUNT_POSTS):
                 return self._post()
             scope = getattr(desk.service, "press_reads", None)
             with (scope() if scope else contextlib.nullcontext()):
@@ -5652,6 +5847,21 @@ def _handler(desk: Desk):
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web review %s", body.get("coin"))
                     return self._send(500, {"say": f"Review unavailable ({type(exc).__name__})."})
+            if url.path == SPOTTING_FILL_PATH:
+                from openinterests.orders import budget
+                #: THE TICKET'S SAVE, AS « PREPARE »'S (spotting story 7.3, AD-16): its reads a page's, under the press lock;
+                #: never an order
+                coin = body.get("coin") if isinstance(body.get("coin"), str) else None
+                desk.prime_display(coin)
+                try:
+                    with desk.lock(), budget.yields(), spot_link(body.get("spot")):
+                        return self._send(*desk.spotting_fill(coin, body))
+                except budget.Yielded as busy:
+                    log.info("web spotting fill %s: %s", coin, busy)
+                    return self._send(200, {"ok": False, "say": str(busy), "wait": PREPARE_WAIT_S})
+                except Exception as exc:                    # noqa: BLE001
+                    log.exception("web spotting fill %s", coin)
+                    return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
             if url.path == PREPARE_PATH:
                 from openinterests.orders import budget
                 #: A TICKET'S READS ARE A PAGE'S (`_page`, O1): within their share — not read, the page keeps the ticket
@@ -5660,7 +5870,7 @@ def _handler(desk: Desk):
                 #: A READ FAILED IS ANSWERED, NEVER A CONNECTION CLOSED WITHOUT ONE (the simulated load, 2026-11-20:
                 #: Hyperliquid's 429 escaped this handler) — said as an asset's view says it (`_view`)
                 try:
-                    with desk.lock(), budget.yields() as yielded:
+                    with desk.lock(), budget.yields() as yielded, spot_link(body.get("spot")):
                         out = desk.prepare(body.get("coin"), body.get("changes"))
                     #: DRAWN AROUND A READ REFUSED FOR WANT OF THE PAGES' SHARE (framing 67, « États »: a cold ticket on a
                     #: builder's market of Testnet without its quote, « could not be read », nothing asked again): the
