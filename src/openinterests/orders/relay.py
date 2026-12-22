@@ -73,6 +73,8 @@ APPROVAL_MS = 300_000
 #: AN APPROVAL OF UNKNOWN OUTCOME ASKED AFTER (`_settled`): a key check waits this long for Hyperliquid's list, never more
 #: — the gesture goes on with the agent as recorded —, and the list is read once in this long an account
 ASKED_WAIT_S, ASKED_EVERY_MS = 2.0, 15_000
+#: HOW LONG SETTINGS WAITS FOR ITS AGENT'S LISTING (`agent_listed`): a read is 0.26 s; later, the page goes without it
+LISTED_WAIT_S = 0.5
 #: AN ANSWER UNREAD IS DECIDED ON WHAT HYPERLIQUID HOLDS ONLY THIS LONG AFTER THE ACTION'S OWN EXPIRY
 GRACE_MS = 1_000
 #: HOW LONG A SIGNED ACTION'S ANSWER IS WAITED FOR: an entry's, as before; AN EXIT'S OR A PROTECTION'S, A SHORT WHILE
@@ -1233,6 +1235,27 @@ class Trading:
             with contextlib.suppress(Unanswered):
                 job.result(timeout=ASKED_WAIT_S)
         return own.agent()
+
+    def agent_listed(self, account) -> "dict | None":
+        """THE ACCOUNT'S AGENT FOR SETTINGS' ROW ALONE (framing 107: revoked at Hyperliquid, Settings said « Enabled until »):
+        as recorded, or none once Hyperliquid's list, read now, has it no more. READ ONLY: nothing written, no order path
+        asks it. Its read a page's, in the pages' share of the minute, its 429 kept to itself; refused, unreadable, no list
+        or later than LISTED_WAIT_S, the agent as recorded — so is one an approval in doubt may have replaced
+        (`_settled`), or approved less than APPROVAL_MS ago, that the list may not show yet (`_approved`)."""
+        own, now = self._state(account), self._ms()
+        agent = own.agent()
+        if not agent or agent["valid_until"] <= now or agent["valid_until"] > A.valid_until(now - APPROVAL_MS) or own.asking():
+            return agent
+
+        def read():
+            with B.low(False), B.background():
+                return self.budget.reader(self.hl.info)({"type": "extraAgents", "user": account})
+        try:
+            got = _READS.submit(read).result(timeout=LISTED_WAIT_S)
+        except Exception as exc:                        # noqa: BLE001 — the agent as recorded, never Settings held or failed
+            _log.info("orders %s: agent's listing not read (%s)", account[:10], type(exc).__name__)
+            return agent
+        return agent if not isinstance(got, list) or A.read_back(got, agent["address"]) else None
 
     def _settle_asked(self, account) -> None:
         """Listed, an approval in doubt is the account's agent — none, for « Disable trading »'s —; not listed APPROVAL_MS

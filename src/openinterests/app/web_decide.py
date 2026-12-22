@@ -2589,7 +2589,7 @@ class Desk:
     def session_rows(self) -> "dict | None":
         """SETTINGS' ROWS OF A SESSION (UX-B1 mockup 12; trading plan, lot L6) — none in « single » mode: Hyperliquid's
         network for « Withdraw », and for an account trading by this browser's signature (never the trader's) its agent
-        as recorded, read back at Hyperliquid by its approval (`orders.relay`)."""
+        as recorded, read back at Hyperliquid by its approval and still in its list now (`orders.relay.agent_listed`)."""
         from openinterests.account import request
         from openinterests.orders import relay
         from openinterests.execution import network
@@ -2598,7 +2598,7 @@ class Desk:
         t, who = self.trading, self._account()
         if t is None or request.is_trader(who, self.service._momentum):
             return {"net": network.current()}
-        return {"net": t.net, "agent": t._state(who).agent(), "now_ms": t._ms(), "revoke": relay.REVOKE[t.net]}
+        return {"net": t.net, "agent": t.agent_listed(who), "now_ms": t._ms(), "revoke": relay.REVOKE[t.net]}
 
     def asset_page(self, slug, origin=None, trade=None, idea=None, closed=None, *, visit=None) -> "str | None":
         """AN ASSET'S PAGE, RENDERED NOW (§0quinquies.7, lot 2): from the latest capture, the user's columns, what the
@@ -5457,10 +5457,10 @@ def _handler(desk: Desk):
             if refused is not None:
                 say = "Not signed in." if refused == 401 else "Not available for this account."
                 if path in (ASSET_PAGE_PATH, RISK_PAGE_PATH, ACCOUNT_PAGE_PATH):
-                    #: FOR WANT OF A SESSION, THE PAGE'S FRAME AND THE CONNECT WINDOW (plan A5, lot L4; mockup 22)
-                    from openinterests.account.routes import refused_page
+                    #: FOR WANT OF A SESSION, THE PAGE'S FRAME AND THE CONNECT WINDOW (plan A5, lot L4; mockup 22);
+                    #: FOR ANOTHER ACCOUNT'S, its words in the same frame (framing 107, group 3)
                     from . import ui
-                    return self._html(refused, ui.connect_page() if refused == 401 else refused_page(refused, say))
+                    return self._html(refused, ui.connect_page() if refused == 401 else ui.foreign_page(say.rstrip(".")))
                 return self._send(refused, {"say": say})
             with account_files.serving(who), self._whose(path, who):
                 return run()

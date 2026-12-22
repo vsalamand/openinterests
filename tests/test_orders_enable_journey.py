@@ -167,8 +167,8 @@ def test_enable_trading_approves_the_named_agent_then_signs_the_first_action(sta
     p.click(PRESS)
     p.wait_for_selector(".oien .pbox")
     rows = p.inner_text(".oien .pbox")
-    for said in ("Enable trading", "Trades on your whole account and its sub-accounts", "Cannot withdraw or transfer",
-                 "Key kept in this browser", "Valid until", "Cancel", "Revoke on Hyperliquid ↗"):
+    for said in ("Enable trading", "Can trade on your whole account and sub-accounts", "Cannot withdraw or transfer",
+                 "Trading key, kept in this browser", "Valid until", "Revoke on Hyperliquid"):
         assert said in rows
     assert p.get_attribute(".oien .erev", "href") == "https://app.hyperliquid-testnet.xyz/API"
     if os.environ.get("OI_SHOTS"):
@@ -348,7 +348,7 @@ def test_a_key_another_browser_replaced_is_never_used_its_press_leads_to_enable_
     p1.wait_for_function(ENABLED, timeout=15000)
     assert not {"prepare", "relay"} & set(calls) and stack.hl.sent == []
     _no_developer_text(p1)
-    p1.click(".oien .ex")
+    p1.click(".oien .x")
     p1.reload()
     p1.wait_for_function(ENABLED, timeout=15000)
     p1.click(GO)

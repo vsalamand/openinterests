@@ -475,6 +475,60 @@ def test_the_listing_asked_after_never_holds_a_gesture_nor_is_read_twice_at_once
     assert _agent(t) == KEY_N and reads == ["extraAgents"]
 
 
+def test_settings_agent_is_as_recorded_until_hyperliquid_s_list_has_it_no_more(t, monkeypatch):
+    """Revoked at Hyperliquid, Settings said « Enabled until » (framing 107): read for its row alone, nothing written."""
+    import time
+    enable(t)
+    own, real, asked = ST.State(t.root, A, "testnet"), t.hl_.info, []
+    recorded, kept = own.agent(), own.path.read_bytes()
+    t.hl_.info = lambda body: (asked.append(body), real(body))[1]
+    assert t.agent_listed(A) == recorded and asked == []                  # approved just now: its list may be late
+    t.clock_.t += 301
+    spent, spend = [], type(t.budget).spend
+    with monkeypatch.context() as m:
+        m.setattr(type(t.budget), "spend", lambda self, w, *, urgent=False: (spent.append((w, urgent, B_._BACK.get())),
+                                                                             spend(self, w, urgent=urgent))[1])
+        assert t.agent_listed(A) == recorded and asked == [{"type": "extraAgents", "user": A}]
+    assert spent and spent[0][0] >= 20 and spent[0][1:] == (False, True)        # one read, in the pages' share
+    #: UNREADABLE, NO LIST, LATE, NO ROOM IN THE PAGES' SHARE: as recorded
+    def late(body):
+        time.sleep(1)
+        return []
+    monkeypatch.setattr(RL, "LISTED_WAIT_S", 0.1)
+    for bad in (lambda body: (_ for _ in ()).throw(OSError("down")), lambda body: {"error": "?"}, lambda body: None, late):
+        t.hl_.info = bad
+        t.clock_.t += 61
+        start = time.monotonic()
+        assert t.agent_listed(A) == recorded and time.monotonic() - start < 0.8
+    monkeypatch.setattr(RL, "LISTED_WAIT_S", 5)
+
+    def limited(body):
+        raise B_.RateLimited(10)
+    t.hl_.info = limited
+    t.clock_.t += 61
+    assert t.agent_listed(A) == recorded and getattr(t.budget, "_hot", 0.0) <= t.clock_.t     # no other account held back
+    calls = []
+    t.hl_.info = lambda body: calls.append(body) or []
+    with monkeypatch.context() as m:
+        m.setattr(type(t.budget), "charge", lambda self, bodies, urgent=False: (_ for _ in ()).throw(B_.Yielded(9)))
+        assert t.agent_listed(A) == recorded and calls == []
+    t.clock_.t += 61
+    #: READ, AND NOT IN IT: none — and still nothing written, so that an order's own check is what it was
+    assert t.agent_listed(A) is None and len(calls) == 1
+    t.hl_.info = lambda body: [{"name": "openinterests", "address": KEY_N, "validUntil": 9}]
+    t.clock_.t += 61
+    assert t.agent_listed(A) is None                                      # another browser's key replaced it
+    assert own.path.read_bytes() == kept and _agent(t) == KEY_A
+
+
+def test_settings_agent_is_as_recorded_while_an_approval_is_in_doubt(t):
+    _in_doubt(t)
+    t.clock_.t += 301
+    asked, own = [], ST.State(t.root, A, "testnet")
+    t.hl_.info = lambda body: asked.append(body) or []
+    assert t.agent_listed(A) == own.agent() and asked == [] and len(own.asking()) == 1
+
+
 def test_a_listing_refused_429_holds_back_no_other_account_and_is_asked_again_after_15_s_only(t):
     _in_doubt(t)
     reads, info = [], t.hl_.info

@@ -437,7 +437,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;padding:1px 5p
 .atop a{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;margin-left:-10px;border-radius:var(--oi-r-sm);color:var(--oi-sub)}
 .atop a:hover{background:var(--oi-raise);color:var(--oi-text)}
 .acol .ich,.anote .ich{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.arows{border-top:1px solid var(--oi-line)}
+.arows{border-top:1px solid var(--oi-line)}.afor{margin:0;padding:0 16px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .arow{display:flex;align-items:center;gap:12px;height:48px;padding:0 16px;border-bottom:1px solid var(--oi-line);color:var(--oi-text);
  font-size:var(--oi-fs-sm);white-space:nowrap}
 a.arow:hover{background:var(--oi-raise)}.arow[hidden]{display:none}.arow.two{height:60px}.arow>.k{display:inline-flex;align-items:center;gap:2px;min-width:0}
@@ -449,6 +449,7 @@ a.arow:hover{background:var(--oi-raise)}.arow[hidden]{display:none}.arow.two{hei
 .abt{display:inline-flex;align-items:center;justify-content:center;flex:none;height:28px;padding:0 12px;border:1px solid var(--oi-line2);
  border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);font:500 var(--oi-fs-xs) var(--oi-font);cursor:pointer;white-space:nowrap}
 .abt:hover{background:var(--oi-raise)}.abt.go{border-color:var(--oi-up);background:var(--oi-up);color:var(--oi-bg);font-weight:600}
+.arows.asked .rvk,.arows.asked .arow:has([data-oi-renew]){opacity:.4;pointer-events:none}
 .abt:disabled{background:none;color:var(--oi-dim);cursor:default}.abt.go:disabled{border-color:var(--oi-chip);background:var(--oi-chip);color:var(--oi-sub)}
 .asw{position:relative;flex:none;width:32px;height:18px;padding:0;border:0;border-radius:9px;background:var(--oi-line2);cursor:pointer}
 .asw::before{content:"";position:absolute;inset:-8px}
@@ -458,7 +459,7 @@ a.arow:hover{background:var(--oi-raise)}.arow[hidden]{display:none}.arow.two{hei
  font-size:var(--oi-fs-xs);white-space:nowrap}.anote i{font-style:normal;color:var(--oi-sub)}.anote .ich{margin-left:auto;color:var(--oi-text)}
 .cpop[data-of=nfirst]{width:300px;padding:12px;border-radius:var(--oi-r-md);background:var(--oi-panel);box-shadow:var(--oi-shadow);font-size:var(--oi-fs-xs);line-height:18px}
 .cpop[data-of=nfirst] .ph3{margin:0;padding:0;border:0;font-size:inherit;line-height:18px}.cpop[data-of=nfirst] p{margin:4px 0 0}
-@media(max-width:899px){.acol{margin-top:16px;padding-bottom:24px}.atop{height:40px}.atop a{width:40px;height:40px;margin-left:-14px}
+@media(max-width:899px){.afor{padding-top:16px;font-size:var(--oi-fs-ph)}.acol{margin-top:16px;padding-bottom:24px}.atop{height:40px}.atop a{width:40px;height:40px;margin-left:-14px}
  .arow{height:56px;font-size:var(--oi-fs-ph)}.arow.two{height:68px}.arow small{font-size:var(--oi-fs-phsm);line-height:17px}.arow b{line-height:20px}
  .arow .oii{width:36px;height:36px;margin-left:-8px}.arow .oii svg{width:16px;height:16px}.arow .tgn svg{width:24px;height:24px}
  .abt{height:36px;font-size:var(--oi-fs-phsm)}.asw{width:44px;height:26px;border-radius:13px}.asw::after{left:3px;top:3px;width:20px;height:20px}
@@ -1154,7 +1155,8 @@ steps();
 //: menus and sheets (`.cpop`), whatever page holds them
 //: NOR A LINE'S PRICE WINDOW OR REVIEW, NOR A GESTURE UNDER WAY (the review of framing 74's parts: Portfolio's lines
 //: swapped from under an open window, its Confirm then on a line no longer drawn)
-function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal,.em.pm,.wz")
+//: NOR WHILE A WALLET IS ASKED OR ABOUT TO BE (Connect's and Enable trading's windows, Disable's row)
+function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal,.em.pm,.wz,.oiconn,.arows.asked")
     ||document.documentElement.hasAttribute("data-oi-gesture"))return setTimeout(again,60000);
   fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
     var nw=new DOMParser().parseFromString(t,"text/html").querySelector(".page");
@@ -1527,10 +1529,17 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
   if(!b)return;e.preventDefault();
   if(b.hasAttribute("data-oi-connect"))window.oiWalletLoad(function(){window.oiWallet.open();});
   else if(b.hasAttribute("data-oi-renew"))window.oiWalletLoad(function(){window.oiWallet.enable(null,function(){
-    try{sessionStorage.setItem("oi.said",b.getAttribute("data-oi-renew"));}catch(x){}location.reload();});});
-  else if(b.hasAttribute("data-oi-disable"))window.oiWalletLoad(function(){window.oiWallet.disable();});
+    later(b.getAttribute("data-oi-renew"));location.reload();},b.textContent==="Renew");});
+  else if(b.hasAttribute("data-oi-disable"))window.oiWalletLoad(function(){window.oiWallet.disable(disabling(b));});
   else window.oiWalletLoad(function(){window.oiWallet.signOut(b.getAttribute("data-account"));});});
-//: ITS END SAID ONCE THE PAGE IS READ AGAIN: « Trading enabled », « Trading renewed »
+//: DISABLE'S OWN ROW WHILE THE WALLET IS ASKED (framing 107): « Confirm in wallet » in place of its second line, what stays
+//: dimmed and off, nothing moves; back as it was when refused or failed; done, said by the page that follows
+function disabling(b){var R=b.closest(".arows"),s=b.closest(".arow").querySelector("small"),was=s.innerHTML,v=R.querySelector(".rvk");
+  return function(what,ask){if(what==="done")return later("Trading disabled");var on=what==="asked";
+    R.classList.toggle("asked",on);s.innerHTML=on?ask:was;[].forEach.call(R.querySelectorAll("button"),function(x){x.disabled=on;});
+    if(v)v.inert=on;if(!on)b.focus({preventScroll:true});};}
+//: ITS END SAID ONCE THE PAGE IS READ AGAIN: « Trading enabled », « Trading renewed », « Trading disabled »
+function later(words){try{sessionStorage.setItem("oi.said",words);}catch(x){}}
 try{var W=sessionStorage.getItem("oi.said");sessionStorage.removeItem("oi.said");if(W&&window.oiUI)window.oiUI.toast(true,W,"");}catch(x){}
 //: A PAGE OF A SESSION, ITS MENU DRAWN BY THE SERVER (« Sign out » in it): its wallet listened to as well — a personal
 //: page's at its load, an asset's once its account's view put the chip in place (`asset_page.SCRIPT`)
@@ -2187,6 +2196,12 @@ def account_row(name: str, end: str = "", *, second: str = "", cls: str = "", hr
         tab = ' target="_blank" rel="noopener noreferrer"' if out else ""
         return f'<a class="{cls}" href="{h(href)}"{tab}>{k}<span class="e">{ICON_OUT if out else ICON_NEXT}</span></a>'
     return f'<div class="{cls}">{k}{end}</div>'
+
+
+def foreign_page(say: str) -> str:
+    """A PAGE THIS ACCOUNT HAS NOT (403), its words in the app's own frame (framing 107, group 3), the account's part put in
+    place by the page as on a common one."""
+    return shell("", "", f'<div class="acol"><p class="afor">{h(say)}</p></div>', common=True)
 
 
 def connect_page() -> str:
