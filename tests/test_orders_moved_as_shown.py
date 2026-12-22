@@ -443,6 +443,22 @@ def test_the_listing_is_the_fallback_looked_at_twice_at_most_never_waited_for(s,
 
 @SIDES
 @ROLES
+@pytest.mark.parametrize("named", (True, False))
+def test_the_answer_deciding_over_an_old_listing_the_next_view_is_given_the_replacement(s, long, role, named):
+    """What is kept for the view asked after the move (`_kept`): the order at its new price, by its new id once known —
+    never the old line drawn again under « updated » —, the others as listed."""
+    scene(s, long, (201, role, None, "0.5", False), (202, role, None, "0.5", False))
+    _late(s, 99, named=named, by_id=False)
+    body = ask(long, role, shown(s, 201))
+    assert play(s, "move_" + role, **body)[1]["say"] == SQ.MOVED[role][0]
+    (rows,) = [f.result()[0] for _at, kept in s._kept.values() for k, f in kept.items() if "frontendOpenOrders" in k]
+    got = {o["oid"]: D(o["triggerPx"]) for o in rows if o.get("isTrigger")}
+    assert got[s.hl_.oid if named else 201] == D(body["price"]) and 202 in got and (201 in got) is not named
+    assert got[202] == D(shown(s, 202)["px"])
+
+
+@SIDES
+@ROLES
 def test_refused_by_hyperliquid_its_listing_as_it_was_is_never_said_updated(s, long, role):
     scene(s, long, (201, role, None, "0.5", False))
     real = s.hl_.exchange

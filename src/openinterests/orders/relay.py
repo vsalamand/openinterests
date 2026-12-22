@@ -3157,11 +3157,17 @@ class Trading:
             body, memo = {"type": "frontendOpenOrders", "user": account, **_on(dex_of(coin))}, getattr(self._tl, "memo", None)
             if memo is not None:
                 memo.pop(json.dumps(body, sort_keys=True), None)
-            f["listed"] = self._listed(self._read([body], urgent=True)()[0], coin)
+            rows = self._read([body], urgent=True)()[0]
+            f["listed"] = self._listed(rows, coin)
             if S.unlisted(seq, f):
                 m, was = seq["mods"][seq["i"]], seq["stop_was"]["oid"]
                 o = f["listed"][was]
                 f["listed"] = {**f["listed"], was: dict(o, px=m["px"], sz=m["sz"] or o["sz"])}
+                if memo is not None:
+                    #: AND THE LISTING KEPT FOR THE VIEW ASKED NEXT (`_keep_read_back`): never the old line under « updated »
+                    late = memo[json.dumps(body, sort_keys=True)] = Future()
+                    late.set_result(([dict(x, oid=oid if oid is not None else was, triggerPx=str(m["px"]),
+                                           sz=str(m["sz"] or x["sz"])) if x["oid"] == was else x for x in rows], 0.0))
 
     def _confirmed(self, account: str, p, seq) -> str:
         """"" when the step acts on what its press confirmed, read now; else why not. A CLOSE: the position its order
