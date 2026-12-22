@@ -22,8 +22,64 @@ def figures(positions: list, states: dict, mode, spot, *, net: str = "test", ord
     it), `states` each dex's `clearinghouseState` by its name ("" Hyperliquid's own), `mode` its `userAbstraction`,
     `spot` its `spotClearinghouseState` — Available Portfolio's figure on the same reads, None while one is not read
     (never a part said as the whole); `orders` its open orders (`pending`)."""
+    kinds = {}
+    for st in states.values():
+        for r in (st or {}).get("assetPositions") or ():
+            at = r.get("position") or {}
+            kinds[at.get("coin")] = (at.get("leverage") or {}).get("type")
     return {"positions": positions, "available": available(states, mode, spot), "net": net, "orders": list(orders),
+            #: AS LISTED, for each stop and Target of Portfolio's rows (`levels`)
+            "book": getattr(orders, "book", []),
+            #: EACH POSITION'S MARGIN MODE, as its dex's state says it (Portfolio's row, « 3× cross »); unread, not said
+            "modes": {c: k for c, k in kinds.items() if k in ("cross", "isolated")},
             "used": margin_used(states)}
+
+
+class Orders(list):
+    """The open orders' lines (`pending`), with every order as listed (`book`), the protecting ones too."""
+
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.book = []
+
+
+def levels(p: dict, book: list) -> dict:
+    """THE ORDERS A POSITION'S STOP AND ITS TARGET ARE, `{"stop": {"orders": [(price, size)], "move": bool}}`: each its own
+    line, never a sum; `size` None for an order of the position itself, which covers it whole. First the one the relay
+    would move, BY ITS OWN CHOICE ON THE SAME LISTING (`sequences.find`), never a copy of its rule; `move` False where that
+    choice is none of them (a stop of a fixed size) or cannot be known (an order without its id): no size said then."""
+    from openinterests.orders import protections as P, relay, sequences
+    q, coin, out = p["size"] if p["long"] else -p["size"], p["coin"], {}
+    rests = {"stop": P.stops(coin, q, book), "target": [o for o in book if o.get("coin") == coin and relay._tp(o)
+                                                       and P.state(o, q, book) == P.ACTIVE]}
+    for k, xs in rests.items():
+        if p.get(k) in (None, WAIT) or not xs:
+            continue
+        try:
+            at = {int(o["oid"]): (D(str(o["triggerPx"])), None if o.get("isPositionTpsl") else D(str(o["sz"])) or None) for o in xs}
+            got = sequences.find({"listed": relay.Trading._listed(book, coin)}, k)
+        except (TypeError, KeyError, ValueError, ArithmeticError):
+            out[k] = {"orders": [(p[k], None)], "move": False, "unread": True}
+            continue
+        move = got is not None and got[0] in at
+        first = got[0] if move else min(at)
+        out[k] = {"orders": [at[i] for i in [first, *sorted(set(at) - {first})]], "move": move}
+    return out
+
+
+def leveled(p: dict, got: dict) -> dict:
+    """`p` with its levels (`levels`), its stop and its Target the first order of each."""
+    return dict(p, levels=got, **{k: x["orders"][0][0] for k, x in got.items()})
+
+
+def _said(p: dict, k: str, i: int = 0) -> "D | None":
+    """THE SIZE SAID BESIDE ORDER `i` OF A LEVEL: a fixed stop's always, a Target's when it covers less than the position,
+    each one's when they are several; None: the position, whole. AT MOST WHAT IS OPEN, as a reduce-only order closes."""
+    xs = ((p.get("levels") or {}).get(k) or {}).get("orders") or [(None, None)]
+    if p.get("size") in (None, WAIT):
+        return None
+    sz = xs[i][1] if xs[i][1] is None else min(xs[i][1], p["size"])
+    return sz if sz is not None and (len(xs) > 1 or k == "stop" or sz < p["size"]) else p["size"] if len(xs) > 1 else None
 
 
 def margin_used(states: dict) -> "D | None":
@@ -44,7 +100,8 @@ def pending(book: list) -> list:
     that is not reduce-only — a stop, a Target, a reduce-only limit protect a position, they are not orders of their
     own —, each its market, its side, its kind as Hyperliquid names it and its price (its trigger's for a trigger). A
     spot order (`@…`, `PURR/USDC`, on Hyperliquid's own dex's list) has no asset's page: never a line."""
-    out = []
+    out = Orders()
+    out.book = list(book)
     for o in book:
         if o.get("reduceOnly") or o["coin"].startswith("@") or "/" in o["coin"]:
             continue
@@ -138,7 +195,7 @@ def _price_button(gesture: str, word: str, x) -> str:
             f'{_px(x)}{PEN}</button>')
 
 
-def _fixed(p: dict, key: str) -> bool:
+def _at_limit(p: dict, key: str) -> bool:
     """ITS STOP OR ITS TARGET OF THE LIMIT KIND (`relay.order_shown`, `limit`): its price no button, never moved; its
     « Remove » in the line's menu (`_unmoved`), no window holding it."""
     return bool((p.get(f"{key}_shown") or {}).get("limit"))
@@ -147,7 +204,7 @@ def _fixed(p: dict, key: str) -> bool:
 def _unmoved(p: dict) -> str:
     return "".join(f'<button type="button" class="lgb" data-lg="remove_{k}">{w}</button>'
                    for k, w in (("stop", "Remove stop"), ("target", "Remove Target"))
-                   if _fixed(p, k) and (p.get("may") or {}).get(f"remove_{k}"))
+                   if _at_limit(p, k) and (p.get("may") or {}).get(f"remove_{k}"))
 
 
 def _stop(p: dict) -> str:
@@ -156,7 +213,7 @@ def _stop(p: dict) -> str:
     without being one (a position opened elsewhere: no risk recorded here, R7 §1.2)."""
     if p["stop"] is None:
         return _icon("stop", "Set stop", "setstp")
-    return _price_button("move_stop", "Move stop", p["stop"]) if _may(p)["move_stop"] and not _fixed(p, "stop") \
+    return _price_button("move_stop", "Move stop", p["stop"]) if _may(p)["move_stop"] and not _at_limit(p, "stop") \
         else _px(p["stop"])
 
 
@@ -164,7 +221,7 @@ def _target(p: dict) -> str:
     """ITS TARGET, A BUTTON (« Move Target », its price window); none, « Set Target » in amber as « Set stop » (framing
     74, §4.3, its mockup), the same price window — « — » while its limit still fills (its Target attached to it)."""
     if p["target"] is not None:
-        return _px(p["target"]) if _fixed(p, "target") else _price_button("move_target", "Move Target", p["target"])
+        return _px(p["target"]) if _at_limit(p, "target") else _price_button("move_target", "Move Target", p["target"])
     return _icon("target", "Set Target", "setstp") if _may(p)["set_target"] else "—"
 
 
@@ -190,10 +247,10 @@ def _levels(p: dict) -> str:
     may, out = _may(p), ""
     if p["stop"] is None:
         out += '<button type="button" class="lgb setstp" data-lg="stop">Set stop</button>'
-    elif may["move_stop"] and not _fixed(p, "stop"):
+    elif may["move_stop"] and not _at_limit(p, "stop"):
         out += f'<button type="button" class="lgb" data-lg="move_stop" data-v="{ui.h(p["stop"])}">Move stop</button>'
     if p["target"] is not None:
-        out += "" if _fixed(p, "target") else f'<button type="button" class="lgb" data-lg="move_target" data-v="{ui.h(p["target"])}">Move Target</button>'
+        out += "" if _at_limit(p, "target") else f'<button type="button" class="lgb" data-lg="move_target" data-v="{ui.h(p["target"])}">Move Target</button>'
     elif may["set_target"]:
         out += '<button type="button" class="lgb setstp" data-lg="target">Set Target</button>'
     return out
@@ -357,12 +414,171 @@ def bar(fig: dict) -> str:
     return out + f'<span class="avl"><i>Available</i><b>{_usd(free) if free is not None else "N/A"}</b></span>'
 
 
+# -- Portfolio's own table (framing 107) -------------------------------------------------------------------------------
+#: A FIGURE STILL LOADING, never « N/A » nor zero
+WAIT = ...
+#: THE PERCENT OF A P&L, ONE MEANING IN THE APP (Vincent, 2026-11-10): Hyperliquid's ROE
+ROE_WORDS = "Unrealized P&L at the mark price ÷ the position's margin, as Hyperliquid computes it."
+
+
+def pf_head(acts: bool) -> str:
+    """The heads of Portfolio's positions, a computer's; the last one, of the row's menu, only where it has one."""
+    heads = (("Market", ""), ("Size", ""), ("Value", " n10"), ("Entry", ""), ("Mark", ""),
+             ("P&amp;L (ROE %)" + ui.info(f"ROE\n{ROE_WORDS}"), ""), ("Liq. price", " n10"), ("Stop", ""), ("Target", ""))
+    return ('<div class="pfth" role="row">' + "".join(f'<span role="columnheader" class="c{c}">{t}</span>' for t, c in heads)
+            + ('<span class="c mn"></span>' if acts else "") + "</div>")
+
+
+def pf_table(rows: str, acts: bool) -> str:
+    """Portfolio's positions, `rows` (`pf_row`) under their heads; none, said."""
+    return (f'<div class="pfpt{" act" if acts else ""}" role="table" aria-label="Positions">{pf_head(acts)}'
+            f'{rows or NO_POSITIONS}</div>')
+
+
+NO_POSITIONS = '<div class="pfnone">No open positions</div>'
+CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>'
+PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>'
+
+
+def _fig(x, fn, attrs: str = "", tag: str = "span") -> str:
+    """A figure of the row: loading while its read is not here, « N/A » when the read did not give it."""
+    if x is WAIT:
+        return ui.skeleton(tag)
+    return f'<{tag} class="na">N/A</{tag}>' if x is None else f"<{tag}{attrs}>{fn(x)}</{tag}>"
+
+
+def _level(p: dict, k: str, acts: bool) -> str:
+    """ITS STOP'S OR ITS TARGET'S CELL: one order, or each of several on its own line, its size and what that size gives."""
+    xs = ((p.get("levels") or {}).get(k) or {}).get("orders") or []
+    if len(xs) < 2:
+        return _level_at(p, k) + _pf_level(p, k, acts)
+    rows = [_level_at(p, k) + _pf_level(p, k, acts)] + [_level_at(p, k, i) + f"<span>{_px(xs[i][0])}</span>" for i in range(1, len(xs))]
+    return '<span class="lvs">' + "".join(f'<span class="lvo">{x}</span>' for x in rows) + "</span>"
+
+
+def _level_at(p: dict, k: str, i: int = 0) -> str:
+    """What the stop or the target gives the position, gross, at its average entry: beside its price in a phone's sheet; an
+    order that covers less than the position, what it gives on that size, the size said (`_said`)."""
+    if p[k] in (None, WAIT) or p["entry"] in (None, WAIT) or p["size"] in (None, WAIT):
+        return ""
+    if _unread(p, k):
+        return '<i class="hat na">N/A</i>'
+    part, px = _said(p, k, i), p["levels"][k]["orders"][i][0] if i else p[k]
+    x = (D(str(px)) - p["entry"]) * (part or p["size"]) * (1 if p["long"] else -1)
+    return (f'<span class="cvr">{ui.h(_size(part))} {ui.h(ui.short(p["coin"]))}</span>' if part else "") + f'<i class="hat {_tone(x)}">{_usd(x, sign=True)}</i>'
+
+
+def _unread(p: dict, k: str) -> bool:
+    """ITS SIZE NOT KNOWN (an order without a readable id, `levels`): no dollars said for it."""
+    return bool(((p.get("levels") or {}).get(k) or {}).get("unread"))
+
+
+def _fixed(p: dict) -> list:
+    return [k for k, x in (p.get("levels") or {}).items() if not x["move"]]
+
+
+def _pf_level(p: dict, k: str, acts: bool) -> str:
+    """ITS STOP OR ITS TARGET, by the rules of the table's cells (`_stop`, `_target`): its price, a button where its gesture is
+    permitted; none, the amber button that sets it — a « + » on a computer, its words on a phone — where it is."""
+    name = {"stop": "stop", "target": "Target"}[k]
+    if p[k] is WAIT:
+        return ui.skeleton("span")
+    if p[k] is None:
+        if not acts or k == "target" and not _may(p)["set_target"]:
+            return ""
+        return (f'<button type="button" class="pfpk set" data-lg="{k}" title="Set {name}" aria-label="Set {name}">{PLUS}'
+                f'<span>Set {name}</span></button>')
+    #: AN ORDER THE RELAY WOULD NOT MOVE (`levels`): its window without « Move », to read it and remove it; neither, its price
+    if acts and k in _fixed(p):
+        return (f'<button type="button" class="pfpk" data-lg="move_{k}" data-v="{ui.h(p[k])}" aria-label="{name[:1].upper() + name[1:]}">'
+                f'{_px(p[k])}{CHEV}</button>') if (p.get("may") or {}).get(f"remove_{k}") else f"<span>{_px(p[k])}</span>"
+    if acts and (k == "target" or _may(p)["move_stop"]):
+        return (f'<button type="button" class="pfpk" data-lg="move_{k}" data-v="{ui.h(p[k])}" aria-label="Move {name}">'
+                f'{_px(p[k])}{CHEV}</button>')
+    return f"<span>{_px(p[k])}</span>"
+
+
+def _estimates(p: dict) -> str:
+    """`data-est`: what each part of « Reduce » would give, the close's own estimate (`balances.close_estimates`)."""
+    import json
+    from .balances import close_estimates
+    facts = {"qty": p["size"] if p["long"] else -p["size"], "coin": p["coin"], "short": not p["long"],
+             "mark": p["mark"], "entry": p["entry"]}
+    return f' data-est="{ui.h(json.dumps({x: close_estimates(facts, D(x))[0] for x in ("0.25", "0.5", "0.75")}))}"'
+
+
+def pf_row(p: dict, *, net: str, acts: bool, by: str = "", seen: str = "") -> str:
+    """ONE POSITION OF PORTFOLIO (framing 107): a line of a computer's table; on a phone two lines, a button that opens the
+    same figures as a sheet — its cells, never written twice but its P&L. `acts`: its gestures, for an account that trades
+    here (`payload`) — each the served one, by its `data-lg`. `by`: the idea's or the strategy's name; `seen`: its last
+    anomaly, dated. A figure `WAIT` loads, None is « N/A »."""
+    coin, short = p["coin"], ui.h(ui.short(p["coin"]))
+    side = f'<span class="{"pos" if p["long"] else "neg"}">{"Long" if p["long"] else "Short"}</span>'
+    tag = "" if _may(p)["managed"] else '<span class="pftag">Not managed</span>'
+    lev = f'<span class="lv">{ui.h(p["lev"])}× {p["mode"]}</span>' if p.get("lev") and p.get("mode") else (
+        f'<span class="lv">{ui.h(p["lev"])}×</span>' if p.get("lev") else "")
+    dex = f'<span class="dex">{ui.h(coin.split(":")[0])}</span>' if ":" in coin else ""
+    known = all(p[k] is not WAIT for k in ("size", "entry", "mark"))
+    #: ITS P&L FOLLOWS THE PRICE even while its orders are not read: no level then, and no gesture made of one
+    live = _live({**p, **{k: None for k in ("stop", "target", "liq") if p[k] is WAIT}}, net) if known else ""
+    if acts and known:
+        live += _estimates(p) + "".join(
+            f' data-cover-{k}="{ui.h(_said(p, k))}"' for k in p.get("levels") or {}
+            if _said(p, k) is not None and (_said(p, k) != p["size"] or k in _fixed(p)))
+        live += "".join(f' data-cover-{k}="N/A"' for k in ("stop", "target") if _unread(p, k))
+        live += f' data-fix="{" ".join(_fixed(p))}"' if _fixed(p) else ""
+    pnl = _fig(p["pnl"], lambda x: _usd(x, sign=True), f' class="{_tone(p["pnl"]) if p["pnl"] is not WAIT else ""}" data-pnl data-tone')
+    roe = "" if p["roe"] is None or p["pnl"] is None else _fig(
+        p["roe"], lambda x: ui.h(ui.signed_pct(x * 100)), f' class="{_tone(p["roe"]) if p["roe"] is not WAIT else ""}" data-pct data-tone')
+    size = _fig(p["size"], lambda x: ui.h(_size(x)))
+    cell = lambda name, body, cls="": f'<span role="cell" class="c {cls}" data-l="{name}">{body}</span>'     # noqa: E731
+    menu = foot = ""
+    if acts:
+        off = "" if _may(p)["reduce"] else " disabled"
+        menu = ('<span role="cell" class="c mn"><details class="lgm"><summary aria-label="Reduce or close" title="Reduce or close">'
+                f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{ICON["exit"]}"></path></svg></summary><div class="lgmn">'
+                f'<button type="button" data-lg="reduce"{off}>Reduce</button><button type="button" data-lg="close">Close</button>'
+                "</div></details></span>")
+        foot = (f'<button type="button" class="pfb" data-lg="reduce"{off}>Reduce</button>'
+                '<button type="button" class="pfb cl" data-lg="close">Close position</button>')
+    href = ui.h(p.get("href") or ui.asset_href(coin))
+    word = "Long" if p["long"] else "Short"
+    return (f'<div class="apr pfrow" role="row" data-coin="{ui.h(coin)}"'
+            + (f' data-mark="{ui.h(p["mark"])}"' if p["mark"] not in (None, WAIT) else "")
+            + (f' data-liq="{ui.h(p["liq"])}"' if p["liq"] not in (None, WAIT) else "") + f'{live}>'
+            f'<button type="button" class="pf1" data-pos aria-haspopup="dialog">{ui.logo(coin)}<span class="l"><span class="a"><b>{short}</b>{dex}'
+            f'{side}{tag}</span><span class="b">{size}{lev}<span class="by">{by}</span></span></span>'
+            f'<span class="r">{pnl}{roe}</span></button>'
+            f'<div class="pfd"><h2><span>{short}</span> {dex} <span>{word}</span></h2>'
+            f'<span role="cell" class="c mk"><a href="{href}">{ui.logo(coin)}<b>{short}</b>{dex}</a>{side}{lev}{tag}<span class="by">{by}</span></span>'
+            f'<span class="c sn" data-l="">{seen}</span>'
+            + cell("Size", size + f'<i class="ph">{_fig(p["value"], _usd, " data-val")}</i>', "o6")
+            + cell("Value", _fig(p["value"], _usd, " data-val"), "n10 cp") + cell("Entry", _fig(p["entry"], _px), "o2")
+            + cell("Mark", _fig(p["mark"], _px, " data-px"), "o3") + cell("P&amp;L", pnl + roe, "o1")
+            + cell("Liq. price", _fig(p["liq"], _px), "n10 o7")
+            + cell("Stop", _level(p, "stop", acts), "o4")
+            + cell("Target", _level(p, "target", acts), "o5") + menu + foot
+            + f'<a class="pfb op" href="{href}">Open {short}</a></div><div class="sn">{seen}</div></div>')
+
+
+def _size(x) -> str:
+    q = abs(D(str(x))).normalize()
+    return f"{q:,f}" if q >= 1000 else format(q, "f")
+
+
+def pf_tab(fig: dict) -> str:
+    """PORTFOLIO'S POSITIONS FOR AN ACCOUNT THAT TRADES HERE: each with its gestures."""
+    modes, book = fig.get("modes") or {}, fig.get("book") or []
+    return pf_table("".join(pf_row(dict(leveled(p, levels(p, book)), mode=modes.get(p["coin"])), net=fig.get("net", "test"), acts=True)
+                            for p in fig.get("positions") or []), True)
+
+
 def payload(fig: dict) -> dict:
     """WHAT THE PAGE PUTS IN PLACE (`ui.LIVE_JS`, `oiAccountDraw`): the bar's part, the button's list and its lines'
-    count (`k`), the tab and its count (`n`)."""
+    count (`k`), the tab and its count (`n`), Portfolio's own table (`pf`)."""
     free, used = fig.get("available"), fig.get("used")
     return {"n": len(fig.get("positions") or []), "k": len(fig.get("positions") or []) + len(fig.get("orders") or []),
-            "bar": bar(fig), "list": listing(fig), "tab": tab(fig),
+            "bar": bar(fig), "list": listing(fig), "tab": tab(fig), "pf": pf_tab(fig),
             #: THE ASSET PAGE'S TICKET FOOT (framing 106, lot 6): Available and Margin used, to the cent; unread, None
             "foot": {"available": _usd(free) if free is not None else None,
                      "used": _usd(used) if used is not None else None}}

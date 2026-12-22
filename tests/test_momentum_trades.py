@@ -10,6 +10,7 @@ from pathlib import Path
 
 from openinterests.app import trades
 from openinterests.orders.record import ms
+from tests.portfolio_figures import positions
 
 DATA = Path(__file__).parent / "fixtures" / "momentum" / "web" / "data"
 AAVE = json.loads((DATA / "mbs-AAVE-2026100308-2026100316.json").read_text())
@@ -110,10 +111,12 @@ def test_the_journal_has_taken_by_default_and_not_taken_with_the_same_figures(tm
 def test_positions_list_the_open_trades_with_their_p_and_l():
     body = trades.positions_body([AAVE], marks={"AAVE": D("182.565")}, capture=None)
     #: NO BOOK READ: its TP and SL unknown, loading — never the plan's (independent review of UX-P2)
-    assert "+$0.50" in body and "$91.28" in body and 'Stop · Target <span class="oi-sk"' in body
+    assert "+$0.50" in body and "$91.28" in body
+    row = positions(body)["AAVE"]
+    assert row["Stop"] == row["Target"] == "..."
     held = copy.deepcopy(AAVE)
     held["status"] = "closed"
-    assert '<div class="empty">No position</div>' in trades.positions_body([held], marks={}, capture=None)
+    assert '<div class="pfnone">No open positions</div>' in trades.positions_body([held], marks={}, capture=None)
 
 
 def test_a_sum_without_a_known_outcome_is_unknown_not_zero():

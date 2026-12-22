@@ -281,11 +281,13 @@ def test_the_wiring_guard_sees_every_form_of_import():
 #: Hyperliquid the fake on loopback — no key, nothing beyond loopback; the Mainnet environment's settings check
 #: (`scripts/machine/mainnet_settings_check.py`): `signer.origin` and `relay.network` read on a settings file, to refuse
 #: trading — no builder, no key, no request; the Testnet trial of « Move » and « Remove » (`scripts/machine/testnet_moves.py`):
-#: the relay itself and a third hand's orders, on Testnet alone, $20 an order at most, launched by hand with `--send`
+#: the relay itself and a third hand's orders, on Testnet alone, $20 an order at most, launched by hand with `--send`;
+#: Portfolio's lines (`app.account_bar`, framing 107): the relay's own choice of a stop and a Target read on an order book
+#: already read (its own test below) — no builder, no request
 WIRED = {"openinterests.app.web_decide", "scripts.wallet.serve_local",
          "openinterests.execution.l4.service", "openinterests.app.pages",
          "openinterests.app.portfolio_page", "scripts.machine.signer_server", "scripts.load.serve",
-         "scripts.machine.mainnet_settings_check", "scripts.machine.testnet_moves"}
+         "scripts.machine.mainnet_settings_check", "scripts.machine.testnet_moves", "openinterests.app.account_bar"}
 
 
 def test_the_builders_are_wired_to_the_desk_s_routes_only():
@@ -297,3 +299,16 @@ def test_the_builders_are_wired_to_the_desk_s_routes_only():
              if (m[:2] != ("openinterests", "orders") or (len(m) == 3 and m[2] in FIGURES))
              and _imports_orders(p.read_text(encoding="utf-8"), ".".join(m))}
     assert found == WIRED
+
+
+def test_portfolio_s_lines_only_read_the_relay_s_choice():
+    """`app.account_bar` is wired to `orders` for a reading alone: the names it takes there, no other — never a builder, a
+    request nor a signature."""
+    text = (Path(__file__).resolve().parents[1] / "src/openinterests/app/account_bar.py").read_text(encoding="utf-8")
+    names = {"P", "relay", "sequences"}
+    nodes = list(ast.walk(ast.parse(text)))
+    taken = {(a.asname or a.name) for n in nodes if isinstance(n, ast.ImportFrom) and (n.module or "").startswith("openinterests.orders")
+             for a in n.names}
+    used = {ast.unparse(n) for n in nodes if isinstance(n, ast.Attribute) and ast.unparse(n).split(".")[0] in names}
+    assert taken == names
+    assert used == {"P.stops", "P.state", "P.ACTIVE", "relay._tp", "relay.Trading", "relay.Trading._listed", "sequences.find"}

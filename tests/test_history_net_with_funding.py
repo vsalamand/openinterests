@@ -55,10 +55,10 @@ def test_the_journal_shows_the_net_after_funding_under_net_and_its_i():
     assert pf._usd(a["net"], sign=True) in html and pf._usd(b["net"], sign=True) not in html
 
 
-def test_trade_history_shows_the_same_net_under_p_and_l_and_its_i():
+def test_trade_history_shows_the_same_net_under_net_and_its_i():
     _before, after, b, a = _paid()
     html = pf.trade_table(after, (), int(DOC["now"]))
-    assert f'<span class="rinfo">P&amp;L<button type="button" class="oii" aria-label="More" {TIP}>' in html
+    assert '<span role="columnheader" class="net">Net<button type="button" class="oii" aria-label="More" data-tip="Net\nAfter fees and funding.">' in html
     assert pf._usd(a["net"], sign=True) in html and pf._usd(b["net"], sign=True) not in html
 
 

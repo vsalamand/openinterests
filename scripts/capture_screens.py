@@ -76,7 +76,7 @@ def live(out: Path, base: str, widths) -> int:
                 p.wait_for_timeout(2500)
                 try:
                     if act == "menu":
-                        p.click(".pfmenu" if w < 900 else ".achip")
+                        p.click(".achip")
                     elif act == "filters":
                         p.click("#oifilters button >> nth=0")
                     elif act == "stop":

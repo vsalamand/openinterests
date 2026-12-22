@@ -11,7 +11,7 @@ from pathlib import Path
 
 from openinterests.app import history_figures as hf
 from openinterests.app import portfolio_page as pf
-from tests.portfolio_figures import given as _given
+from tests.portfolio_figures import given as _given, said
 
 DOC = json.loads((Path(__file__).parent / "fixtures" / "portfolio" / "testnet-2026-11-09.json").read_text())
 PF = {"periods": dict(DOC["portfolio"]), "at_ms": int(DOC["now"]), "fresh": True}
@@ -19,14 +19,13 @@ FILLS = {"rows": DOC["fills"], "complete_from_ms": None}
 
 
 def _tiles(html, period):
-    block = re.search(rf'<div class="pstat" data-per="{period}"><h5>([^<]+)</h5>(.*?)</div></div>', html)
-    return block.group(1), re.findall(r'<i>([^<]+)</i>(?:<b class="\w*">|<b>)([^<]*)</b>', block.group(2))
+    block = re.search(rf'<div class="pstat" data-per="{period}">(.*?)</div></div>', html).group(1)
+    return re.findall(r'<div class="pfkv"><span>([^<]+)</span><b class="[^"]*">([^<]*)</b>', block)
 
 
 def test_each_period_s_four_parts_shown_add_up_to_its_result_shown():
     html = pf.stats(PF, FILLS, DOC["funding"])
-    title, tiles = _tiles(html, "week")
-    assert title == "Stats · 7D"
+    tiles = _tiles(html, "week")
     assert tiles == [("Trades", "+$13.01"), ("Fees", "−$0.09"), ("Funding", "+$1.15"), ("Open P&amp;L change", "+$0.01")]
     for p in ("day", "week", "month", "allTime"):
         shown = hf.shown(hf.period_figures(PF, p, FILLS, DOC["funding"], None))
@@ -35,8 +34,8 @@ def test_each_period_s_four_parts_shown_add_up_to_its_result_shown():
 
 
 def test_a_part_not_read_says_so_and_an_unread_portfolio_loads():
-    _t, tiles = _tiles(pf.stats(PF, FILLS, None), "week")
-    assert dict(tiles)["Funding"] == "—" and dict(tiles)["Open P&amp;L change"] == "—" and dict(tiles)["Trades"] == "+$13.01"
+    tiles = _tiles(pf.stats(PF, FILLS, None), "week")
+    assert dict(tiles)["Funding"] == "N/A" and dict(tiles)["Open P&amp;L change"] == "N/A" and dict(tiles)["Trades"] == "+$13.01"
     unread = pf.stats(None, FILLS, DOC["funding"])
     assert unread.count("oi-sk") == 16 and "$" not in unread
 
@@ -74,48 +73,59 @@ def test_unread_fills_load_never_none_and_no_trade_says_so():
     assert "No trades yet" in none and "oi-sk" not in none
 
 
-def test_a_desktop_s_cards_balances_then_stats_the_trades_one_tab(monkeypatch):
-    """Framing 61, N1 mockup: the right column is Balances — where the money is —, then Stats; the risk settings are
-    Risk's tab, the trades the Trade history tab, one place each."""
+def test_beside_the_curve_balances_then_stats_a_phone_s_each_a_sheet(monkeypatch):
+    """Framing 107: Balances — where the money is —, then Stats; the risk settings are Risk's tab, the trades the Trade
+    history tab, one place each."""
     _given(monkeypatch, STATS=pf.stats(PF, FILLS, DOC["funding"]))
-    cards = pf.side_cards()
-    assert "jrow" not in cards and "All trades" not in cards and "<h5>Risk</h5>" not in cards
-    assert cards.index("<h5>Balances</h5>") < cards.index("Stats · 24H")
     frame = pf.frame("Portfolio", "<p>x</p>")
-    assert '<template id="oistats" data-title="">' in frame and frame.index("pmain") < frame.index("pcards")
+    aside = re.search(r'<aside class="pfside">.*?</aside>', frame, re.S).group(0)
+    assert aside.index("<h2>Balances</h2>") < aside.index('<h2 class="pfsh">Stats</h2>') and "jnr" not in aside
+    assert '<template id="oistats" data-title="Stats">' in frame and '<template id="oibals" data-title="Balances">' in frame
+    assert frame.index("<p>x</p>") < frame.index('data-sheet="oibals"') < frame.index('data-sheet="oistats"') < frame.index('class="pfside"')
 
 
-def test_trade_history_one_line_per_trade_each_period_s_total_first():
-    """The mockups (§ 5): Closed · Asset · Size · Entry → Exit · Fees · P&L, newest first; each period's count, won,
-    flat, lost, fees and net first, of the rows that period shows."""
+def _total(html, period):
+    return said(re.search(rf'<div data-per="{period}">(<div class="jnsum.*?</div>|<div class="jnone">.*?</div>)</div>', html).group(1))
+
+
+def test_trade_history_the_period_s_last_trades_its_total_of_them_all_first():
+    """Framing 107: the Trade journal's row, newest first, eight a computer and five a phone; each period's count, wins, fees and
+    net first, of every trade of that period — not of those listed —, then the way to them all."""
     now = int(DOC["now"])
     trades = hf.round_trips(DOC["fills"])
     html = pf.trade_table(trades, (), now)
-    assert html.count('class="jr"') == len(trades) and "$76,621 → $80,001" in html
-    week = [t for t in trades if t["closed_ms"] >= now - 7 * 86_400_000]
-    net = sum((D(str(t["net"])).quantize(D("0.01")) for t in week), D(0))
-    block = re.search(r'<div class="jtot" data-per="week">(.*?)</div></div>', html).group(1)
-    assert f"{len(week)} trade" in block and pf._usd(net, sign=True) in block
-    #: a row is shown in the periods it is of
-    first = re.search(r'<a class="jr" data-in="([^"]+)"', html).group(1).split()
-    assert "allTime" in first and ("week" in first) == (trades[0]["closed_ms"] >= now - 7 * 86_400_000)
+    for p, days in (("week", 7), ("month", 30), ("allTime", 99999)):
+        of = [t for t in trades if t["closed_ms"] >= now - days * 86_400_000]
+        net, fees = (sum((D(str(t[k])) for t in of), D(0)) for k in ("net", "fees"))
+        won = sum(1 for t in of if D(str(t["net"])).quantize(D("0.01")) > 0)
+        assert _total(html, p) == f"{len(of)} trade{'' if len(of) == 1 else 's'} {won} win{'' if won == 1 else 's'} {pf._usd(fees)} {pf._usd(net, sign=True)}"
+        assert len(re.findall(rf'data-in="[^"]*\b{p}\b', html)) == min(len(of), 8)
+        assert len(re.findall(rf'data-ph="[^"]*\b{p}\b', html)) == min(len(of), 5)
+    assert len(trades) > 8 and f'href="portfolio/journal/"><span class="co">All {len(trades)} trades</span>' in html
+    first = html[html.index('<div class="jnr"'):]
+    assert "$76,621" in first.split("</div>")[0] and "$80,001" in first.split("</div>")[0]
+
+
+def test_a_net_not_read_makes_its_period_s_total_n_a_never_a_part_shown_as_the_whole():
+    now = int(DOC["now"])
+    trades = [dict(t) for t in hf.round_trips(DOC["fills"])]
+    trades[0]["net"] = None
+    assert _total(pf.trade_table(trades, (), now), "allTime").endswith(" N/A") and "win" not in _total(pf.trade_table(trades, (), now), "allTime")
 
 
 def test_funding_each_payment_its_period_s_sum_is_stats_funding():
-    """The mockups (§ 6): each payment, the period's sum first — the very figure Stats says for that period."""
+    """Each payment, the period's sum first — the very figure Stats says for that period."""
     now = int(DOC["now"])
     html = pf.funding_table(DOC["funding"], now)
     stats = pf.stats(PF, FILLS, DOC["funding"])
-    for p, chip in (("week", "7D"), ("month", "30D")):
-        said = dict(_tiles(stats, p)[1])["Funding"]
-        block = re.search(rf'<div class="jtot" data-per="{p}">(.*?)</div></div>', html).group(1)
-        assert re.search(r"<b[^>]*>([^<]+)</b>", block).group(1) == said
-    assert html.count('class="jr fh"') == min(len(DOC["funding"]), pf.FUNDING_ROWS)
+    for p in ("week", "month"):
+        assert _total(html, p).split()[-1] == dict(_tiles(stats, p))["Funding"]
+    assert html.count('class="jnr pff" role="row" data-fd=') == min(len(DOC["funding"]), pf.FUNDING_ROWS)
 
 
 def test_unread_history_and_funding_load_never_none():
     assert "oi-sk" in pf.trade_table(None, (), 1) and "oi-sk" in pf.funding_table(None, 1)
-    assert "No trade closed" in pf.trade_table([], (), 1) and "No funding" in pf.funding_table([], 1)
+    assert "No trades yet" in pf.trade_table([], (), 1) and "No funding" in pf.funding_table([], 1)
 
 
 import pytest  # noqa: E402
@@ -145,5 +155,4 @@ def test_the_period_s_net_is_the_exact_nets_summed_then_rounded_once():
     trades = [{"coin": "BTC", "side": "Long", "entry": D(1), "exit": D(1), "size": D(1), "opened_ms": 0,
                "closed_ms": 1_000, "net": D("-0.004"), "fees": D("0.004")} for _ in range(2)]
     html = pf.trade_table(trades, (), 2_000)
-    block = re.search(r'<div class="jtot" data-per="day">(.*?)</div></div>', html).group(1)
-    assert "−$0.01</b>" in block and "2 trades" in block
+    assert _total(html, "day") == "2 trades 0 wins $0.01 −$0.01"

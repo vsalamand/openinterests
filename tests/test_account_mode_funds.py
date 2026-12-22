@@ -164,7 +164,7 @@ def test_a_unified_account_s_balances_are_its_one_usdc_balance_and_its_free(tmp_
     assert pf.free_to_trade(rows) == D("973.438971")
     flat = pf.balances(_book(tmp_path, UNIFIED_FLAT), _spot(UNIFIED_FLAT))
     assert pf.free_to_trade(flat) == D("29.475877")
-    assert "$29.48 available to trade" in pf.balances_row(flat)
+    assert "<i>Available</i><b>$29.48</b>" in pf.phone_rows(flat)
 
 
 def test_a_standard_account_s_balances_are_each_dex_and_its_spot(tmp_path):
@@ -192,8 +192,8 @@ def test_risk_s_free_margin_is_the_book_s_its_mode_s(tmp_path, doc, free):
     card = profile_page.sizing_rows(alloc=D(100), dd=None, risk=None, account=None, free=got)
     assert f'Available to trade <b>{profile_page.cents(got)}</b>' in card
     rows = pf.balances(_book(tmp_path, doc), _spot(doc))
-    assert f"{pf._usd(got)} available to trade" in pf.balances_row(rows)
-    assert "Free on" not in card and "free to trade" not in pf.balances_row(rows)
+    assert f"<i>Available</i><b>{pf._usd(got)}</b>" in pf.phone_rows(rows)
+    assert "Free on" not in card and "free to trade" not in pf.phone_rows(rows)
 
 
 @pytest.mark.parametrize("then,down", [("portfolioMargin", ()), ("unifiedAccount", ("spotClearinghouseState",)),

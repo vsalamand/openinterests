@@ -271,8 +271,8 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     assert "1.15 AAVE · $210" in pre and "−$4.97" in pre and "At the buy limit" not in pre and "2.1×" not in pre
     assert "181.57" not in pre.split("oiTimeframes(document")[1]
     assert "+0.3R" in s["plan-after-the-fill"]
-    #: PORTFOLIO'S POSITIONS (the v9, validated 2026-11-10): AAVE long 0.5 at 182.57 from 181.57, +$0.50
-    assert '<span class="pill side">Long</span>' in s["positions"].split('data-coin="AAVE"')[1].split("</a>")[0]
+    #: PORTFOLIO'S POSITIONS (framing 107): AAVE long 0.5 at 182.57 from 181.57, +$0.50
+    assert ">Long<" in s["positions"].split('data-coin="AAVE"')[1].split("</button>")[0]
     assert "+$0.50" in s["positions"] and "● Open" not in s["positions"]
     #: MARKETS IN COLUMNS (UX-M2 validated, 2026-11-02): AAVE held says « Long » on its row, which opens its asset's
     #: page — the position itself on Positions; no plan to decide in Markets (A4: a recommendation lives in Telegram)

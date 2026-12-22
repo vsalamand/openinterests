@@ -48,8 +48,8 @@ def test_an_order_placed_on_hyperliquid_is_listed_not_managed(root):
     status, text = _page(root, "portfolio", B, Trading(Exchange(orders=[FOREIGN])))
     tab = _ord(text)
     assert status == 200 and "No open order" not in tab
-    assert "1 pending order" in tab and "Not managed" in tab and "Long" in tab
-    assert "1.5 AVAX · Limit $9.000" in tab and "$13.50" in tab and "On the book" not in tab
+    assert  "Not managed" in tab and "Long" in tab
+    assert "1.5 $13.50 Limit $9.0000" in tab and "$13.50" in tab and "On the book" not in tab
     #: ITS TAB COUNTED, ITS ROW THE ASSET'S PAGE — no gesture of ours on it
     assert 'data-t="ord" aria-selected="false">Open orders<em>1</em>' in text
     assert 'href="/asset/avax/"' in text and "Cancel" not in tab
@@ -60,14 +60,14 @@ def test_the_app_s_order_and_another_both_listed_only_the_other_not_managed(root
     _ours(root)
     status, text = _page(root, "portfolio", B, Trading(Exchange(orders=[OURS, FOREIGN])))
     tab = _ord(text)
-    assert status == 200 and "2 pending orders" in tab and tab.count("Not managed") == 1
-    assert tab.index("2 AVAX · Limit $10.000") < tab.index("Not managed") < tab.index("1.5 AVAX · Limit $9.000")
+    assert status == 200 and tab.count("Limit $") == 2 and tab.count("Not managed") == 1
+    assert tab.index("2 $20.00 Limit $10.000") < tab.index("Not managed") < tab.index("1.5 $13.50 Limit $9.0000")
 
 
 @portfolio
 def test_a_part_filled_order_elsewhere_says_partly_filled(root):
     status, text = _page(root, "portfolio", B, Trading(Exchange(orders=[dict(FOREIGN, sz="0.5")])))
-    assert "Partly filled" in _ord(text) and "0.5 AVAX · Limit $9.000" in _ord(text)
+    assert "Partly filled" in _ord(text) and "0.5 $4.50 Limit $9.0000" in _ord(text)
 
 
 @portfolio
@@ -107,7 +107,7 @@ def test_a_builder_s_dex_the_account_trades_is_read_its_orders_listed(root):
     ex = Builders(dex_orders=[there])
     status, text = _page(root, "portfolio", B, Trading(ex))
     assert {"type": "frontendOpenOrders", "user": B, "dex": "scpe"} in ex.asked
-    assert status == 200 and "Not managed" in _ord(text) and "5 SHAU · Limit $2.0000" in _ord(text)
+    assert status == 200 and "Not managed" in _ord(text) and "5 $10.00 Limit $2.0000" in _ord(text)
 
 
 # -- the asset's page, its Orders tab --------------------------------------------------------------------------------

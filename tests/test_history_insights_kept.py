@@ -207,7 +207,7 @@ def test_the_kept_account_s_block_and_each_filter_open_on_journal_rows_that_exis
     rec = vincent_record()
     now = max(t["closed_ms"] for t in rec["trades"]) + 2 * 3_600_000
     got = Y.block(rec, now_ms=now)
-    account = [t for t in re.findall(r'<a class="mdc itile" href="[^"]*" data-t="([^"]+)">', got) if t in ("month", "all")]
+    account = [t for t in re.findall(r'<a class="ytc" href="[^"]*" data-t="([^"]+)">', got) if t in ("month", "all")]
     assert account[-1] == "all"                     # « All trades » last of the account's tiles
     assert got.index(">What costs") < got.index(">What pays")
     assert not re.search(r"≈|≤|not read|Not available", got)

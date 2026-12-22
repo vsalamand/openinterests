@@ -18,7 +18,10 @@ alone is now its context (`cx`), given by whoever opens it:
   none, centred on a desktop and a bottom sheet on a phone (`asset_page.CSS`, `.em.pm.full`);
 - `confirm(a)` — what Confirm does (`a`: its key, the price — a level's own when one is taken —, the field as typed, the
   level taken, whether typed, the move in use, the button, its line for a refusal, the window); `picked(key, v)` and
-  `typed(key, v)` after a level is taken or a price typed; `closed(win)` once it is closed.
+  `typed(key, v)` after a level is taken or a price typed; `closed(win)` once it is closed;
+- `skin` — ITS DRAWING, the page's own (Portfolio's, framing 107, `portfolio_page.PF_JS`): `cls` its class, `html(o)` its
+  parts under the same names, `tag(o)` what its lines say of the price typed, `rows(st, o)` its levels. The draft, the
+  levels, the hold and Confirm stay this mechanism's.
 
 A window `line` is a position's line's (`data-line`): the block's own Confirm handlers (`ui.SIGNED_JS`) never take it.
 In every page's script (`ui.assets`), beside the signed gestures that use it."""
@@ -73,11 +76,11 @@ function close(){var m=M,c=CX;M=null;CX=null;if(!m)return;var had=m.contains(doc
 //: HALF (reviews/47: the chart seen above it, the price drawn on it): its name and × on top, the price typed there with
 //: Confirm, the levels under it
 function open(btn,key,cx){close();var me=document.createElement("div"),phone=window.innerWidth<900;M=me;CX=cx;
-  me.className="em pm full";me.dataset.key=key;me.setAttribute("role","dialog");if(cx.line)me.setAttribute("data-line",cx.line);
+  var K=cx.skin||null;me.className="em pm "+(K?K.cls:"full");me.dataset.key=key;me.setAttribute("role","dialog");if(cx.line)me.setAttribute("data-line",cx.line);
   var label={entry:"Entry",stop:"Stop",target:"Target"}[key],role={entry:"Entry",stop:"Stop loss",target:"Target"}[key];
   //: ITS UNIT: the chart's when a chart chooses it; else its own, the chart's last choice to begin with
   var OWN=null;if(!cx.unit){try{OWN={"15m":"1h","1w":"1d"}[localStorage.getItem("oi.tf")]||localStorage.getItem("oi.tf");}catch(x){}
-    if(!UW[OWN])OWN="4h";}
+    if(!UW[OWN])OWN=K&&K.unit||"4h";}
   function unit(){return cx.unit?cx.unit():OWN;}
   //: ON A PHONE THE UNIT IS CHOSEN HERE (D2): the chart's, the same control; on a computer the chart's tabs, beside it —
   //: NO CHART, here at every width
@@ -91,7 +94,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   //: 071404ba: the field left 0 px to its digits under its own « +111.6% · RR 20.4 »): its name, THE FIELD ON ITS OWN
   //: LINE, WHOLE WIDTH; its distance, its RR and what the position gives there on the line under it, never in it;
   //: Cancel and Confirm under them; the proposed levels behind « Levels », closed until asked
-  me.innerHTML='<div class="pmtop"><div class="pmh"><h3>'+label+" <em>"+esc(cx.side||"")+'</em></h3><button type="button" class="x" aria-label="Close">×</button></div>'
+  me.innerHTML=K?K.html({label:label,chips:chips}):'<div class="pmtop"><div class="pmh"><h3>'+label+" <em>"+esc(cx.side||"")+'</em></h3><button type="button" class="x" aria-label="Close">×</button></div>'
     +'<span class="pfield"><input class="pin" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Price" aria-label="'+label+' price"></span>'
     //: TWO LINES UNDER THE FIELD, AS DRAWN (mock-up 1796555864-7b22, GO of 2026-12-06): its distance and RR, then « At
     //: the Target +$x » — each kept even empty, so that a figure come never moves Cancel and Confirm; none of the second
@@ -122,6 +125,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   function set(k){var j=ST.j||{},v=(cx.set||j.set||{})[k];return v===undefined||v===null||v===""?null:v;}
   //: THE FIELD SAYS ITS PRICE'S DISTANCE, AND ITS RR ONCE THE TWO OTHER PRICES ARE SET, WHATEVER ITS SOURCE (R5)
   function tag(){var v=((window.oiPlain||String)(i.value)||"").trim();
+    if(K)return K.tag({v:v,ok:/^\d*\.?\d+$/.test(v)&&+v>0,win:me,held:!!HOLD});
     //: AND WHAT THE POSITION GIVES THERE (« At the stop −$x »: the loss at a new stop shown before Confirm — R8 §2.1
     //: corrected; Vincent, 2026-11-29), its context's own figure (`at`) when it has one — its levels read or not —, on
     //: its own line under the field (never in it: a long figure covered Confirm)
@@ -170,6 +174,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
       return '<div class="o lv'+(o.why?" off":"")+(on?" on":"")+'" role="option" data-i="'+k+'" data-pr="'+esc(o.price)+'" data-n="'+esc(o.name)+'"><span>'
         +(on?"✓ ":"")+esc(x.names.join(" · "))+(o.why?"":at(o))+'</span><span class="pc"><b>'+esc(pxw(o.price))+"</b>"
         +(under?'<i class="dz">'+esc(under)+"</i>":"")+"</span></div>";}
+    if(K){L.innerHTML=K.rows(ST,{ok:ok,off:off,chosen:chosen});tag();return redraw();}
     if(ok.length||off.length)html+='<div class="g">Levels</div>';
     ok.forEach(function(x){html+=row(x,ST.rows.indexOf(x));});
     //: ONE FOLD PER REASON, ITS REASON ITS TITLE (Vincent's comment, 2026-11-07: « Under/above entry ici, plutôt que
@@ -189,7 +194,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   function redraw(){if(M!==me||!D)return;var m=mvOf();D.move(LVS?m:null);var v=((window.oiPlain||String)(i.value)||"").trim(),x=ST.sel;
     if(btn&&btn.dataset.v&&+btn.dataset.v===+v)return D.line(null);
     D.line(v,x&&+x.o.price===+v?role+" · "+chartName(x.o):role,RC[key]);}
-  me.oiRedraw=function(){if(ST.j)redraw();};
+  me.oiRedraw=function(){if(ST.j)redraw();};me.oiTag=tag;
   i.addEventListener("keydown",function(e){if(e.key==="Enter")me.querySelector(".pgo").click();});
   //: A PRICE TYPED IS DRAWN WHILE IT IS TYPED (R5)
   //: THE FRAME WIDENED AFTER A PAUSE IN THE TYPING (independent review of #1223: « 1 », « 10 », « 100 » jolted it)
@@ -246,6 +251,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
     //: AN OLDER READ'S FAILURE NEVER TOUCHES THE WINDOW EITHER (GPT review of bad4cbd5: 1H failing late wrote « Not
     //: read » over 1D's read, whose levels were then ignored)
     .catch(function(){if(my!==asked)return;var sk=M===me&&L.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
+  if(K)tag();
   fill(unit());
   //: THE FIELD FOCUSED AT ONCE, ITS PRICE SELECTED (direct typing: the first key replaces it) — not after a drag's
   //: release (`cx.quiet`: a finger lifted from the chart raises no keyboard over it)
@@ -260,7 +266,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   //: — THE ACCOUNT NOT READ YET SAYS NO WORD (rule 9: never « not read »; brief of 2026-12-06, §7.4): Confirm greyed at
   //: its place while the page's own loading blur says the state, the draft kept; a reason in words only for a change
   function hold(why,again){HOLD=why;var h=me.querySelector(".phold"),go=me.querySelector(".pgo"),say=why==="unread"?"":why;
-    h.hidden=!say;h.firstChild.textContent=say||"";h.querySelector(".pag").hidden=!again;go.disabled=!!why;
+    h.hidden=!say;h.firstChild.textContent=say||"";h.querySelector(".pag").hidden=!again;go.disabled=!!why;if(K)tag();
     me.oiAgain=again||null;if(cx.place)cx.place(me,phone,btn);}
   me.oiHeld=function(){return HOLD;};
   me.oiCheck=function(){if(!cx.state)return;var s=cx.state();
@@ -287,7 +293,7 @@ function outside(e){if(!M||!e.isTrusted||M.contains(e.target))return false;
   if(M.oiDraft&&M.oiDraft())return false;return true;}
 document.addEventListener("click",function(e){if(outside(e))close();},true);
 document.addEventListener("keydown",function(e){if(e.key==="Escape"&&M){e.stopPropagation();close();}});
-window.oiPriceWindow={open:open,close:close,current:function(){return M;},levels:lv,assisted:assisted,forget:function(){LV={};},money:money,esc:esc,
+window.oiPriceWindow={open:open,close:close,current:function(){return M;},levels:lv,assisted:assisted,forget:function(){LV={};},money:money,esc:esc,rr:rrw,pct:pctw,price:pxw,
   check:function(){if(M&&M.oiCheck)M.oiCheck();},outside:outside};
 })();
 """

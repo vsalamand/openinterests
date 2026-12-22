@@ -136,13 +136,13 @@ def test_b_s_position_and_its_limit_are_the_app_s_never_not_managed(root):
             "isTrigger": False, "orderType": "Limit", "triggerPx": "0.0"}
     status, text = _page(root, "portfolio", B, Trading(Exchange(position=D(1), orders=[rest])))
     assert status == 200 and "AVAX" in text and "Not managed" not in text
-    assert "1 pending order" in text and "Partly filled" in text
+    assert "Open orders<em>1</em>" in text and "Partly filled" in text
     assert pf.history_owner(root) == A.lower() and "a-only-strategy" not in text
 
 
 def test_an_unread_book_is_never_no_position(root):
     status, text = _page(root, "portfolio", B, Trading(Exchange(down={"clearinghouseState"})))
-    assert status == 200 and "No position" not in text
+    assert status == 200 and "No open positions" not in text
 
 
 @pytest.mark.parametrize("enabled,paused,pill", [(False, "", False), (True, "", False),
@@ -211,8 +211,9 @@ def test_orders_unread_are_never_no_open_order(root, recorded):
                                                         "gtc": True, "cloids": {"entry": "0xc9"}, "qty": "2",
                                                         "limit": "10", "leverage": 5, "risk": "4"}))
     status, text = _page(root, "portfolio", B, Trading(Exchange(down={"frontendOpenOrders"})))
-    assert status == 200 and "No open order" not in text and "pending order" not in text
-    assert 'data-ptab="ord"><div class="row hold">' in text
+    assert status == 200 and "No open orders" not in text and "Open orders<em>" not in text
+    order = text.split('<div data-ptab="ord">')[1].split("data-ptab")[0]
+    assert order.count('class="jnr pfo8"') == 1 and "oi-sk" in order
 
 
 #: D2'S SPOT STATE AS READ ON 2026-11-19 (`test_account_mode_funds`): unified, its 29.475877 USDC its one balance
@@ -220,13 +221,13 @@ D2_SPOT = {"balances": [{"coin": "USDC", "token": 0, "total": "29.475877", "hold
            "tokenToAvailableAfterMaintenance": [[0, "29.475877"]]}
 
 
-@pytest.mark.parametrize("mode,spot,withdrawable,free", [("unifiedAccount", D2_SPOT, "0.0", "$29.48 available to trade"),
-                                                         ("disabled", None, "90", "<small> · $90.00 available</small>")])
+@pytest.mark.parametrize("mode,spot,withdrawable,free", [("unifiedAccount", D2_SPOT, "0.0", "<i>Available</i><b>$29.48</b>"),
+                                                         ("disabled", None, "90", "<b>$90.00</b>")])
 def test_a_session_s_free_to_trade_is_the_one_its_mode_states(root, mode, spot, withdrawable, free):
     """Beta Mainnet mandate §8 (« Marge libre »): a unified account's perps state reads `withdrawable` 0.0 whatever its
     USDC — its Portfolio said « $0.00 free to trade » on D1 and D2 —; its free margin is its one USDC balance's."""
     status, text = _page(root, "portfolio", B, Trading(Exchange(mode=mode, spot=spot, withdrawable=withdrawable)))
-    assert status == 200 and free in text and "$0.00 free" not in text
+    assert status == 200 and free in text and "<i>Available</i><b>$0.00</b>" not in text
 
 
 def test_the_session_s_portfolio_and_journal_draw_its_own_history_record_a_fresh_account_s_loading(root):
@@ -237,12 +238,12 @@ def test_the_session_s_portfolio_and_journal_draw_its_own_history_record_a_fresh
     with af.account(B):
         AH._keep(AH.folder(root, "testnet") / I.FILE, record(karim()))
     status, text = _page(root, "portfolio", B, Trading(Exchange()))
-    assert status == 200 and 'id="iyou"' in text and "All trades" in text and "oi-sk" not in text.split('id="iyou"')[1]
+    assert status == 200 and 'id="iyou"' in text and "All trades" in text and "oi-sk" not in text.split('id="iyou"')[1].split('<aside class="pfside">')[0]
     status, text = _page(root, "journal", B, Trading(Exchange()))
     assert status == 200 and 'id="oiyf"' in text
     fresh = "0x" + "c9" * 20
     status, text = _page(root, "portfolio", fresh, Trading(Exchange()))
-    assert status == 200 and 'id="iyou"' in text and "oi-sk" in text.split('id="iyou"')[1] and "All trades" in text
+    assert status == 200 and 'id="iyou"' in text and 'aria-busy="true"' in text.split('id="iyou"')[1]
 
 
 @pytest.mark.parametrize("which", ("portfolio", "journal"))
