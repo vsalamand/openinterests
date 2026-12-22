@@ -2,10 +2,11 @@
 AD-10, AD-11; contract `linking`, `chat_resolver`):
 
 - `issue(account_dir, now_ms)`: the Notifications page's link token, 32 random bytes as base64url without padding (43
-  characters); only its sha256 kept, in `<account>/spotting/link-token.json` with its time, the pending one replaced.
+  characters); only its sha256 kept, in `<account>/spotting/link-token.json` with its time, beside the account's other
+  tokens still within their 15 minutes (the newest five: a page drawn again keeps the first link alive).
 - `bind(root, token, chat_id, now_ms)`: called by the approval service alone, the bot's one `getUpdates` reader, on a
-  private chat's `/start <token>`: the one account whose pending hash matches within 15 minutes, its token deleted (one
-  use), then INSIDE THAT ACCOUNT (`account_files.acting`), never the service loop's configured one, `profile.json`'s
+  private chat's `/start <token>`: the one account whose pending hash matches within 15 minutes, all its tokens deleted
+  (one use, one link), then INSIDE THAT ACCOUNT (`account_files.acting`), never the service loop's configured one, `profile.json`'s
   `notifications.telegram = {chat_id, linked_at_ms}` and `spotting.on` true (SP-REQ-52). Unknown, used or expired: None.
 - `<root>/spotting/bot.json`, `{username}`: the bot's name from `getMe`, written by the approval service at its start;
   without it the page offers no link, never a guessed name.
@@ -27,8 +28,8 @@ from pathlib import Path
 from openinterests.spotting import store
 
 TOKEN_FILE, TOKEN_LOCK, BOT_FILE = "link-token.json", "link-token.lock", "bot.json"
-#: A LINK TOKEN HOLDS 15 MINUTES, ONCE (AD-11)
-LIFE_MS = 15 * 60_000
+#: A LINK TOKEN HOLDS 15 MINUTES, ONCE (AD-11); AN ACCOUNT KEEPS ITS NEWEST FIVE STILL HOLDING (a page drawn again)
+LIFE_MS, PENDING_MOST = 15 * 60_000, 5
 #: TELEGRAM'S `start` PARAMETER: up to 64 characters of `A-Z a-z 0-9 _ -`; ours exactly 43 (32 bytes, base64url)
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 #: A BOT'S USERNAME AS TELEGRAM ALLOWS ONE: 5 to 32 letters, digits and underscores
@@ -67,10 +68,15 @@ def _locked(account_dir):
 # -- the page's side ---------------------------------------------------------------------------------------------------
 
 def issue(account_dir, now_ms: int) -> str:
-    """A NEW LINK TOKEN for the account whose folder is `account_dir`: 43 characters; its hash replaces the pending one."""
+    """A NEW LINK TOKEN for the account whose folder is `account_dir`: 43 characters; its hash added to the pending ones
+    still within their 15 minutes, the newest `PENDING_MOST` kept: a second render (a reload, a second tab) never kills
+    the link a first one drew (adversarial review of 9a11eb6b, 3). The bind spends them all: one link per account."""
     token = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode()
+    now_ms = int(now_ms)
     with _locked(account_dir):
-        _replace(Path(account_dir) / store.DIR / TOKEN_FILE, {"sha256": _digest(token), "at_ms": int(now_ms)})
+        held = [p for p in _pending(account_dir) if 0 <= now_ms - p["at_ms"] < LIFE_MS]
+        held.append({"sha256": _digest(token), "at_ms": now_ms})
+        _replace(Path(account_dir) / store.DIR / TOKEN_FILE, {"pending": held[-PENDING_MOST:]})
     return token
 
 
@@ -98,33 +104,37 @@ def url(username: str, token: str) -> str:
 
 # -- the service's side ------------------------------------------------------------------------------------------------
 
-def _pending(account_dir) -> "dict | None":
+def _pending(account_dir) -> list:
+    """The account's pending tokens, `[{sha256, at_ms}]`, oldest first; none when unread or malformed."""
     try:
         got = json.loads((Path(account_dir) / store.DIR / TOKEN_FILE).read_text())
     except (OSError, ValueError):
-        return None
-    return got if isinstance(got, dict) else None
+        return []
+    held = got.get("pending") if isinstance(got, dict) else None
+    return [p for p in held if isinstance(p, dict) and isinstance(p.get("sha256"), str) and type(p.get("at_ms")) is int] \
+        if isinstance(held, list) else []
 
 
 def bind(root, token, chat_id, now_ms: int, *, username=None, net: "str | None" = None) -> "str | None":
     """CONTRACT `linking`: the account whose pending token `token` is, linked to `chat_id`; its address, or None (a
-    token unknown, used or past its 15 minutes: nothing written). Called by the approval service alone."""
+    token unknown, used or past its 15 minutes: nothing written). Called by the approval service alone. Only the folders
+    already holding a pending token are opened: an unknown token creates no file and takes no lock anywhere (adversarial
+    review of 9a11eb6b, 2)."""
     from openinterests.account import files as account_files
     if not isinstance(token, str) or not TOKEN.fullmatch(token) or type(chat_id) is not int:
         return None
     digest = _digest(token)
     for folder in account_files.accounts_with_data(root, net):
         address = folder.name
-        if not _ADDRESS.fullmatch(address):
+        if not _ADDRESS.fullmatch(address) or not (folder / store.DIR / TOKEN_FILE).is_file():
             continue
         with _locked(folder):
-            doc = _pending(folder)
-            if not doc or not hmac.compare_digest(str(doc.get("sha256") or ""), digest):
+            hit = next((p for p in _pending(folder) if hmac.compare_digest(p["sha256"], digest)), None)
+            if hit is None:
                 continue
-            #: ONE USE: the token matched is gone, linked or late
+            #: ONE USE: every pending token of the account is gone, linked or late (one link per account)
             (folder / store.DIR / TOKEN_FILE).unlink()
-        at = doc.get("at_ms")
-        if type(at) is not int or not 0 <= int(now_ms) - at < LIFE_MS:
+        if not 0 <= int(now_ms) - hit["at_ms"] < LIFE_MS:
             return None
         #: INSIDE THE TOKEN'S ACCOUNT, NEVER THE SERVICE LOOP'S CONFIGURED ONE (AD-11)
         with account_files.acting(root, address):

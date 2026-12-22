@@ -54,16 +54,48 @@ def _profile(root, address, doc=None):
 
 # -- the token -------------------------------------------------------------------------------------------------------
 
-def test_each_link_s_token_is_43_characters_and_only_the_second_s_hash_is_kept(tmp_path):
+def test_each_link_s_token_is_43_characters_kept_as_its_hash_alone_while_it_holds(tmp_path):
+    """Adversarial review of 9a11eb6b, 3: a second render (a reload, a second tab) never kills the link the first one
+    drew: every unexpired token's hash kept, at most `link.PENDING_MOST`, an expired one dropped at the next issue."""
     d = _folder(tmp_path, A)
     first, second = link.issue(d, T0), link.issue(d, T0 + 1)
     assert len(first) == len(second) == 43 and first != second
     assert all(link.TOKEN.fullmatch(t) for t in (first, second))
     kept = json.loads((d / "spotting" / "link-token.json").read_text())
-    assert kept == {"sha256": hashlib.sha256(second.encode()).hexdigest(), "at_ms": T0 + 1}
-    assert first not in (d / "spotting" / "link-token.json").read_text()
+    assert kept == {"pending": [{"sha256": hashlib.sha256(first.encode()).hexdigest(), "at_ms": T0},
+                                {"sha256": hashlib.sha256(second.encode()).hexdigest(), "at_ms": T0 + 1}]}
+    assert first not in json.dumps(kept) and second not in json.dumps(kept)
+    third = link.issue(d, T0 + 15 * MIN)
+    assert [p["at_ms"] for p in json.loads((d / "spotting" / "link-token.json").read_text())["pending"]] == \
+        [T0 + 1, T0 + 15 * MIN]
+    for i in range(10):
+        link.issue(d, T0 + 15 * MIN + i)
+    assert len(json.loads((d / "spotting" / "link-token.json").read_text())["pending"]) == link.PENDING_MOST
     link.note_bot(tmp_path, "OpenInterestsBot")
-    assert link.url(link.bot(tmp_path), second) == f"https://t.me/OpenInterestsBot?start={second}"
+    assert link.url(link.bot(tmp_path), third) == f"https://t.me/OpenInterestsBot?start={third}"
+
+
+def test_two_renders_within_15_minutes_the_first_link_still_binds_once(tmp_path):
+    """Adversarial review of 9a11eb6b, 3: the page drawn twice; the first link binds; the second, then, binds nothing
+    (one link per account: every pending token spent at the bind)."""
+    link.note_bot(tmp_path, "OpenInterestsBot")
+    _folder(tmp_path, B)
+    tokens = [re.search(r"start=([A-Za-z0-9_-]{43})", npage.card_of(tmp_path, B, T0 + i * MIN)).group(1)
+              for i in range(2)]
+    assert tokens[0] != tokens[1]
+    assert link.bind(tmp_path, tokens[0], STRANGER_CHAT, T0 + 3 * MIN) == B.lower()
+    assert link.bind(tmp_path, tokens[1], STRANGER_CHAT + 1, T0 + 4 * MIN) is None
+    assert link.chat(_profile(tmp_path, B)) == STRANGER_CHAT
+
+
+def test_an_unknown_token_creates_no_file_in_any_account_folder(tmp_path):
+    """Adversarial review of 9a11eb6b, 2: an unauthenticated `/start <43 characters>` looks only at the folders holding a
+    pending token: no `spotting/` folder, no lock file, no lock taken anywhere else."""
+    for who in (A, B):
+        _profile(tmp_path, who, {"allocated_usd": "1"})
+    before = sorted(str(p) for p in tmp_path.rglob("*"))
+    assert link.bind(tmp_path, "A" * 43, STRANGER_CHAT, T0) is None
+    assert sorted(str(p) for p in tmp_path.rglob("*")) == before
 
 
 def test_without_bot_json_the_page_offers_no_link(tmp_path):
@@ -474,14 +506,11 @@ def test_the_switch_writes_the_request_s_own_account_and_refuses_without_a_chat(
     assert _profile(root, B)["spotting"]["on"] is False and W.ALERTS_PATH == npage.ALERTS_PATH
 
 
-def test_a_second_account_s_limit_reached_sends_its_notice_to_its_own_chat_and_nothing_for_the_operator(tmp_path):
-    """SP-REQ-61, SP-REQ-76, AD-14: the counters job reads every account with a limit; B's 2 % reached at 11:00: its
-    quiet notice to its own chat, its banner on its pages; the operator, without a limit, read nothing, sent nothing."""
+def _counters_scene(tmp_path):
+    """A, the operator, without a limit; B linked to chat 22, 2 % a day, losing 2.15 % by 11:00 (`LOSING`)."""
     import sys
     from decimal import Decimal as D
     from pathlib import Path
-    from openinterests.app import limits_view
-    from openinterests.spotting import counters as ct
     from tests.test_spotting_counters import DAY, H as HH, Info
     from tests.test_spotting_quiet import LOSING
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "machine"))
@@ -491,10 +520,36 @@ def test_a_second_account_s_limit_reached_sends_its_notice_to_its_own_chat_and_n
                            "allocated_history": [{"at_ms": DAY - 30 * HH, "usd": "10000"}],
                            "spotting": {"on": True, "on_at_ms": DAY - HH,
                                         "limits": [{"at_ms": DAY - HH, "day_loss_pct": "2", "trades_per_day": None}]}})
-    info, tg = Info(**LOSING), Strict([22])
+    info = Info(**LOSING)
     reads = lambda root, n, clock, sleep: (info, lambda c, s: D("100000"), lambda: {"weight": 0, "waited_s": 0})  # noqa
     env = {"OI_NETWORK": "mainnet", "OI_MOMENTUM_DIR": str(tmp_path), sd.OPERATOR_ENV: A, sd.TOKEN_ENV: "123:abc",
            sd.CHAT_ENV: "4242"}
+    return spotting_counters, env, reads, DAY, HH
+
+
+def test_switch_off_the_counters_job_reads_and_notifies_the_followed_account_alone(tmp_path):
+    """AD-4, guarantee 5 (adversarial review of 9a11eb6b, 1): while the 1h switch is off, the counters job reads the
+    accounts `live.checked` reads, the followed one alone: B, linked, its limit reached, is never read nor told « No
+    alerts until 00:00 UTC » for alerts it does not receive."""
+    from openinterests.spotting import counters as ct
+    job, env, reads, DAY, HH = _counters_scene(tmp_path)
+    lm.note_followed(tmp_path, A, every=False)
+    tg = Strict([])
+    assert job.main(env, clock=lambda: (DAY + 11 * HH) / 1000, sleep=lambda s: None, call=tg, reads=reads) == 0
+    assert tg.calls == [] and ct.lines(af.account_root(tmp_path, B, "mainnet"), "2026-12-17") == []
+    runs = store._lines(tmp_path / "spotting" / "counters-runs-2026-12-17.jsonl")
+    assert [r["address"] for r in runs] == [A]
+
+
+def test_a_second_account_s_limit_reached_sends_its_notice_to_its_own_chat_and_nothing_for_the_operator(tmp_path):
+    """SP-REQ-61, SP-REQ-76, AD-14: the switch on, the counters job reads every account with a limit; B's 2 % reached at
+    11:00: its quiet notice to its own chat, its banner on its pages; the operator, without a limit, read nothing, sent
+    nothing."""
+    from openinterests.app import limits_view
+    from openinterests.spotting import counters as ct
+    spotting_counters, env, reads, DAY, HH = _counters_scene(tmp_path)
+    lm.note_followed(tmp_path, A, every=True)
+    tg = Strict([22])
     assert spotting_counters.main(env, clock=lambda: (DAY + 11 * HH) / 1000, sleep=lambda s: None, call=tg,
                                   reads=reads) == 0
     assert [c["chat_id"] for c in tg.calls] == [22] and "No alerts until 00:00 UTC" in tg.calls[0]["text"]

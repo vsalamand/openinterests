@@ -4,7 +4,7 @@
     OI_NETWORK=mainnet OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout OI_TG_TOKEN_AGENT=… OI_TG_CHAT_AGENT=… \\
         python scripts/machine/spotting_counters.py
 
-Run every 5 minutes by `openinterests-spotting-counters.timer`. Reads the day counters of every account (story 7.4)
+Run every 5 minutes by `openinterests-spotting-counters.timer`. Reads the day counters of every checked account (story 7.4, `live.checked`: the followed one while the 1h switch is off)
 when a limit is set on its Portfolio › Risk (its positions on every dex it trades, its fills since 00:00 UTC when they
 moved, its funding hourly), as the background reader « spotting-counters » within the background readers' one ceiling,
 and writes one line per read. On Mainnet it sends the quiet notice, once a day, when a read found a limit reached — the
@@ -35,7 +35,7 @@ def main(environ=None, *, clock=time.time, sleep=time.sleep, call=None, reads=No
         return 2
     root = environ["OI_MOMENTUM_DIR"]
     from openinterests.account import files as account_files
-    from openinterests.spotting import counters as ct, limits as lm, link, quiet as qt, send as sd
+    from openinterests.spotting import counters as ct, limits as lm, link, live as lv, quiet as qt, send as sd
     now_ms = int(clock() * 1000)
     operator = sd.operator(root, environ, net)
     #: THE S1 CHAT IN USE, WRITTEN FOR THE CARD (story 7.4): never the chat itself
@@ -49,7 +49,9 @@ def main(environ=None, *, clock=time.time, sleep=time.sleep, call=None, reads=No
         others = [p.name for p in account_files.accounts_with_data(root, net)]
     except OSError:
         others = []
-    addresses = [a for a in dict.fromkeys([operator, *others]) if a]
+    #: THE ACCOUNTS THE HOURLY RUN CHECKS, NO OTHER (`live.checked`, AD-4; adversarial review of 9a11eb6b, 1): while
+    #: the 1h serving switch is off, the followed account alone — never a read nor a notice for alerts not received
+    addresses = [a for a in dict.fromkeys([operator, *others]) if a and (a == operator or lv.checked(root, a))]
     code, lines = 0, []
     for address in addresses or [None]:
         line = {"t_ms": now_ms, "net": net}
