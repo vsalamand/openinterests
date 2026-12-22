@@ -69,8 +69,9 @@ def test_every_trade_opens_its_own_closed_trade_on_the_asset_s_page():
 
 
 def test_unread_fills_load_never_none_and_no_trade_says_so():
-    assert "oi-sk" in pf.journal_body(None) and "No trades yet" not in pf.journal_body(None)
-    assert "No trades yet" in pf.journal_body([]) and "oi-sk" not in pf.journal_body([])
+    assert "oi-sk" in pf.journal_body(None).replace(pf.JOURNAL_JS, "") and "No trades yet" not in pf.journal_body(None)
+    none = pf.journal_body([]).replace(pf.JOURNAL_JS, "")
+    assert "No trades yet" in none and "oi-sk" not in none
 
 
 def test_a_desktop_s_cards_balances_then_stats_the_trades_one_tab(monkeypatch):

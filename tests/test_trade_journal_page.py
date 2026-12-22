@@ -132,7 +132,8 @@ def test_a_net_or_a_fee_not_read_is_never_a_zero():
 
 def test_trades_not_read_load_and_none_says_no_trades_yet():
     assert "oi-sk" in pf.journal_body(None) and "No trades yet" not in pf.journal_body(None)
-    assert "No trades yet" in pf.journal_body([]) and "oi-sk" not in pf.journal_body([])
+    none = pf.journal_body([]).replace(pf.JOURNAL_JS, "")
+    assert "No trades yet" in none and "oi-sk" not in none
 
 
 # -- a kind's rule -------------------------------------------------------------------------------------------------------
@@ -261,6 +262,57 @@ def test_the_minute_s_refresh_keeps_the_filters_the_sort_and_the_page(browser):
     assert rows(p) == ["SOL −$50.00"] and p.evaluate("window.HERE") == 1
     #: ANOTHER VERSION OF THE PAGE'S OWN SCRIPT: the page reloads, never the new rows under the old script
     assert not p.evaluate(swap, page().replace("(function(){var PER", "(function(){var X,PER"))
+
+
+SWAP = "h => window.oiInPlace(new DOMParser().parseFromString(h, 'text/html').querySelector('.page'))"
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("asked, want", [
+    ("?f={}&side=short", "2 trades 0 wins 1 with stop $0.30 −$8.01 −0.50R"), ("?market=btc", "2 trades 1 win 1 with stop $0.20 +$7.00 +1.20R"),
+    ("?origin=Spot+bid", "1 trade 1 win 1 with stop $0.10 +$10.00 +1.20R"), ("?f=m-2026-11", "1 trade 0 wins 1 with stop $0.30 −$20.00 −1.10R"),
+    ("?strategies=1", "1 trade 1 win 1 with stop $0.10 +$10.00 +1.20R")])
+def test_a_read_that_fails_never_takes_the_filters_nor_their_address(browser, asked, want):
+    """A filter is dropped only against a list really read: trades or history unread, at the first load as at a refresh, the
+    filter and its address stay, its trades awaited — never every trade under a filter's address."""
+    asked = asked.format(Y.profile_id(record()["profiles"]["costs"][0]))
+    own = [("BTC", TRADES[0]["closed_ms"], 7, "Spot bid", None)]
+    full, unread = page(numbers=own), page(None, None)
+    p = opened(browser, full, asked)
+    assert total(p) == want and query(p) == asked
+    assert p.evaluate(SWAP, unread) is True and query(p) == asked and not p.is_visible(".jnsum")
+    assert p.evaluate(SWAP, full) is True and total(p) == want and query(p) == asked
+    p = opened(browser, unread, asked)
+    assert query(p) == asked and p.locator(".jnf .set .cx").count() == asked.count("=")
+    assert p.evaluate(SWAP, full) is True and total(p) == want and query(p) == asked
+
+
+@pytest.mark.render
+def test_the_history_alone_unread_awaits_the_kind_s_trades_and_can_be_left(browser):
+    ident = Y.profile_id(record()["profiles"]["costs"][0])
+    p = opened(browser, page(rec=None), f"?f={ident}")
+    assert query(p) == f"?f={ident}" and rows(p) == [] and not p.is_visible(".jnsum") and "No trade" not in words(p, ".jn")
+    p.click('.jnf [data-clear="f"]')
+    assert len(rows(p)) == 5 and query(p) == ""
+    p = opened(browser, page(rec=record(costs=(), pays=())), f"?f={ident}")        # read, this kind gone: dropped
+    assert query(p) == "" and len(rows(p)) == 5
+
+
+@pytest.mark.render
+def test_wins_and_losses_are_the_exact_net_s_a_zero_neither(browser):
+    ts = [trade("BTC", "Long", NOW - H, "0.004"), trade("ETH", "Long", NOW - 2 * H, "0"), trade("SOL", "Long", NOW - 3 * H, "-0.004")]
+    p = opened(browser, page(ts, None))
+    assert total(p).startswith("3 trades 1 win ")
+    pick(p, "result", "Wins")
+    assert rows(p) == ["BTC $0.00"]
+    pick(p, "result", "Losses")
+    assert len(rows(p)) == 1 and rows(p)[0].startswith("SOL ")
+
+
+@pytest.mark.render
+def test_another_account_s_page_is_never_drawn_in_place(browser):
+    p = opened(browser, page())
+    assert p.evaluate(SWAP, page(now=NOW + MIN).replace("a1" * 20, "b2" * 20)) is False
 
 
 # -- rename ----------------------------------------------------------------------------------------------------------------

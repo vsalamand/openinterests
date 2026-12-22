@@ -581,7 +581,7 @@ def _r_text(x) -> str:
 JOURNAL_JS = r"""<script>(function(){var PER={"24h":864e5,"7d":6048e5,"30d":2592e6},SIDE={long:"Long",short:"Short"},RES={wins:"Wins",losses:"Losses"},
 SORT=[["closed","Closed",-1],["held","Duration",-1],["market","Market",1],["fees","Fees",-1],["net","Net",1],["r","R",1]],FIRST={},
 MON="January February March April May June July August September October November December".split(" "),
-ONE=BigInt(10)**BigInt(12),CENT=BigInt(10)**BigInt(10),NIL=BigInt(0),TWO=BigInt(2),S,ROOT,ROWS,SETS,SRC,M=null;
+ONE=BigInt(10)**BigInt(12),CENT=BigInt(10)**BigInt(10),NIL=BigInt(0),TWO=BigInt(2),S,ROOT,ROWS,SETS,SRC,UNREAD,NOSETS,M=null;
 SORT.forEach(function(x){FIRST[x[0]]=x[2];});
 function svg(d){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"></path></svg>';}
 var DOWN=svg("M7 10l5 5 5-5"),X=svg("M6.5 6.5l11 11M17.5 6.5l-11 11"),CHECK=svg("M5 12.5l4.5 4.5L19 7.5"),ARROW=svg("M12 5v14M6 13l6 6 6-6"),
@@ -597,60 +597,71 @@ function ratio(x){var c=cents(x),n=c<NIL,a=(n?-c:c).toString().padStart(3,"0");r
 function tone(x){var c=cents(x);return c>NIL?"pos":c<NIL?"neg":"";}
 function many(n,w){return n.toLocaleString("en-US")+" "+w+(n===1?"":"s");}
 function sum(l,k){return l.reduce(function(a,t){return a===null||t[k]===null?null:a+t[k];},NIL);}
-function win(t){return t.net!==null&&cents(t.net)>NIL;}
-function load(){ROOT=document.querySelector(".jn");SETS={};
+//: BY THE EXACT NET, as the history's record and Portfolio count it: exactly zero is neither
+function win(t){return t.net!==null&&t.net>NIL;}
+function lost(t){return t.net!==null&&t.net<NIL;}
+function load(){ROOT=document.querySelector(".jn");SETS={};UNREAD=!!ROOT.querySelector(".jnb [aria-busy]");
   ROWS=all(".jnr[data-v]").map(function(e){var v=e.dataset.v.split(" "),d=new Date(+v[0]);
     return {e:e,closed:+v[0],held:v[1]==="-"?-1:v[0]-v[1],net:big(v[2]),fees:big(v[3]),r:big(v[4]),slug:e.dataset.m,side:e.dataset.s,by:e.dataset.w||"",
       month:"m-"+d.getUTCFullYear()+"-"+("0"+(d.getUTCMonth()+1)).slice(-2),market:e.querySelector(".jnk").textContent};});
+  //: A MONTH IS UTC'S, as Portfolio's tiles; a row's day is Paris' (`_day`)
   var now=new Date(+ROOT.dataset.now||Date.now()),here=now.getUTCFullYear()*12+now.getUTCMonth();
   ROWS.slice().sort(function(a,b){return b.closed-a.closed;}).forEach(function(t){var f=SETS[t.month];
     if(!f){var y=+t.month.slice(2,6),m=+t.month.slice(7)-1,n=MON[m]+(here-y*12-m>11?" "+y:"");f=SETS[t.month]={g:"Month",n:n,why:["Closed in "+n+", UTC."],on:[]};}
     f.on.push(t);});
   var d=document.getElementById("oiyf"),by={},got={t:[],f:{}};ROWS.forEach(function(t){by[t.e.querySelector(".jna").getAttribute("href")]=t;});
-  if(d)try{got=JSON.parse(d.textContent);}catch(e){}
+  NOSETS=!d;if(d)try{got=JSON.parse(d.textContent);}catch(e){}
   Object.keys(got.f).forEach(function(k){var f=got.f[k];f.on=f.i.map(function(i){return by[got.t[i]];}).filter(Boolean);SETS[k]=f;});}
 function has(o,k){return !!k&&Object.prototype.hasOwnProperty.call(o,k);}
 function read(){var q=new URLSearchParams(location.search),f=q.get("f")||"",m=(q.get("market")||(f.indexOf("c-")===0?f.slice(2):"")).toLowerCase(),
     s=(q.get("sort")||"").split("."),o=q.get("origin")||"";
-  S={per:has(PER,q.get("per"))?q.get("per"):"",f:has(SETS,f)?f:"",market:ROWS.some(function(t){return t.slug===m;})?m:"",
+  S={per:has(PER,q.get("per"))?q.get("per"):"",f:f.indexOf("c-")===0?"":f,market:m,
     side:has(SIDE,q.get("side"))?q.get("side"):"",result:has(RES,q.get("result"))?q.get("result"):"",
-    origin:o&&ROWS.some(function(t){return t.by===o;})?o:"",strategies:q.get("strategies")==="1"&&ROWS.some(function(t){return t.by;})?"1":"",
+    origin:o,strategies:q.get("strategies")==="1"?"1":"",
     sort:has(FIRST,s[0])&&(s[1]==="asc"||s[1]==="desc")?s[0]:"closed",way:-1};
-  if(S.origin)S.strategies="";if(has(FIRST,s[0])&&S.sort===s[0]&&(s[1]==="asc"||s[1]==="desc"))S.way=s[1]==="asc"?1:-1;}
+  if(has(FIRST,s[0])&&S.sort===s[0]&&(s[1]==="asc"||s[1]==="desc"))S.way=s[1]==="asc"?1:-1;settle();}
+//: A VALUE IS DROPPED ONLY AGAINST A LIST REALLY READ: the trades or the history unread (one read of the account failed), the
+//: filter waits, its place loading and its address kept — a month is known by the trades alone
+function waits(k){return !!S[k]&&(k==="f"?!has(SETS,S.f)&&(UNREAD||NOSETS&&S.f.indexOf("m-")!==0):UNREAD&&(k==="market"||k==="origin"||k==="strategies"));}
+function settle(){if(S.f&&!has(SETS,S.f)&&!waits("f"))S.f="";if(UNREAD)return;
+  if(!ROWS.some(function(t){return t.slug===S.market;}))S.market="";if(!ROWS.some(function(t){return t.by===S.origin;}))S.origin="";
+  if(S.origin||!ROWS.some(function(t){return t.by;}))S.strategies="";}
 function write(){var q=new URLSearchParams();["per","f","market","side","result","origin","strategies"].forEach(function(k){if(S[k])q.set(k,S[k]);});
   if(S.sort!=="closed"||S.way!==-1)q.set("sort",S.sort+"."+(S.way>0?"asc":"desc"));q=q.toString();
   if(location.search!==(q?"?"+q:""))history.replaceState(history.state,"",location.pathname+(q?"?"+q:"")+location.hash);}
-function shown(){var from=S.per?(+ROOT.dataset.now||Date.now())-PER[S.per]:-1,f=S.f?SETS[S.f].on:null,k=S.sort;
+function shown(){var from=S.per?(+ROOT.dataset.now||Date.now())-PER[S.per]:-1,f=S.f&&!waits("f")?SETS[S.f].on:null,k=S.sort;
+  if(waits("f"))return [];
   function gone(t){return t[k]===null;}
   return ROWS.filter(function(t){return t.closed>from&&(!f||f.indexOf(t)>=0)&&(!S.market||t.slug===S.market)&&(!S.side||t.side===S.side)
-      &&(!S.result||t.net!==null&&win(t)===(S.result==="wins"))&&(!S.origin||t.by===S.origin)&&(!S.strategies||t.by);})
+      &&(!S.result||(S.result==="wins"?win:lost)(t))&&(!S.origin||t.by===S.origin)&&(!S.strategies||t.by);})
     //: NOT READ, OR WITHOUT AN R: last, whichever way it is sorted
     .sort(function(a,b){if(gone(a)!==gone(b))return gone(a)?1:-1;var x=a[k],y=b[k],c=k==="market"?x.localeCompare(y):x<y?-1:x>y?1:0;
       return c*S.way||b.closed-a.closed;});}
 function label(k){return k==="f"?SETS[S.f].n:k==="market"?ROWS.filter(function(t){return t.slug===S.market;})[0].market:k==="side"?SIDE[S.side]:k==="result"?RES[S.result]
   :k==="origin"?S.origin:"Strategies";}
+function waiting(k){return '<span class="jnp set"><b class="oi-sk" aria-busy="true">Loading</b><button type="button" class="cx" data-clear="'+k+'" aria-label="Remove filter">'+X+"</button></span>";}
 function pill(k,name,menu,plain){var on=S[k];
-  return on?'<span class="jnp set"><button type="button" data-k="'+menu+'"'+(menu?' data-sheet="jm-'+menu+'" aria-haspopup="menu"':' data-toggle')+'>'+esc(label(k))
+  return waits(k)?waiting(k):on?'<span class="jnp set"><button type="button" data-k="'+menu+'"'+(menu?' data-sheet="jm-'+menu+'" aria-haspopup="menu"':' data-toggle')+'>'+esc(label(k))
       +'</button><button type="button" class="cx" data-clear="'+k+'" aria-label="Remove '+esc(label(k))+'">'+X+"</button></span>"
     :'<button type="button" class="jnp" data-k="'+menu+'"'+(plain?" data-toggle":' data-sheet="jm-'+menu+'" aria-haspopup="menu"')+(ROWS.length?"":" disabled")+">"+name+(plain?"":DOWN)+"</button>";}
-function why(){return S.f?'<button type="button" class="oii" aria-label="About '+esc(SETS[S.f].n)+'" data-tip="'+esc([SETS[S.f].n].concat(SETS[S.f].why).join("\n"))+'">'+INFO+"</button>":"";}
-function rename(){return S.f&&SETS[S.f].key?'<button type="button" class="jnrn" data-k="rename" data-rename>Rename</button>':"";}
+function why(){return S.f&&SETS[S.f]?'<button type="button" class="oii" aria-label="About '+esc(SETS[S.f].n)+'" data-tip="'+esc([SETS[S.f].n].concat(SETS[S.f].why).join("\n"))+'">'+INFO+"</button>":"";}
+function rename(){return S.f&&SETS[S.f]&&SETS[S.f].key?'<button type="button" class="jnrn" data-k="rename" data-rename>Rename</button>':"";}
 function bar(){var f=S.f&&SETS[S.f],set=["f","market","side","result","origin","strategies"].filter(function(k){return S[k];});
   return '<div class="jnper" role="group" aria-label="Period">'+["24h","7d","30d","All"].map(function(p){var v=p==="All"?"":p;
       return '<button type="button" data-k="p-'+p+'" data-span="'+v+'" aria-pressed="'+(S.per===v)+'">'+p+"</button>";}).join("")+"</div>"
-    +'<div class="jnf">'+(f?pill("f","","more")+why()+(f.c&&f.c!==f.n?'<span class="jnc">'+esc(f.c)+"</span>":"")+rename():"")
-    +(ROWS.some(function(t){return t.by;})?S.origin?pill("origin","",""):pill("strategies","Strategies","",1):"")
+    +'<div class="jnf">'+(S.f?pill("f","","more")+why()+(f&&f.c&&f.c!==f.n?'<span class="jnc">'+esc(f.c)+"</span>":"")+rename():"")
+    +(S.origin||S.strategies||ROWS.some(function(t){return t.by;})?S.origin?pill("origin","",""):pill("strategies","Strategies","",1):"")
     +pill("market","Market","market")+pill("side","Side","side")+pill("result","Result","result")
     +'<button type="button" class="jnp" data-k="more" data-sheet="jm-more" aria-haspopup="menu"'+(ROWS.length?"":" disabled")+">More"+DOWN+"</button></div>"
     +'<div class="jni"><button type="button" data-k="filters" data-sheet="jm-filters" aria-label="Filters"'+(ROWS.length?"":" disabled")+">"+FUNNEL
     +'</button><button type="button" data-k="sort" data-sheet="jm-sort" aria-label="Sort"'+(ROWS.length?"":" disabled")+">"+ARROW+"</button></div>"
-    +(set.length?'<div class="jns">'+set.map(function(k){return '<span class="jnp set"><button type="button" data-sheet="jm-filters">'+esc(label(k))
+    +(set.length?'<div class="jns">'+set.map(function(k){return waits(k)?waiting(k):'<span class="jnp set"><button type="button" data-sheet="jm-filters">'+esc(label(k))
       +'</button><button type="button" class="cx" data-clear="'+k+'" aria-label="Remove '+esc(label(k))+'">'+X+"</button></span>"+(k==="f"?why()+rename():"");}).join("")+"</div>":"");}
 function item(k,v,name,n,img){var on=S[k]===v;return '<button type="button" class="jnm" role="menuitemradio" aria-checked="'+on+'" data-set="'+k+'" data-v="'+esc(v)+'">'+(img||"")
   +"<span>"+esc(name)+"</span> <i>"+(on?CHECK:"")+n+"</i></button>";}
 function count(f){return ROWS.filter(f).length;}
 function sides(){return ["long","short"].map(function(k){return item("side",k,SIDE[k],count(function(t){return t.side===k;}));}).join("");}
-function results(){return ["wins","losses"].map(function(k){return item("result",k,RES[k],count(function(t){return t.net!==null&&win(t)===(k==="wins");}));}).join("");}
+function results(){return ["wins","losses"].map(function(k){return item("result",k,RES[k],count(function(t){return (k==="wins"?win:lost)(t);}));}).join("");}
 function markets(){var seen={};ROWS.forEach(function(t){(seen[t.slug]=seen[t.slug]||[]).push(t);});
   return Object.keys(seen).sort(function(a,b){return seen[a][0].market.localeCompare(seen[b][0].market);}).map(function(k){var t=seen[k][0],i=t.e.querySelector("img");
     return item("market",k,t.market,seen[k].length,i?i.outerHTML:"");}).join("");}
@@ -673,7 +684,7 @@ function draw(){var l=shown(),b=ROOT.querySelector(".jnb"),none=ROOT.querySelect
     if(on)h.setAttribute("aria-sort",S.way>0?"ascending":"descending");else h.removeAttribute("aria-sort");});
   if(ROWS.length){ROWS.forEach(function(t){t.e.hidden=true;});
     l.forEach(function(t,i){t.e.hidden=false;if(b.children[i]!==t.e)b.insertBefore(t.e,b.children[i]||null);});
-    total(l);none.hidden=!!l.length;none.innerHTML=l.length?"":'No trade matches<button type="button" data-clear="all">Clear filters</button>';}
+    total(l);none.hidden=!!l.length;none.innerHTML=l.length?"":waits("f")?'<b class="oi-sk" aria-busy="true">Loading the trades</b>':'No trade matches<button type="button" data-clear="all">Clear filters</button>';}
   write();if(k&&!document.contains(a)){k={f:"more",origin:"p-All",strategies:"",all:"p-All"}[k]||k;
     var to=all('[data-k="'+k+'"]').filter(function(x){return x.offsetParent;})[0];if(to)to.focus({preventScroll:true});}}
 function sortBy(k){S.way=S.sort===k?-S.way:FIRST[k];S.sort=k;}
@@ -707,9 +718,11 @@ document.addEventListener("click",function(e){var t=e.target.closest&&e.target.c
   if(k&&window.oiUI)window.oiUI.close();draw();});
 function plain(p){return p.innerHTML.replace(/ data-now="\d*"/g,"");}
 function code(p){return all("script:not([type]),style",p).map(function(x){return x.textContent;}).join();}
-window.oiInPlace=function(n){var now=n.querySelector(".jn"),page=document.querySelector(".page"),t=plain(n);if(!now||code(n)!==code(page))return false;
-  if(t===SRC)ROOT.dataset.now=now.dataset.now;else{SRC=t;page.innerHTML=n.innerHTML;load();
-    if(S.f&&!has(SETS,S.f))S.f="";if(S.market&&!ROWS.some(function(x){return x.slug===S.market;}))S.market="";}
+//: ANOTHER ACCOUNT'S PAGE (a session changed in another tab) IS NEVER DRAWN IN PLACE: the page reloads whole
+function owner(d){var t=d.getElementById("oiacct"),o=t&&t.content&&t.content.querySelector("[data-copy]");
+  return o?o.getAttribute("data-copy").toLowerCase():"";}
+window.oiInPlace=function(n){if(owner(n.ownerDocument)!==owner(document))return false;var now=n.querySelector(".jn"),page=document.querySelector(".page"),t=plain(n);if(!now||code(n)!==code(page))return false;
+  if(t===SRC)ROOT.dataset.now=now.dataset.now;else{SRC=t;page.innerHTML=n.innerHTML;load();settle();}
   draw();return true;};
 SRC=plain(document.querySelector(".page"));load();read();draw();
 })();</script>"""

@@ -55,6 +55,8 @@ def test_portfolio_s_position_names_the_idea_it_came_from():
     assert 'class="by"' not in trades._position("AVAX", pos, D("10.5"), f=free, read=False)
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_the_journal_filtered_by_an_origin_shows_only_its_trades(tmp_path):
     import os
     import threading
