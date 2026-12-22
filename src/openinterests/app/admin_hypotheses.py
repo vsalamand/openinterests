@@ -423,7 +423,7 @@ def registry_page(hyps: "dict | None", *, now_ms: int, q: "dict | None" = None, 
     key, word, span, said = period_of(q)
     bar = "".join(f'<a class="{"on" if k == key else ""}" href="{h(link(q, period=None if k == PERIODS[0][0] else k, all=None))}">{w}</a>'
                   for k, w, _s, _d in PERIODS)
-    head = f'<div class="phead"><h1>Hypotheses</h1><span class="grow"></span><div class="pbar">{bar}</div></div>'
+    head = f'<div class="phead"><h1>Hypotheses</h1><span class="grow"></span><div class="admper">{bar}</div></div>'
     if hyps is None:
         cards = "".join(card(t, "—", "Not read", "") for t in ("Watching", "Ready", "Ended"))
         return head + f'<div class="kg k3">{cards}</div><div class="cempty">Registry not read</div>'
@@ -500,7 +500,7 @@ def chart_payload(x: dict, candles: list, *, now_ms: int) -> dict:
             for k in candles if int(k["t"]) + H4 <= now_ms]
     rd, pos, en = x.get("ready"), x.get("position") or {}, x.get("ended")
     pl = (rd or {}).get("plan") or {}
-    held = [{"title": "Level", "price": _f(x["level"]), "color": "#C8C8C4", "role": "plan", "name": "Level"}]
+    held = [{"title": "Level", "price": _f(x["level"]), "color": "#ECEDEF", "role": "plan", "name": "Level"}]
     if x.get("invalidation") is not None:
         held.append({"title": "Invalidation", "price": _f(x["invalidation"]), "color": "#8b98a7", "role": "bound",
                      "name": "Invalidation"})
@@ -508,8 +508,8 @@ def chart_payload(x: dict, candles: list, *, now_ms: int) -> dict:
     if complete:
         held += [{"title": "Zone", "price": _f(pl["close"]), "color": "#58a6ff", "role": "plan"},
                  {"title": "Entry", "price": _f(pl["worst"]), "color": "#58a6ff", "role": "bound"},
-                 {"title": "Stop", "price": _f(pl["stop"]), "color": "#FB7185", "role": "plan", "name": "Stop"},
-                 {"title": "Target", "price": _f(pl["target"]), "color": "#4ADE80", "role": "plan", "name": "Target"}]
+                 {"title": "Stop", "price": _f(pl["stop"]), "color": "#F0616D", "role": "plan", "name": "Stop"},
+                 {"title": "Target", "price": _f(pl["target"]), "color": "#3DD68C", "role": "plan", "name": "Target"}]
     marks_ = [{"name": "", "price": _f(x["level"]), "time": int(t) // H4 * H4 // 1000} for t in x.get("contacts") or ()]
     by_time = {b["time"]: b for b in bars}
 
@@ -729,15 +729,15 @@ body.adm{padding-bottom:0}
 .adm h1{margin:0;font-size:var(--oi-fs-xl);font-weight:600}
 .adm .ptop{display:none}
 .adm .phead{display:flex;align-items:center;gap:16px;margin:0 0 8px;padding:0}
-.adm .pbar{display:inline-flex;padding:3px;border-radius:10px;background:var(--oi-panel);border:1px solid var(--oi-line)}
-.adm .pbar a{padding:6px 12px;border-radius:8px;color:var(--oi-sub);font-size:var(--oi-fs-sm);font-weight:500}
-.adm .pbar a.on{background:var(--oi-chip);color:var(--oi-text)}
+.adm .admper{display:inline-flex;padding:3px;border-radius:10px;background:var(--oi-panel);border:1px solid var(--oi-line)}
+.adm .admper a{padding:6px 12px;border-radius:8px;color:var(--oi-sub);font-size:var(--oi-fs-sm);font-weight:500}
+.adm .admper a.on{background:var(--oi-chip);color:var(--oi-text)}
 .adm .filt{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}
 .adm .flt{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 10px 0 12px;border-radius:10px;border:1px solid var(--oi-line2);background:none;color:var(--oi-text);font-size:var(--oi-fs-sm);cursor:pointer;list-style:none}
 .adm .flt::-webkit-details-marker{display:none}
 .adm .flt em{color:var(--oi-sub);font-style:normal}.adm .flt b{font-weight:500}
 .adm .flt .chev{width:14px;height:14px;stroke:var(--oi-sub);fill:none;stroke-width:2}
-.adm .flt.on{background:var(--oi-chip);border-color:#3A3A42}
+.adm .flt.on{background:var(--oi-chip);border-color:var(--oi-field)}
 .adm .srch{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);color:var(--oi-sub);width:150px;margin:0}
 .adm .srch svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8}
 .adm .srch input{border:0;background:none;outline:0;color:var(--oi-text);font:inherit;font-size:var(--oi-fs-sm);width:100%;min-width:0}
@@ -746,7 +746,7 @@ body.adm{padding-bottom:0}
 .adm .fw1:not([open]) .cpop{display:none}
 .adm .fw1:last-of-type .cpop,.adm .fw1:nth-last-of-type(2) .cpop{left:auto;right:0}
 .adm .plist a.pi{display:flex;justify-content:space-between;align-items:center;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);color:var(--oi-text);font-weight:500}
-.adm .plist a.pi.on{border-color:var(--oi-up);color:var(--oi-up);background:rgba(74,222,128,.08)}
+.adm .plist a.pi.on{border-color:var(--oi-up);color:var(--oi-up);background:rgba(61,214,140,.08)}
 .adm .plist .ed{color:var(--oi-sub);font-variant-numeric:tabular-nums}
 .adm .plist .pgrp{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .adm .mi1{display:inline-flex;align-items:center;gap:4px}.adm .mi1 .oii{margin:-6px 0}
@@ -754,7 +754,7 @@ body.adm{padding-bottom:0}
 .adm .kc{display:flex;flex-direction:column;gap:6px;min-height:118px;padding:16px;border-radius:16px;background:var(--oi-panel);border:1px solid var(--oi-line);color:var(--oi-text)}
 .adm .kt{display:flex;align-items:center;gap:2px;color:var(--oi-sub);font-size:var(--oi-fs-sm);font-weight:500}
 .adm .kt .oii{margin:-6px 0}
-.adm .kv2{font-size:var(--oi-fs-xxl);font-weight:600;line-height:1.1;letter-spacing:-.01em}
+.adm .kv2{font-size:var(--oi-fs-xl);font-weight:600;line-height:1.1;letter-spacing:-.01em}
 .adm .ks{color:var(--oi-sub);font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums}
 .adm .kc.stale .kv2{color:var(--oi-dim)}.adm .kc.stale .dl{color:var(--oi-amber)}
 .adm .mod{margin:28px 0 0}
@@ -822,7 +822,7 @@ body.adm{padding-bottom:0}
  .adm .ptop{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;height:52px;padding:0 16px;background:var(--oi-bg);border-bottom:1px solid rgba(255,255,255,.06)}
  .adm .ptop b{font-size:var(--oi-fs-lg)}
  .adm .content{padding:16px 16px 48px}
- .adm .phead{flex-wrap:wrap}.adm .phead h1{display:none}.adm .pbar{width:100%}.adm .pbar a{flex:1;text-align:center}
+ .adm .phead{flex-wrap:wrap}.adm .phead h1{display:none}.adm .admper{width:100%}.adm .admper a{flex:1;text-align:center}
  .adm .srch{width:100%}
  .adm .fw1 .cscrim{display:block}
  .adm .fw1 .cpop{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;max-height:86vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px}

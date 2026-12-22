@@ -17,7 +17,7 @@ def _menu(page: str) -> str:
 def test_the_account_menu_leads_to_settings_before_sign_out():
     with ui.account(ADDR, 3):
         menu = _menu(ui.shell("Markets", "Markets", "", network="Testnet"))
-    assert '<a class="srow aset" href="portfolio/settings/"><span>Settings</span><b>›</b></a>' in menu
+    assert '<a class="srow aset" href="portfolio/settings/"><span>Settings</span></a>' in menu
 
 
 def test_portfolio_s_tabs_and_phone_menu_no_longer_name_settings():

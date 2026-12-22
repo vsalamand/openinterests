@@ -294,13 +294,13 @@ def _r_text(x: D) -> str:
     return ("+" if x > 0 else "−" if x < 0 else "") + f"{abs(x):.1f}R"
 
 
-def _line(coin: str, long: bool, net: str, live: str, figure: str, mark: str) -> str:
+def _line(coin: str, side: str, up: bool, net: str, live: str, figure: str, mark: str) -> str:
     """ONE LINE OF THE BUTTON'S LIST (framing 88, C21, mock-up `c21-panneau-v3`), a link to its asset's page whole: its
     logo, its name and dex, its side, its mark small — following the price (`ui.LIVE_JS`, `[data-px]`) —, then its
     figure."""
-    side = '<span class="pill side">Long</span>' if long else '<span class="pill side short">Short</span>'
+    said = f'<span class="{"pos" if up else "neg"}">{side}</span>'
     return (f'<a class="apl" href="{ui.h(ui.asset_href(coin))}" data-coin="{ui.h(coin)}" data-net="{net}"{live}>'
-            f'<span class="apln">{ui.logo(coin)}<b>{ui.name(coin)}</b>{side}{mark}</span>'
+            f'<span class="apln">{ui.logo(coin)}<b>{ui.name(coin)}</b>{said}{mark}</span>'
             f'<span class="aplf">{figure}</span></a>')
 
 
@@ -310,13 +310,14 @@ def listing(fig: dict) -> str:
     one line each — its P&L and ROE, following the price —, then « Open orders », one line each — its kind and price —;
     no gesture here, each line its asset's page, where they are."""
     net = fig.get("net", "test")
-    pos = "".join(_line(p["coin"], p["long"], net, (
+    pos = "".join(_line(p["coin"], "Long" if p["long"] else "Short", p["long"], net, (
         f' data-kind="held" data-entry="{ui.h(p["entry"])}" data-size="{ui.h(p["size"] if p["long"] else -p["size"])}"'
         + (f' data-lev="{ui.h(p["lev"])}"' if p.get("lev") else "")) if p["entry"] is not None else "",
         _pnl(p), f'<em data-px>{_px(p["mark"])}</em>') for p in fig.get("positions") or [])
-    ords = "".join(_line(o["coin"], o["long"], net, "", f'<i>{ui.h(o["kind"])}</i><b>{_px(o["px"])}</b>',
+    ords = "".join(_line(o["coin"], "Buy" if o["long"] else "Sell", o["long"], net, "",
+                         f'<i>{ui.h(o["kind"])}</i><b>{_px(o["px"])}</b>',
                          ui.skeleton("em", attrs=" data-px")) for o in fig.get("orders") or [])
-    return ((f'<div class="apk"><div class="aplh">Positions</div>{pos}</div>' if pos else "")
+    return ((f'<div class="apk"><div class="aplh aplp">Positions</div>{pos}</div>' if pos else "")
             + (f'<div class="apk"><div class="aplh">Open orders</div>{ords}</div>' if ords else ""))
 
 
@@ -332,13 +333,12 @@ def bar(fig: dict) -> str:
             pnls = [p["pnl"] for p in rows]
             total = None if any(x is None for x in pnls) else sum(pnls, D(0))
             out += (f'<b>{len(rows)}</b><i>{"position" if len(rows) == 1 else "positions"}</i>'
-                    f'<span class="{_tone(total)}">{_usd(total, sign=True) if total is not None else "—"}</span>')
-        if rows and ords:
-            out += '<span class="pbs" aria-hidden="true"></span>'
-        if ords:
-            out += f'<b>{len(ords)}</b><i>{"order" if len(ords) == 1 else "orders"}</i>'
+                    f'<span class="{_tone(total)}">{_usd(total, sign=True) if total is not None else "N/A"}</span>')
+        #: ITS ORDERS' COUNT WHERE THERE IS NO POSITION (framing 107's drawing: the positions alone, the orders in the list)
+        else:
+            out += f'<b>{len(ords)}</b><i class="pbo">{"order" if len(ords) == 1 else "orders"}</i>'
         out += f'{ui.ICON_DOWN}</button>'
-    return out + f'<span class="avl"><i>Available</i><b>{_usd(free) if free is not None else "—"}</b></span>'
+    return out + f'<span class="avl"><i>Available</i><b>{_usd(free) if free is not None else "N/A"}</b></span>'
 
 
 def payload(fig: dict) -> dict:

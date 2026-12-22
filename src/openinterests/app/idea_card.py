@@ -308,10 +308,10 @@ def lines(idea: "dict | None") -> list:
                "name": "Idea entry zone"} for k, x in zip(("low", "high"), z)] if z else
              [{"price": float(p["entry"]), "title": "Idea entry", "color": "#58a6ff", "idea": True, "role": "bound",
                "name": f"Idea {BOUND[long].lower()}"}])
-    return [{"price": float(idea["trigger"]["level"]), "title": "Level", "color": "#8B8B93", "idea": True,
+    return [{"price": float(idea["trigger"]["level"]), "title": "Level", "color": "#9299A3", "idea": True,
              "name": f"{idea['trigger']['n']}-candle {'high' if long else 'low'}"}] + entry + [
-            {"price": float(p["stop"]), "title": "Idea stop", "color": "#FB7185", "idea": True, "name": "Idea stop"},
-            {"price": float(p["target"]), "title": "Idea target", "color": "#4ADE80", "idea": True,
+            {"price": float(p["stop"]), "title": "Idea stop", "color": "#F0616D", "idea": True, "name": "Idea stop"},
+            {"price": float(p["target"]), "title": "Idea target", "color": "#3DD68C", "idea": True,
              "name": "Idea target"}]
 
 
@@ -335,7 +335,7 @@ CSS = """
 @media(max-width:899px){.v6 .ideas{margin:10px 16px 12px}}
 .iwhy .iw{margin:6px 0 0;font-size:var(--oi-fs-sm);color:var(--oi-text)}.iwhy .il .cw{color:var(--oi-text)}
 /* THE TRADE BLOCK'S CARD (`trade_view` .tb, Vincent UX-I2: « je ne veux pas multiplier les composants UI ») */
-.idea{border:1px solid #26262B;border-radius:16px;background:#121214}
+.idea{border:1px solid var(--oi-line2);border-radius:16px;background:var(--oi-panel)}
 .idea .ih{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 14px;
  border:0;background:none;color:var(--oi-text);font:inherit;text-align:left;cursor:pointer}
 /* ITS FOLD SAID IN WORDS, « Show » or « Hide » (Vincent, 2026-12-06): never a fold sign */

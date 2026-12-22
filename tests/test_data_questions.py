@@ -348,20 +348,12 @@ def test_soxl_reads_a_downtrend_once_its_daily_crosses_the_half_atr():
     f["adx"]["4h"] = D("19.9")
     assert rd.price(f)["words"] == "Downtrend 1D · no confirmed 4H trend"
 
-def test_markets_column_editor_groups_its_metrics_by_data_s_questions():
-    """Second review: Markets' column editor groups its metrics as Data and the strategy's page do — under Data's
-    questions, each metric under the question whose detail shows it; one sheet per question, facts only."""
-    import json
-    from openinterests.app import columns
-    page = columns.data({}, columns.default(), states={}, hrefs={})
-    doc = json.loads(re.search(r'<script id="oidata" type="application/json">(.*?)</script>', page, re.S).group(1)
-                     .replace("<\\\\/", "</"))
-    fams = doc["fams"]
-    assert [(f["id"], f["name"]) for f in fams] == list(rd.QUESTIONS)
-    by = {f["id"]: f["metrics"] for f in fams}
-    assert "funding" in by["book"] and "spot_cvd" in by["pressure"] and "oi_change" in by["positioning"]
-    assert sorted(m for ms in by.values() for m in ms) == sorted(columns.METRICS)
-    assert all(f'<template id="oifam-{q}"' in page for q, _n in rd.QUESTIONS) and "Common readings" not in page
+def test_markets_menus_offer_every_figure_once_in_groups():
+    """Framing 107: the menus of a list and of « + Filter » offer every figure Markets reads, each once, by its name."""
+    from openinterests.app import columns, markets_filters
+    offered = [m for _title, ms in markets_filters.GROUPS for m in ms]
+    assert sorted(offered) == sorted(columns.METRICS) and all(columns.FIGURES[m] for m in offered)
+
 
 def test_the_flows_view_is_named_as_data_s_question_and_a_saved_view_still_opens():
     """Third review, then M2 (validated by Vincent on 2026-12-01): the theme is « Flows », its question in its columns;
@@ -428,14 +420,30 @@ def test_markets_answer_columns_judge_as_shown_and_say_the_markets_not_read():
     spot = dict(columns.clean_columns({"columns": [columns._rc("Spot buying, perps selling")]})["columns"][0])
     rows, unknown = columns.ranked(t, spot)
     assert [c for c, _f2 in rows] == ["BTC"] and unknown == ["AVAX", "xyz:GOLD"]
-    #: M2: A FLOW'S MARKETS NOT READ ARE SAID ONCE FOR THE THEME (`columns.coverage`), never at a column's foot
-    assert columns.not_read(t, spot, unknown) == 0
-    html = columns.column(t, spot, states={}, hrefs={})
-    #: THE READING'S SPOT IS BINANCE SPOT + COINBASE WHERE BOTH ARE WHOLE (framing 83): no venue at its foot, its venues
-    #: behind the asset's Data ⓘ (Vincent, 2026-12-01)
-    assert '<div class="rfoot"><span class="fn">1 market</span></div>' in html                # on Testnet
-    #: THE SCRIPT THE SAME: thresholds on the shown values (`sv`), a flow's count said by the theme
-    assert "function sv(f,k)" in columns.SCRIPT and "if(D.flows.indexOf(s.metric)>=0)return 0;" in columns.SCRIPT
+    #: M2: A FLOW'S MARKETS NOT READ ARE SAID ONCE FOR THE THEME (`columns.coverage`), never counted neutral
+    per = columns.per_market(t)
+    cover = columns.coverage(per, list(per), {"tf": "24h"})
+    assert cover["spot_cvd_pct"] == {"none": 2, "flat": 0, "thin": 0} and cover["cvd_perps_pct"]["none"] == 1
+    #: THE SCRIPT THE SAME (`tests/test_markets_table_browser.py` compares the two): thresholds on the shown values
+    assert "function sv(f,k)" in columns.SCRIPT
+
+
+def test_a_spot_volume_not_read_is_never_said_too_thin():
+    """Unknown is never zero: a CVD read without its volume is not « too thin », under the floor it is."""
+    from openinterests.app import columns
+    t = {c: _f(mark=D(1), spot_cvd_pct={"24h": D(5)}, volume_spot={"24h": v}) for c, v in (("A", None), ("B", D(10)), ("C", D(9_000_000)))}
+    per = columns.per_market(t)
+    assert columns.coverage(per, list(per), {"tf": "24h"})["spot_cvd_pct"] == {"none": 0, "flat": 0, "thin": 1}
+
+
+def test_a_page_s_daily_rsi_never_hides_a_list_s_4h_one():
+    from openinterests.app import columns, markets_filters as mf
+    page = {"tf": "24h", "types": [], "where": [{"metric": "rsi", "op": "at_least", "v": ["75"]}]}
+    over = [columns.PROPOSED["trend"][2]]                                                   # RSI 4h from 70
+    said = lambda scope, fixed: [w for _i, w, _c in mf.conditions(over, 0, scope, view="trend", fixed=fixed)]   # noqa: E731
+    assert said(page, True) == ["RSI 4h from 70", "RSI 1d from 75"]
+    #: ON THE PAGE'S PERIOD BOTH READ THE SAME CANDLES: said once
+    assert said(page, False) == ["RSI 1d from 75"]
 
 
 def test_the_filter_bar_says_volume_x_as_a_multiple():
@@ -480,19 +488,18 @@ def test_a_change_rounded_to_nothing_has_no_direction_anywhere():
 
 def test_an_answer_column_sorted_stays_the_answer_and_changed_takes_its_rule():
     """Sixth review: sorting « Heavy volume » keeps it that answer — title, rule, « not read »; set to ≥ 3×, it is no
-    longer Data's « Heavy volume » (from 2×): its rule its title."""
+    longer Data's « Heavy volume » (from 2×): no reading of Data's any more."""
     from openinterests.app import columns
     heavy = dict(columns.clean_columns({"columns": [columns._rc("Heavy volume")]})["columns"][0])
     sorted_ = columns.clean_columns({"columns": [dict(heavy, order="lowest")]})["columns"][0]
     assert sorted_["reading"] == "Heavy volume" and sorted_["name"] == "Heavy volume" and sorted_["order"] == "lowest"
     assert columns.rule_text(sorted_) == rd.ANSWER_FACTS["Heavy volume"]
     t = {"AVAX": _f(mark=D(1), volume_x={"24h": D(3)}), "BTC": _f(mark=D(1))}
-    assert columns.not_read(t, sorted_, columns.ranked(t, sorted_)[1]) == 1                  # BTC: its multiple unread
+    assert columns.ranked(t, sorted_)[1] == ["BTC"]                                          # its multiple unread
     three = dict(heavy, where=[dict(heavy["where"][0], v=["3"])])
     got = columns.clean_columns({"columns": [three]})["columns"][0]
-    assert "reading" not in got and got["name"] == "Rel. volume from 3×" == columns.rule_text(got)
-    #: THE SCRIPT THE SAME: the order no longer drops the reading, a change gives the rule as title
-    assert '(s.order||"highest")!==want.order' not in columns.SCRIPT and "if(s.name===was)" in columns.SCRIPT
+    #: ITS NAME STAYS TRUE (from 3× is a heavy volume): kept, its limit said beside the list (framing 107)
+    assert "reading" not in got and got["name"] == "Heavy volume" and columns.rule_text(got) == "Rel. volume from 3×"
 
 def test_a_funding_condition_says_its_unit_and_is_judged_in_it_in_a_column_of_ideas():
     """Seventh review: a column's condition keeps Funding's unit as « window », a scope's criterion as « unit » — both
@@ -508,7 +515,6 @@ def test_a_funding_condition_says_its_unit_and_is_judged_in_it_in_a_column_of_id
                                       columns.crit_window(c))
     assert columns.holds(held(cond), "at_least", ["0.01"]) is False                        # 0.0050 %/h < 0.01 %/h
     assert columns.holds(held(dict(cond, window="%/yr")), "at_least", ["0.01"]) is True
-    assert 'if(m==="funding")return "Funding rate "+(c.window||c.unit||"%/yr")' in columns.SCRIPT
     assert '(c.unit||c.window||"%/yr")' in columns.SCRIPT
 
 

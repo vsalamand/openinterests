@@ -1,99 +1,183 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><script>try{if(localStorage.getItem("oi.visitor")==="1")document.documentElement.classList.add("oi-visitor");}catch(e){}</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/"><title>Open Interests</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%230A0A0B%22/%3E%3Cg transform=%22translate%284 4%29%22 fill=%22none%22 stroke=%22%234ADE80%22 stroke-width=%222.8%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M18.55 7.41A8 8 0 1 0 18.55 16.59%22/%3E%3Cpath d=%22M12 12H22%22/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"><link rel="stylesheet" href="oi.css"></head><body><div class="wrap"><div class="top"><b class="ttl">Portfolio</b><nav class="desk"><a class="" href="home/">Home</a><a class="" href="markets/">Markets</a><a class="on" href="portfolio/">Portfolio</a></nav><span class="grow"></span><span class="oiacc" data-oi-acc hidden></span><a class="sfind" href="search.html" data-palette aria-label="Search" aria-keyshortcuts="Meta+K Control+K"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg><span>Search</span><kbd>⌘K</kbd></a><button type="button" class="achip" data-sheet="oiacct" aria-haspopup="dialog" aria-label="Account"><span class="aad">0x2e50…6ba7</span><svg class="aic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="3.5"></circle><path d="M5.5 19c1.2-3.2 3.6-4.8 6.5-4.8s5.3 1.6 6.5 4.8"></path></svg><svg class="ich" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button><template id="oiacct" data-title="Account"><div class="srow aaddr"><span><small>Address</small><b>0x2e50…6ba7</b></span><button type="button" class="acopy" data-copy="0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"></rect><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"></path></svg>Copy</button></div><div class="srow"><span>Network</span><b class="anet">Testnet</b></div><a class="srow anot" href="profile/notifications/"><span>Notifications</span><b>›</b></a><a class="srow aset" href="portfolio/settings/"><span>Settings</span><b>›</b></a></template></div><div class="tape" id="oitape" role="group" aria-label="Market"><div class="tl"><div class="trk"></div></div></div><template id="oipos" data-label="Positions and orders"></template><div class="page"><style>
-.pf{padding:0 16px 32px}.pf .ptitle{padding:14px 0 0}
-.pf>.back{display:inline-block;margin:8px 0 0}.pf>.back+.ptitle{padding-top:0}
-.pcard{margin-top:12px;padding:4px 16px;border-radius:14px;background:var(--oi-panel);border:1px solid var(--oi-line)}
-.pcard.hero{padding:16px}.pcard.hero i{display:block;font-style:normal;font-size:var(--oi-fs-xs);letter-spacing:.06em;
- text-transform:uppercase;color:var(--oi-sub)}
-.pbig{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:var(--oi-fs-xxl);font-weight:600;font-variant-numeric:tabular-nums}
-.psub{margin-top:4px;font-size:var(--oi-fs-md);color:var(--oi-sub);font-variant-numeric:tabular-nums}
-.pgh{display:flex;justify-content:space-between;gap:12px;margin:22px 0 0;font-size:var(--oi-fs-xs);letter-spacing:.08em;
- text-transform:uppercase;color:#7A7A76}.pgh span+span{letter-spacing:0;text-transform:none;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
-.prow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;
- border-bottom:1px solid rgba(255,255,255,.06)}.prow:last-child{border-bottom:0}
-.prow .pk{font-size:var(--oi-fs-md)}.prow .pv{text-align:right;font-size:var(--oi-fs-md);font-weight:600;font-variant-numeric:tabular-nums}
-.prow small{display:block;margin-top:3px;font-size:var(--oi-fs-sm);font-weight:400;color:var(--oi-sub)}
-.prow.tot .pk,.prow.tot .pv{font-weight:600}
-.tg{display:inline-block;margin-top:5px;font-size:var(--oi-fs-xs);font-weight:600;letter-spacing:.06em;padding:2px 7px;border-radius:5px;
- vertical-align:middle;background:#2A2110;color:#FBBF24}.tg[hidden]{display:none}
-.pbtn{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;margin:4px 0 12px;border-radius:12px;
- border:1px solid var(--oi-line2);background:var(--oi-raise);color:var(--oi-text);font:500 var(--oi-fs-md) inherit;font-family:inherit;cursor:pointer}
-.pcard.hero .pbtn{margin:14px 0 0}
-.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:55}
-.sheet{position:fixed;z-index:60;background:#131316;border:1px solid var(--oi-line2);display:flex;flex-direction:column;right:0;
- top:0;bottom:0;width:420px;max-width:100%}
-.sheeth{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--oi-line)}
-.sheeth h3{margin:0;flex:1;font-size:var(--oi-fs-lg)}.sheeth button{width:40px;height:40px;border-radius:12px;border:1px solid var(--oi-line2);
- background:var(--oi-raise);color:var(--oi-text);font-size:var(--oi-fs-xl);cursor:pointer}
-.sheetb{flex:1;overflow:auto;padding:16px}.sheetb label{display:block;font-size:var(--oi-fs-sm);color:var(--oi-sub);margin-bottom:6px}
-.sheetb input{width:100%;min-height:46px;border-radius:10px;border:1px solid var(--oi-line2);background:#0E0E10;color:var(--oi-text);
- padding:0 12px;font:var(--oi-fs-lg) inherit;font-family:inherit}
-.sheetb .neg{min-height:20px;margin-top:8px;font-size:var(--oi-fs-sm)}
-/* NOTIFICATIONS' SEGMENTED CHOICE, ITS OWN NAME (overall review 52): it took Markets' « .pseg » and both restyled
-   each other; the declarations it received from Markets' sheet are written here, so its look is unchanged */
-.nseg{display:flex;gap:4px;margin-bottom:14px;padding:4px;border-radius:12px;background:#0E0E10;border:1px solid var(--oi-line)}
-.nseg button{min-height:38px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);background:none;color:var(--oi-text);
- font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}.nseg button{border:0}
-.nseg button{flex:1;min-height:38px;border:0;border-radius:9px;background:transparent;color:var(--oi-sub);font:500 var(--oi-fs-md) inherit;
- font-family:inherit;cursor:pointer}.nseg button[aria-pressed=true]{background:var(--oi-chip);color:var(--oi-text)}
-.sheetf{padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--oi-line)}
-.sheetf button{width:100%;min-height:46px;border-radius:12px;border:0;background:var(--oi-text);color:#0B0B0D;font:600 var(--oi-fs-md) inherit;
- font-family:inherit;cursor:pointer}
-@media(max-width:800px){.sheet{top:auto;left:0;width:100%;max-height:88vh;border-radius:18px 18px 0 0}}
-@media(min-width:900px){.pf{max-width:640px;margin:0 auto;padding:0 0 40px}}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script>try{if(localStorage.getItem("oi.visitor")==="1")document.documentElement.classList.add("oi-visitor");}catch(e){}</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/"><title>Open Interests</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%230A0A0B%22/%3E%3Cg transform=%22translate%284 4%29%22 fill=%22none%22 stroke=%22%234ADE80%22 stroke-width=%222.8%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M18.55 7.41A8 8 0 1 0 18.55 16.59%22/%3E%3Cpath d=%22M12 12H22%22/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"><link rel="stylesheet" href="oi.css"></head><body><div class="wrap"><div class="top"><span class="oilogo"><svg viewBox="0 0 32 32" aria-hidden="true"><g transform="translate(4 4)" fill="none" stroke="var(--oi-logo)" stroke-width="2.8" stroke-linecap="round"><path d="M18.55 7.41A8 8 0 1 0 18.55 16.59"/><path d="M12 12H22"/></g></svg></span><b class="ttl">Portfolio</b><nav class="desk"><a class="" href="home/">Home</a><a class="" href="markets/">Markets</a><a class="on" aria-current="page" href="portfolio/">Portfolio</a></nav><span class="grow"></span><span class="oiacc" data-oi-acc hidden></span><a class="sfind" href="search.html" data-palette aria-label="Search" aria-keyshortcuts="Meta+K Control+K"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg><span>Search</span><kbd>⌘K</kbd></a><button type="button" class="achip" data-sheet="oiacct" aria-haspopup="dialog" aria-label="Account"><span class="aad">0x2e50…6ba7</span><svg class="aic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6.5" width="17" height="12" rx="2"></rect><path d="M15 12.5h2.5"></path></svg><svg class="ich" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button><template id="oiacct" data-title="Account"><div class="srow aaddr"><span>0x2e50…6ba7</span><button type="button" class="acopy" data-copy="0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7">Copy</button></div><div class="srow"><span>Network</span><b class="anet">Testnet</b></div><a class="srow anot" href="profile/notifications/"><span>Notifications</span></a><a class="srow aset" href="portfolio/settings/"><span>Settings</span></a></template></div><div class="tape" id="oitape" role="group" aria-label="Market"><div class="tl"><div class="trk"></div></div></div><template id="oipos" data-label="Positions and orders"></template><div class="page"><style>
+.btabs.pnav{height:40px;margin:0;padding:0 16px;gap:20px;border-bottom:1px solid var(--oi-line);align-items:stretch}
+.btabs.pnav a{position:relative;display:flex;align-items:center;padding:0;border:0;font-size:var(--oi-fs-phsm)}
+.btabs.pnav a.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-text)}
+.btabs.pnav a .odot{position:static;width:6px;height:6px;margin-left:7px}
+@media(min-width:900px){.btabs.pnav{padding:0 12px 0 20px}.btabs.pnav a{font-size:var(--oi-fs-xs)}}
+.rkal{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 16px;border-bottom:1px solid var(--oi-line);
+ color:var(--oi-amber);font-size:var(--oi-fs-phsm);white-space:nowrap}
+.rkal>span{display:flex;flex-wrap:wrap;gap:2px 12px}.rkal i{font-style:normal;color:var(--oi-sub)}.rkal svg{width:14px;height:14px;margin-left:auto;flex:none;fill:none;stroke:var(--oi-text);stroke-width:1.5}
+.oitip{max-width:300px;white-space:pre-line;line-height:18px}.oitip::first-line{font-weight:600}
+.rkfield{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-md)}
+.rkfield:focus-within{border-color:var(--oi-text)}.rkfield span{color:var(--oi-sub);font-size:var(--oi-fs-phsm)}
+.rkfield input{flex:1;min-width:0;padding:0;border:0;outline:0;background:none;color:var(--oi-text);text-align:right;font:500 var(--oi-fs-ph) var(--oi-font)}
+.rksay{color:var(--oi-down);font-size:var(--oi-fs-phsm)}
+/* the dialog, a phone's sheet */
+.rkdlg .rkscrim{position:fixed;inset:0;z-index:50;background:var(--oi-scrim)}
+.rkbox{position:fixed;z-index:51;left:0;right:0;bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));
+ border:1px solid var(--oi-line2);border-width:1px 0 0;border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0;background:var(--oi-panel);box-shadow:var(--oi-shadow)}
+.rkbox::before{content:"";display:block;width:36px;height:4px;margin:8px auto 4px;border-radius:2px;background:var(--oi-field)}
+.rkbh{display:flex;align-items:center;height:48px;padding:0 16px}.rkbh h2{flex:1;margin:0;font-size:var(--oi-fs-ph);font-weight:600}.rkbh button{display:none}
+.rkbh svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.rkbb{padding:4px 16px 12px}.rkbf{position:relative;display:flex;gap:8px;padding:0 16px}
+/* a refusal in the room left over the buttons: it moves nothing */
+.rkbf .rksay{position:absolute;left:16px;top:-20px;line-height:16px}
+.rkbf button{flex:1;height:48px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);
+ font:500 var(--oi-fs-ph) var(--oi-font);cursor:pointer}
+.rkbf [data-go]:enabled{border-color:var(--oi-text);background:var(--oi-text);color:var(--oi-bg)}.rkbf button:disabled{color:var(--oi-dim);cursor:default}
+@media(max-width:899px){.oitoast{top:auto;bottom:calc(76px + env(safe-area-inset-bottom,0px))}}
+@media(min-width:900px){
+ .rkal{min-height:0;height:36px;padding:0 20px;font-size:var(--oi-fs-xs)}
+ .rkfield{height:40px}.rkfield input{font-size:var(--oi-fs-sm)}.rkfield span,.rksay{font-size:var(--oi-fs-xs)}
+ .rkbox{left:50%;right:auto;top:22vh;bottom:auto;width:400px;margin-left:-200px;padding:0;border-width:1px;border-radius:var(--oi-r-lg)}
+ .rkbox::before{display:none}.rkbh{height:52px;padding:0 16px 0 20px}.rkbh h2{font-size:var(--oi-fs-md)}
+ .rkbh button{display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--oi-r-sm);
+  background:none;color:var(--oi-sub);cursor:pointer}
+ .rkbb{padding:4px 20px 16px}.rkbf{align-items:center;height:60px;padding:0 20px;border-top:1px solid var(--oi-line2)}
+ .rkbf .rksay{position:static;flex:1}.rkbf button{flex:none;height:32px;padding:0 14px;font-size:var(--oi-fs-xs)}}
+@media(prefers-reduced-motion:no-preference){.rkbox{animation:oislide .12s ease-out}@media(min-width:900px){.rkbox{animation-name:oirise}}}
 </style><style>
-.rkd{display:none}.pfr .psets.pcard,.pfs .psets.pcard{margin:12px 16px 0;padding:0 16px;border-radius:14px;
- background:var(--oi-panel);border:1px solid var(--oi-line)}
-.pfr .psets.pcard .pset:last-child,.pfs .psets.pcard .pset:last-child{border-bottom:0}.pfr .pset .neg{color:var(--oi-down)}.pfr .pset.amb span,.pfr .pset.amb b{color:var(--oi-amber)}
-@media(min-width:900px){.rkd{display:block;padding-top:18px}.rkp{display:none}.pfs .psets.pcard{margin:18px 0 0;max-width:480px}
- .rkgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
- .rkc,.rksz{margin:0;padding:14px 18px 6px}.rksz{margin-top:16px}
- .rkh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
- .rked{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:9px;border:1px solid var(--oi-line2);
-  color:var(--oi-text);font-size:var(--oi-fs-sm)}
- .rkc .pbig{margin:6px 0 10px;font-size:var(--oi-fs-xl)}.rkc .pbig small{font-size:var(--oi-fs-md);font-weight:500;color:var(--oi-sub)}
- .rkc .prow,.rksz .prow{border-top:1px solid var(--oi-line);border-bottom:0}.rkc .prow .pv{font-weight:600}
- .rkc .pk.amb,.rkc .pv.amb{color:var(--oi-amber)}.rksz h5{margin:2px 0 10px;font-size:var(--oi-fs-md);font-weight:600}
- .rksz .prow .pv{font-weight:500}.rksz .prow.tot .pk,.rksz .prow.tot .pv{font-weight:600;color:var(--oi-text)}
- .rkset{padding:0;margin-top:16px;max-width:320px}}
-</style><style>
-.rkgrid.rkdl{margin-top:16px}.rkdl .rkc .pbig{margin:6px 0 10px;font-size:var(--oi-fs-xl)}
-.rkdlp{margin:0 0 12px}.rkdlp .amb,.rkdl .amb{color:var(--oi-amber)}
-.dlbar{height:4px;margin:0 0 12px;border-radius:2px;background:var(--oi-line);overflow:hidden}
-.dlbar i{display:block;height:100%;background:var(--oi-sub)}.dlbar.hot i{background:var(--oi-amber)}
-.rkdlp .pset.dlt{display:block;min-height:0;padding:12px 0}.rkdlp .pset.dlt .dlbar{margin:0 0 8px}
-.dlln{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:var(--oi-fs-md);color:var(--oi-text)}
-.rkdl .dlln{padding:0 0 4px}.dlln .amb{white-space:nowrap}
-button.rked{background:none;font:inherit;cursor:pointer}
-.psheet .scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5)}
-.psheet .pbox{position:fixed;z-index:51;left:50%;top:50%;transform:translate(-50%,-50%);width:360px;max-width:calc(100vw - 32px);
- padding:18px;border-radius:16px;background:var(--oi-raise);border:1px solid var(--oi-line2)}
-.psheet h3{margin:0 0 12px;font-size:var(--oi-fs-lg);color:var(--oi-text)}
-.psheet .psay{color:var(--oi-down);font-size:var(--oi-fs-sm);margin-top:8px}.psheet .psay:empty{display:none}
-.psheet .pfoot{display:flex;justify-content:space-between;margin-top:16px;padding-top:12px;border-top:1px solid var(--oi-line)}
-.psheet .pno{min-height:44px;padding:0 12px;border:0;background:none;color:var(--oi-text);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
-.psheet .pgo{min-height:44px;padding:0 22px;border:0;border-radius:12px;background:var(--oi-up);color:#06210F;font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
-.psheet .pno[hidden]{display:none}
-@media(max-width:899px){.psheet .pbox{top:auto;bottom:0;transform:translateX(-50%);width:100%;max-width:none;border-radius:16px 16px 0 0}}
-</style><style>.psheet.pstyle .nseg{margin:0}.psheet.pstyle .pfoot{border-top:0;padding-top:0}.pstyle .pgo{margin-left:auto}</style><script>(function(){
-var W={swing:"Swing",intraday:"Intraday"},M=null;
-function close(){if(M){M.remove();M=null;}}
-function open(b){close();var picked=W[b.dataset.style]?b.dataset.style:"swing";
-  M=document.createElement("div");M.className="psheet pstyle";M.setAttribute("role","dialog");
-  M.innerHTML='<div class="scrim"></div><div class="pbox"><h3>Style</h3><div class="nseg" role="group"></div>'
-   +'<div class="psay" aria-live="polite"></div><div class="pfoot"><button type="button" class="pgo">Save</button></div></div>';
-  var g=M.querySelector(".nseg");Object.keys(W).forEach(function(k){var x=document.createElement("button");
-    x.type="button";x.dataset.value=k;x.textContent=W[k];x.setAttribute("aria-pressed",k===picked?"true":"false");g.appendChild(x);});
-  document.body.appendChild(M);
-  M.addEventListener("click",function(e){var s=e.target.closest(".nseg button");
-    if(s){g.querySelectorAll("button").forEach(function(x){x.setAttribute("aria-pressed",x===s?"true":"false");});return;}
-    if(e.target.classList.contains("scrim"))return close();
-    if(e.target.closest(".pgo")){var on=g.querySelector('[aria-pressed="true"]'),say=M.querySelector(".psay");
-      fetch("/api/profile/style",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-        body:JSON.stringify({value:on.dataset.value})}).then(function(r){return r.json();}).then(function(j){
-        if(!j.ok){say.textContent=j.say||"Not saved";return;}
-        try{sessionStorage.setItem("oiSaved","1");}catch(x){}location.reload();})
-      .catch(function(){say.textContent="Not saved";});}});}
-document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
-document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-style]");
-  if(b&&!(M&&M.contains(b))){e.preventDefault();open(b);}});
-})();</script><nav class="btabs pnav" aria-label="Portfolio"><a href="portfolio/">Portfolio</a><a href="portfolio/risk/" class="on" aria-current="page">Risk</a><a href="portfolio/journal/">Trade journal</a></nav><div class="pfo pfr"><div class="rkd"><div class="rkgrid"><section class="pcard rkc"><div class="rkh"><span>Trading capital</span><a class="rked" href="portfolio/risk/set/?q=1&amp;from=/portfolio/risk/">Edit</a></div><div class="pbig">$10,000</div><div class="prow"><span class="pk">Account value</span><span class="pv">$964.96</span></div><div class="prow"><span class="pk">Available to trade</span><span class="pv">—</span></div><div class="prow"><span class="pk amb">Above the account value</span><span class="pv amb">+$9,035.04</span></div></section><section class="pcard rkc"><div class="rkh"><span>Max drawdown<button type="button" class="oii" aria-label="More" data-tip="Sizes each trade. Not a limit on your account."><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></span><a class="rked" href="portfolio/risk/set/?q=2&amp;from=/portfolio/risk/">Edit</a></div><div class="pbig">20%<small> · $41.87 daily move</small></div><div class="prow"><span class="pk">BTC, 0.0% daily range</span><span class="pv">up to ≈ $41,873,914</span></div></section><section class="pcard rkc"><div class="rkh"><span>Max loss per trade</span><a class="rked" href="portfolio/risk/set/?q=3&amp;from=/portfolio/risk/">Edit</a></div><div class="pbig">1%<small> · $100</small></div><div class="prow"><span class="pk">A stop hit loses</span><span class="pv"><span class="neg">−$100</span> + fees</span></div><div class="prow"><span class="pk">BTC, stop 0.0% away</span><span class="pv">up to ≈ $100,000,000</span></div></section><section class="pcard rkc"><div class="rkh"><span>Style<button type="button" class="oii" aria-label="More" data-tip="Swing flags a target under the daily range"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></span><button type="button" class="rked" data-style="swing">Edit</button></div><div class="pbig">Swing</div><div class="prow rkst"><span class="pk">BTC, target too close</span><span class="pv">under 0.0%</span></div></section></div><section class="pcard rksz"><h5>Size of a trade · BTC example</h5><div class="prow"><span class="pk">From the max loss per trade</span><span class="pv">≈ $100,000,000</span></div><div class="prow"><span class="pk">From the daily move</span><span class="pv">≈ $41,873,914</span></div><div class="prow"><span class="pk">From the trading capital</span><span class="pv">≈ $10,000</span></div><div class="prow tot"><span class="pk">Position · the smallest</span><span class="pv">≈ $10,000</span></div></section></div><div class="rkp"><div class="psets pcard"><div class="pset rk"><span>Trading capital</span><a href="portfolio/risk/set/?q=1&amp;from=/portfolio/risk/"><b>$10,000</b><i>›</i></a></div><div class="pset"><span>Account value</span><b>$964.96</b></div><div class="pset rk"><span>Max drawdown<button type="button" class="oii" aria-label="More" data-tip="Sizes each trade. Not a limit on your account."><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></span><a href="portfolio/risk/set/?q=2&amp;from=/portfolio/risk/"><b>20% · $41.87/day</b><i>›</i></a></div><div class="pset rk"><span>Max loss per trade</span><a href="portfolio/risk/set/?q=3&amp;from=/portfolio/risk/"><b>1% · $100</b><i>›</i></a></div></div><div class="psets pcard"><div class="pset rk"><span>Style<button type="button" class="oii" aria-label="More" data-tip="Swing flags a target under the daily range"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></span><a href="portfolio/risk/" role="button" data-style="swing"><b>Swing</b><i>›</i></a></div><div class="pset rkst"><span>BTC, target too close</span><b>under 0.0%</b></div></div><div class="psets pcard"><div class="pset"><span>A stop hit loses</span><b><span class="neg">−$100</span> + fees</b></div><div class="pset"><span>BTC · position, the smaller</span><b>≈ $10,000</b></div></div></div></div></div></div><nav class="tabs"><a class="" href="home/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6 8 6v8H4z"></path></svg>Home</a><a class="" href="markets/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"></path></svg>Markets</a><a class="on" href="portfolio/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="12.5" rx="2.5"></rect><path d="M9 7V5.5h6V7M3.5 12.5h17"></path></svg>Portfolio</a></nav><script src="oi.js"></script></body></html>
+.page:has(>.pfr),.page:has(>.rkset){max-width:1440px;margin:0 auto;padding:0 0 32px}
+.rkblock{margin-top:40px}.rkpage>.rkblock:first-child{margin-top:24px}
+.rkh{display:flex;align-items:center;height:44px;padding:0 16px;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-xs)}
+.rkh h2{flex:1;margin:0;font-size:var(--oi-fs-phsm);font-weight:600}
+.rkpage .oii,.rkset .oii{width:20px;height:20px;margin:0 0 0 -1px;color:var(--oi-dim)}.rkpage .oii svg,.rkset .oii svg{width:12px;height:12px}
+.rkpage .oii:hover{color:var(--oi-text)}
+.rkact{height:36px;padding:0 14px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);
+ font:500 var(--oi-fs-phsm) var(--oi-font);cursor:pointer}.rkact:hover{background:var(--oi-raise)}
+.rklim{padding:0 16px 14px;font-size:var(--oi-fs-phsm);white-space:nowrap}.rklim+.rklim{margin-top:40px}
+.rkhd{display:flex;align-items:center;justify-content:space-between;height:48px;color:var(--oi-sub)}.rkhd>span{display:flex;align-items:center}
+.rkfg{display:flex;align-items:baseline;justify-content:space-between}.rkfg>div{display:flex;align-items:baseline;gap:12px}
+.rkfg b{font-size:var(--oi-fs-xl);line-height:22px;font-weight:600}.rkfg span{color:var(--oi-sub)}.rkfg i{font-style:normal}
+.rkbar{height:4px;margin:10px 0 9px;border-radius:2px;background:var(--oi-line2);overflow:hidden}.rkbar.off{visibility:hidden}
+.rkbar i{display:block;height:100%;border-radius:2px;background:var(--oi-text)}.rklim.hit .rkbar i{background:var(--oi-down)}
+.rkft{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;min-height:18px;line-height:18px;color:var(--oi-sub)}
+.rkft>div{display:flex;flex-wrap:wrap;gap:4px 12px}.rkft b,.rkrow .g b{margin-left:3px;font-weight:500;color:var(--oi-text)}
+.rkft .neg{color:var(--oi-down)}.rkrow .g .mut{color:var(--oi-dim)}
+.rkrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:12px;align-content:center;align-items:center;height:64px;
+ padding:0 16px;border-bottom:1px solid var(--oi-line);white-space:nowrap}
+.rkrow .k{display:flex;align-items:center;grid-area:1/1;color:var(--oi-sub);font-size:var(--oi-fs-phsm)}
+.rkrow .g{grid-area:2/1;margin-top:3px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.rkrow .g:empty{display:none}
+.rkrow .g b{margin-left:0}
+.rkrow .v{grid-area:1/2/span 2;font-size:var(--oi-fs-ph);font-weight:600}.rkrow .v.mut{font-weight:500}
+.rkrow .rkact{grid-area:1/3/span 2}.rkrow .opt{display:none}
+.rkex{margin-top:40px}.rkkv{display:flex;align-items:center;justify-content:space-between;height:44px;padding:0 16px;
+ border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-phsm)}.rkkv span{color:var(--oi-sub)}.rkkv b{font-weight:500}
+.rkkv.tot{border-bottom:0}.rkkv.tot span{color:var(--oi-text)}.rkkv.tot b{font-size:var(--oi-fs-lg);font-weight:600}
+.rkkv i{margin-left:12px;font-style:normal;color:var(--oi-dim)}
+.rktodo{display:flex;flex-direction:column;gap:12px;padding:16px 16px 0;font-size:var(--oi-fs-phsm)}
+.rktodo div{display:flex;justify-content:space-between;color:var(--oi-sub)}.rktodo b{font-weight:500;color:var(--oi-text)}
+.rkgo{display:flex;align-items:center;justify-content:center;width:100%;height:48px;border:0;border-radius:var(--oi-r-md);
+ background:var(--oi-up);color:var(--oi-bg);font:600 var(--oi-fs-ph) var(--oi-font);cursor:pointer}
+.rkgo:disabled{background:var(--oi-chip);color:var(--oi-sub);cursor:default}
+/* a field, its ready values, what it gives: the dialog's and the questions' */
+.rkfill{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;margin-top:8px}
+.rkfill button{height:40px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);
+ font:500 var(--oi-fs-phsm) var(--oi-font);cursor:pointer}.rkfill button:hover{background:var(--oi-hover)}
+.rkfill button.on{border-color:var(--oi-text);background:var(--oi-text);color:var(--oi-bg)}
+.rkeff{display:flex;align-items:center;gap:12px;height:36px;color:var(--oi-sub);font-size:var(--oi-fs-phsm);white-space:nowrap}
+.rkeff b{margin-left:3px;font-weight:500;color:var(--oi-text)}
+.rkseg{display:flex;margin-top:4px;padding:2px;border-radius:var(--oi-r-sm);background:var(--oi-raise)}
+.rkseg button{flex:1;height:40px;border:0;border-radius:var(--oi-r-tag);background:none;color:var(--oi-sub);font:500 var(--oi-fs-ph) var(--oi-font);cursor:pointer}
+.rkseg button[aria-pressed=true]{background:var(--oi-chip);color:var(--oi-text)}
+/* Set my risk: one question a screen, one column of 480 */
+.rkset{max-width:480px;margin:16px auto 0;padding:0 16px}
+.rktop{display:flex;align-items:center;gap:8px;height:36px;margin-left:-8px;color:var(--oi-sub);font-size:var(--oi-fs-phsm)}
+.rktop b{margin-right:4px;font-weight:600;color:var(--oi-text)}
+.rkback{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:0;border-radius:var(--oi-r-sm);
+ background:none;color:var(--oi-sub);cursor:pointer}.rkback:hover{background:var(--oi-raise);color:var(--oi-text)}
+.rkback svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.rksteps{display:flex;gap:4px;margin:8px 0 28px}.rksteps i{flex:1;height:2px;border-radius:1px;background:var(--oi-line2)}.rksteps i.on{background:var(--oi-text)}
+.rkset h1{min-height:52px;margin-bottom:20px;font-size:var(--oi-fs-xl);line-height:26px;letter-spacing:0}
+.rkset .rkfield{padding:0 14px}.rkset .rkfield input{text-align:left;font-size:var(--oi-fs-lg);font-weight:600}.rkset .rkfill button{height:44px}
+.rkset .rkeff{height:44px}.rkset .rkeff b{margin:0 3px 0 0}.rkset .rkgo{margin-top:12px}.rkset .rksay{display:flex;align-items:center;height:28px}
+@media(min-width:900px){
+ .page:has(>.pfr),.page:has(>.rkset){padding:16px 12px 80px}
+ .rkblock{margin-top:64px}.rkh{height:40px;padding:0 20px}.rkh h2{font-size:var(--oi-fs-xs)}.rkh span{color:var(--oi-sub);font-size:var(--oi-fs-xxs)}
+ .rkact{height:24px;padding:0 10px;font-size:var(--oi-fs-xs)}
+ .rkduo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:40px}
+ .rklim{padding:0 20px 14px;font-size:var(--oi-fs-xs)}.rklim+.rklim{margin-top:0}.rkhd{height:40px}.rkfg b{font-size:var(--oi-fs-lg)}
+ .rkft{min-height:15px;line-height:15px}
+ .rkrow{grid-template-columns:160px 90px minmax(0,1fr) auto;column-gap:0;height:44px;padding:0 20px}
+ .rkrow .k{font-size:var(--oi-fs-xs)}.rkrow .v{grid-area:1/2;font-size:var(--oi-fs-sm)}
+ .rkrow .g{display:flex;gap:24px;grid-area:1/3;margin:0;font-size:var(--oi-fs-xs)}
+ .rkrow .g b{margin-left:3px}.rkrow .g b+b{margin-left:0}
+ .rkrow .g .amb b{color:var(--oi-amber)}.rkrow .rkact{grid-area:1/4}.rkrow .opt{display:inline}
+ .rkex{margin-top:64px}.rkkv{padding:0 20px;font-size:var(--oi-fs-xs)}.rktodo{padding:16px 20px 0;font-size:var(--oi-fs-sm)}
+ .rkgo{height:44px;font-size:var(--oi-fs-md)}
+ .rkeff,.rkfill button{font-size:var(--oi-fs-xs)}.rkfill button{height:28px}
+ .rkseg button{height:32px;font-size:var(--oi-fs-sm)}
+ .rkset{margin-top:56px}.rktop{font-size:var(--oi-fs-xs)}.rkback{width:32px;height:32px}.rkset .rkfield{height:48px}.rkset .rkfield span{font-size:var(--oi-fs-sm)}
+ .rkset .rkfill button{height:32px}.rkset .ph{display:none}}
+@media(min-width:1024px){.rkrow{grid-template-columns:190px 110px minmax(0,1fr) auto}}
+@media(min-width:1200px){.rkduo,.rkside{display:grid;grid-template-columns:minmax(0,1fr) 381px;column-gap:56px;align-items:start}.rkex{margin-top:0}}
+@media(min-width:900px) and (max-width:1439px){.rkrow .n14{display:none}}
+</style><nav class="btabs pnav" aria-label="Portfolio"><a href="portfolio/">Portfolio</a><a href="portfolio/risk/" class="on" aria-current="page">Risk</a><a href="portfolio/journal/">Trade journal</a></nav><div class="pfo pfr"><div class="rkpage" data-capital="10000" data-account="964.96" data-rule="under 0.0%"><div class="rkblock rkside"><div><div class="rkh"><h2>Sizing</h2></div><div class="rkrows"><div class="rkrow"><span class="k">Trading capital</span><span class="v">$10,000</span><span class="g"><span>Account value <b>$964.96</b></span><span class="opt n14">Available to trade <b class="mut">N/A</b></span><span class="opt amb">Above the account value <b>+$9,035.04</b></span></span><button type="button" class="rkact" data-edit="capital" data-value="10000">Edit</button></div><div class="rkrow"><span class="k">Max drawdown<button type="button" class="oii" aria-label="More" data-tip="Max drawdown
+Sizes each trade. Not a limit on your account."><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></span><span class="v">20%</span><span class="g"><span>Daily move <b>$41.87</b></span></span><button type="button" class="rkact" data-edit="dd" data-value="20">Edit</button></div><div class="rkrow"><span class="k">Max loss per trade</span><span class="v">1%</span><span class="g"><span>A stop hit loses <b>−$100.00</b> <b>+ fees</b></span></span><button type="button" class="rkact" data-edit="loss" data-value="1">Edit</button></div><div class="rkrow"><span class="k">Style<button type="button" class="oii" aria-label="More" data-tip="Style
+Swing flags a target under the daily range."><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></span><span class="v">Swing</span><span class="g"><span>BTC, target too close <b>under 0.0%</b></span></span><button type="button" class="rkact" data-edit="style" data-value="swing">Edit</button></div></div></div><aside class="rkex"><div class="rkh"><h2>Size of a trade</h2><span>BTC, 0.0% daily range</span></div><div class="rkkv"><span>From the max loss per trade</span><b>$100,000,000.00</b></div><div class="rkkv"><span>From the daily move</span><b>$41,873,913.81</b></div><div class="rkkv"><span>From the trading capital</span><b>$10,000.00</b></div><div class="rkkv tot"><span>Position<i>the smallest</i></span><b>$10,000.00</b></div></aside></div></div></div><script>(function(){
+var R=document.querySelector(".rkpage");if(!R)return;var A=R.dataset,M=null,FROM=null,BUSY=false;
+function usd(x){return "$"+x.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function typed(i){var r=i.value.replace(/[%\s]/g,""),p=(window.oiPlain||String)(r);return p||i.value.trim();}
+function good(v){return /^\d*\.?\d*$/.test(v)&&+v>0;}
+function move(c,v){return usd(Math.round(c*v/100/2.5/Math.sqrt(365)*100)/100);}
+function part(c,v){function cut(x){var p=String(x).split(".");return [BigInt(p[0]+(p[1]||"")),(p[1]||"").length];}
+  var a=cut(c),b=cut(v),n=a[0]*b[0],d=BigInt(10)**BigInt(a[1]+b[1]),q=n/d,r=BigInt(2)*(n%d);
+  if(r>d||(r===d&&q%BigInt(2)))q+=BigInt(1);return usd(Number(q)/100);}
+
+function word(k,v){return "<span>"+k+(v?" <b>"+v+"</b>":"")+"</span>";}
+function pcts(l){return l.map(function(x){return [x,x+"%"];});}
+var F={capital:{t:"Trading capital",u:"$",c:A.account?[[A.account,"Account "+usd(+A.account)]]:[],p:function(v){return ["allocated",{amount:v}];}},
+ dd:{t:"Max drawdown",u:"%",c:pcts(["10","20","30"]),e:function(v){return A.capital?word("Daily move per trade",move(+A.capital,v)):"";},
+  p:function(v){return ["drawdown",{value:v}];}},
+ loss:{t:"Max loss per trade",u:"%",c:pcts(["0.5","1","2"]),e:function(v){return A.capital?word("A stop hit loses","−"+part(A.capital,v)):"";},
+  p:function(v){return ["risk",{mode:"pct",value:v}];}},
+ day_loss:{t:"Daily loss limit",u:"% of trading capital",off:1,e:function(v,d){var up=d.now&&v>+d.now,c=up?d.next:d.cap;
+   return (c?word("Limit",part(c,v)):"")+(up?word("From 00:00 UTC"):"");},p:function(v){return ["limits",{which:"day_loss",value:v}];}},
+ trades:{t:"Trades per day",u:"",off:1,e:function(v,d){return d.now&&v>+d.now?word("From 00:00 UTC"):"";},
+  p:function(v){return ["limits",{which:"trades",value:v}];}},
+ style:{t:"Style",p:function(v){return ["style",{value:v}];}}};
+function close(){if(!M)return;M.remove();M=null;if(FROM&&document.contains(FROM))FROM.focus();}
+function open(b){close();FROM=b;var k=b.dataset.edit,f=F[k],d=b.dataset,st=k==="style",picked=d.value;if(!f)return;
+  M=document.createElement("div");M.className="rkdlg";M.setAttribute("data-still","");
+  M.innerHTML='<div class="rkscrim"></div><div class="rkbox" role="dialog" aria-modal="true" aria-label="'+f.t+'"><div class="rkbh"><h2>'+f.t
+   +'</h2><button type="button" data-x aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="rkbb">'
+   +(st?'<div class="rkseg" role="group"><button type="button" data-v="swing">Swing</button><button type="button" data-v="intraday">Intraday</button></div>'
+    :'<label class="rkfield"><input inputmode="'+(k==="trades"?"numeric":"decimal")+'" autocomplete="off" aria-label="'+f.t+'">'+(f.u?"<span>"+f.u+"</span>":"")+"</label>"
+     +(f.c&&f.c.length?'<div class="rkfill">'+f.c.map(function(c){return '<button type="button" data-fill="'+c[0]+'">'+c[1]+"</button>";}).join("")+"</div>":""))
+   +'<div class="rkeff"></div></div><div class="rkbf">'+(f.off&&d.value?'<button type="button" data-off>Turn off</button>':"")
+   +'<span class="rksay" role="status"></span><button type="button" data-go>Save</button></div></div>';
+  var i=M.querySelector("input"),go=M.querySelector("[data-go]"),say=M.querySelector(".rksay"),eff=M.querySelector(".rkeff"),box=M;
+  if(i)i.value=d.value||"";
+  function val(){return st?picked:typed(i);}
+  function draw(){say.textContent="";var v=val();
+    if(st){box.querySelectorAll("[data-v]").forEach(function(x){x.setAttribute("aria-pressed",x.dataset.v===picked?"true":"false");});
+      var r=picked==="intraday"?"Off":A.rule;eff.innerHTML=r?word("BTC, target too close",r):"";return;}
+    var ok=good(v);go.disabled=!v;eff.innerHTML=ok&&f.e?f.e(v,d):"";
+    box.querySelectorAll("[data-fill]").forEach(function(x){x.classList.toggle("on",ok&&+x.dataset.fill===+v);});}
+  function refused(w){BUSY=false;if(M)M.lock();if(M===box){say.textContent=w;if(i)i.focus();}else window.oiUI.toast(false,w,f.t);}
+  function send(v){if(BUSY)return;var c=f.p(v);BUSY=true;say.textContent="";box.lock();
+    fetch("/api/profile/"+c[0],{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(c[1])})
+    .then(function(r){return r.json();}).then(function(j){if(!j.ok)return refused(j.say||"Not saved");
+      try{sessionStorage.setItem("oiSaved","1");sessionStorage.setItem("oiEdited",k);}catch(x){}location.reload();})
+    .catch(function(){refused("Not saved");});}
+  M.lock=function(){box.querySelectorAll("input,.rkbb button,.rkbf button").forEach(function(x){x.disabled=BUSY;});if(!BUSY&&!val())go.disabled=true;};
+  document.body.appendChild(M);draw();M.lock();if(i)i.focus();else M.querySelector('[aria-pressed="true"]').focus();
+  if(i)i.addEventListener("input",draw);
+  M.addEventListener("click",function(e){var t=e.target,x;
+    if(t.classList.contains("rkscrim")||t.closest("[data-x]"))return close();
+    if((x=t.closest("[data-fill]"))){i.value=x.dataset.fill;return draw();}
+    if((x=t.closest("[data-v]"))){picked=x.dataset.v;return draw();}
+    if(t.closest("[data-off]"))return send(null);if(t.closest("[data-go]"))send(val());});
+  if(i)i.addEventListener("keydown",function(e){if(e.key==="Enter"&&!go.disabled)send(val());});}
+document.addEventListener("keydown",function(e){if(e.key==="Escape")close();
+  //: THE KEYBOARD STAYS IN THE DIALOG
+  if(e.key!=="Tab"||!M)return;var l=[].filter.call(M.querySelectorAll("button,input"),function(x){return !x.disabled&&x.offsetParent;}),
+    a=l[0],z=l[l.length-1],on=document.activeElement;
+  if(e.shiftKey?on===a:on===z){e.preventDefault();(e.shiftKey?z:a).focus();}});
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-edit]");if(b)open(b);});
+//: « SAVED » NEVER COVERS THE ROW JUST EDITED: on a phone it sits above the bottom bar, the page moves that row over it
+try{var K=sessionStorage.getItem("oiEdited");sessionStorage.removeItem("oiEdited");}catch(x){}
+if(K&&innerWidth<900)setTimeout(function(){var t=document.querySelector(".oitoast"),b=R.querySelector('[data-edit="'+K+'"]'),
+  r=b&&b.closest(".rkrow,.rklim");if(!t||!r)return;var over=r.getBoundingClientRect().bottom-t.getBoundingClientRect().top+12;
+  if(over>0){R.style.paddingBottom=over+"px";scrollBy(0,over);}},120);
+})();</script></div></div><nav class="tabs"><a class="" href="home/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6.5 8 6.5V20h-5.5v-5.5h-5V20H4z"></path></svg>Home</a><a class="" href="markets/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16"></path><path d="M6 16v-4M10 16V8M14 16v-6M18 16V5"></path></svg>Markets</a><a class="on" aria-current="page" href="portfolio/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5H12z"></path><path d="M15 3.9a8.5 8.5 0 0 1 5.1 5.1H15z"></path></svg>Portfolio</a></nav><script src="oi.js"></script></body></html>

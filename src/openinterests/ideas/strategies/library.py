@@ -297,7 +297,7 @@ catalogue();
 CSS = """<style>
 .page:has(.spg){max-width:none}@media(min-width:900px){.page:has(.spg){padding:0 24px}.spg{max-width:none;margin:0}}
 .spg .stop{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-top:14px}.spg .stop h1{margin:0;font-size:var(--oi-fs-xl);font-weight:600}
-.spg .snew{margin-left:auto;min-height:36px}.btn.pri{background:var(--oi-text);border-color:var(--oi-text);color:#0A0A0B;font-weight:600}
+.spg .snew{margin-left:auto;min-height:36px}.btn.pri{background:var(--oi-text);border-color:var(--oi-text);color:var(--oi-bg);font-weight:600}
 .slib{margin-top:16px;border:1px solid var(--oi-line);border-radius:14px;overflow:hidden;background:var(--oi-panel)}
 .slr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 16px}
 .slr{border-top:1px solid var(--oi-line);cursor:pointer}.slib>.slr:first-child{border-top:0}.slr:hover{background:var(--oi-raise)}

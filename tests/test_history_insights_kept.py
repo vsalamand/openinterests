@@ -217,10 +217,7 @@ def test_the_kept_account_s_block_and_each_filter_open_on_journal_rows_that_exis
     listed = rec["profiles"]["costs"] + rec["profiles"]["pays"]
     assert listed and all(Y.profile_id(p) in filters for p in listed)
     for ident, f in filters.items():
-        assert f["hrefs"] and set(f["hrefs"]) <= rows, ident
-        #: A PROFILE'S CHIP IN ROUND 9'S WORDS (value measure 2.2: « XRP (10) »), the others as served
-        n = len(f["hrefs"])
-        assert f["chip"].endswith(f" ({n})" if ident.startswith("p-") else f" · {n}"), ident
+        assert f["hrefs"] and set(f["hrefs"]) <= rows and f["name"] and f["rule"], ident
 
 
 # -- The value measure (epic value measure, S1): his month ends, on a controlled clock ------------------------------

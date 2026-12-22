@@ -198,8 +198,6 @@ def test_from_ten_trades_last_month_the_last_full_utc_month_opening_the_journal_
     #: beside the month end's last 30 trades
     assert texts(t["month"]) == ["December", "−$14.50", "3 trades  1 win"]
     assert 'href="portfolio/journal/?f=m-2026-12"' in got
-    f = Y.filters(record(ts), now_ms=NOW)["m-2026-12"]
-    assert (f["chip"], f["count"], f["won"], f["net"]) == ("Dec 2026 · 3", "3 trades", "1 won", "−$14.50")
     assert "month" not in tiles(Y.block(record(ts), now_ms=ms(2027, 3, 5)))      # February 2027 holds no trade
 
 
@@ -310,7 +308,8 @@ def test_the_1_percent_tile_dollars_losing_trades_its_rule_and_the_covered_count
                            "Price 1 % past the entry their way on an hourly candle, then closed at a loss, 2 losing "
                            "trades read", "−$186.00", "1 losing trade"]
     assert 'href="portfolio/journal/?f=gone"' in got
-    assert Y.filters(record(ts, gone=[ts[1]["k"]], covered=2), now_ms=NOW)["gone"]["chip"] == "Had gone 1 % their way · 1"
+    assert Y.filters(record(ts, gone=[ts[1]["k"]], covered=2), now_ms=NOW)["gone"]["hrefs"] == [
+        pf.trade_href(ts[1])]
 
 
 # -- HR-REQ-70, HR-REQ-71: the period line, a cut history ----------------------------------------------------------------
@@ -333,8 +332,6 @@ def test_the_asset_tile_first_of_market_data_its_trades_on_the_market_opening_th
     assert texts(got) == ["Your AVAX trades", "−$951.39", "3 trades · 1 won"]
     assert got.startswith('<a class="mdc itile" href="portfolio/journal/?f=c-avax" data-t="mine">')
     assert Y.asset_tile(rec, "SOL") == ""
-    f = Y.filters(rec, now_ms=NOW)["c-avax"]
-    assert f["chip"] == "AVAX · 3" and f["hrefs"] == [f"/asset/avax/?closed={t['closed_ms']}" for t in ts[:3]]
     #: THE ACCOUNT'S VIEW CARRIES IT (`Desk.history_tile`), the account's own record; nobody named, none
     desk = SimpleNamespace(service=SimpleNamespace(_momentum=tmp_path))
     with af.account(A):
@@ -360,7 +357,7 @@ def test_market_data_s_tile_as_a_link_its_output_unchanged_otherwise():
 
 # -- HR-REQ-56, HR-REQ-97, HR-REQ-98, HR-REQ-115: the journal filtered -----------------------------------------------------
 
-def test_a_profile_row_opens_the_journal_on_its_trades_its_chip_count_wins_and_net_a_trade_row_unfiltered():
+def test_a_profile_row_opens_the_journal_on_its_trades_a_trade_row_unfiltered():
     ts = many(12)
     rec = record(ts)
     under = next(p for p in rec["profiles"]["costs"] + rec["profiles"]["pays"] if p["name"] == "Under 1h")
@@ -368,24 +365,21 @@ def test_a_profile_row_opens_the_journal_on_its_trades_its_chip_count_wins_and_n
     got = Y.block(rec, now_ms=NOW)
     assert f'href="portfolio/journal/?f={ident}"' in got
     f = Y.filters(rec, now_ms=NOW)[ident]
-    #: THE JOURNAL OPENED ON A PROFILE IN ROUND 9'S WORDS (story 2.2; the validated `vm-profile-opened`, « XRP (10) »)
-    assert (f["chip"], f["count"], f["won"], f["net"]) == ("Under 1h (6)", "6 trades", "0 wins", "−$180.00")
-    assert f["key"] == I.definition(under) and f["computed"] == "Under 1h" and f["mine"] == ""
+    assert (f["group"], f["name"], f["computed"]) == ("What costs", "Under 1h", "Under 1h") and f["key"] == I.definition(under)
     assert sorted(f["hrefs"]) == sorted(pf.trade_href(t) for t in ts if t["values"]["hold"] == "Under 1h")
     assert 'class="row hold jrow irow" href="portfolio/journal/"' in Y.block(record(karim()), now_ms=NOW)
 
 
-def test_the_journal_carries_the_filters_only_with_the_record_s_trades_byte_identical_without():
+def test_the_journal_carries_the_filters_only_with_the_record_s_trades():
     trips = [{"coin": "ETH", "side": "Long", "entry": D(1), "exit": D(2), "size": D(1), "closed_ms": ms(2026, 12, 8),
               "net": D(1), "fees": D("0.1")}]
     bare = pf.journal_body(trips)
     html = Y.filters_html(record(karim()), now_ms=NOW)
     with pf.given(FILTERS=html):
-        assert pf.journal_body(trips) == bare + html
-        assert pf.journal_body([]) == '<div class="empty">No trade closed</div>'
-    assert '<script type="application/json" id="oiyf">' in html and "</script><script>" in html
+        assert pf.journal_body(trips) == bare.replace(pf.JOURNAL_JS, html + pf.JOURNAL_JS)
+    assert Y.filters_html({"trades": []}, now_ms=NOW) == "" == Y.filters_html(None, now_ms=NOW)
     data = json.loads(html.split('id="oiyf">', 1)[1].split("</script>", 1)[0])
-    assert set(data) >= {"c-eth", "c-sol", "c-btc"} and "<" not in html.split('id="oiyf">', 1)[1].split("</script>")[0]
+    assert data["f"] and len(set(data["t"])) == len(data["t"]) and "<" not in html.split('id="oiyf">', 1)[1].split("</script>")[0]
 
 
 def test_portfolio_s_block_after_the_balances_row_without_a_record_portfolio_unchanged():
@@ -414,7 +408,7 @@ def test_rename_shown_with_the_computed_name_first_on_its_foot_kept_after_a_new_
         names = I.names(tmp_path, NET)
         row = Y.block(rec, names, now_ms=NOW)
         assert f'<span class="rn">Scalps</span></div><div class="sub">Under 1h{GAP}6 trades{GAP}0 wins' in row
-        assert Y.filters(rec, names, now_ms=NOW)[Y.profile_id(under)]["chip"] == "Scalps (6)"
+        assert Y.filters(rec, names, now_ms=NOW)[Y.profile_id(under)]["name"] == "Scalps"
         #: A NEW PASS, MORE TRADES: the definition still listed, its name kept (HR-REQ-61)
         again = record(ts + [trade("BTC", "Long", ms(2026, 12, 20), "-12.00", hold="1–24h")])
         AH._keep(AH.folder(tmp_path, NET) / I.FILE, again)
@@ -481,10 +475,8 @@ def test_every_text_of_the_block_tile_and_chip_is_a_fixed_label_a_short_name_a_f
     html = "".join([Y.block(rec, names, now_ms=NOW), Y.block(record(karim()), now_ms=NOW),
                     Y.block(record(karim(1)), now_ms=NOW), Y.block(None, now_ms=NOW), Y.asset_tile(rec, "AVAX")])
     said = texts(html) + [v for f in Y.filters(rec, names, now_ms=NOW).values()
-                          for v in (f["chip"], f["count"], f["won"], f["net"], f.get("computed", ""))]
-    said += re.findall(r">([A-Za-z][^<>']*)<", Y.FILTER_JS) + re.findall(r'el\("[a-z]+","[a-z ]*","([^"]+)"\)', Y.FILTER_JS)
-    assert {"Rename", "Clear", "Cancel", "Save"} <= set(said)
-    bad = [x for x in said if x and not _allowed(x, ("Scalps", "Rename", "Cancel", "Save", "Clear"))]
+                          for v in (f["name"], f.get("computed", ""))]
+    bad = [x for x in said if x and not _allowed(x, ("Scalps",))]
     assert bad == [], bad
     assert not re.search(r"≈|≤|—|not read|Not available", html)
 

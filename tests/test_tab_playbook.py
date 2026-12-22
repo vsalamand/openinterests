@@ -38,7 +38,8 @@ def test_search_stays_reachable_on_every_page_and_lights_markets():
         assert '<a class="sfind" href="search.html" data-palette aria-label="Search"' in top
         assert "<kbd>⌘K</kbd>" in top
     page = ui.shell("Search", "Search", "", network="Testnet")
-    assert '<a class="on" href="markets/"><svg' in page and '<a class="on" href="markets/">Markets</a>' in page
+    assert '<a class="on" aria-current="page" href="markets/"><svg' in page and (
+        '<a class="on" aria-current="page" href="markets/">Markets</a>' in page)
 
 
 def test_the_phone_s_bar_names_its_page_unless_the_page_has_its_own_title():
@@ -64,7 +65,7 @@ def test_the_chip_opens_the_account_menu_never_portfolio_and_the_network_lives_t
     assert 'class="achip" href' not in page and "netl" not in page
     assert top.index('class="sfind"') < top.index('class="achip"')
     menu = re.search(r'<template id="oiacct" data-title="Account">(.*?)</template>', page).group(1)
-    assert "<small>Address</small><b>0x2e50…6ba7</b>" in menu and f'data-copy="{ADDR}"' in menu
+    assert "<span>0x2e50…6ba7</span>" in menu and f'data-copy="{ADDR}"' in menu
     assert '<span>Network</span><b class="anet">Testnet</b>' in menu
     assert "portfolio/" not in menu.replace('href="portfolio/settings/"', "")   # no link to Portfolio; Settings' only
     assert "<details" not in page and "odot" not in top
@@ -73,7 +74,7 @@ def test_the_chip_opens_the_account_menu_never_portfolio_and_the_network_lives_t
 def test_a_risk_profile_to_set_dots_the_chip_and_risk_never_on_a_guess():
     with ui.account(ADDR, 1):
         page = ui.shell("Portfolio", "Portfolio", "", network="Testnet")
-    assert page.count('class="odot"') == 1                      # the chip; Risk's tab carries its own on Portfolio
+    assert page.count('class="odot"') == 2      # the chip and its menu's « Set my risk » (framing 107); Risk's tab its own
     assert re.search(r'class="achip"[^>]*><span class="aad">0x2e50…6ba7</span><svg class="aic"[^>]*>.*?</svg>'
                      r'<i class="odot"', page)
     for steps in (3, None):                                      # complete, or unread: no dot

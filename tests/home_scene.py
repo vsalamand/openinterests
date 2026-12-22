@@ -2,16 +2,11 @@
 2026-11-30`, 357 markets) and the open interest's hours written as the capture writes them (`market/home_oi.py`'s files,
 read by its own `window`), shared by the Home's tests and its captures.
 
-The six states keep the names the screens' registry pins (`tests/fixtures/ux/SURFACES.json`, Vincent's to change); what
-each now shows (lot 5: the capture from 2026-12-01 00:00 UTC as served, after Ironflow's history from May 2023 cut at
-2026-07-31 20:00, `HISTORY_CUT`, so that a month Ironflow publishes later changes no reference; the gap between them):
-- « several »: the Home as served: nine days of capture, the capture current; 30D and 90D greyed (they start in the gap);
-- « one »: thirty hours of capture; 7D, 30D and 90D greyed (without the history: from 7D, `test_home_page`);
-- « watching »: four days of capture; 7D, 30D and 90D greyed (a year of capture alone, every period offered:
-  `test_home_page`);
-- « none »: nothing kept yet, no capture — the cards « — », Markets « Data delayed »;
-- « out »: nine days of history, no capture read — Markets « Data delayed », its cards « — »;
-- « stale »: nine days of history, the capture 2 h 18 min old — the same, the chart still drawn."""
+The six states keep the names the screens' registry pins (`tests/fixtures/ux/SURFACES.json`, Vincent's to change), the
+capture from 2026-12-01 00:00 UTC as served, after Ironflow's history cut at 2026-07-31 20:00 (`HISTORY_CUT`):
+- « several »: nine days of capture, the capture current; « one », thirty hours; « watching », four days (no 7d change);
+- « none »: nothing kept, no capture; « out »: nine days kept, no capture read; « stale »: the capture 2 h 18 min old —
+  « Data delayed », every figure's place blurred."""
 from __future__ import annotations
 
 import contextlib

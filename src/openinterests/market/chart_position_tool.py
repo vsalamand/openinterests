@@ -84,7 +84,7 @@ function oiToolOn(c) {
   var el = c.oiEl, s = c.oiSeries, box = document.createElement("div"); box.className = "oipt";
   //: TRADINGVIEW'S COLOURS: its labels white on #585858, its handles white ringed in its blue
   function hd(k, nm, r) { return '<div class="oipth' + (r ? " r" : "") + '" data-k="' + k + '" role="slider" aria-label="' + nm
-    + '" style="border-color:#2962FF;background:#F2F2F0"></div>'; }
+    + '" style="border-color:#2962FF;background:#ECEDEF"></div>'; }
   //: ITS LABELS TRADINGVIEW'S (Vincent, 2026-12-09: « recopie le même style, le même design »): the Target's green, the
   //: Stop's red, the middle one green or red as its Open PnL, ringed in white
   function lb(k) { return '<div class="oiptl" data-l="' + k + '" style="color:#FFFFFF;background:'

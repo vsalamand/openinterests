@@ -16,7 +16,7 @@ from openinterests.app import ui
 from tests.test_asset_page import _confirmed, browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
-AMBER = "#F0A93B"
+AMBER = "#E9B44C"
 CHART = "document.getElementById('oichart').oiChart"
 
 
@@ -28,7 +28,7 @@ def _held(page: str) -> dict:
 
 def test_the_amber_is_the_app_s_own_and_apart_from_the_other_lines():
     assert f"--oi-amber:{AMBER}" in ui.CSS
-    assert market.LIQ_COLOUR == AMBER and AMBER not in ("#FB7185", "#4ADE80", "#58a6ff")
+    assert market.LIQ_COLOUR == AMBER and AMBER not in ("#F0616D", "#3DD68C", "#58a6ff")
 
 
 def test_the_lines_of_a_position_say_its_liquidation_when_hyperliquid_states_one():

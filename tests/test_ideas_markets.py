@@ -4,12 +4,10 @@ standard names; on a phone, the title as the columns' switcher and the bar on on
 from __future__ import annotations
 
 import json
-import re
-from pathlib import Path
 
 import pytest
 
-from openinterests.app import columns, markets_filters
+from openinterests.app import columns
 from openinterests.app import pages as mpages
 from tests.test_markets_views import BASES, CAP, FACTS, NO_FILTER
 from tests.account_scene import mine
@@ -24,18 +22,6 @@ def _idea(coin, strategy, direction, close_ms, name=None):
             "close_ms": close_ms, "name": name or next(s["name"] for s in STRATS if s["id"] == strategy)}
 
 
-IDEAS = [_idea("SOL", "spot-bid-breakout", "long", 2 * H4), _idea("BTC", "short-build-up-breakdown", "short", 3 * H4),
-         _idea("SOL", "short-build-up-breakdown", "short", H4), _idea("xyz:NVDA", "short-build-up-breakdown", "short", H4)]
-
-
-def _col(spec=columns.IDEAS_ALL, scope=NO_FILTER, ideas=IDEAS, strategies=STRATS, untraded=frozenset()):
-    table = columns.facts(CAP, BASES, FACTS)
-    return columns.ideas_column(ideas, table, dict(spec), strategies=strategies, states={}, scope=scope,
-                                untraded=untraded)
-
-
-def _rows(html):
-    return re.findall(r'data-coin="([^"]+)" data-idea="[^"]+">.*?<div class="px cv (pos|neg)">(Long|Short)</div>', html)
 
 
 def test_the_themes_open_on_levels_the_readings_among_them(tmp_path):
@@ -88,74 +74,13 @@ def test_a_reading_s_column_keeps_its_reading_only_while_it_is_that_reading():
     assert columns.clean_columns({"columns": [dict(spot, order="lowest")]})["columns"][0]["reading"] == spot["reading"]
 
 
-def test_trade_ideas_newest_first_each_with_its_side_and_its_strategy():
-    html = _col()
-    assert _rows(html) == [("BTC", "neg", "Short"), ("SOL", "pos", "Long"), ("SOL", "neg", "Short"),
-                           ("xyz:NVDA", "neg", "Short")]
-    assert '<div class="sub lv">Spot bid · Breakout</div>' in html and "From 2 active strategies" in html
-    assert "4 ideas · " not in html and '<div class="rfoot">4 ideas</div>' in html
-    assert 'href="/asset/sol/?from=0&amp;idea=spot-bid-breakout-SOL-28800000"' in html
-    oldest = _col(dict(columns.IDEAS_ALL, order="oldest"))
-    assert [c for c, _, _ in _rows(oldest)] == ["SOL", "xyz:NVDA", "SOL", "BTC"]
-
-
-def test_a_strategy_s_column_shows_its_side_only():
-    html = _col({"kind": "ideas", "strategies": ["short-build-up-breakdown"], "name": "Short build-up · Breakdown"})
-    assert [c for c, _, _ in _rows(html)] == ["BTC", "SOL", "xyz:NVDA"] and 'class="sub lv"' not in html
-    assert ">Short · 4H<" in html
-
-
-def test_the_bar_s_filters_hide_ideas_and_the_foot_says_how_many():
-    html = _col(scope={"tf": "24h", "types": ["Crypto"], "where": []})
-    assert "xyz:NVDA" not in "".join(c for c, _, _ in _rows(html))
-    assert '<div class="rfoot">3 ideas · 1 hidden by filters</div>' in html
-
-
-def test_its_own_conditions_hide_ideas_too():
-    html = _col(dict(columns.IDEAS_ALL, where=[{"metric": "price_change", "op": "above", "v": ["0"]}]))
-    assert [c for c, _, _ in _rows(html)] == ["SOL", "SOL"] and "· Price % above 0" in html
-
-
-def test_a_market_the_order_s_network_does_not_trade_is_counted_apart():
-    html = _col(untraded=frozenset({"xyz:NVDA"}))
-    assert '<div class="rfoot">3 ideas · 1 not traded on Testnet</div>' in html
-
-
-@pytest.mark.parametrize("spec,strategies,ideas,says", [
-    (columns.IDEAS_ALL, [], IDEAS, ["No active strategy", "<b>No ideas</b>", 'href="/portfolio/playbook/">Choose strategies<']),
-    ({"kind": "ideas", "strategies": ["volume-spike-breakout"], "name": "Volume spike · Breakout"}, STRATS, IDEAS,
-     [">Inactive<", "<b>No ideas</b>"]),
-    #: NO IDEA: WHEN THE NEXT CAN COME, never « 0 ideas » under « No ideas » (review of the journeys, 2026-11-12)
-    (columns.IDEAS_ALL, STRATS, [], ["From 2 active strategies", "<b>No ideas</b>", '<span class="sub">Next close <time data-at=']),
-])
-def test_its_states_without_a_sentence(spec, strategies, ideas, says):
-    html = _col(spec, strategies=strategies, ideas=ideas)
-    assert all(x in html for x in says), html
-    assert "Choose strategies" not in html or not strategies
-    assert "0 ideas" not in html
-
-
-def test_markets_draws_explore_without_the_ideas():
-    """Strategies mandate §6: the live ideas given, Markets draws none of them nor hands them to its script."""
-    cfg = dict(columns.default(), view="positioning", scope=NO_FILTER)
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg, ideas=IDEAS, strategies=STRATS,
-                         untraded=frozenset({"xyz:NVDA"}))
-    head = page.split('<script id="oidata"')[0]
-    assert 'class="rd ideas' not in page and head.count('<section class="rd') == 4
+def test_markets_hands_no_idea_to_its_script():
+    """Strategies mandate §6: Markets draws no idea nor hands one to its script."""
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="positioning", scope=NO_FILTER))
     data = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
     assert not {"ideas", "strategies", "untraded"} & set(data)
     assert data["readings"]["OI rising as price falls"]["reading"] == "OI rising as price falls"
-    #: IN WORDS, NO VENUE (Markets M2)
-    assert data["rfacts"]["Spot buying, perps selling"] == "Spot 2% and above · perps −2% and below"
     assert "Short build-up" not in data["readings"]
-    assert 'id="oitabs"' not in page
-
-
-def test_the_phone_s_bar_holds_on_one_line():
-    bar = markets_filters.bar({"tf": "24h", "types": [], "where": [{"metric": "volume_usd", "op": "at_least", "v": ["1M"]}]})
-    phone = bar.split('<div class="gfm">')[1]
-    assert "gtags" not in phone and 'aria-label="Filters"' in phone and "Filters" not in re.sub(r"<[^>]+>", "", phone)
-    assert re.sub(r"<[^>]+>", "", phone) == "24h1"
 
 
 def test_the_ideas_read_for_the_pages_outside_the_order_path(tmp_path, monkeypatch):

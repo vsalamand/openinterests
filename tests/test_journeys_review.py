@@ -39,11 +39,11 @@ def test_the_journal_says_a_trade_s_origin_as_the_mandate_promised():
     t = {"coin": "AVAX", "side": "Long", "entry": D("10.6"), "exit": D("11.6"), "size": D("98.81"), "net": D("98"),
          "fees": D("0.4"), "closed_ms": 1_762_948_800_000}
     numbers = [("AVAX", 1_762_948_800_000, 7, "Spot bid · Breakout")]
-    row = portfolio_page.journal_rows([t], numbers)
-    assert '<span class="by">Spot bid · Breakout</span>' in row and "?closed=" in row
+    row = portfolio_page.journal_row(t, numbers, strategies=True)
+    assert '<span role="cell" class="st">Spot bid · Breakout</span>' in row and "?closed=" in row
     table = portfolio_page.trade_table([t], numbers, 1_762_948_900_000)
     assert '<small class="by">Spot bid · Breakout</small>' in table
-    assert "class=\"by\"" not in portfolio_page.journal_rows([t], [("AVAX", 1_762_948_860_000, 7, None)])
+    assert "Spot bid" not in portfolio_page.journal_row(t, [("AVAX", 1_762_948_860_000, 7, None)], strategies=True)
 
 
 def test_portfolio_s_position_names_the_idea_it_came_from():
@@ -53,15 +53,6 @@ def test_portfolio_s_position_names_the_idea_it_came_from():
     free = {"origin": "manual", "instrument": "AVAX"}
     assert '<span class="by">Spot bid · Breakout</span>' in trades._position("AVAX", pos, D("10.5"), f=idea, read=False)
     assert 'class="by"' not in trades._position("AVAX", pos, D("10.5"), f=free, read=False)
-
-
-def test_your_trades_open_only_that_strategy_s_trades():
-    """Independent review of the journeys: « Your trades » opened the whole Journal; the Journal now keeps the rows of
-    the origin asked (`?origin=`), says the filter and clears it."""
-    t = {"coin": "AVAX", "side": "Long", "entry": D("10"), "exit": D("11"), "size": D("1"), "net": D("1"),
-         "fees": D("0"), "closed_ms": 1_762_948_800_000}
-    page = portfolio_page.journal_body([t], ())
-    assert 'get("origin")' in page and ".jrow" in page and 'href="portfolio/journal/">Clear' in page
 
 
 @pytest.mark.render
@@ -93,12 +84,12 @@ def test_the_journal_filtered_by_an_origin_shows_only_its_trades(tmp_path):
     try:
         with sync_playwright() as pw:
             br = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
-            #: A PHONE'S LIST AND A DESKTOP'S TABLE (framing 61, N2), filtered alike
-            for width, rows in ((400, ".jrow:visible"), (1280, ".jj .jr:visible")):
+            #: A PHONE'S ROWS AND A DESKTOP'S (framing 107), filtered alike, the filter said by its pill
+            for width, pill in ((400, ".jns .set"), (1280, ".jnf .set")):
                 p = br.new_page(viewport={"width": width, "height": 800})
                 p.goto(f"http://127.0.0.1:{srv.server_address[1]}/portfolio/journal/?origin=Spot%20bid%20%C2%B7%20Breakout")
-                shown = [x.get_attribute("href") for x in p.locator(rows).all()]
-                assert shown == [portfolio_page.trade_href(a)] and p.inner_text(".jfilter .fchip") == "Spot bid · Breakout · 1"
+                shown = [x.get_attribute("href") for x in p.locator(".jnr:visible .jna").all()]
+                assert shown == [portfolio_page.trade_href(a)] and p.inner_text(pill).strip() == "Spot bid · Breakout"
                 p.close()
             br.close()
     finally:
@@ -124,11 +115,11 @@ def test_one_closed_trade_says_the_same_figures_in_the_journal_and_in_its_histor
     trips = hf.round_trips(fills)
     numbers = [("BTC", T + 3_600_000, 72, None, D("8"))]          # its record: number 72, $8 at risk
     [btc] = [t for t in trips if t["coin"] == "BTC"]
-    journal = portfolio_page.journal_rows(trips, numbers)
+    journal = portfolio_page.journal_row(btc, numbers)
     [row] = asset_page.history_rows(trips, numbers, "BTC")
     assert "+$19.96" in journal and row["net"] == "+$19.96" and row["r"] == "+2.5R"   # 19.96 ÷ 8
     assert (row["entry"], row["exit"], row["size"]) == ("$100.00", "$110.00", "2 BTC") and row["key"] == btc["closed_ms"]
-    assert "$100.00 → $110.00" in journal and "2 BTC" in journal
+    assert re.findall(r'class="(?:n10|en|ex)">([^<]*)<', journal)[1:] == ["2", "$100.00", "$110.00"] and "+2.50R" in journal
 
 
 def test_a_trade_no_record_identifies_has_no_r_and_its_journal_line_opens_it():
@@ -156,38 +147,37 @@ def test_an_app_trade_s_old_address_by_its_number_still_opens_its_closed_trade()
 
 
 # -- D3: the phone's landing in Markets (Vincent, 2026-11-13) ---------------------------------------------------------
-def test_a_phone_lands_on_the_first_column_with_rows_ideas_or_not():
+def test_a_theme_lands_on_a_list_with_rows():
     """Counter-case observed (review of the journeys): the phone opened on an empty Trade Ideas — most of the day. The
-    ideas no longer in Markets (Strategies mandate §6): its general rule, the first column with rows."""
+    ideas no longer in Markets (Strategies mandate §6): Movers opens on All, a theme without All on its first list that
+    fills the screen, else the fullest (framing 107)."""
     from openinterests.app import columns
-    from tests.test_ideas_markets import IDEAS, STRATS
+    from tests import markets_table as tb
     from tests.test_markets_views import BASES, CAP, FACTS, NO_FILTER
-    #: M2: THE FIRST COLUMN THAT FILLS THE SCREEN, ELSE THE FULLEST — here Movers' Most traded, every market's
+    opened = lambda page: re.search(r'data-l="(-?\d+)" aria-pressed="true"', tb.drawn(page)).group(1)   # noqa: E731
     cfg = dict(columns.default(), view="movers", scope=NO_FILTER)
-    for ideas in ([], IDEAS):
-        page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg, ideas=ideas, strategies=STRATS)
-        assert 'class="rd ideas' not in page and '<section class="rd ph" data-col="2">' in page
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg)
+    assert opened(page) == "-1" and tb.coins(page)
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(cfg, view="flows"))
+    sizes = [n or 0 for _, _, n in tb.lists(page)]
+    assert int(opened(page)) == columns.landing(sizes) and (sizes[int(opened(page))] > 0) == any(sizes)
 
 
 @pytest.mark.render
 @pytest.mark.journey
 def test_a_phone_s_choice_stays_on_reload(tmp_path, browser):
-    """D3: without a choice remembered, the first column with rows; a choice made stays."""
+    """D3: without a choice remembered, the list the theme opens on; a choice made stays on the way back."""
     from openinterests.app import columns
-    from tests.test_ideas_markets import IDEAS, STRATS
     from tests.test_markets_columns_browser import Scene, _open
     from tests.test_markets_views import BASES, CAP, FACTS
     scene = Scene(tmp_path, kept=False)
     #: MOVERS (formerly Overview, framing 93-markets-levels): the columns this choice was measured on
     (scene.site / "markets" / "index.html").write_text(ui.shell("Markets", "Markets", columns.board(
-        CAP, bases=BASES, extra=FACTS, config=dict(columns.load(scene.root), view="movers"), ideas=IDEAS,
-        strategies=STRATS)))
+        CAP, bases=BASES, extra=FACTS, config=dict(columns.load(scene.root), view="movers"))))
     p = _open(browser, scene.serve(), width=400)
-    shown = lambda: p.evaluate("document.querySelector('.rd.ph').dataset.col")      # noqa: E731
-    #: M2: THE FIRST COLUMN THAT FILLS THE SCREEN, ELSE THE FULLEST — Most traded here
-    assert shown() == "2"
-    #: A CHOICE MADE (the chips): kept on reload
-    p.evaluate("localStorage.setItem('oiTab.movers','0')")                        # Movers, formerly Overview
+    shown = lambda: p.get_attribute('.mls [aria-pressed="true"]', "data-l")      # noqa: E731
+    assert shown() == "-1"
+    p.click('.mls [data-l="0"]')
     p.reload()
     assert shown() == "0"
 
@@ -386,7 +376,7 @@ def test_a_hip3_trade_is_collected_kept_rebuilt_and_opened_like_any_other(tmp_pa
     (s.root / trades.NETS_FILE).write_text(json.dumps({"x": {"coin": "xyz:GOLD", "exit_ms": str(t - 3_600_000),
                                                              "number": "4", "risk_usd": "10"}}))
     [trip] = hf.netted(fills, funding)
-    row = portfolio_page.journal_rows([trip], [("xyz:GOLD", t - 3_600_000, 4, None, D("10"))])
+    row = portfolio_page.journal_row(trip, [("xyz:GOLD", t - 3_600_000, 4, None, D("10"))])
     href = re.search(r'href="([^"]+)"', row).group(1)
     assert href == f"/asset/xyz-gold/?closed={t - 3_600_000}" and "+$13.93" in row
     page = s.desk.asset_page("xyz-gold", None, None, None, str(t - 3_600_000))

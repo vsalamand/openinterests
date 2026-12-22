@@ -19,12 +19,11 @@ def test_risk_and_settings_are_on_the_page_s_width_under_the_tabs():
     assert '<div class="pfo pfs">' in settings and "oacct" not in risk + settings
 
 
-def test_set_my_risk_is_in_the_column_and_its_continue_under_the_field_on_a_desktop():
+def test_set_my_risk_is_a_passage_with_its_back_arrow_never_portfolio_s_tabs():
+    """Framing 107: one question a screen, a back arrow in place of the tabs."""
     page = profile_page.set_page(alloc=None, dd=None, risk=None, account=None)
-    assert portfolio_page.nav("Risk") + '<div class="oacct">' in page and "‹ Back" not in page
-    css = ui.assets()["oi.css"]
-    assert ".oacct{max-width:640px;margin:0 auto}" in css
-    assert ".oacct .mrisk section{min-height:0}.oacct .mrisk section .btn.go{margin-top:28px}" in css
+    assert '<a class="rkback" href="portfolio/risk/" aria-label="Back">' in page
+    assert 'class="btabs pnav"' not in page and "‹ Back" not in page
 
 
 def test_notifications_is_in_settings_frame_never_a_round_button_of_its_own():

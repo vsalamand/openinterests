@@ -428,7 +428,7 @@ WIDTHS = "[...document.querySelectorAll('#oichart .oiheld,#oichart .oinamed')].f
 FONT_SOURCES = 'local("Courier New"), local("Courier"), local("Liberation Mono"), local("DejaVu Sans Mono")'
 #: A FONT LOADED UNDER THE PAGE'S FAMILY (another face, wider, so that the change shows): null once loaded, else why not
 #: — added to the page's fonts before it loads, as a web font arrives, so that the page hears `loadingdone`
-FONT_LOADED = """async (src) => {const f=new FontFace('IBM Plex Sans',src);document.fonts.add(f);
+FONT_LOADED = """async (src) => {const f=new FontFace('Inter',src);document.fonts.add(f);
   try{await f.load();}catch(e){document.fonts.delete(f);return String(e&&e.name)+': '+String(e&&e.message);}
   await document.fonts.ready;return f.status==='loaded'?null:'status '+f.status;}"""
 

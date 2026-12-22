@@ -1,12 +1,12 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "80cd017b2ca5d04551d9c8769ce461f105c6070c7fa7d9b49c0636d3560a6d00",
-  "rec-trade-page-conditions-roles": "79d310aa19e0abbc70221f88db7eb22b1e0f49e2b3073c245352c9c2cccdb9b3",
-  "rec-trade-page-conditions": "e2e90a2b7aa331a1fad536981056f3a43d101d8f9202c90ba04e147c312466c9",
-  "rec-trade-page-thesis-exit": "12099e2fd94ec6945f4e38cef417c1bdabf2ac54529e5a979446e5c630a404e8",
-  "rec-trade-page-time-exit": "24273c12b76118aa2bc784f148bcb77c19e120fa077ec16930a7a3f4c40d7350",
-  "rec-trade-page": "18d5ef9e932bcfbc6e25bc6d4417f86f0c19e7551fcffa439c41fa23d53fbbe7"
+  "rec-markets": "a084a44f001d3ab70aa21158f0e836c9f8d9ec4a265a9291ca849441fa8c6c13",
+  "rec-trade-page-conditions-roles": "6448b382f0b4a7d0d0ed36661a065c5cb9e43437748b1d6dd30c3242c4166e32",
+  "rec-trade-page-conditions": "c714b7f1a4498db6789f864e704fa3b0d7b81ef9fb25948fe178a4a086f5e187",
+  "rec-trade-page-thesis-exit": "61df1e81653acb9f9dba6d9eb948867af958d12fefd0801f78e4171b1b85c73a",
+  "rec-trade-page-time-exit": "5d94aedd9d25649c5fe861742eaab7ad2ed45c25ec5f378d60250f19c9bf414a",
+  "rec-trade-page": "b61bfef34c52d9a29d765dfd083f3034e7b89f6502ab0cafc057844f66427ec2"
  },
  "validated": {
   "by": "Vincent",
@@ -806,5 +806,21 @@
   "from": "story 7.4 (framing 95-spotting-notifications, reviews e39426f9, screens menu-account-1280-menu and menu-account-400-menu): Notifications row in the account menu; named again after merging #1816",
   "head": "34776cb6a51b77e30f2ba02dc25ce3f4c2666f95",
   "status": "validated by Vincent, 2026-12-21"
+ },
+ "redesign-107-pages": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« ok pour les trois points. » (bar, Home, Markets, the whole app's colours) and « oiu j'accepte tout » (Portfolio, Risk, Set my risk, Trade journal)",
+  "pages": [
+   "rec-markets",
+   "rec-trade-page",
+   "rec-trade-page-conditions",
+   "rec-trade-page-conditions-roles",
+   "rec-trade-page-thesis-exit",
+   "rec-trade-page-time-exit"
+  ],
+  "from": "framing 107-app-pages, mock-ups 60e7c847 and a25f46e2 of openinterests-reviews: top bar, Markets, Home, Risk, Set my risk, Trade journal; the other pages move by the bar and the colours only",
+  "head": "4ffe055d6",
+  "status": "validated by Vincent, 2026-12-22"
  }
 }

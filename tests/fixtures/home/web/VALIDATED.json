@@ -1,12 +1,12 @@
 {
  "rule": "Every state of the Home Vincent validated (lot H1, 2026-12-01), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "home-none": "54a9d1e8fda2cce08c62e5c9aed71eee6d031628ccbdfb7558620cda91a17af1",
-  "home-one": "60eb6890bd2b2ef66a225762800c82d57123e43feef025fda813700538b4a1f2",
-  "home-out": "9ec9f74b282ce3246195d0f6ffd4f1b1cf6621994eee264f6d0b0a8fe42f8c05",
-  "home-several": "75623f5c2fab0d5c1cfc16ea3ca559c836918fadaf262e8e600d667abe9e19f3",
-  "home-stale": "9ec9f74b282ce3246195d0f6ffd4f1b1cf6621994eee264f6d0b0a8fe42f8c05",
-  "home-watching": "549009f1b2ae5f78123308f8f3cf094ea164673542219da1b6a63321fad523a1"
+  "home-none": "137930a132dbccda9a58116cb6c2761751900bb9c7dfcaaf121b058a03eb37d6",
+  "home-one": "be82dfe3aad9a6f4958c99224f54f96b963338069c43d91db220bedea7b05bb3",
+  "home-out": "d443780d411eb5c6c5cde78d3ac61c05cefed101efd4f040c501e7f77d524e98",
+  "home-several": "9814f61747159ecc8fce40a5fe585d541d31ab98c175906576103c542eff1c1a",
+  "home-stale": "d443780d411eb5c6c5cde78d3ac61c05cefed101efd4f040c501e7f77d524e98",
+  "home-watching": "07264c26e381f95ae101f0bf6e1636d9d886b4e67ed2c9ba4388a4e2ce690352"
  },
  "validated": {
   "by": "Vincent",
@@ -211,6 +211,22 @@
   ],
   "from": "PR #1816: home-one, home-several, home-watching, screener, screener-0601, rec-markets",
   "head": "21d85cfa37c6f56da23d2e979a98049438ae235b",
+  "status": "validated by Vincent, 2026-12-22"
+ },
+ "redesign-107-pages": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« ok pour les trois points. » (bar, Home, Markets, the whole app's colours) and « oiu j'accepte tout » (Portfolio, Risk, Set my risk, Trade journal)",
+  "pages": [
+   "home-none",
+   "home-one",
+   "home-out",
+   "home-several",
+   "home-stale",
+   "home-watching"
+  ],
+  "from": "framing 107-app-pages, mock-ups 60e7c847 and a25f46e2 of openinterests-reviews: top bar, Markets, Home, Risk, Set my risk, Trade journal; the other pages move by the bar and the colours only",
+  "head": "4ffe055d6",
   "status": "validated by Vincent, 2026-12-22"
  }
 }

@@ -125,12 +125,12 @@ def test_risk_never_says_a_limit_of_the_account(tmp_path, monkeypatch):
     monkeypatch.setattr(profile, "_volatility", lambda r, c, now_ms: D("0.061"))
     _given(monkeypatch, VALUE=D("960.15"))
     page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
-    words = _text(page)
+    words = _text(page)                                                # no « Today » here: no account, no day limit
     for gone in ("limit", "Loss at the limit", "Capital left", "to reach it", "Max-loss trades"):
         assert gone not in words, gone
-    assert 'data-tip="Sizes each trade. Not a limit on your account."' in page
+    assert 'Sizes each trade. Not a limit on your account."' in page
     day = profile.daily_target(D("964.96"), D("50")).quantize(D("0.01"))
-    assert f"50% · ${day} daily move" in words and day == D("10.10")
+    assert f"50% Daily move ${day}" in words and day == D("10.10")
 
 
 def test_risk_s_example_is_the_size_the_order_path_gives(tmp_path, monkeypatch):
@@ -149,9 +149,9 @@ def test_risk_s_example_is_the_size_the_order_path_gives(tmp_path, monkeypatch):
     assert ex["by_day"].quantize(D(1)) == D(166)                                                     # 10.10 ÷ 6.1 %
     _given(monkeypatch, VALUE=D("960.15"))
     words = _text(profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"])
-    assert ("From the max loss per trade ≈ $158 From the daily move ≈ $166 Position · the smaller of the two ≈ $158"
-            in words)
-    assert "BTC · position, the smaller ≈ $158" in words                               # a phone's line
+    #: EXACT DOLLARS (framing 107), one block for a computer and a phone
+    assert (f"From the max loss per trade {profile_page.cents(ex['by_loss'])} From the daily move "
+            f"{profile_page.cents(ex['by_day'])} Position the smaller of the two {profile_page.cents(ex['value'])}") in words
     #: no volatility read: no example invented
     monkeypatch.setattr(profile, "_volatility", lambda r, c, now_ms: None)
     assert profile_page.size_example(tmp_path, now_ms=NOW) is None
@@ -161,9 +161,8 @@ def test_the_capital_beside_the_account_amber_only_above_it(tmp_path, monkeypatc
     _risk_root(tmp_path)
     _given(monkeypatch, VALUE=D("960.15"))
     page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
-    assert ('<span class="pk amb">Above the account value</span><span class="pv amb">+$4.81</span>' in page)
-    assert "Account value</span><span class=\"pv\">$960.15" in page
-    assert "Available to trade</span><span class=\"pv\">$54.39" in page
+    assert '<span class="opt amb">Above the account value <b>+$4.81</b></span>' in page
+    assert "Account value $960.15 Available to trade $54.39 Above the account value +$4.81" in _text(page)
     _given(monkeypatch, VALUE=D("2000"))
     assert "Above the account value" not in profile_page.render(
         tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
@@ -179,17 +178,15 @@ def test_a_desktop_s_trade_journal_is_a_table_like_trade_history():
     u = dict(t, coin="SOL", entry=D("108.09"), exit=D("106.66"), size=D("1.04"), net=D("-1.59"), closed_ms=NOW - 1000)
     numbers = [("SOL", NOW - 1000, 9, "Expansion after compression", D("1.6"))]
     html = pf.journal_body([t, u], numbers)
-    table = re.search(r'<div class="jt jj">(.*)', html).group(1)
     #: « Net » with its ⓘ, after fees and funding (history report S4)
-    assert re.findall(r"<span[^>]*>([^<]+)", re.search(r'<div class="jh">(.*?)</div>', table).group(1)) == [
-        "Closed", "Asset", "Strategy", "Size", "Entry → Exit", "Fees", "Net", "R"]
-    rows = re.findall(r'<a class="jr"( data-origin)? href="([^"]+)">(.*?)</a>', table)
-    assert [r[0] for r in rows] == ["", " data-origin"]
-    assert '<span class="by sec"></span>' in rows[0][2] and "Manual" not in html            # no word for no strategy
-    assert '<span class="by sec">Expansion after compression</span>' in rows[1][2]
-    assert rows[1][2].endswith('<span class="sec">−0.99R</span>') and rows[0][2].endswith('<span class="sec">—</span>')
-    assert 'data-jf="">All</button>' in html and 'data-jf="s">Strategies</button>' in html and "jnone" not in html
-    assert html.index('class="row hold jrow"') < html.index('class="jt jj"')                # a phone's list kept
+    head = re.search(r'<div class="jnh" role="row">(.*?)</div>', html, re.S).group(1)
+    assert re.findall(r">([A-Z][A-Za-z]*)<", head) == [
+        "Closed", "Market", "Strategy", "Duration", "Size", "Entry", "Exit", "Fees", "Net", "R"]
+    rows = re.findall(r'<div class="jnr" role="row"[^>]*>(.*?)</div>', html)
+    assert len(rows) == 2 and '<span role="cell" class="st"></span>' in rows[0] and "Manual" not in html   # no word for none
+    assert '<span role="cell" class="st">Expansion after compression</span>' in rows[1]
+    assert rows[1].endswith('<span role="cell" class="rr neg">−0.99R</span>')
+    assert rows[0].endswith('<span role="cell" class="rr na">N/A</span>')                   # its stop never read: not « No stop »
 
 
 # -- Search's markets -------------------------------------------------------------------------------------------------
@@ -202,9 +199,10 @@ def test_search_s_table_by_volume_as_markets_reads_them():
     rows = ui.search_rows(cap, now_ms=NOW)["rows"]
     assert [r["c"] for r in rows] == ["XRP", "xyz:XYZ100", "XMR"]
     xmr = rows[2]
-    assert (xmr["n"], xmr["p"], xmr["d"], xmr["t"], xmr["v"], xmr["o"], xmr["h"]) == (
-        "XMR", "$535.87", "−3.2%", "neg", "$44.9M", "$96.5M", "/asset/xmr/")
-    assert rows[1]["x"] == "xyz" and rows[1]["d"] == "—"                     # no previous day price: not read
+    assert (xmr["n"], xmr["p"], xmr["d"], xmr["t"], xmr["h"]) == (
+        "XMR", "$535.87", "−3.2%", "neg", "/asset/xmr/")
+    assert "v" not in xmr and "o" not in xmr                                 # framing 107: no volume, no OI in a row
+    assert rows[1]["x"] == "xyz" and rows[1]["d"] is None                     # no previous day price: not read
     files = ui.pages([], capture=cap, now_ms=NOW)
     assert json.loads(files[ui.SEARCH_FILE])["rows"] == json.loads(json.dumps(ui.search_rows(cap, now_ms=NOW)))["rows"]
 
@@ -225,21 +223,21 @@ def _site(cap=None):
 @pytest.mark.journey
 def test_search_never_shows_figures_no_longer_current_as_current():
     """GPT'S REVIEW OF bb356467: first read fine, reopened after 61 s, the read refused — the old prices stayed as
-    current. The markets stay and open; their figures say « — »."""
+    current. The markets stay and open; their figures say `N/A` (framing 107)."""
     from playwright.sync_api import sync_playwright
     from tests.test_portfolio_head import _page
     with sync_playwright() as pw:
         b, p = _page(pw, 1280, _site())
         p.keyboard.press("Control+k"); p.wait_for_selector(".kpal .krow")
         first = p.locator(".krow .kp").first.inner_text()
-        assert first != "\u2014"
+        assert first not in ("N/A", "")
         p.keyboard.press("Escape")
         p.evaluate("window.oiSearchAt = Date.now() - 61000")
         p.route("**/search.json", lambda r: r.abort())
         p.keyboard.press("Control+k"); p.wait_for_selector(".kpal .krow")
-        p.wait_for_function("document.querySelector('.krow .kp').textContent === '\u2014'", timeout=5000)
-        assert p.locator(".krow .kn b").first.inner_text().startswith("BTC")          # the market still there
-        assert {c.inner_text() for c in p.locator(".krow .kp, .krow .kd, .krow .kv, .krow .ko").all()} == {"\u2014"}
+        p.wait_for_function("document.querySelector('.krow .kp').textContent === 'N/A'", timeout=5000)
+        assert p.locator(".krow .kn").first.inner_text().startswith("BTC")          # the market still there
+        assert {c.inner_text() for c in p.locator(".krow .kp, .krow .kd").all()} == {"N/A"}
         with p.expect_request(re.compile(r"/asset/btc/")):
             p.keyboard.press("Enter")
         b.close()
@@ -323,20 +321,20 @@ def test_the_account_menu_leads_to_set_my_risk_while_its_dot_says_it_the_network
         with ui.account(ADDR, steps):
             page = ui.shell("Markets", "Markets", "", network="Testnet")
         menu = re.search(r'<template id="oiacct" data-title="Account">(.*?)</template>', page).group(1)
-        assert ('<a class="srow arisk" href="portfolio/risk/set/"><span>Set my risk</span><b>›</b></a>' in menu) is shown
+        assert ('<a class="srow arisk" href="portfolio/risk/set/"><span>Set my risk</span>' + ui.DOT + "</a>" in menu) is shown
         assert '<b class="anet">Testnet</b>' in menu and "<i>" not in menu
 
 
 def test_risk_on_a_phone_keeps_the_validated_mockup_the_desktop_says_free_margin_and_amber(tmp_path, monkeypatch):
     """Vincent, 2026-11-13, on the phone's Risk with the free margin and the amber line added: « on s'en fout de ça,
-    supprime ». The phone keeps the validated mockup; the desktop's card says them."""
+    supprime ». Both are marked a computer's alone (`opt`; seen in a browser by `test_portfolio_risk_pages`)."""
     _risk_root(tmp_path)
     _given(monkeypatch, VALUE=D("960.15"))
     page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
-    phone = page.split('<div class="rkp">', 1)[1]
-    assert "Available to trade" not in phone and "Above the account value" not in phone
-    desk = page.split('<div class="rkd">', 1)[1].split('<div class="rkp">', 1)[0]
-    assert "$54.39" in desk and "+$4.81" in desk
+    #: a phone's rule first, a computer's after its breakpoint
+    phone, desk = profile_page.PAGE_CSS.split("@media(min-width:900px)", 1)
+    assert ".rkrow .opt{display:none}" in phone and ".rkrow .opt{display:inline}" in desk
+    assert re.findall(r'<span class="opt[^"]*">([^<]+)', page) == ["Available to trade ", "Above the account value "]
 
 
 def test_other_spot_tokens_are_said_not_read_never_left_out_and_the_reads_instant():

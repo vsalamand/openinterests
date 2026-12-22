@@ -434,7 +434,7 @@ class _GoogleOrder(Hyperliquid):
 def test_an_order_alone_on_xyz_is_in_the_top_bar_and_its_line_leads_to_its_asset(stack, browser, width):
     """Framing 88, C21 (Vincent, 2026-12-08: « si j'ai un ordre en attente sur Google et qu'il est toujours pas passé,
     j'aimerais pouvoir avoir un endroit rapide pour voir que j'en ai un et aller sur la page »): no position, one limit
-    resting on xyz — the button says « 1 order » (« 1 » on a phone), its list « Open orders », the order's line « Limit
+    resting on xyz — the button says « 1 order », its list « Open orders », the order's line « Buy », « Limit
     $172.50 », a link to its asset's page, which it opens. ITS MARK SMALL (« juste ajouter le mark price en petit »), from
     the xyz dex's own prices, on a page that is not the asset's (Home): the page asks that dex's stream once the line is
     drawn (`ui.LIVE_JS`, `subDex`), its price put in place."""
@@ -459,13 +459,13 @@ def test_an_order_alone_on_xyz_is_in_the_top_bar_and_its_line_leads_to_its_asset
     p.context.route_web_socket(re.compile(r"^wss://api\.hyperliquid-testnet\.xyz/ws$"), prices)
     p.goto(stack.origin + "/")
     p.wait_for_selector(".top .posb", timeout=15000)
-    assert " ".join(p.inner_text(".top .posb").split()) == ("1 order" if width >= 900 else "1")
+    assert " ".join(p.inner_text(".top .posb").split()) == "1 order"   # on a phone too: a count alone reads as positions
     p.click(".top .posb")
     line = '.cpop[data-of="oipos"] a.apl[data-coin="xyz:GOOGL"]'
     p.wait_for_selector(line)
     assert p.inner_text('.cpop[data-of="oipos"] .aplh') == "Open orders"
-    assert (p.inner_text(line + " .aplf i"), p.inner_text(line + " .aplf b")) == ("Limit", "$172.50")
-    assert " ".join(p.inner_text(line + " .apln b").split()) == "GOOGL xyz" and p.inner_text(line + " .pill") == "LONG"
+    assert [p.inner_text(line + x) for x in (" .apln .pos", " .aplf i", " .aplf b")] == ["Buy", "Limit", "$172.50"]
+    assert " ".join(p.inner_text(line + " .apln b").split()) == "GOOGL xyz"
     p.wait_for_function(f"(() => {{ const e = document.querySelector({json.dumps(line + ' .apln em')});"
                         " return e && e.textContent === '$176.27'; })()", timeout=10000)
     assert "xyz" in subs

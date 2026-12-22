@@ -119,8 +119,8 @@ def test_a_common_page_waits_for_its_part_blurred_with_the_chip_s_place_and_the_
         assert '>Portfolio</a>' in page, name                  # removed by the page only on a 401 or a 403
     markets = got["markets/index.html"]
     #: BLURRED AND INERT FROM THE FIRST BYTES — to the keyboard too (Codex on d407a711)
-    assert re.search(r'class="gf oi-part" aria-busy="true" inert="" id="oifilters"', markets)
-    assert 'class="board oi-part" aria-busy="true" inert=""' in markets
+    for part in ("mtop", "mlb", "mcb", "mtw"):
+        assert re.search(rf'class="{part} oi-part" aria-busy="true" inert=""', markets), part
     assert '"states":{}' in markets and '"view":"levels"' in markets     # the product's setting
     assert 'id="sideas" class="oi-part" aria-busy="true" inert' in got["watchlist/index.html"]
     assert 'class="slib oi-part" inert=""' in got["watchlist/library/index.html"]

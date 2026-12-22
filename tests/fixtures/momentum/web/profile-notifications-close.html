@@ -1,58 +1,58 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><script>try{if(localStorage.getItem("oi.visitor")==="1")document.documentElement.classList.add("oi-visitor");}catch(e){}</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/"><title>Open Interests</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%230A0A0B%22/%3E%3Cg transform=%22translate%284 4%29%22 fill=%22none%22 stroke=%22%234ADE80%22 stroke-width=%222.8%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M18.55 7.41A8 8 0 1 0 18.55 16.59%22/%3E%3Cpath d=%22M12 12H22%22/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"><link rel="stylesheet" href="oi.css"></head><body><div class="wrap"><div class="top"><nav class="desk"><a class="" href="home/">Home</a><a class="" href="markets/">Markets</a><a class="" href="portfolio/">Portfolio</a></nav><span class="grow"></span><span class="oiacc" data-oi-acc hidden></span><a class="sfind" href="search.html" data-palette aria-label="Search" aria-keyshortcuts="Meta+K Control+K"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg><span>Search</span><kbd>⌘K</kbd></a></div><div class="tape" id="oitape" role="group" aria-label="Market"><div class="tl"><div class="trk"></div></div></div><template id="oipos" data-label="Positions and orders"></template><div class="page"><style>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script>try{if(localStorage.getItem("oi.visitor")==="1")document.documentElement.classList.add("oi-visitor");}catch(e){}</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/"><title>Open Interests</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%230A0A0B%22/%3E%3Cg transform=%22translate%284 4%29%22 fill=%22none%22 stroke=%22%234ADE80%22 stroke-width=%222.8%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M18.55 7.41A8 8 0 1 0 18.55 16.59%22/%3E%3Cpath d=%22M12 12H22%22/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"><link rel="stylesheet" href="oi.css"></head><body><div class="wrap"><div class="top"><span class="oilogo"><svg viewBox="0 0 32 32" aria-hidden="true"><g transform="translate(4 4)" fill="none" stroke="var(--oi-logo)" stroke-width="2.8" stroke-linecap="round"><path d="M18.55 7.41A8 8 0 1 0 18.55 16.59"/><path d="M12 12H22"/></g></svg></span><nav class="desk"><a class="" href="home/">Home</a><a class="" href="markets/">Markets</a><a class="" href="portfolio/">Portfolio</a></nav><span class="grow"></span><span class="oiacc" data-oi-acc hidden></span><a class="sfind" href="search.html" data-palette aria-label="Search" aria-keyshortcuts="Meta+K Control+K"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg><span>Search</span><kbd>⌘K</kbd></a></div><div class="tape" id="oitape" role="group" aria-label="Market"><div class="tl"><div class="trk"></div></div></div><template id="oipos" data-label="Positions and orders"></template><div class="page"><style>
 .pf{padding:0 16px 32px}.pf .ptitle{padding:14px 0 0}
 .pf>.back{display:inline-block;margin:8px 0 0}.pf>.back+.ptitle{padding-top:0}
 .pcard{margin-top:12px;padding:4px 16px;border-radius:14px;background:var(--oi-panel);border:1px solid var(--oi-line)}
 .pcard.hero{padding:16px}.pcard.hero i{display:block;font-style:normal;font-size:var(--oi-fs-xs);letter-spacing:.06em;
  text-transform:uppercase;color:var(--oi-sub)}
-.pbig{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:var(--oi-fs-xxl);font-weight:600;font-variant-numeric:tabular-nums}
+.pbig{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:var(--oi-fs-xl);font-weight:600;font-variant-numeric:tabular-nums}
 .psub{margin-top:4px;font-size:var(--oi-fs-md);color:var(--oi-sub);font-variant-numeric:tabular-nums}
 .pgh{display:flex;justify-content:space-between;gap:12px;margin:22px 0 0;font-size:var(--oi-fs-xs);letter-spacing:.08em;
- text-transform:uppercase;color:#7A7A76}.pgh span+span{letter-spacing:0;text-transform:none;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+ text-transform:uppercase;color:var(--oi-sub)}.pgh span+span{letter-spacing:0;text-transform:none;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
 .prow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;
  border-bottom:1px solid rgba(255,255,255,.06)}.prow:last-child{border-bottom:0}
 .prow .pk{font-size:var(--oi-fs-md)}.prow .pv{text-align:right;font-size:var(--oi-fs-md);font-weight:600;font-variant-numeric:tabular-nums}
 .prow small{display:block;margin-top:3px;font-size:var(--oi-fs-sm);font-weight:400;color:var(--oi-sub)}
 .prow.tot .pk,.prow.tot .pv{font-weight:600}
 .tg{display:inline-block;margin-top:5px;font-size:var(--oi-fs-xs);font-weight:600;letter-spacing:.06em;padding:2px 7px;border-radius:5px;
- vertical-align:middle;background:#2A2110;color:#FBBF24}.tg[hidden]{display:none}
+ vertical-align:middle;background:#2A2110;color:var(--oi-amber)}.tg[hidden]{display:none}
 .pbtn{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;margin:4px 0 12px;border-radius:12px;
  border:1px solid var(--oi-line2);background:var(--oi-raise);color:var(--oi-text);font:500 var(--oi-fs-md) inherit;font-family:inherit;cursor:pointer}
 .pcard.hero .pbtn{margin:14px 0 0}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:55}
-.sheet{position:fixed;z-index:60;background:#131316;border:1px solid var(--oi-line2);display:flex;flex-direction:column;right:0;
+.sheet{position:fixed;z-index:60;background:var(--oi-panel);border:1px solid var(--oi-line2);display:flex;flex-direction:column;right:0;
  top:0;bottom:0;width:420px;max-width:100%}
 .sheeth{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--oi-line)}
 .sheeth h3{margin:0;flex:1;font-size:var(--oi-fs-lg)}.sheeth button{width:40px;height:40px;border-radius:12px;border:1px solid var(--oi-line2);
  background:var(--oi-raise);color:var(--oi-text);font-size:var(--oi-fs-xl);cursor:pointer}
 .sheetb{flex:1;overflow:auto;padding:16px}.sheetb label{display:block;font-size:var(--oi-fs-sm);color:var(--oi-sub);margin-bottom:6px}
-.sheetb input{width:100%;min-height:46px;border-radius:10px;border:1px solid var(--oi-line2);background:#0E0E10;color:var(--oi-text);
+.sheetb input{width:100%;min-height:46px;border-radius:10px;border:1px solid var(--oi-line2);background:var(--oi-bg);color:var(--oi-text);
  padding:0 12px;font:var(--oi-fs-lg) inherit;font-family:inherit}
 .sheetb .neg{min-height:20px;margin-top:8px;font-size:var(--oi-fs-sm)}
 /* NOTIFICATIONS' SEGMENTED CHOICE, ITS OWN NAME (overall review 52): it took Markets' « .pseg » and both restyled
    each other; the declarations it received from Markets' sheet are written here, so its look is unchanged */
-.nseg{display:flex;gap:4px;margin-bottom:14px;padding:4px;border-radius:12px;background:#0E0E10;border:1px solid var(--oi-line)}
+.nseg{display:flex;gap:4px;margin-bottom:14px;padding:4px;border-radius:12px;background:var(--oi-bg);border:1px solid var(--oi-line)}
 .nseg button{min-height:38px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);background:none;color:var(--oi-text);
- font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}.nseg button{border:0}
+ font:500 var(--oi-fs-md) var(--oi-font);cursor:pointer}.nseg button{border:0}
 .nseg button{flex:1;min-height:38px;border:0;border-radius:9px;background:transparent;color:var(--oi-sub);font:500 var(--oi-fs-md) inherit;
  font-family:inherit;cursor:pointer}.nseg button[aria-pressed=true]{background:var(--oi-chip);color:var(--oi-text)}
 .sheetf{padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--oi-line)}
-.sheetf button{width:100%;min-height:46px;border-radius:12px;border:0;background:var(--oi-text);color:#0B0B0D;font:600 var(--oi-fs-md) inherit;
+.sheetf button{width:100%;min-height:46px;border-radius:12px;border:0;background:var(--oi-text);color:var(--oi-bg);font:600 var(--oi-fs-md) inherit;
  font-family:inherit;cursor:pointer}
 @media(max-width:800px){.sheet{top:auto;left:0;width:100%;max-height:88vh;border-radius:18px 18px 0 0}}
 @media(min-width:900px){.pf{max-width:640px;margin:0 auto;padding:0 0 40px}}
 </style><style>
 .ntime{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
-.ntime .nt{flex:1;text-align:left;border:0;background:none;color:#F2F2F0;padding:6px 0;font-size:var(--oi-fs-lg);font-weight:600;
+.ntime .nt{flex:1;text-align:left;border:0;background:none;color:var(--oi-text);padding:6px 0;font-size:var(--oi-fs-lg);font-weight:600;
  font-family:inherit;font-variant-numeric:tabular-nums;cursor:pointer}
-.ntime .nx{width:36px;height:36px;border-radius:10px;border:1px solid #2A2A2F;background:#141416;color:#9A9A96;font-size:var(--oi-fs-lg);
+.ntime .nx{width:36px;height:36px;border-radius:10px;border:1px solid var(--oi-line2);background:var(--oi-raise);color:var(--oi-sub);font-size:var(--oi-fs-lg);
  cursor:pointer}
 .ndays{display:flex;gap:6px;margin:6px 0 2px}.ndays button{flex:1;min-height:36px;border-radius:10px;padding:0;cursor:pointer;
- border:1px dashed #3A3A40;background:transparent;color:#9A9A96;font:500 var(--oi-fs-sm) inherit;font-family:inherit}
-.ndays button[aria-pressed=true]{border:1px solid #4A4A52;background:#26262B;color:#F2F2F0}
-.nsum{padding:12px 0 14px;font-size:var(--oi-fs-md);color:#9A9A96;font-variant-numeric:tabular-nums}.nadd{margin:12px 0 4px}
-.nsave{margin-top:22px}.nsave button{width:100%;min-height:48px;border-radius:12px;border:0;background:#F2F2F0;color:#0B0B0D;
- font-size:var(--oi-fs-md);font-weight:600;font-family:inherit;cursor:pointer}.nsave button[disabled]{background:#1A1A1D;color:#7A7A76}
-.nsave .neg{min-height:20px;margin-top:8px;font-size:var(--oi-fs-sm);color:#F87171}
+ border:1px dashed var(--oi-field);background:transparent;color:var(--oi-sub);font:500 var(--oi-fs-sm) inherit;font-family:inherit}
+.ndays button[aria-pressed=true]{border:1px solid var(--oi-check);background:var(--oi-line2);color:var(--oi-text)}
+.nsum{padding:12px 0 14px;font-size:var(--oi-fs-md);color:var(--oi-sub);font-variant-numeric:tabular-nums}.nadd{margin:12px 0 4px}
+.nsave{margin-top:22px}.nsave button{width:100%;min-height:48px;border-radius:12px;border:0;background:var(--oi-text);color:var(--oi-bg);
+ font-size:var(--oi-fs-md);font-weight:600;font-family:inherit;cursor:pointer}.nsave button[disabled]{background:var(--oi-chip);color:var(--oi-sub)}
+.nsave .neg{min-height:20px;margin-top:8px;font-size:var(--oi-fs-sm);color:var(--oi-down)}
 </style><div class="pf"><a class="back" href="portfolio/settings/">‹ Settings</a><div class="ptitle">Notifications</div><div id="nfstate" hidden data-prefs="{&quot;mode&quot;: &quot;close&quot;, &quot;times&quot;: [], &quot;days&quot;: [&quot;Mon&quot;, &quot;Tue&quot;, &quot;Wed&quot;, &quot;Thu&quot;, &quot;Fri&quot;, &quot;Sat&quot;, &quot;Sun&quot;]}"></div><div class="pgh"><span>Opportunity recaps</span></div><section class="pcard" id="nfrec"><div class="nsum">After each close · every day · Paris</div></section><div class="pgh"><span>Orders and alerts</span></div><section class="pcard"><div class="prow"><span class="pk">Orders, fills, protections, alerts</span><span class="pv">Immediate</span></div></section><div class="nsave"><button id="nfsave" disabled>Saved</button><div class="neg" id="nfsaysave"></div></div></div><div id="nflayer"></div><script>(function(){
 var B=document.getElementById("nfstate"),L=document.getElementById("nflayer"),S=JSON.parse(B.dataset.prefs),
   D=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],saved=JSON.stringify(S),
@@ -98,4 +98,4 @@ el("nfsave").onclick=function(){var say=el("nfsaysave"),sent=JSON.stringify(S);s
     .then(function(r){return r.json();}).then(function(j){if(!j.ok){say.textContent=j.say||"Not saved";return;}
       saved=sent;paint();}).catch(function(){say.textContent="Not saved";});};
 document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});paint();
-})();</script></div></div><nav class="tabs"><a class="" href="home/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6 8 6v8H4z"></path></svg>Home</a><a class="" href="markets/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"></path></svg>Markets</a><a class="" href="portfolio/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="12.5" rx="2.5"></rect><path d="M9 7V5.5h6V7M3.5 12.5h17"></path></svg>Portfolio</a></nav><script src="oi.js"></script></body></html>
+})();</script></div></div><nav class="tabs"><a class="" href="home/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6.5 8 6.5V20h-5.5v-5.5h-5V20H4z"></path></svg>Home</a><a class="" href="markets/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16"></path><path d="M6 16v-4M10 16V8M14 16v-6M18 16V5"></path></svg>Markets</a><a class="" href="portfolio/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5H12z"></path><path d="M15 3.9a8.5 8.5 0 0 1 5.1 5.1H15z"></path></svg>Portfolio</a></nav><script src="oi.js"></script></body></html>

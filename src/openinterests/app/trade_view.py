@@ -58,10 +58,10 @@ H = 3_600_000
 CSS = """
 .v6 .dh{margin:12px 16px 0}.v6 .dh .hrow{padding:0;margin:0}
 .v6 .dh .st{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:8px;font-size:var(--oi-fs-md);font-variant-numeric:tabular-nums}
-.v6 .dh .st span{white-space:nowrap;color:var(--oi-sub)}.v6 .dh .st i{font-style:normal;color:#55555A}.v6 .dh .st span.sg{white-space:normal;color:inherit}.v6 .dh .st span.sg>i{margin-left:8px}
+.v6 .dh .st span{white-space:nowrap;color:var(--oi-sub)}.v6 .dh .st i{font-style:normal;color:var(--oi-check)}.v6 .dh .st span.sg{white-space:normal;color:inherit}.v6 .dh .st span.sg>i{margin-left:8px}
 .v6 .dh .st b{font-weight:600;color:var(--oi-text)}.v6 .dh .st b.no{color:var(--oi-sub)}.v6 .dh .st b.ok{color:var(--oi-up)}
-.v6 .tb{margin:10px 16px 0;padding:14px 16px;border-radius:16px;background:#121214;border:1px solid #26262B}
-.v6 .tb .hr{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #1C1C20;font-size:var(--oi-fs-md)}
+.v6 .tb{margin:10px 16px 0;padding:14px 16px;border-radius:16px;background:var(--oi-panel);border:1px solid var(--oi-line2)}
+.v6 .tb .hr{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-md)}
 .v6 .tb .hr>span{color:var(--oi-sub);white-space:nowrap}
 .v6 .tb .hr b{font-weight:500;color:var(--oi-text);font-variant-numeric:tabular-nums;text-align:right}
 .v6 .tb .hr b em{font-style:normal;color:var(--oi-sub);font-weight:400}
@@ -78,7 +78,7 @@ CSS = """
 .v6 .ev.two{display:grid;grid-template-columns:auto 1fr;gap:0 14px;padding:4px 14px}
 .v6 .ev.two .what{font-size:var(--oi-fs-md);padding:8px 0;white-space:nowrap}.v6 .ev.two .vals{margin:0;padding:8px 0;font-size:var(--oi-fs-md)}
 .v6 .ev.two .vals i{display:block;margin-top:2px;font-size:var(--oi-fs-sm)}
-.v6 .ev.two>:nth-child(n+3){border-top:1px solid #1C1C20}
+.v6 .ev.two>:nth-child(n+3){border-top:1px solid var(--oi-line)}
 .v6 .sec{margin:16px 16px 0;font-size:var(--oi-fs-sm);font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--oi-sub)}
 .v6 .chartcard{margin:10px 16px 0}.v6 .chartbox{height:240px}
 .v6 .cvdbox{height:90px;margin-top:4px}
@@ -88,17 +88,17 @@ CSS = """
 .v6 .cond .ch{font-size:var(--oi-fs-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--oi-sub);padding-bottom:6px;font-weight:600}
 .v6 .cond .ch.r{text-align:right;color:var(--oi-dim);font-weight:500}
 .v6 .cond .rows>.ch:first-child{min-width:8em}
-.v6 .cond .lb{color:var(--oi-soft);padding:6px 0;border-top:1px solid #1C1C20;text-wrap:balance}
-.v6 .cond .v{padding:6px 0;border-top:1px solid #1C1C20;text-align:right;font-variant-numeric:tabular-nums;color:var(--oi-sub)}
+.v6 .cond .lb{color:var(--oi-soft);padding:6px 0;border-top:1px solid var(--oi-line);text-wrap:balance}
+.v6 .cond .v{padding:6px 0;border-top:1px solid var(--oi-line);text-align:right;font-variant-numeric:tabular-nums;color:var(--oi-sub)}
 .v6 .cond .v.now{color:var(--oi-text)}.v6 .cond .v.now.fail{color:var(--oi-down)}.v6 .cond .v.now.stale{color:var(--oi-amber)}
-.v6 .cond .v.now.unknown{color:#55555A}
+.v6 .cond .v.now.unknown{color:var(--oi-check)}
 .v6 .cond .v .pos{color:var(--oi-up)}.v6 .cond .v .neg{color:var(--oi-down)}
 .v6 .cond .v .sep{font-style:normal}
 .v6 .ctx{margin:10px 16px 0;padding:10px 14px 8px;border-radius:12px;background:var(--oi-panel);border:1px solid var(--oi-chip)}
 .v6 .ctx .row4{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.v6 .ctx .row4 div{min-width:0}
 .v6 .ctx .row4>div>span{display:block;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
 .v6 .ctx .row4 b{display:block;font-size:var(--oi-fs-md);font-weight:600;color:var(--oi-text);font-variant-numeric:tabular-nums}
-.v6 .ctx .row4 b.abs{color:#55555A;font-weight:400}.v6 .ctx .row4 b.oi-sk{display:block;width:6em;height:1.25em;margin-top:2px}
+.v6 .ctx .row4 b.abs{color:var(--oi-check);font-weight:400}.v6 .ctx .row4 b.oi-sk{display:block;width:6em;height:1.25em;margin-top:2px}
 .v6 .dh .st b.oi-sk{min-width:8em;height:1em}.v6 .tb .hr b.oi-sk{min-width:5em;height:1em}
 .v6 .ctx .row4 b em{font-style:normal;font-weight:400;font-size:var(--oi-fs-xs);color:var(--oi-sub);margin-left:6px}
 .v6 .ctx .row4 b.pos,.v6 .ctx .row4 b .pos{color:var(--oi-up)}.v6 .ctx .row4 b.neg,.v6 .ctx .row4 b .neg{color:var(--oi-down)}.v6 .ctx .row4 b.stale{color:var(--oi-amber)}
@@ -106,18 +106,18 @@ CSS = """
 /* THE ENTRY CHOSEN AT THE TRADE (Builder cadrage 42; Vincent, 2026-11-01): Market buy · Limit buy, the page's most visible
    decision, the choice in green; on a limit, the Entry row's value a select whose menu lists each limit, its RR, its price */
 .v6 .tb .side{display:flex;gap:6px;margin:0 0 10px}
-.v6 .tb .side button{flex:1;min-height:38px;border-radius:10px;background:transparent;border:1px solid #26262B;color:var(--oi-sub);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
-.v6 .tb .side button[aria-pressed=true]{background:rgba(74,222,128,.14);border-color:var(--oi-up);color:var(--oi-up);font-weight:600}
+.v6 .tb .side button{flex:1;min-height:38px;border-radius:10px;background:transparent;border:1px solid var(--oi-line2);color:var(--oi-sub);font:500 var(--oi-fs-md) var(--oi-font);cursor:pointer}
+.v6 .tb .side button[aria-pressed=true]{background:rgba(61,214,140,.14);border-color:var(--oi-up);color:var(--oi-up);font-weight:600}
 .v6 .tb .side[hidden]{display:none}
-.v6 .tb .ef .eb{white-space:nowrap;display:inline-flex;align-items:center;gap:10px;min-height:34px;padding:0 12px;border-radius:10px;cursor:pointer;background:#1A1A1E;border:1px solid #3A3A42;color:var(--oi-text);font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif}
+.v6 .tb .ef .eb{white-space:nowrap;display:inline-flex;align-items:center;gap:10px;min-height:34px;padding:0 12px;border-radius:10px;cursor:pointer;background:var(--oi-chip);border:1px solid var(--oi-field);color:var(--oi-text);font:600 var(--oi-fs-md) var(--oi-font)}
 .v6 .tb .ef .eb i{font-style:normal;color:var(--oi-soft);font-size:var(--oi-fs-md)}
-.v6 .tb .em{margin:0 0 8px;padding:6px;border-radius:12px;background:#17171A;border:1px solid #2A2A30;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+.v6 .tb .em{margin:0 0 8px;padding:6px;border-radius:12px;background:var(--oi-raise);border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.5)}
 .v6 .tb .em[hidden]{display:none}
 .v6 .tb .em .o{display:flex;align-items:baseline;gap:10px;padding:9px 10px;border-radius:8px;color:var(--oi-text);font-size:var(--oi-fs-md);cursor:pointer}
 .v6 .tb .em .o em{margin-left:auto;font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums}
 .v6 .tb .em .o b{min-width:76px;text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
-.v6 .tb .em .o.off{color:#5E5E5A;cursor:default}.v6 .tb .em .o.off b{margin-left:auto;color:#5E5E5A}
-.v6 .tb .em .o.on{background:rgba(74,222,128,.14);box-shadow:inset 0 0 0 1px var(--oi-up)}.v6 .tb .em .o.on span,.v6 .tb .em .o.on b{color:var(--oi-up)}
+.v6 .tb .em .o.off{color:var(--oi-dim);cursor:default}.v6 .tb .em .o.off b{margin-left:auto;color:var(--oi-dim)}
+.v6 .tb .em .o.on{background:rgba(61,214,140,.14);box-shadow:inset 0 0 0 1px var(--oi-up)}.v6 .tb .em .o.on span,.v6 .tb .em .o.on b{color:var(--oi-up)}
 .v6 .tb .em .o small{display:block;font-size:var(--oi-fs-xs);color:var(--oi-dim)}
 .v6 .tb .hr.ends{justify-content:flex-start;gap:6px;border:0;padding:10px 0 2px;font-size:var(--oi-fs-sm)}
 .v6 .tb .hr.ends b{color:var(--oi-soft);text-align:left}
@@ -430,7 +430,7 @@ def conditions(check: "dict | None", *, closed: bool = False) -> str:
     for x in check["rows"]:
         if check.get("grouped") and x["group"] and x["group"] != seen:
             seen = x["group"]
-            rows += f'<span class="ch" style="grid-column:1/-1;padding-top:10px;color:#6E6E6A">{h(seen)}</span>'
+            rows += f'<span class="ch" style="grid-column:1/-1;padding-top:10px;color:var(--oi-dim)">{h(seen)}</span>'
         rows += (f'<span class="lb">{h(x["label"])} · {h(x["rule"])}</span><span class="v">{parts(x["detection"])}</span>'
                  + ("" if closed else f'<span class="v now {h(x["state"])}">{parts(x["now"])}</span>'))
     return f'{sec(CONDITIONS)}<div class="cond{" two" if closed else ""}"><div class="rows">{head}{rows}</div></div>'
@@ -571,22 +571,22 @@ def own_block(f, *, top) -> "str | None":
 #: the chart and the conditions; on a phone, once the panel's button is out of view, a bar at the bottom repeats Market
 #: buy · Limit buy, the entry and that button (`web.ENTRY_JS`, `oiDock`) — the same gestures, never others
 CHOOSER_CSS = (
-    "<style>@media(min-width:900px){.v6 .dside{position:sticky;top:75px;align-self:start}}"
+    "<style>@media(min-width:900px){.v6 .dside{position:sticky;top:calc(var(--oi-nav) + 8px);align-self:start}}"
     ".v6 .ddock{display:none}"
     "@media(max-width:899px){.v6 .ddock{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;flex-direction:column;"
-    "gap:8px;padding:10px 16px calc(12px + env(safe-area-inset-bottom));background:#0A0A0B;"
+    "gap:8px;padding:10px 16px calc(12px + env(safe-area-inset-bottom));background:var(--oi-bg);"
     "border-top:1px solid rgba(255,255,255,.09)}.v6 .ddock[hidden]{display:none}"
     ".v6 .ddock .dsd{display:flex;gap:6px}.v6 .ddock .dsd[hidden]{display:none}"
-    ".v6 .ddock .dsd button{flex:1;min-height:38px;border-radius:10px;background:transparent;border:1px solid #26262B;"
-    "color:#9A9A96;font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif}"
-    ".v6 .ddock .dsd button[aria-pressed=true]{background:rgba(74,222,128,.14);border-color:#4ADE80;color:#4ADE80;"
+    ".v6 .ddock .dsd button{flex:1;min-height:38px;border-radius:10px;background:transparent;border:1px solid var(--oi-line2);"
+    "color:var(--oi-sub);font:500 var(--oi-fs-md) var(--oi-font)}"
+    ".v6 .ddock .dsd button[aria-pressed=true]{background:rgba(61,214,140,.14);border-color:var(--oi-up);color:var(--oi-up);"
     "font-weight:600}.v6 .ddock .drow{display:flex;gap:8px;align-items:center}"
     ".v6 .ddock .deb{flex:1;min-width:0;display:inline-flex;justify-content:space-between;align-items:center;gap:8px;"
-    "min-height:40px;padding:0 10px;border-radius:10px;background:#1A1A1E;border:1px solid #3A3A42;color:#F2F2F0;"
-    "font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;white-space:nowrap;overflow:hidden}"
-    ".v6 .ddock .deb i{font-style:normal;color:#C8C8C4}"
-    ".v6 .ddock .dgo{flex:1;min-height:40px;border:1px solid #4ADE80;border-radius:10px;background:#4ADE80;color:#06210F;"
-    "font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif}.v6 .ddock .dgo:disabled{opacity:.35}"
+    "min-height:40px;padding:0 10px;border-radius:10px;background:var(--oi-chip);border:1px solid var(--oi-field);color:var(--oi-text);"
+    "font:600 var(--oi-fs-md) var(--oi-font);white-space:nowrap;overflow:hidden}"
+    ".v6 .ddock .deb i{font-style:normal;color:var(--oi-soft)}"
+    ".v6 .ddock .dgo{flex:1;min-height:40px;border:1px solid var(--oi-up);border-radius:10px;background:var(--oi-up);color:#06210F;"
+    "font:600 var(--oi-fs-md) var(--oi-font)}.v6 .ddock .dgo:disabled{opacity:.35}"
     ".v6{padding-bottom:calc(150px + env(safe-area-inset-bottom))}}</style>")
 
 #: A PREPARED ENTRY ON A PHONE (independent review, 2026-10-20): the Trade block first — its condition, price, risk

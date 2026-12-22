@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import json
 import re
-from decimal import Decimal as D
 
-from openinterests.app import columns, markets_filters
+import pytest
+
+from openinterests.app import columns
 from tests import account_scene
+from tests import markets_table as tb
 from tests.price_scene import priced
 
 T = 1_796_100_000_000
@@ -91,16 +93,7 @@ def coins(cfg, i, t=None):
 
 
 def board(cfg, **k):
-    return columns.board(CAP, bases=BASES, extra=FACTS, config=cfg, now_ms=T, **k).split('<script id="oidata"')[0]
-
-
-def section(page, i):
-    return page.split(f'data-col="{i}"')[1].split("</section>")[0]
-
-
-def under(page, i, coin):
-    got = re.search(r'class="sub lv[^"]*">([^<]*)</div>', section(page, i).split(f'data-coin="{coin}"')[1].split("</a>")[0])
-    return got.group(1) if got else None
+    return columns.board(CAP, bases=BASES, extra=FACTS, config=cfg, now_ms=T, **k)
 
 
 def write(tmp, markets):
@@ -109,31 +102,39 @@ def write(tmp, markets):
 
 # -- the four themes -------------------------------------------------------------------------------------------------
 
-def test_five_themes_each_four_columns_as_the_mockup_names_them():
+def test_five_themes_each_its_lists_in_the_metrics_words():
     #: LEVELS FIRST, OVERVIEW RENAMED MOVERS (framing 93-markets-levels, Vincent 2026-12-14: « Markets Levels puis Movers »)
     assert columns.VIEWS == (("levels", "Levels"), ("movers", "Movers"), ("trend", "Trend"),
                              ("positioning", "Positioning"), ("flows", "Flows"))
+    #: THE SAVED NAMES UNCHANGED, the addresses' and the profiles' …
     titles = {v: [columns.title(c) for c in columns.PROPOSED[v]] for v in columns.VIEW_IDS}
     assert titles == {"levels": ["Previous day", "Previous week", "Previous month", "Quarter · Year"],
                       "movers": ["Gainers", "Losers", "Most traded", "Heavy volume"],
                       "trend": ["Uptrend · 1D", "Downtrend · 1D", "Overbought · 4H", "Oversold · 4H"],
                       "positioning": ["OI rising as price rises", "OI rising as price falls", "Longs pay", "Shorts pay"],
                       "flows": ["Spot buying", "Spot selling", "Perps buying", "Perps selling"]}
-    #: EACH COLUMN'S LINE SAYS ITS METRIC AND ITS RULE (the mockup's « ADX 14 · strongest first »)
-    assert [columns.caption(c) for c in columns.PROPOSED["trend"]] == [
-        "ADX 14 · strongest first", "ADX 14 · strongest first", "RSI 14 · 70 and above", "RSI 14 · 30 and below"]
-    assert [columns.caption(c) for c in columns.PROPOSED["positioning"]] == [
-        "OI % · up 2% and more · price up", "OI % · up 2% and more · price down", "Funding · 0.0038%/h and above",
-        "Funding · −0.0038%/h and below"]
-    assert [columns.caption(c) for c in columns.PROPOSED["movers"]] == [
-        "Price %", "Price %", "Volume Perps $", "Rel. volume · 2× and above"]
-    assert [columns.caption(c) for c in columns.PROPOSED["flows"]] == [
-        "Spot CVD % · 2% and above", "Spot CVD % · −2% and below", "Perps CVD % · 2% and above",
-        "Perps CVD % · −2% and below"]
-    #: A COLUMN WHOSE RULE THE USER CHANGED IS HIS: its rule, never the product's caption; sorted otherwise, its caption
-    assert columns.caption(dict(columns.PROPOSED["movers"][0], order="lowest")) == "Price %"
-    changed = dict(columns.PROPOSED["movers"][0], where=[{"metric": "price_change", "op": "above", "v": ["1"]}])
-    assert columns.caption(changed) is None
+    #: … WHAT THE PAGE CALLS THEM (framing 107)
+    said = {v: [n for i, n, _c in tb.lists(board(config(v))) if i >= 0] for v in columns.VIEW_IDS}
+    assert said == {"levels": ["Prev day", "Prev week", "Prev month", "Quarter, year"],
+                    "movers": ["Gainers", "Losers", "Most traded", "Heavy volume"],
+                    "trend": ["Uptrend 1d", "Downtrend 1d", "Overbought 4h", "Oversold 4h"],
+                    "positioning": ["New longs", "New shorts", "Longs pay", "Shorts pay"],
+                    "flows": ["Spot buying", "Spot selling", "Perps buying", "Perps selling"]}
+
+
+@pytest.mark.parametrize("view,at,said", [
+    ("movers", 0, ["Change above 0%"]), ("movers", 1, ["Change below 0%"]), ("movers", 2, []),
+    ("movers", 3, ["Rel. volume from 2×"]), ("trend", 0, ["Trend 1d up"]), ("trend", 1, ["Trend 1d down"]),
+    ("trend", 2, ["RSI 4h from 70"]), ("trend", 3, ["RSI 4h up to 30"]),
+    ("positioning", 0, ["OI % above 2%", "Change above 0%"]), ("positioning", 1, ["OI % above 2%", "Change below 0%"]),
+    #: PER YEAR, as every funding figure: 0.0038 % an hour is 33.3 %
+    ("positioning", 2, ["Funding APR above 33.3%"]), ("positioning", 3, ["Funding APR below −33.3%"]),
+    ("flows", 1, ["CVD spot % below −2%", "Volume spot from $1M"]), ("flows", 2, ["CVD perps % above 2%"])])
+def test_every_rule_of_a_list_is_said_the_page_s_floor_after_it(view, at, said):
+    """BUILD-NOTES: every condition that narrows the open list is shown, each once."""
+    spec = columns.PROPOSED[view][at]
+    page = board(tb.alone(spec, "trend" if view == "trend" else "flows", scope=columns.default()["scope"]))
+    assert tb.conditions(page) == said + ["24h volume from $5M"]
 
 
 def test_each_theme_ranks_by_its_rule_inside_the_floor():
@@ -159,7 +160,10 @@ def test_a_trend_not_read_is_not_read_never_no_trend():
     spec = columns.PROPOSED["trend"][0]
     rows, unknown = columns.ranked(t, spec, scope=columns.scope_of(config("trend")))
     assert "SOL" in unknown and "AERO" not in unknown
-    assert columns.not_read(t, spec, unknown) == 1
+    page = board(tb.alone(columns.PROPOSED["trend"][3], "trend"))
+    assert tb.cell(page, "SOL", "m-t1") == ("N/A", "") and tb.cell(page, "SOL", "m-t4") == ("Up", "")
+    #: THE FOOT COUNTS THE MARKETS A FIGURE OF THE THEME IS MISSING FOR
+    assert tb.foot(page) == "No data for 1"
 
 
 # -- the floor, active for all, always 24 hours ----------------------------------------------------------------------
@@ -174,10 +178,10 @@ def test_the_floor_is_active_at_the_opening_and_measured_on_24_hours_whatever_th
         assert columns.admit(t["TINY"], sc) == "failed" and columns.admit(t["BTC"], sc) == "in"
 
 
-def test_the_chip_says_volume_24h_from_5m():
-    bar = markets_filters.bar(columns.default()["scope"])
-    assert "Volume 24h from $5M" in bar and "≥" not in bar
-    assert "Volume 24h" in markets_filters.bar({"tf": "4h", "types": [], "where": []})
+def test_the_floor_is_said_over_24_hours_at_every_period():
+    for tf in columns.TIMEFRAMES:
+        page = board(config("movers", scope=dict(columns.default()["scope"], tf=tf)))
+        assert tb.conditions(page) == ["24h volume from $5M"], tf
 
 
 def test_a_profile_whose_bar_was_kept_before_the_floor_gets_it_once_and_its_removal_is_kept(tmp_path):
@@ -220,58 +224,45 @@ def test_a_profile_that_kept_retired_views_opens_normally_its_other_views_kept(t
 
 
 def test_the_retired_views_are_no_longer_offered():
-    page = board(config("movers"))
-    for gone in ("Explore", "Price × open interest", "My columns", 'data-g="view"', "+ Column"):
+    page = tb.drawn(board(config("movers")))
+    for gone in ("Explore", "Price × open interest", "My columns"):
         assert gone not in page
 
 
 # -- the theme tabs ------------------------------------------------------------------------------------------------
 
-def test_the_themes_are_tabs_a_changed_one_says_edited_and_offers_reset_view():
-    page = board(config("trend"))
-    tabs = re.search(r'<div class="btabs mtabs"[^>]*>(.*?)</div>', page, re.S).group(1)
+def test_the_themes_are_tabs_the_open_one_said_to_a_reader():
+    tabs = re.search(r'id="oithemes" role="tablist">(.*?)</div>', board(config("trend")), re.S).group(1)
     assert re.findall(r'data-view="(\w+)"', tabs) == list(columns.VIEW_IDS)
-    assert 'class="on" data-view="trend"' in tabs and "Edited" not in tabs
-    edited = [dict(c) for c in columns.PROPOSED["trend"]]
-    edited[0]["order"] = "lowest"
-    page = board(config("trend", custom={"trend": {"columns": edited}}))
-    assert '<span class="tc">Edited</span>' in page and "data-reset" in page
+    assert re.findall(r'data-view="(\w+)" role="tab" aria-selected="true"', tabs) == ["trend"]
 
 
-def test_trend_has_no_timeframe_chip_the_others_have():
-    assert 'data-g="tf"' not in board(config("trend")).split('id="oifilters"')[1].split('<div class="board')[0]
-    assert 'data-g="tf"' in board(config("movers"))
+def test_trend_has_no_period_its_heads_say_24h_the_others_have_one():
+    page = board(config("trend"))
+    assert "data-tf=" not in tb.drawn(page) and {"Change 24h", "OI % 24h"} <= set(tb.heads(page))
+    page = board(config("positioning", scope=dict(columns.default()["scope"], tf="7d")))
+    assert re.findall(r'data-tf="(\w+)" aria-pressed="true"', tb.drawn(page)) == ["7d", "7d"]    # a computer's, a phone's
+    assert "Change" in tb.heads(page)
 
 
 # -- the cells -----------------------------------------------------------------------------------------------------
 
-def test_each_cell_its_figure_alone_the_line_under_it_as_the_mockup():
-    page = board(config("trend"))
-    #: UPTREND · 1D: the ADX alone, the 4H trend under it in its colour
-    assert re.search(r'data-coin="BTC".*?class="px cv">41.0</div><div class="sub lv neg">4H downtrend</div>',
-                     section(page, 0), re.S)
-    #: OVERSOLD · 4H: the Daily's trend under it; a unit not read said, never blank
-    assert under(page, 3, "SOL") == "1D not available"
-    #: NO CONFIRMED TREND IS NOT REPEATED UNDER EVERY ROW
-    assert under(page, 1, "ETH") is None
-    page = board(config("flows"))
-    #: THE OTHER VENUE'S SHARE, « not read » when it is not
-    assert under(page, 0, "BTC") == "Perps +2.5%" and under(page, 1, "SOL") == "Perps not read"
-    page = board(config("positioning"))
-    assert under(page, 0, "BTC") == "Price +2.0%"
-    assert under(page, 2, "ETH") == "OI $1.2B"
-    page = board(config("movers"))
-    assert under(page, 3, "AERO") == "$40.0M"
+def test_each_cell_its_figure_alone():
+    page = board(tb.alone(columns.PROPOSED["trend"][0], "trend"))
+    #: UPTREND: no « Trend 1d » column, the list says it; the 4H trend in ink, never coloured
+    assert "Trend 1d" not in tb.heads(page) and tb.cell(page, "BTC", "m-ax") == ("41.0", "")
+    assert tb.cell(page, "BTC", "m-t4") == ("Down", "") and tb.cell(page, "BTC", "m-rs") == ("75.0", "")
+    page = board(tb.alone(columns.PROPOSED["flows"][1], "flows"))
+    #: A FLOW NOT READ « N/A », its bar none, never a bar at zero
+    assert tb.cell(page, "SOL", "m-cs") == ("−6.0%", "neg") and tb.cell(page, "SOL", "m-cp") == ("N/A", "")
+    assert 'class="flw"' not in re.search(r'<td class="m-dr m-fp[^"]*">(.*?)</td>', tb.row(page, "SOL")).group(1)
 
 
-def test_each_foot_counts_the_markets_not_read_flows_said_once_for_the_theme():
-    page = board(config("trend"))
-    assert "1 market" in section(page, 0) and "1 not read" in section(page, 0)
-    page = board(config("flows"))
-    assert "not read" not in section(page, 1).split('class="rfoot"')[1]
-    cov = re.search(r'<div class="fcov"[^>]*>(.*?)</div>', page, re.S).group(1)
+def test_each_theme_has_one_foot_the_same_for_all_its_lists():
     #: FIVE LIQUID MARKETS; SPOT READ ON BTC, ETH, SOL — ETH leans neither way; PERPS ON BTC, ETH
-    assert re.sub(r"<[^>]+>", "", cov) == "Spot 3 of 5 read · 1 no clear pressurePerps 2 of 5 read · 0 no clear pressure"
+    said = "CVD spot % No data for 2, no clear pressure 1 CVD perps % No data for 3"
+    for spec in columns.PROPOSED["flows"]:
+        assert tb.foot(board(tb.alone(spec, "flows", scope=columns.default()["scope"]))) == said
 
 
 def test_a_market_without_a_logo_shows_its_initial():
@@ -281,59 +272,58 @@ def test_a_market_without_a_logo_shows_its_initial():
 
 # -- the phone ---------------------------------------------------------------------------------------------------
 
-def test_the_phone_lands_on_a_column_that_fills_its_first_screen_else_the_fullest():
+def test_a_theme_without_all_opens_on_a_list_that_holds_five_rows_else_the_fullest():
     assert columns.landing([2, 31, 20, 3]) == 1
-    assert columns.landing([2, 5, 7, 3]) == 2 and columns.landing([0, 7, 7, 3]) == 1
-    assert columns.landing([9, 31, 20, 3]) == 0 and columns.landing([0, 0, 0, 0]) == 0
+    assert columns.landing([2, 4, 3]) == 1 and columns.landing([0, 4, 4, 3]) == 1
+    assert columns.landing([5, 31, 20, 3]) == 0 and columns.landing([0, 0, 0, 0]) == 0
     #: TREND OPENS ON DOWNTREND HERE (2 rows), THE FULLEST
-    assert 'class="rd ph" data-col="1"' in board(config("trend"))
+    assert re.search(r'data-l="1" aria-pressed="true"', board(config("trend")))
 
 
-def test_the_phone_selects_its_column_among_chips_each_with_its_count():
-    page = board(config("trend"))
-    chips = re.search(r'<div class="csw"[^>]*>(.*?)</div>', page, re.S).group(1)
-    got = [(a, re.sub(r"<[^>]+>", "", b)) for a, b in re.findall(r'data-ct="(\d)"[^>]*><span>[^<]*</span><b>([^<]*)</b>', chips)]
-    assert got == [("0", "1"), ("1", "2"), ("2", "1"), ("3", "1")]
+def test_each_list_says_its_count():
+    assert [c for _i, _n, c in tb.lists(board(config("trend")))] == [1, 2, 1, 1]
+    assert tb.lists(board(config("movers")))[0] == (-1, "All", 5)
+
+
+def test_all_of_levels_is_the_markets_of_its_lists_the_largest_open_interest_move_first():
+    from tests import home_scene as S
+    cap, bases, extra = S.real()
+    t = columns.facts(cap, bases, extra, now_ms=cap["t_ms"] + 60_000)
+    cfg = columns.default()
+    page = columns.board(cap, bases=bases, extra=extra, now_ms=cap["t_ms"] + 60_000, config=cfg)
+    each = [{c for c, _ in columns.ranked(t, s, scope=columns.scope_of(cfg))[0]} for s in columns.PROPOSED["levels"]]
+    got = tb.coins(page)
+    assert set(got) == set().union(*each) and tb.lists(page)[0][2] == len(got) > max(map(len, each))
+    moves = [abs(columns.value(t[c], "oi_change", "24h")) for c in got if columns.value(t[c], "oi_change", "24h") is not None]
+    assert moves == sorted(moves, reverse=True) and len(moves) > 10
+    #: A ROW SPEAKS OF ITS NEAREST LEVEL AMONG THE LISTS THAT HOLD IT, its period said
+    for c in got:
+        near = min(t[c]["lvl"][s["level"]]["x"] for s, m in zip(columns.PROPOSED["levels"], each) if c in m)
+        said = tb.cell(page, c, "m-lv")[0]
+        assert said.startswith("At ") if near == 0 else said.startswith(f"{near}% "), (c, near, said)
 
 
 # -- the search and the entry from the Outlook ----------------------------------------------------------------------
 
-def test_the_search_keeps_a_columns_condition():
-    from openinterests.app.columns import SCRIPT
-    #: A NAME TYPED passes over the scope, never a column's own condition
-    assert re.search(r"Q\?named\(c\)&&status\(F\[c\],s\)===\"in\"", SCRIPT)
+def test_data_delayed_is_said_beside_the_period_no_figure_nor_count():
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=config("positioning"), now_ms=T + 3_600_000)
+    assert '<div class="mctl" id="oictl"><span class="mlate">Data delayed</span>' in page and tb.coins(page) == []
+    #: NOTHING READ IS NEVER « 0 » (UNKNOWN is never FLAT)
+    assert [c for _i, _n, c in tb.lists(page)] == [None] * 4 and "No market" not in tb.drawn(page)
 
 
-def test_the_outlook_entry_names_a_theme_a_universe_and_a_column():
-    from openinterests.app.columns import SCRIPT
-    for p in ('get("theme")', 'getAll("type")', 'get("col")'):
-        assert p in SCRIPT
-
-
-def test_data_delayed_is_said_in_the_times_line_never_a_line_of_its_own():
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=config("trend"), now_ms=T + 3_600_000)
-    assert '<span class="cap late">Data delayed</span>' in page
-    assert "ppill" not in page.split('<script id="oidata"')[0]
-    #: NOTHING READ IS NEVER « 0 MARKETS » (UNKNOWN is never FLAT): no count at a late column's foot
-    assert "0 markets" not in page.split('<script id="oidata"')[0]
-    #: NO COUNT IN THE CHIPS, never « 0 »
-    chips = re.search(r'<div class="csw"[^>]*>(.*?)</div>', page, re.S).group(1)
-    assert re.findall(r"<b>([^<]*)</b>", chips) == ["", "", "", ""]
-
-
-def test_a_column_where_nothing_is_read_counts_no_zero_in_its_chip():
-    """UNKNOWN is never FLAT: a column whose measure no market in the scope has read shows no count in its chip, never
-    « 0 »; a column read and passed by none says « 0 »."""
+def test_a_list_where_nothing_is_read_counts_no_zero():
+    """UNKNOWN is never FLAT: a list whose measure no market in the scope has read shows no count, never « 0 »; a list
+    read and passed by none says « 0 »."""
     t = table()
     for f in t.values():
         f["price_change"] = {}
     #: no previous day price: the price's change is not read, whatever the hourly pass says
-    page = columns.board(dict(CAP, prev_day={}), bases=BASES, extra=FACTS,
-                         config=config("movers"), now_ms=T).split('<script id="oidata"')[0]
-    chips = re.search(r'<div class="csw"[^>]*>(.*?)</div>', page, re.S).group(1)
-    assert re.findall(r"<b>([^<]*)</b>", chips)[:2] == ["", ""]
-    #: TREND, READ: Oversold · 4H with none would say « 0 »
+    page = columns.board(dict(CAP, prev_day={}), bases=BASES, extra=FACTS, config=config("movers"), now_ms=T)
+    assert [c for i, _n, c in tb.lists(page) if i in (0, 1)] == [None, None]
     assert columns.nothing_read(t, columns.PROPOSED["movers"][0], columns.default()["scope"]) is True
+    none = dict(FACTS, markets={c: {**f, "rsi": {"4h": "50", "1D": "50"}} for c, f in FACTS["markets"].items()})
+    assert tb.lists(columns.board(CAP, bases=BASES, extra=none, config=config("trend"), now_ms=T))[3][2] == 0
 
 
 # -- the reviews of 417617ff (code and product, 2026-12-01) ----------------------------------------------------------
@@ -347,11 +337,11 @@ def test_a_bar_saved_by_the_former_code_gets_the_floor_whatever_its_date(tmp_pat
     assert columns.load(tmp_path)["scope"]["where"] == []
 
 
-def test_in_trend_the_bar_says_its_criteria_on_24_hours_as_measured():
-    """Code review, finding 3: a theme without a timeframe measures the bar's criteria on 24 hours — its chips say so."""
-    sc = {"tf": "4h", "types": [], "where": [{"metric": "price_change", "op": "above", "v": ["0"]}]}
-    assert "Price % 24h above 0%" in markets_filters.bar(sc, fixed=True)
-    assert "Price % 4h above 0%" in markets_filters.bar(sc)
+def test_in_trend_the_page_s_filters_are_measured_on_the_day():
+    """Code review, finding 3: a theme without a period measures the page's filters on 24 hours."""
+    sc = {"tf": "4h", "types": [], "where": [{"metric": "rsi", "op": "above", "v": ["60"]}]}
+    assert tb.conditions(board(tb.alone(columns.PROPOSED["trend"][2], "trend", scope=sc)))[-1] == "RSI 1d above 60"
+    assert tb.conditions(board(tb.alone(columns.PROPOSED["movers"][2], scope=sc))) == ["RSI 4h above 60"]
 
 
 def test_a_reading_with_a_trend_added_is_no_longer_that_reading():
@@ -361,16 +351,17 @@ def test_a_reading_with_a_trend_added_is_no_longer_that_reading():
     assert "reading" not in got and "Uptrend 1D" in (got.get("name") or columns.rule_text(got))
 
 
-def test_a_theme_column_whose_rule_changed_gives_its_name_to_its_rule():
-    """Code review, finding 4b: Uptrend · 1D turned to a Downtrend no longer says « Uptrend · 1D »; sorted otherwise, it
-    keeps its name and its caption, the order said."""
-    up = dict(columns.PROPOSED["trend"][0])
-    got = columns.clean_columns({"columns": [dict(up, trend="down")]})["columns"][0]
-    assert got.get("name") != "Uptrend · 1D" and columns.title(got) == "Downtrend 1D"
-    flipped = columns.clean_columns({"columns": [dict(up, order="lowest")]})["columns"][0]
-    assert flipped["name"] == "Uptrend · 1D" and columns.caption(flipped) == "ADX 14 · weakest first"
-    heavy = columns.clean_columns({"columns": [dict(columns.PROPOSED["movers"][3], order="lowest")]})["columns"][0]
-    assert columns.caption(heavy) == "Rel. volume · 2× and above"
+def test_a_product_s_name_stays_while_it_is_true_and_gives_way_when_it_is_not():
+    """Code review, finding 4b: Uptrend · 1D turned to a Downtrend no longer says « Uptrend · 1D »; sorted otherwise, or
+    narrowed, it keeps its name (framing 107: a condition changed from its pill never renames the list)."""
+    clean = lambda c: columns.clean_columns({"columns": [c]})["columns"][0]                              # noqa: E731
+    up, heavy = dict(columns.PROPOSED["trend"][0]), dict(columns.PROPOSED["movers"][3])
+    assert columns.title(clean(dict(up, trend="down"))) == "Downtrend 1D"
+    assert clean(dict(up, order="lowest"))["name"] == "Uptrend · 1D"
+    at = lambda v: clean(dict(heavy, where=[dict(heavy["where"][0], v=[v])])).get("name")                  # noqa: E731
+    assert at("3") == "Heavy volume" and at("1.5") != "Heavy volume"
+    day = dict(columns.PROPOSED["levels"][0])
+    assert clean(dict(day, pct="0.5", where=[]))["name"] == "Previous day" != clean(dict(day, level="week")).get("name")
 
 
 def test_no_column_line_writes_a_sign_before_a_figure_nor_a_venue():
@@ -382,11 +373,3 @@ def test_no_column_line_writes_a_sign_before_a_figure_nor_a_venue():
     c = {"metric": "volume_spot", "window": "24h", "op": "at_least", "v": ["1M"]}
     assert columns.cond_text(c) == "Volume Spot $ 24h from $1M"
     assert columns.cond_text({"metric": "price_change", "op": "above", "v": ["0"]}) == "Price % above 0"
-    assert not re.search(r"SYMB=\{[^}]*[≥≤<>]", columns.SCRIPT)
-
-
-def test_a_venue_that_reads_nothing_says_only_its_count():
-    """Product review, MINOR: « 0 of 46 read » alone, never « · 0 no clear pressure »."""
-    line = columns.coverage_line({"Spot": {"of": 46, "read": 0, "thin": 0, "neutral": 0},
-                                  "Perps": {"of": 46, "read": 3, "thin": 0, "neutral": 1}})
-    assert re.sub(r"<[^>]+>", "", line) == "Spot 0 of 46 readPerps 3 of 46 read · 1 no clear pressure"

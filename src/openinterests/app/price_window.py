@@ -185,7 +185,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
     redraw();}
   //: WHAT THE CHART SHOWS — ITS CHART ONLY (framing 74, lot 3): the move in use, and the price taken or typed in its
   //: role's colour; THE PRICE ALREADY SET IS ITS OWN LINE ON THE CHART: never drawn twice
-  var RC={entry:"#58a6ff",stop:"#FB7185",target:"#4ADE80"};
+  var RC={entry:"#58a6ff",stop:"#F0616D",target:"#3DD68C"};
   function redraw(){if(M!==me||!D)return;var m=mvOf();D.move(LVS?m:null);var v=((window.oiPlain||String)(i.value)||"").trim(),x=ST.sel;
     if(btn&&btn.dataset.v&&+btn.dataset.v===+v)return D.line(null);
     D.line(v,x&&+x.o.price===+v?role+" · "+chartName(x.o):role,RC[key]);}

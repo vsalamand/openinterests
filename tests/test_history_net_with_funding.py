@@ -49,8 +49,9 @@ def test_no_funding_paid_leaves_the_net_as_today_and_funding_unread_leaves_the_t
 def test_the_journal_shows_the_net_after_funding_under_net_and_its_i():
     _before, after, b, a = _paid()
     html = pf.journal_body(after)
-    head = re.search(r'<div class="jh">(.*?)</div>', html).group(1)
-    assert f'<span class="rinfo">Net<button type="button" class="oii" aria-label="More" {TIP}>' in head
+    head = re.search(r'<div class="jnh" role="row">(.*?)</div>', html, re.S).group(1)
+    assert 'data-sort="net">Net</button><button type="button" class="oii"' in head
+    assert 'data-tip="Net\nAfter fees and funding."' in head
     assert pf._usd(a["net"], sign=True) in html and pf._usd(b["net"], sign=True) not in html
 
 
@@ -76,7 +77,7 @@ def test_the_r_the_three_screens_show_divides_the_net_after_funding():
     numbers = [(a["coin"], a["closed_ms"], 7, None, str(risk))]
     want = pf._r_text(a["net"] / risk)
     assert pf._r_text(b["net"] / risk) != want
-    assert want in pf.journal_table(after, numbers)
+    assert want in pf.journal_body(after, numbers)
     [row] = [r for r in asset_page.history_rows(after, numbers, a["coin"]) if r["key"] == a["closed_ms"]]
     from openinterests.app.market_page import r_text
     assert row["r"] == r_text(a["net"] / risk)
@@ -293,16 +294,16 @@ R_REC = _record(("ETH", R_CLOSED, "-12.00", I.STOP_KNOWN, "-1.50"),
 def _journal_r(html: str, coin: str) -> str:
     """The R cell of `coin`'s row of the Journal's table."""
     from openinterests.app import ui
-    row = next(r for r in re.findall(r'<a class="jr".*?</a>', html) if f'href="{ui.asset_href(coin)}?closed=' in r)
-    return re.findall(r'<span class="sec">([^<]*)</span></a>$', row)[0]
+    row = next(r for r in re.findall(r'<div class="jnr".*?</div>', html) if f'href="{ui.asset_href(coin)}?closed=' in r)
+    return re.findall(r'<span role="cell" class="rr[^"]*">([^<]*)</span></div>$', row)[0]
 
 
 def test_a_closed_trade_has_the_r_the_history_judged_on_the_journal_on_its_history_and_in_its_tile():
     trades = pf.judged([R_ETH, R_SOL, R_BTC], R_REC)
-    html = pf.journal_table(trades, R_NUMBERS)
+    html = pf.journal_body(trades, R_NUMBERS)
     assert _journal_r(html, "ETH") == "−1.50R"                  # never −1.20R, the planned risk's
     assert _journal_r(html, "SOL") == "+0.80R"                  # outside the app: its R all the same
-    assert _journal_r(html, "BTC") == "—"                       # judged without a stop: none
+    assert _journal_r(html, "BTC") == "No stop"                       # judged without a stop: none
     for coin, want in (("ETH", "-1.50"), ("SOL", "0.80")):
         [row] = asset_page.history_rows(trades, R_NUMBERS, coin)
         assert row["r"] == r_text(D(want))
@@ -315,12 +316,12 @@ def test_a_trade_the_history_has_not_judged_yet_keeps_the_r_its_record_of_the_ap
     """Closed since the history's last pass (the record holds other trades), its stops not read by that pass (« not
     read »: not judged), or no record: its row says the R the app recorded until a pass judges it."""
     since = pf.judged([R_ETH, R_SOL], _record(("SOL", R_CLOSED + HOUR, "8.00", I.STOP_KNOWN, "0.80")))
-    assert _journal_r(pf.journal_table(since, R_NUMBERS), "ETH") == "−1.20R"
-    assert _journal_r(pf.journal_table(since, R_NUMBERS), "SOL") == "+0.80R"
+    assert _journal_r(pf.journal_body(since, R_NUMBERS), "ETH") == "−1.20R"
+    assert _journal_r(pf.journal_body(since, R_NUMBERS), "SOL") == "+0.80R"
     unread = pf.judged([R_ETH, R_SOL], _record(("ETH", R_CLOSED, "-12.00", I.NOT_READ, None),
                                                ("SOL", R_CLOSED + HOUR, "8.00", I.NOT_READ, None)))
-    assert _journal_r(pf.journal_table(unread, R_NUMBERS), "ETH") == "−1.20R"
-    assert _journal_r(pf.journal_table(unread, R_NUMBERS), "SOL") == "—"
+    assert _journal_r(pf.journal_body(unread, R_NUMBERS), "ETH") == "−1.20R"
+    assert _journal_r(pf.journal_body(unread, R_NUMBERS), "SOL") == "N/A"
     assert pf.judged([R_ETH], None) == [R_ETH]
 
 
@@ -360,4 +361,4 @@ def test_a_closed_trade_s_r_on_the_journal_and_its_history_is_judge_s_on_the_sam
     trips, _numbers = asset_page.closed_of(tmp_path, "ETH", "testnet")
     [row] = asset_page.history_rows(trips, R_NUMBERS, "ETH")
     assert row["r"] == r_text(want)
-    assert _journal_r(pf.journal_table(trips, R_NUMBERS), "ETH") == pf._r_text(want)
+    assert _journal_r(pf.journal_body(trips, R_NUMBERS), "ETH") == pf._r_text(want)

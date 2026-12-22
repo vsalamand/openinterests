@@ -10,12 +10,12 @@ that type in it, every market in « All »."""
 from __future__ import annotations
 
 import json
-import re
 from decimal import Decimal as D
 
 from openinterests.app import columns
 from openinterests.market import metrics
 from tests import account_scene
+from tests import markets_table as tb
 from tests.test_markets_views import BASES, CAP, FACTS, NO_FILTER, VINCENT
 
 #: A HIP-3 MARKET OF THE CRYPTO TYPE (Hyperliquid's own `perpCategories`): in « Crypto », as any crypto
@@ -29,14 +29,6 @@ def write(tmp, markets):
 
 def shape(cols):
     return [(c["metric"], c["order"], c.get("window")) for c in cols]
-
-
-def section(page, i):
-    return page.split(f'data-col="{i}"')[1].split("</section>")[0]
-
-
-def figure(page, i, coin):
-    return re.search(r'class="px cv[^"]*">([^<]*)</div>', section(page, i).split(f'data-coin="{coin}"')[1]).group(1)
 
 
 # -- decision 2: the view that opens ---------------------------------------------------------------------------------
@@ -53,11 +45,10 @@ def test_a_profile_that_kept_nothing_opens_on_levels_movers_the_reference_column
         assert shape(columns.view_columns(dict(got, view="movers"))) == REFERENCE
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), scope=NO_FILTER))
     assert 'class="on" data-view="levels"' in page
-    titles = re.findall(r'<span class="ctn">([^<]*)</span>', page.split('<script id="oidata"')[0])
-    assert titles == ["Previous day", "Previous week", "Previous month", "Quarter · Year"]
+    #: « ALL », A VIEW OF THE THEME'S LISTS (framing 107), then its lists in the metrics' words (`columns.SAY`)
+    assert [n for _i, n, _c in tb.lists(page)] == ["All", "Prev day", "Prev week", "Prev month", "Quarter, year"]
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="movers", scope=NO_FILTER))
-    titles = re.findall(r'<span class="ctn">([^<]*)</span>', page.split('<script id="oidata"')[0])
-    assert titles == ["Gainers", "Losers", "Most traded", "Heavy volume"]
+    assert [n for _i, n, _c in tb.lists(page)] == ["All", "Gainers", "Losers", "Most traded", "Heavy volume"]
     #: EACH RANKED AS THE REFERENCE LISTS: the biggest volume first
     assert [c for c, _ in columns.ranked(columns.facts(CAP, BASES, FACTS), columns.PROPOSED["movers"][2],
                                          scope=NO_FILTER)[0]][:2] == ["BTC", "SOL"]
@@ -91,33 +82,26 @@ def test_a_profile_that_kept_its_preferences_opens_on_them_never_moved(tmp_path)
 
 # -- decision 2, replaced on 2026-12-01: the big figure alone, its column's title says what it is ---------------------
 
-def test_each_big_figure_is_the_figure_alone_its_title_says_what_it_measures():
+def test_each_figure_is_the_figure_alone_its_head_says_what_it_measures():
+    """Vincent, 2026-12-01: « On veut juste le chiffre »."""
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="movers", scope=NO_FILTER))
-    #: PRICE % THE ONE BARE %, the price's
-    assert figure(page, 0, "AERO") == "+5.0%"
-    #: OPEN INTEREST %, FUNDING: the figure alone (Vincent, 2026-12-01: « On veut juste le chiffre »), the unit in the header
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="positioning", scope=NO_FILTER))
-    assert figure(page, 0, "SOL") == "+12.5%"
-    assert columns.figure_text("funding", D("8.76"), "%/yr") == "8.8%"
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="flows", scope=NO_FILTER))
-    #: CVD SPOT %, the figure alone under its title
-    assert figure(page, 0, "AERO") == "+25.5%"
+    assert tb.cell(page, "AERO", "m-ch") == ("+5.0%", "pos") and tb.cell(page, "SOL", "m-oc") == ("+12.5%", "pos")
+    assert tb.cell(page, "AERO", "m-rv") == ("7.5×", "")
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=tb.alone(columns.PROPOSED["flows"][0], "flows"))
+    assert tb.cell(page, "AERO", "m-cs") == ("+25.5%", "pos")
     for m, x, w, said in (("volume_change", D("40"), "24h", "+40.0%"), ("cvd_perps_pct", D("-9.5"), "24h", "−9.5%"),
                           ("spot_volume_change", D("3"), "24h", "+3.0%"), ("funding", D("0.0012"), "%/h", "0.0012%"),
+                          ("funding", D("8.76"), "%/yr", "8.8%"),
                           ("funding", D("0.01"), "%/8h", "0.0100%"), ("volume_x", D("258.2"), "24h", "258×"),
                           ("price_change", D("-3.2"), "24h", "−3.2%"), ("volume_usd", D("40000000"), "24h", "$40.0M")):
         assert columns.figure_text(m, x, w) == said, m
-    #: THE SAME IN THE PAGE'S SCRIPT, which redraws the rows: the figure alone
-    assert "function fig(s,t){return t;}" in columns.SCRIPT and json.loads(
-        page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])["fw"] == columns.FIGURE_WORD
 
 
 def test_volume_x_is_named_rel_volume_its_figure_a_multiple():
     assert metrics.REGISTRY["volume_x"]["name"] == "Rel. volume" and columns.METRICS["volume_x"]["name"] == "Rel. volume"
-    cfg = {"view": "movers", "custom": {"movers": {"columns": [{"metric": "volume_x", "order": "highest", "window": "24h"}]}},
-           "scope": NO_FILTER}
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg)
-    assert '<span class="ctn">Rel. volume</span>' in page and figure(page, 0, "AERO") == "7.5×"
+    page = columns.board(CAP, bases=BASES, extra=FACTS,
+                         config=tb.alone({"metric": "volume_x", "order": "highest", "window": "24h"}))
+    assert tb.lists(page)[0][1] == "Rel. volume" in tb.heads(page) and tb.cell(page, "AERO", "m-ex") == ("7.5×", "")
 
 
 # -- decision 3: Crypto, the initial filter only ---------------------------------------------------------------------
@@ -142,5 +126,3 @@ def test_categories_unread_the_opening_never_empties_the_board():
     page = columns.board(unread, bases=BASES, extra=FACTS, config=dict(columns.default(), view="movers"))
     head = page.split('<script id="oidata"')[0]
     assert 'data-coin="BTC"' in head and 'data-coin="xyz:NVDA"' in head and "Data delayed" not in head
-
-
