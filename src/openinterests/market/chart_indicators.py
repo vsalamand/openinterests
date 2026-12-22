@@ -63,7 +63,7 @@ MENU = (("vr", "Volume profile visible range", "VRVP", "Up/Down 70",
         ("rsi", "Relative Strength Index", "RSI", "14 close", "Length 14 · Source close · Levels 70, 50, 30"))
 #: THE PANES OF MARKET DATA'S TILES (framing 88, lot 5, the mock-ups v9b Vincent validated on 2026-12-08: « j'ai dit ok
 #: pour le lot 5 »), under « Indicators » in the group « Market data », off by default: key, name, the legend's name, no
-#: input, the settings said, the tile that opens it (`market_data.TILES`)
+#: input, the settings said, the row that opens it (`market_data.ROWS`)
 PANES = (("oi", "Open Interest", "Open Interest", "", "Source Hyperliquid · Candles at the chart's unit · USD", "pos"),
          ("cvdp", "CVD Perps", "CVD Perps", "", "Source Binance USDⓈ-M · Cumulative from the first candle in view · USD",
           "prs"),
@@ -647,7 +647,10 @@ function oiP5TileNa(k, na) { var t = document.querySelector('.mdc[data-t="' + OI
   t.classList.toggle("p5no", !!na); }
 //: ON A PHONE, A PANE OPENED FROM ITS TILE BRINGS THE ASSET'S HEADER AND THE CHART INTO VIEW (v9b, finding 5)
 //: (the chart's card under the top bar and the header, both held at the top on a phone)
-function oiP5Show() { if (!oiP5Phone()) return; var card = document.querySelector(".dchart .chartcard"); if (!card) return;
+function oiP5Show() { if (!oiP5Phone()) return;
+  //: ON A PHONE'S MARKET DATA TAB, THE CHART BROUGHT FORWARD: the curve just opened is seen (framing 106)
+  if (document.querySelector(".dgrid[data-pt=md]") && window.oiPtab) window.oiPtab("chart");
+  var card = document.querySelector(".dchart .chartcard"); if (!card) return;
   var off = 0;
   [document.querySelector(".wrap > .top"), document.querySelector(".dh.pf")].forEach(function (x) {
     if (x && getComputedStyle(x).position !== "static") off += x.getBoundingClientRect().height; });
@@ -746,7 +749,8 @@ document.addEventListener("click", function (e) {
   oiP5Tap(e); });
 //: A TILE OPENS ITS PANE, A SECOND TAP CLOSES IT (lot 5; the RSI's tile as the four others)
 function oiP5Tap(e) { var t = e.target.closest && e.target.closest(".mdc[data-t]"), k = null;
-  if (!t) return;
+  //: A ROW'S ⓘ SAYS ITS SOURCE, NEVER OPENS ITS PANE (framing 106)
+  if (!t || e.target.closest(".oii")) return;
   Object.keys(OI_TILE).forEach(function (x) { if (OI_TILE[x] === t.dataset.t) k = x; });
   if (!k) return;
   var v = !oiI3On()[k]; oiI3Set(k, v); if (v) oiP5Show(); }

@@ -81,25 +81,30 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
         chg = ("" if ch is None else
                f'<span class="chg{" neg" if q < 0 else " zero" if q == 0 else ""}">{h(columns.value_text("price_change", ch))}</span>')
         fr = f.get("funding")
-        fund = ("—" if fr is None else
-                f'{funding_text(fr)[0]} <span class="{"neg" if fr < 0 else "pos"}">({funding_text(fr)[1]} APR)</span>')
+        #: THE HEADER'S FUNDING, ONE FIGURE IN WHITE (framing 106, DIRECTION §1.1: colour is for direction); its APR is
+        #: Market data's second figure
+        fund = "—" if fr is None else funding_text(fr)[0]
         #: THE ORDER NETWORK'S MARK, NEVER ANOTHER'S FIRST (review of the journeys, 2026-11-12: on Testnet the page drew
         #: Mainnet's capture, then the live Testnet price — two prices in two seconds, the P&L on the wrong one):
         #: `live_mark`, loading until the order network's own price arrives
         #: AT ONCE, THE MID THE DESK HAS JUST READ ON IT, dated (Vincent, 2026-11-15; `ui.seeded`, `now_px`)
         mark = (ui.seeded(now_px, coin) if live_mark
                 else f'<span data-px>{h(ui.price_text(f["mark"]))}</span>')
-        #: THE CHART'S NETWORK NAMED WITH ITS PRICE (Vincent, 2026-11-14; independent review: the legend alone said it):
-        #: « Testnet mark » while the page reads Testnet's — a market Testnet does not trade keeps « Mark », Mainnet's
-        said = "Testnet mark" if live_mark else "Mark"
-        #: MAINNET IS NEVER SHOWN (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet" dans le produit »), which retires
-        #: the « Market data · Mainnet » line of 2026-11-14
-        stats = (f'<div class="kst"><div><em>{said}</em><b class="big">{mark} {chg}</b></div>'
+        #: THE CHART'S NETWORK NAMED WITH ITS PRICE (Vincent, 2026-11-14): « Testnet mark » over the price while the page
+        #: reads Testnet's; Mainnet's Mark bare, as Hyperliquid's strip (framing 106)
+        said = '<em>Testnet mark</em>' if live_mark else ""
+        #: MAINNET IS NEVER SHOWN (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet" dans le produit »)
+        #: THE 24H RANGE (framing 106, DIRECTION §1.1): the low and the high of the last 24 hourly candles, the live one
+        #: included, read by the browser with Market data's own (`market_data.SCRIPT`); the dot the last price among them
+        #: Loading, it shimmers; never read, the field leaves (a figure exact or none)
+        rng = ('<div class="krg"><em>24h range</em><b class="rng oi-sk" aria-busy="true" data-range><span data-lo></span>'
+               '<span class="rbar"><span class="rdot"></span></span><span data-hi></span></b></div>')
+        stats = (f'<div class="kst"><div class="kmk">{said}<b class="big">{mark} {chg}</b></div>'
                  f'<div><em>24h volume</em><b>{h(ui.money_short(f["volume"]))}</b></div>'
                  f'<div><em>Open interest</em><b>{h(ui.money_short(f["oi"]))}</b></div>'
                  f'<div><em>Funding</em><b>{fund}</b></div>'
                  f'<div><em>Next funding</em><b data-funding>—</b></div>'
-                 '</div>')
+                 + rng + '</div>')
     #: WHERE ROOM IS SHORT, THE FOUR OTHER FIGURES BEHIND A CHEVRON (framing 88, lot 2), the header on one line
     fold = ('<button type="button" class="kfold" aria-expanded="false" aria-label="Market figures">'
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button>'
@@ -110,7 +115,9 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
     #: cut; its dex's badge always whole, after the quote (Vincent, 2026-12-09: « le petit XYZ aussi, il va après le USD »)
     dex = f'<span class="dex">{h(coin.split(":")[0])}</span>' if ":" in coin else ""
     return (f'<div class="dh pf" data-tab="{h(tab_name(coin))}"><div class="hrow">{star(coin)}{ui.logo(coin)}<div class="nm"><div class="name">'
-            f'<span class="nmt"><span class="tk">{h(ui.short(coin))}</span><span class="usd">-USD</span>{dex}</span>{pill_}'
+            f'<span class="nmt"><span class="tk">{h(ui.short(coin))}</span><span class="usd">-USD</span>{dex}</span>'
+            #: THE PAIR'S CHEVRON OPENS THE SEARCH (framing 106, Hyperliquid's market selector): the served palette
+            f'<a class="nmchev" href="search.html" data-palette aria-label="Search markets">{CHEV}</a>{pill_}'
             f'</div></div>{stats}{fold}</div></div>')
 
 
@@ -256,6 +263,18 @@ def tabs(panels: dict, *, active: str = "Positions", counts=None) -> str:
                    + (f' data-empty="{EMPTY[t]}"' if t in EMPTY else "")
                    + f'{"" if t == active else " hidden"}>{panels.get(t, "")}</div>' for t in TABS)
     return f'<div class="btabs">{bar}</div>{body}'
+
+
+#: THE PHONE'S THREE TABS UNDER THE HEADER (framing 106, DIRECTION §1.2, Hyperliquid's Chart · Order Book · Trades): the
+#: chart, Market data, the account's Positions, Orders and History; hidden on a computer, where the three stand side by side
+PHONE_TABS = (("chart", "Chart"), ("md", "Market data"), ("pos", "Positions"))
+
+
+def phone_tabs(on: str = "chart") -> str:
+    """The phone's tab bar, `on` the tab shown (`SCRIPT` switches the grid's `data-pt`)."""
+    return ('<div class="dtabs3" role="tablist">' + "".join(
+        f'<button type="button" role="tab" data-pt="{k}" aria-selected="{"true" if k == on else "false"}">{n}</button>'
+        for k, n in PHONE_TABS) + "</div>")
 
 
 # -- the trade panel, a preparation ----------------------------------------------------------------------------------
@@ -1565,7 +1584,12 @@ def chart_payload(coin: str, state: dict, candles: list, *, now_ms: int, net: st
         p = dict(p, held=held, entry=held[0]["price"])
     elif state.get("on_book"):
         p = dict(p, held=[dict(x, role="placed") if x["title"] == "Entry" else x for x in p["held"]])
-    return p
+    #: THE PLOT ON THE PAGE'S ONE SURFACE (framing 106, DIRECTION §3.1: `bg`, the whole page and the plot)
+    return dict(p, bg=PAGE_BG)
+
+
+#: THE PAGE'S SURFACE (framing 106, DIRECTION §3.1), its style's `--oi-bg` and its chart's background
+PAGE_BG = "#0B0C0E"
 
 
 def trade_ideas(root, now_ms: int, **k) -> tuple:
@@ -1709,12 +1733,20 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     side_ticket = (waiting(coin) + f'<template id="oivisit">{ticket(dict(state, now_px=now_px, visitor=True), f)}</template>'
                    if common else ticket(dict(state, now_px=now_px), f))
     #: THE ORDER NETWORK'S MIDS JUST READ SEED THE PAGE'S OTHER PRICES OF THAT NETWORK (`ui.seed_script`, its rows)
+    #: HYPERLIQUID'S PAGE PLAN (framing 106, lot 1; Vincent, 2026-12-21: « j'adore, bravo. Je valide ! »): the header
+    #: strip, the chart, Market data in the middle column, the ticket's column the whole height on the right, Positions,
+    #: Orders and History under the chart. ON A PHONE, Chart, Market data and Positions are three tabs under the header
+    #: (`PHONE_TABS`), the chart first — History first when the page opens on it —; the ticket after them, as before
+    pt = "pos" if first else "chart"
     body = (ui.seed_script(now_px, "test", now_ms)
-            + left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
-            f'<div class="dchart"{born_tf}>{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px, prev_day=prev_day)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
-            #: THE RIGHT COLUMN, ONE SCROLL (framing 90, C26; review of bd317f9c, finding 1): the ticket, then the
-            #: account's positions, orders and history in its flow — on a phone the wrapper is no box (`display:contents`)
-            f'<div class="dright"><div class="dside{wait}">{block}{side_ticket}</div><div class="dpos{wait}">{below}</div></div>'
+            + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}" data-pt="{pt}">'
+            f'<div class="dtop">{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px, prev_day=prev_day)}</div>'
+            + phone_tabs(pt)
+            + f'<div class="dchart"{born_tf}>{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
+            + left
+            + f'<div class="dpos{wait}">{below}</div>'
+            #: THE TICKET'S COLUMN (framing 106): the ideas and the ticket, one scroll of its own on a computer
+            f'<div class="dright"><div class="dside{wait}">{block}{side_ticket}</div></div>'
             '</div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
@@ -1736,6 +1768,11 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
 #: THE PAGE'S SCRIPT: the tabs; the preparation's gestures — Long · Short, Market · Limit, a price's menu (« Type a
 #: price », then its sheet: Cancel · Save) — kept by the desk (`/api/asset/prepare`), then the page read again
 SCRIPT = r"""(function(){
+//: THE PHONE'S THREE TABS (framing 106, `phone_tabs`): the grid's `data-pt` says which part is shown
+function ptab(k){var dg=document.querySelector(".dgrid");if(!dg)return;dg.dataset.pt=k;
+  [].forEach.call(document.querySelectorAll(".dtabs3 [data-pt]"),function(b){b.setAttribute("aria-selected",b.dataset.pt===k?"true":"false");});}
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".dtabs3 [data-pt]");if(b)ptab(b.dataset.pt);});
+window.oiPtab=ptab;
 //: A TAB NEVER MAKES THE PAGE JUMP (Vincent, 2026-11-10: « c'est comme si la page sautait et remontait tout en haut »):
 //: the tabs' area keeps the tallest height it showed, so a shorter panel never shortens the page under the reader
 document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventListener("click",function(){
@@ -1833,7 +1870,7 @@ function apply(j,viewed){if(j.ideas){ideas(j.ideas);ideasIn();}if(j.panel&&swap(
   //: without a closed trade on the market
   if(j.mine!==undefined){var mo=document.querySelector('.mdin .mdc[data-t="mine"]');
     if(mo&&j.mine)mo.outerHTML=j.mine;else if(mo)mo.remove();
-    else if(j.mine){var sg=document.querySelector(".mdin .mdseg");if(sg)sg.insertAdjacentHTML("beforebegin",j.mine);}}
+    else if(j.mine){var sg=document.querySelector(".mdin .mdh");if(sg)sg.insertAdjacentHTML("afterend",j.mine);}}
   var again=false;
   Object.keys(j.panes||{}).forEach(function(t){if(t==="History"&&OPENED&&!viewed&&!j.kept){again=true;return;}
     var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
@@ -2441,7 +2478,12 @@ function rowOf(me,btn){var b=btn&&btn.isConnected&&P.contains(btn)?btn:null;
 function place(me,phone,btn){var r0=rowOf(me,btn);
   if(r0){if(!me.oiInl){var sc=r0.closest(".dright");me.oiY=window.scrollY;me.oiCol=sc?[sc,sc.scrollTop]:null;}
     if(r0.nextElementSibling!==me)r0.after(me);me.classList.add("inl");
-    if(!me.oiInl){me.oiInl=true;try{me.scrollIntoView({block:phone?"center":"nearest"});}catch(x){}}return;}
+    if(!me.oiInl){me.oiInl=true;try{me.scrollIntoView({block:phone?"center":"nearest"});}catch(x){}
+      //: GROWN BY THE FIGURES ITS PRICE BRINGS (its distance, its RR, « At the Target »), BROUGHT BACK INTO VIEW: Confirm
+      //: never under the bottom of the window (full proof 50927296012, 1 280 × 680), the page back where it was at closing
+      if(window.ResizeObserver&&!me.oiRO){me.oiRO=new ResizeObserver(function(){if(!me.oiInl||!me.isConnected)return;
+        var r=me.getBoundingClientRect();if(r.bottom>window.innerHeight||r.top<0)try{me.scrollIntoView({block:"nearest"});}catch(x){}});
+        me.oiRO.observe(me);}}return;}
   if(me.oiInl){if(me.parentNode!==P)P.appendChild(me);return;}
   var col=!phone&&document.querySelector(".dside");
   if(col){var r=col.getBoundingClientRect(),row=btn&&btn.isConnected&&col.contains(btn)?btn.closest(".hr")||btn:null;
@@ -2786,11 +2828,12 @@ function unblur(){[].forEach.call(document.querySelectorAll(".oi-view"),function
 //: THE CHIP IN PLACE, ITS MENU WITH IT: a session's page listens to its wallet (`ui.LIVE_JS`, Codex on #1390, finding 1)
 function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWith(frag(j.chip));
   if(window.oiWatchMenu)window.oiWatchMenu();
-  var g=document.querySelector(".dchart .sigl");if(g)g.remove();var dh=document.querySelector(".dchart .dh");
-  if(dh&&j.signal)dh.after(frag(j.signal));
-  var dg=document.querySelector(".dgrid");if(dg)dg.classList.toggle("hfirst",j.active==="History");
-  //: ON A NARROW SCREEN MARKET DATA STAYS THE TAB SHOWN (framing 88, lot 2), unless the page opens on History
-  var act=j.active&&window.oiMdFirst&&window.oiMdFirst()&&j.active!=="History"?"Market data":j.active;
+  var g=document.querySelector(".dchart .sigl");if(g)g.remove();var dc=document.querySelector(".dchart");
+  if(dc&&j.signal)dc.prepend(frag(j.signal));
+  //: OPENED ON HISTORY, THE PHONE'S POSITIONS TAB SHOWN (framing 106)
+  var dg=document.querySelector(".dgrid");if(dg){dg.classList.toggle("hfirst",j.active==="History");
+    if(j.active==="History")ptab("pos");}
+  var act=j.active;
   if(act)[].forEach.call(document.querySelectorAll(".btabs [data-tab]"),function(b){b.classList.toggle("on",b.dataset.tab===act);
     var pn=document.querySelector('.bpanel[data-panel="'+b.dataset.tab+'"]');if(pn)pn.hidden=b.dataset.tab!==act;});
   //: THE MARKET DATA COLUMN ON MARKETS' TIMEFRAME, the account's (`market_data.SCRIPT`)
@@ -2863,6 +2906,148 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
     var w=(/\d/.test(t)?t+" | ":"")+D.dataset.tab+" | Open Interests";if(document.title!==w)document.title=w;}
   tabTitle();if(window.MutationObserver)new MutationObserver(tabTitle).observe(D,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["class"]});})();
 })();""" + market_data.SCRIPT
+
+
+#: THE PAGE'S FRAME, FRAMING 106, LOT 1 (Vincent, 2026-12-21, on the mock-ups of openinterests-reviews `106-asset-page`:
+#: « j'adore, bravo. Je valide ! »; DIRECTION §1, §3.1, §4.1): Hyperliquid's page plan on the page's own palette. Last
+#: in the page's style, over the served frame it replaces
+FRAME_CSS = """
+/* THE PALETTE (DIRECTION §3.1), this page's: one near-black surface, hairlines, colour for direction only */
+html:has(.page.tri){--oi-bg:var(--oi-t-bg);--oi-text:var(--oi-t-text);--oi-sub:var(--oi-t-sub);--oi-dim:var(--oi-t-dim);--oi-up:var(--oi-t-up);--oi-down:var(--oi-t-down);
+ --oi-amber:var(--oi-t-amber);--oi-line:var(--oi-t-line);--oi-line2:var(--oi-t-line2);--oi-chip:var(--oi-t-chip);--oi-raise:var(--oi-t-raise);--oi-panel:var(--oi-t-panel)}
+html:has(.page.tri) body{background:var(--oi-bg)}
+/* THE HEADER STRIP (DIRECTION §1.1): the pair and its chevron to the search, then the market's fields on one line */
+.nmchev{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:4px;border-radius:6px;
+ color:var(--oi-sub);text-decoration:none}.nmchev:hover{background:var(--oi-raise);color:var(--oi-text)}
+.nmchev svg{width:12px;height:12px}
+.kst .krg b.rng{display:flex;align-items:center;gap:8px;font-weight:500}
+.kst .krg b.rng.oi-sk{min-width:180px}
+.rbar{position:relative;display:block;width:84px;height:2px;border-radius:1px;background:var(--oi-chip)}
+.rbar .rdot{position:absolute;top:-3px;left:50%;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--oi-text)}
+.rng.oi-sk .rdot{display:none}
+/* THE PHONE'S TABS (DIRECTION §1.2): Chart, Market data, Positions, a white underline on the one shown */
+.dtabs3{display:flex;gap:24px;height:40px;padding:0 16px;border-bottom:1px solid var(--oi-line)}
+.dtabs3 button{position:relative;padding:0;border:0;background:none;color:var(--oi-sub);cursor:pointer;
+ font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif}
+.dtabs3 button[aria-selected=true]{color:var(--oi-text)}
+.dtabs3 button[aria-selected=true]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-text)}
+/* MARKET DATA (DIRECTION §4.1): the title and the period on one line, the reading line, then rows of 52 px — the name,
+   the figure and its second one on the left; the curve and the status word on the right; hairlines, no box, no pill */
+#oimd .mdin{padding:0}
+#oimd .mdh{display:flex;align-items:center;gap:2px;height:40px;padding:0 12px;border-bottom:1px solid var(--oi-line)}
+#oimd .mdh h2{flex:1;margin:0;font:600 var(--oi-fs-xs) 'IBM Plex Sans',system-ui,sans-serif;color:var(--oi-text)}
+#oimd .mdseg{display:flex;gap:2px;margin:0;padding:0;border-radius:0;background:none}
+#oimd .mdseg button{min-height:24px;height:24px;padding:0 7px;border-radius:6px;font-weight:500;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
+#oimd .mdseg button[aria-selected="true"]{background:var(--oi-chip);color:var(--oi-text);font-weight:500}
+#oimd .mdcb,#oimd .mdcb.pos,#oimd .mdcb.neg{margin:0;padding:10px 12px 9px;border-radius:0;background:none;color:var(--oi-text);
+ border-bottom:1px solid var(--oi-line);font:500 var(--oi-fs-sm)/1.35 'IBM Plex Sans',system-ui,sans-serif}
+#oimd .mdc:not(.itile){display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n s" "f w";align-items:center;
+ column-gap:8px;row-gap:3px;min-height:52px;margin:0;padding:7px 12px;border:0;border-bottom:1px solid var(--oi-line);
+ border-radius:0;background:none}
+#oimd .mdc:not(.itile) .mdr,#oimd .mdc:not(.itile) .mdb{display:contents}
+#oimd .mdc:not(.itile) .mdn{grid-area:n;display:flex;align-items:center;gap:2px;min-height:14px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
+#oimd .mdn .oii{width:16px;height:16px;margin:0}#oimd .mdn .oii svg{width:12px;height:12px}
+#oimd .mdc:not(.itile) .mdp{grid-area:w;justify-self:end;padding:0;border-radius:0;background:none;box-shadow:none;
+ color:var(--oi-sub);font-size:var(--oi-fs-xs);font-weight:500}
+#oimd .mdc:not(.itile) .mdf{grid-area:f;display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
+.md .mdin .mdc .mdw{display:flex;align-items:baseline;gap:6px}
+/* A ROW WHOSE CURVE IS REFUSED SAYS « Not available » ALONE (`oiP5TileNa`), above the flex just set */
+.md .mdin .mdc.p5no .mdw{display:none}
+#oimd .mdc:not(.itile) .mdf b{font-size:var(--oi-fs-md);font-weight:600;line-height:18px}
+#oimd .mdc:not(.itile) .mdf em{margin:0;font-size:var(--oi-fs-xs);color:var(--oi-text)}
+#oimd .mdc:not(.itile) .mdf b.na{font-size:var(--oi-fs-xs);font-weight:500;color:var(--oi-sub)}
+#oimd .mdc:not(.itile) .mds{grid-area:s;justify-self:end;width:72px;height:22px}
+#oimd .mdc.sel,#oimd .mdc[role=button]:hover{background:var(--oi-raise);border-color:var(--oi-line)}
+/* POSITIONS, ORDERS, HISTORY UNDER THE CHART (DIRECTION §4.3): text tabs, a white underline, the served tables */
+@media (min-width:900px){
+ .tri .v6 .dpos .btabs{gap:20px;height:36px;padding:0 12px;margin:0;border-bottom:1px solid var(--oi-line);background:var(--oi-bg)}
+ .tri .v6 .dpos .btabs button{padding:0;font-size:var(--oi-fs-xs);border-bottom:0;position:relative}
+ .tri .v6 .dpos .btabs button.on{border-bottom:0}
+ .tri .v6 .dpos .btabs button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-text)}
+ .tri .v6 .dpos .btabs .tc{padding:0;background:none;color:var(--oi-sub);font-size:var(--oi-fs-xs)}
+ .tri .v6 .dpos .bpanel{padding:0 12px}
+ .tri .v6 .dpos .bpanel:empty::before{padding:10px 0;color:var(--oi-sub);font-size:var(--oi-fs-xs)}
+}
+/* THE TICKET, RESTYLED ONLY (DIRECTION §4.2; its rows, words and semantics lot 6's): Long and Short two segments, the
+   chosen one in its colour at 16 %; the order's kind as text tabs with a white underline; the button 44 px, radius 8 */
+.tri .v6 .lsx{gap:4px;margin:0 0 6px;padding:3px;border:0;border-radius:8px;background:var(--oi-raise)}
+.tri .v6 .lsx button{min-height:30px;border-radius:6px;font-weight:500}
+.tri .v6 .lsx button.l{background:rgba(61,214,140,.16);color:var(--oi-up)}
+.tri .v6 .lsx button.s{background:rgba(240,97,109,.16);color:var(--oi-down)}
+.tri .v6 .tb .side{gap:20px;margin:0 0 6px;border-bottom:1px solid var(--oi-line)}
+.tri .v6 .tb .side button,.tri .v6 .tb .side.sh button{position:relative;flex:none;min-height:36px;padding:0;border:0;border-radius:0;
+ background:none;color:var(--oi-sub);font-weight:500}
+.tri .v6 .tb .side button[aria-pressed=true],.tri .v6 .tb .side.sh button[aria-pressed=true]{background:none;color:var(--oi-text);font-weight:500}
+.tri .v6 .tb .side button[aria-pressed=true]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-text)}
+.tri .v6 .bact .decide .go{min-height:44px;border-radius:8px;color:var(--oi-t-bg)}
+/* THE PLAN ON A COMPUTER (DIRECTION §1.1): the header over the chart, the tabs under it, the ticket's column the whole
+   height on the right; from 1 180 px Market data between the chart and the ticket — under it, its tab under the chart */
+@media (min-width:900px){
+ .tri .v6{padding:0}
+ .tri .v6 .dgrid{grid-template-columns:minmax(0,1fr) 304px;grid-template-areas:"head side" "chart side" "pos side";column-gap:0;row-gap:0}
+ .tri .v6 .dtop{grid-area:head;min-width:0;padding:0 12px;border-bottom:1px solid var(--oi-line)}
+ .tri .v6 .dchart{grid-area:chart;min-width:0;padding:0}
+ .tri .v6 .dpos{grid-area:pos;min-width:0;padding:0;border-top:1px solid var(--oi-line)}
+ .tri .v6 .dright{grid-area:side;display:block;align-self:stretch;min-width:0;border-left:1px solid var(--oi-line)}
+ .tri .v6 .dside{padding:12px 16px}
+ .dtabs3{display:none}
+ .tri .dh.pf,.tri .dh.pf.kopen{padding:0;border-bottom:0}
+ .tri .dh.pf .hrow{flex-wrap:nowrap;align-items:center;gap:8px;--hg:8px;min-height:52px}
+ .tri .dh.pf .hrow .logo{width:22px;height:22px}
+ .tri .dh.pf .name{font-size:var(--oi-fs-md);font-weight:600;gap:0}
+ .tri .dh.pf .nm{flex:none;margin-right:12px}
+ .tri .dh.pf .kst{display:flex;flex-wrap:wrap;flex:1;min-width:0;gap:4px 28px;align-items:center;margin:0}
+ .tri .dh.pf .kst>div{display:flex;flex-direction:column;gap:3px}
+ .tri .dh.pf .kst>div.kmk{gap:0;margin-right:-6px}
+ .tri .dh.pf .kst em{font-size:var(--oi-fs-xs);color:var(--oi-sub)}
+ .tri .dh.pf .kst b{font-size:var(--oi-fs-xs);font-weight:500}
+ .tri .dh.pf .kst b.big{font-size:var(--oi-fs-xl);font-weight:600;line-height:26px}
+ .tri .dh.pf .kst .chg,.tri .dh.pf .kst .chg.neg,.tri .dh.pf .kst .chg.zero{margin:0;padding:0;background:none;font-size:var(--oi-fs-xs);font-weight:500}
+ .tri .dh.pf .kst .chg.zero{color:var(--oi-sub)}
+ .tri .chartcard{border-bottom:0}
+}
+@media (min-width:1180px){
+ .page.tri{display:block}
+ .tri .v6 .dgrid{grid-template-columns:minmax(0,1fr) 256px 304px;grid-template-areas:"head head side" "chart md side" "pos pos side"}
+ .tri .v6 #oimd{grid-area:md;display:block;position:static;top:auto;max-height:none;min-height:0;overflow:auto;border-right:0;
+  border-left:1px solid var(--oi-line)}
+ body:has(.page.tri) .oitoast{left:calc((100vw - 304px) / 2)}
+}
+/* THE WINDOW'S HEIGHT, EACH PART SCROLLING IN ITSELF (the terminal, framing 74): the tabs a fixed 148 px under the chart,
+   which takes the rest; while a pane is open the page grows and scrolls, as before (`.oipg`) */
+@media (min-width:900px) and (min-height:760px){
+ .tri .v6 .dgrid{grid-template-rows:auto minmax(0,1fr) 148px}
+ .tri .v6 .dpos{min-height:0;overflow:auto}
+ .tri .v6 .dpos .btabs{position:sticky;top:0;z-index:2}
+ .tri .v6 .dright{overflow:auto}
+}
+@media (min-width:900px) and (max-height:759px){
+ .tri .dh.pf .hrow{min-height:44px}
+}
+/* THE PHONE (DIRECTION §1.2): the header, the three tabs, the part shown, then the ticket as before */
+@media (max-width:899px){
+ .tri .v6 .dtop{display:contents}
+ .tri .v6 .dgrid[data-pt=chart] #oimd,.tri .v6 .dgrid[data-pt=chart] .dpos,
+ .tri .v6 .dgrid[data-pt=md] .dchart,.tri .v6 .dgrid[data-pt=md] .dpos,
+ .tri .v6 .dgrid[data-pt=pos] .dchart,.tri .v6 .dgrid[data-pt=pos] #oimd{display:none}
+ .tri .v6 .dgrid[data-pt=md] #oimd{display:block}
+ .tri .v6 .dgrid[data-pt=pos] .dpos.oi-view{display:block}
+ .btabs .mdt{display:none}
+ #oimd .mdh h2{display:none}
+ #oimd .mdh{height:48px;padding:0 16px}
+ #oimd .mdseg button{height:32px;padding:0 10px;font-size:var(--oi-fs-md)}
+ #oimd .mdcb{padding:12px 16px;font-size:var(--oi-fs-md)}
+ #oimd .mdc:not(.itile){min-height:48px;padding:8px 16px}
+ #oimd .mdc:not(.itile) .mdn{font-size:var(--oi-fs-sm)}
+ #oimd .mdc:not(.itile) .mdp{font-size:var(--oi-fs-md)}
+ #oimd .mdc:not(.itile) .mdf b{font-size:var(--oi-fs-lg);line-height:22px}
+ #oimd .mdc:not(.itile) .mdf em{font-size:var(--oi-fs-md)}
+ .tri .v6 .dpos .btabs{margin-top:0}
+ .nmchev{display:none}
+ .tri .v6 .dpos .bpanel:empty::before{content:attr(data-empty);display:block;padding:12px 16px;color:var(--oi-sub);font-size:var(--oi-fs-md)}
+}
+.tri .btabs button.on{border-bottom-color:var(--oi-text)}
+"""
 
 
 #: THE DATA TAB'S EXPANDABLE ROWS AND LABEL / VALUE ROWS (`.dq`, `.dm`, `.mr`, `.strip`), as served: reused as they are
@@ -3509,4 +3694,4 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .chartbox{height:max(280px,calc(100vh - 192px))}
  .tri .dh.pf{padding:6px 0}
 }
-""" + market_data.CSS
+""" + market_data.CSS + FRAME_CSS

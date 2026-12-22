@@ -134,8 +134,8 @@ def test_each_row_s_funding_is_the_asset_page_header_s_apr(tmp_path):
     html = home_page.watch_block(table, coins, "24h")
     rows = _rows(html)
     for coin in coins:
-        head = asset_page.head(coin, table[coin])
-        apr = re.search(r'\((−?[\d.]+%) APR\)', head).group(1)
+        #: the asset page's own APR, Market data's Funding row since framing 106 (the header the rate alone)
+        apr = asset_page.funding_text(table[coin]["funding"])[1]
         cells = re.findall(r'<span class="hwc[^"]*">(.*?)</span>(?=<span|$)', rows[coin])
         assert re.sub(r"<[^>]+>", "", cells[3]) == f"{apr} APR", coin
         assert re.search(rf'<u>Funding</u> {re.escape(apr)} APR</small>', rows[coin]), coin

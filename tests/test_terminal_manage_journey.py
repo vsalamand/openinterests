@@ -67,6 +67,8 @@ def _surface(p, stack, where):
         return PF
     p.wait_for_selector(LINE["tab"] + " [data-lg]", state="attached", timeout=20000)
     if where != "block":
+        if p.is_visible('.dtabs3 [data-pt="pos"]'):            # a phone: its Positions tab first (framing 106)
+            p.click('.dtabs3 [data-pt="pos"]')
         p.click('.btabs [data-tab="Positions"]')               # the tab the page opened on: the account held nothing then
         p.wait_for_selector(_tab(p), timeout=5000)
     return None if where == "block" else _tab(p)
@@ -423,7 +425,8 @@ def test_on_a_phone_a_window_from_the_shown_asset_s_line_never_moves_the_line(st
     page comes back where it was, the line where it stood."""
     p = _held(stack, browser, width=400)
     line = _surface(p, stack, "tab")
-    p.evaluate(f"document.querySelector({json.dumps(line)}).scrollIntoView({{block: 'center'}})")
+    #: THE PAGE SCROLLED, ITS LINE IN VIEW (framing 106: on a phone the line sits high, under the Positions tab)
+    p.evaluate(f"document.querySelector({json.dumps(line)}).scrollIntoView({{block: 'start'}})")
     y = p.evaluate("window.scrollY")
     _lg(p, line, "move_target")
     p.wait_for_selector(".pm .pin")

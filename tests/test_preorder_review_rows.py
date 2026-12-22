@@ -129,8 +129,9 @@ def test_three_rows_under_place_order_nothing_above_moves_every_word_at_400(tmp_
     #: THE STOP'S DANGER RED, THE OTHERS AMBER; THE CONSEQUENCE WHITE; NOTHING BOLD
     colours = p.eval_on_selector_all("#rv .rv-row", """rs => rs.map(r => [r.className,
         getComputedStyle(r.querySelector('.rv-l')).color, getComputedStyle(r.querySelector('.rv-r')).color])""")
-    assert colours[0] == ["rv-row rv-red", "rgb(242, 242, 240)", "rgb(251, 113, 133)"]
-    assert all(c[0] == "rv-row rv-amber" and c[2] == "rgb(240, 169, 59)" for c in colours[1:]), colours
+    #: in the asset page's palette (framing 106, DIRECTION §3.1: `--oi-t-text`, `--oi-t-down`, `--oi-t-amber`)
+    assert colours[0] == ["rv-row rv-red", "rgb(236, 237, 239)", "rgb(240, 97, 109)"]
+    assert all(c[0] == "rv-row rv-amber" and c[2] == "rgb(233, 180, 76)" for c in colours[1:]), colours
     weights = p.eval_on_selector_all("#rv, #rv *", "es => [...new Set(es.map(e => getComputedStyle(e).fontWeight))]")
     assert weights == ["400"]
     #: A PHONE'S ROWS 40 PX, THE COMPUTER'S 34 (round 26)

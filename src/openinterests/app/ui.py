@@ -224,7 +224,10 @@ a.oi-pressed{opacity:.55}
  /* THE APP'S PALETTE, ONE PLACE (overall review 52, étage 2): the values every sheet wrote by hand, unchanged */
  /* SIX TEXT SIZES (the mockups validated by Vincent, 2026-11-10) */
  --oi-fs-xs:12px;--oi-fs-sm:13px;--oi-fs-md:15px;--oi-fs-lg:17px;--oi-fs-xl:22px;--oi-fs-xxl:32px;
- --oi-bg:#0A0A0B;--oi-text:#F2F2F0;--oi-sub:#9A9A96;--oi-dim:#6E6E6A;--oi-soft:#C8C8C4;--oi-up:#4ADE80;--oi-down:#FB7185;--oi-amber:#F0A93B;--oi-blue:#58A6FF;--oi-line:#1F1F24;--oi-line2:#2A2A2F;--oi-chip:#232327;--oi-raise:#141416;--oi-panel:#111113}
+ --oi-bg:#0A0A0B;--oi-text:#F2F2F0;--oi-sub:#9A9A96;--oi-dim:#6E6E6A;--oi-soft:#C8C8C4;--oi-up:#4ADE80;--oi-down:#FB7185;--oi-amber:#F0A93B;--oi-blue:#58A6FF;--oi-line:#1F1F24;--oi-line2:#2A2A2F;--oi-chip:#232327;--oi-raise:#141416;--oi-panel:#111113;
+ /* THE ASSET PAGE'S PALETTE (framing 106, DIRECTION §3.1): its page sets the tokens above to these */
+ --oi-t-bg:#0B0C0E;--oi-t-text:#ECEDEF;--oi-t-sub:#9299A3;--oi-t-dim:#5C626C;--oi-t-up:#3DD68C;--oi-t-down:#F0616D;
+ --oi-t-amber:#E9B44C;--oi-t-line:#1A1C21;--oi-t-line2:#262A31;--oi-t-chip:#1C1F24;--oi-t-raise:#14161A;--oi-t-panel:#15171B}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--oi-bg);color:var(--oi-text);font:var(--oi-fs-md)/1.4 'IBM Plex Sans',system-ui,sans-serif;

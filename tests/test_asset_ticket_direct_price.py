@@ -198,7 +198,9 @@ def _read(p, fail, data):
     p.wait_for_timeout(400)
 
 
-@pytest.mark.parametrize("width,height", [(1440, 900), (1280, 680), (390, 640)])
+#: 1 280 × 660 (full proof 50927296012, red at 1 280 × 680 in Linux's taller face): the window, grown by the figures
+#: the price typed brings, passes the bottom of the screen in every face unless it is brought back into view
+@pytest.mark.parametrize("width,height", [(1440, 900), (1280, 680), (1280, 660), (390, 640)])
 def test_the_price_typed_is_seen_whole_its_draft_kept_through_a_tick_and_a_failed_read(browser, width, height):
     p, data = _open(browser, width, height)
     v0 = p.evaluate(VIEW)
@@ -664,6 +666,7 @@ def test_a_position_s_stop_from_its_positions_row_opens_the_ticket_s_editor_anot
     asset's line keeps its window (its title names that asset)."""
     p, _ = _open(browser, width, 800)
     if width < 900:
+        p.click('.dtabs3 [data-pt="pos"]')                     # the phone's Positions tab (framing 106)
         p.locator('.btabs [data-tab="Positions"]').first.click()
         p.wait_for_timeout(200)
     row_gesture(p, "ENA", "move_stop")

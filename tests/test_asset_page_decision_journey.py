@@ -22,7 +22,7 @@ UNIT_MS = {tf: s * 1000 for _g, xs in market_page.INTERVALS for _l, tf, s, _w in
 REFUSED = "3m"
 
 
-def _open(browser, srv, end, width, height, init=""):
+def _open(browser, srv, end, width, height, init="", coin=None):
     p = browser.new_page(viewport={"width": width, "height": height}, service_workers="block")
     errors, reads = [], []
     p.oi_reads = reads                                          # the tiles' candle reads, Mainnet's (the chart's are Testnet's)
@@ -42,7 +42,7 @@ def _open(browser, srv, end, width, height, init=""):
             return r.fulfill(json=_candles(end, UNIT_MS[req["interval"]]))
         return r.fulfill(status=500 if req else 404, body="")
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), outside)
-    p.goto(srv.url())
+    p.goto(srv.url(coin) if coin else srv.url())
     p.wait_for_function("(()=>{var e=document.querySelector('#oichart');return e&&e.oiChart&&e.oiChart.oiSeries"
                         "&&e.oiChart.oiSeries.data().length})()", timeout=10_000)
     return p, errors
@@ -112,7 +112,8 @@ def test_on_a_desktop_the_column_shows_beside_the_chart_and_the_page_opens_on_po
     srv = Served(s, tmp_path)
     p, errors = _open(browser, srv, s.now_ms(), 1440, 900)
     got = _layout(p)
-    assert got["column"] and got["tiles"] == 9 and got["tab"] == "Positions" and not got["mdTab"], got
+    #: SIX ROWS SINCE FRAMING 106 (validated 2026-12-21: OB ±5%, Volatility and RSI 14 out of the column)
+    assert got["column"] and got["tiles"] == 6 and got["tab"] == "Positions" and not got["mdTab"], got
     assert got["sw"] == 1440 and not errors, (got, errors)
     #: THE NINE TILES WHOLE IN THE FIRST SCREEN, NO PILL CUT (mock-up v7b `1440-arrivee`, its 280 px column), judged in
     #: one face on every machine: offline, the page's IBM Plex Sans (Google Fonts) falls back to the machine's sans, and
@@ -124,16 +125,43 @@ def test_on_a_desktop_the_column_shows_beside_the_chart_and_the_page_opens_on_po
       return {bottom: l.bottom <= innerHeight, cut: [...document.querySelectorAll('#oimd .mdp')].filter(e => e.offsetParent
         && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)}}""")
     assert whole == {"bottom": True, "cut": []}, whole
-    #: THE RSI TILE IN THE COLUMN'S PERIOD (the mock-up v8c): 24h its 1D figure, no curve on a 4h chart; the 4h period
-    #: its curve, drawn from the chart's own candles; one read of the 1h candles, the 24h period's Vol Perps
-    assert p.evaluate("getComputedStyle(document.querySelector('#oimd .mds[data-s=\"rsi\"]')).display") == "none"
-    p.evaluate("window.oiMdPeriod('4h')")
-    p.wait_for_function("document.querySelector('#oimd .mds[data-s=\"rsi\"]').innerHTML.length > 0", timeout=5_000)
+    #: ONE READ OF THE 1h CANDLES, THE 24h PERIOD'S VOL PERPS AND THE HEADER'S 24h RANGE ALIKE (framing 106)
+    p.wait_for_function("!document.querySelector('[data-range].oi-sk')", timeout=5_000)
     assert p.oi_reads.count("1h") == 1, p.oi_reads
+    #: THE 24h RANGE FROM THOSE CANDLES (review of 24f4847d, finding 6): the last 24 hours' low and high, written as the
+    #: mark (five significant figures, its dollar sign, finding 4), the dot on the last close
+    last = _candles(s.now_ms(), UNIT_MS["1h"])[-24:]
+    lo, hi = min(float(k["l"]) for k in last), max(float(k["h"]) for k in last)
+    dot = f'{(float(last[-1]["c"]) - lo) / (hi - lo) * 100:.1f}%'
+    assert p.evaluate("""() => {var R=document.querySelector('[data-range]');return [R.querySelector('[data-lo]').textContent,
+      R.querySelector('[data-hi]').textContent, R.querySelector('.rdot').style.left]}""") == [
+        f"${lo:,.4f}", f"${hi:,.3f}", dot]
     #: A COMPUTER UNDER 1 180 PX OPENS ON POSITIONS TOO, MARKET DATA A TAB (A5; review of 3de5a9d7)
     q, _ = _open(browser, srv, s.now_ms(), 1024, 800)
     got = _layout(q)
     assert got["tab"] == "Positions" and got["mdTab"] and got["first"] == "Market data", got
+    #: ITS PERIOD SWITCH THERE TOO, IN THE TAB (review of 24f4847d, finding 1): seen and pressed
+    q.click('.btabs [data-tab="Market data"]')
+    q.click('.bpanel .mdin .mdseg [data-p="7d"]', timeout=5_000)
+    assert q.get_attribute(".bpanel .mdin", "data-period") == "7d"
+    srv.server.shutdown()
+
+
+def test_on_mainnet_the_24h_range_widens_to_the_streamed_mark(tmp_path, sdk_types, browser):
+    """Review of 24f4847d, finding 5: the range read once, the mark streaming: a mark past the high widens it, the dot
+    on it, never past an end shown under the price. BTC, not traded on Testnet, is Mainnet's page."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p, errors = _open(browser, srv, s.now_ms(), 1440, 900, coin="btc")
+    p.wait_for_function("!document.querySelector('[data-range].oi-sk')", timeout=5_000)
+    assert p.get_attribute("[data-net][data-coin]", "data-net") == "main"
+    p.evaluate("""document.dispatchEvent(new CustomEvent("oi-mid", {detail: {net: "main", mids: {BTC: "12"}}}))""")
+    assert p.evaluate("""() => {var R=document.querySelector('[data-range]');return [R.querySelector('[data-hi]').textContent,
+      R.querySelector('.rdot').style.left]}""") == ["$12.000", "100%"]
+    #: ANOTHER NETWORK'S PRICE NEVER WIDENS IT
+    p.evaluate("""document.dispatchEvent(new CustomEvent("oi-mid", {detail: {net: "test", mids: {BTC: "20"}}}))""")
+    assert p.inner_text("[data-range] [data-hi]") == "$12.000"
+    assert not errors, errors
     srv.server.shutdown()
 
 
@@ -158,17 +186,21 @@ def test_at_1280_by_680_the_chart_takes_488_px_under_a_one_line_header(tmp_path,
                        " return {fold: Math.abs((f.top + f.bottom - n.top - n.bottom) / 2),"
                        " figures: [...document.querySelectorAll('.dh.pf .kst > div:not(:first-child)')].map(d =>"
                        " r(d.querySelector('b')).top - r(d.querySelector('em')).bottom)}; })()")
-    assert open_["fold"] <= 2 and len(open_["figures"]) == 4 and all(g >= 0 for g in open_["figures"]), open_
+    #: FIVE FIGURES SINCE FRAMING 106: the 24h range after Next funding
+    assert open_["fold"] <= 2 and len(open_["figures"]) == 5 and all(g >= 0 for g in open_["figures"]), open_
     assert not errors, errors
     srv.server.shutdown()
 
 
-def test_on_a_phone_the_header_holds_at_the_top_over_the_tabs_opened_on_market_data(tmp_path, sdk_types, browser):
+def test_on_a_phone_the_header_holds_at_the_top_over_the_tabs_opened_on_the_chart(tmp_path, sdk_types, browser):
+    """Framing 106 (validated 2026-12-21): the phone's three tabs, Chart first; Market data one tap away."""
     s = scene(tmp_path)
     srv = Served(s, tmp_path)
     p, errors = _open(browser, srv, s.now_ms(), 390, 844)
     got = _layout(p)
-    assert got["first"] == "Market data" and got["tab"] == "Market data" and got["tiles"] == 9, got
+    assert p.get_attribute(".dgrid", "data-pt") == "chart" and got["tiles"] == 6, got
+    p.click('.dtabs3 [data-pt="md"]')
+    assert p.is_visible("#oimd .mdc") and not p.is_visible(".tri .chartbox")
     assert got["head"] < 72 and got["sw"] == 390, got
     p.evaluate("window.scrollTo(0, 1200)")
     p.wait_for_timeout(100)

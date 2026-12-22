@@ -41,7 +41,7 @@ def text(html: str) -> str:
 def test_any_market_of_the_capture_has_its_page_and_no_other(tmp_path, sdk_types):
     s = scene(tmp_path)
     page = s.desk.asset_page("avax")
-    assert page and '<div class="page wide tri">' in page and "AVAX-USD" in page
+    assert page and '<div class="page wide tri">' in page and '<span class="tk">AVAX</span><span class="usd">-USD</span>' in page
     assert s.desk.asset_page("nothing") is None
 
 def test_an_empty_preparation_says_dashes_and_approve_waits(tmp_path, sdk_types):
