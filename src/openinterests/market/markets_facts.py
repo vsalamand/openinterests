@@ -328,7 +328,11 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read", coinbase: "dict | 
     #: THE RSI TILE'S DIVERGENCE (framing 88, §9 ter, C2: « nouvelle pour le 1h »): on the 1h candles the RSI 1h is
     #: judged on, the regular divergence of their last two confirmed pivots — 1 bullish, −1 bearish, 0 none. AND ON THE
     #: 4H AND DAILY CANDLES THE RSI 4H AND 1D ARE JUDGED ON: a spotting alert's 24-hour window (Swing, a funding flip)
-    #: reads them (`market_data.RSI_UNITS`; framing 95-spotting-notifications, « RSI divergence »); no page reads them
+    #: reads them (`market_data.RSI_UNITS`; framing 95-spotting-notifications, « Bullish RSI div 4h » since round 29 of
+    #: the pre-order review); no page reads them.
+    #: THE ONE DETECTION (pre-order review design 2.9.0, AD-123): `last_regular` is `divergence.standing`'s side on the
+    #: last 200 of these candles, 0 once a close went beyond its second pivot — the review's map reads the same
+    #: function on the same closed candles (`preorder.map.momentum`), so both say one side at one close
     from openinterests.ideas.strategies import divergence
     for unit in RSI_DIV:
         got = f.candles(unit)

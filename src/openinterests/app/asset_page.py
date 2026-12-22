@@ -1653,7 +1653,9 @@ def review_block(rv: "dict | None") -> str:
         at = f' data-id="{h(fid)}"' if fid else ""
         return (f'<div class="rv-row {cls}" role="listitem"{at}><span class="rv-l">{left}</span>'
                 f'<span class="rv-r">{right}</span></div>')
-    body = "".join(row("rv-white", TICK_SVG + NOTHING, "", "NOTHING") if r.get("id") == "NOTHING" else
+    #: THE TICK IN ITS RECORDED WORDS (« Nothing flagged » to v0005, « Nothing against your long » from v0006, round 29)
+    body = "".join(row("rv-white", TICK_SVG + h((r.get("left") or "").lstrip("✓").strip() or NOTHING), "", "NOTHING")
+                   if r.get("id") == "NOTHING" else
                    row(f'rv-{h(str(r.get("colour") or "white"))}', h(r.get("left") or ""), h(r.get("right") or ""),
                        str(r.get("id") or "")) for r in rv["rows"])
     if rv["cut"]:
