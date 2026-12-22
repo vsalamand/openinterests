@@ -47,7 +47,9 @@ def test_the_asset_page_draws_it_and_moves_it_as_the_position_is_read_again(tmp_
     s.fill_at("10.2")
     s.tn.book.liq_px = "9.1"
     held = _held(s.desk.asset_page("avax"))
-    assert held["Liquidation"]["price"] == 9.1 and held["Liquidation"]["color"] == AMBER
+    #: ON THE ASSET PAGE IN ITS RED, TAGGED « Liq. price » (framing 106, lot 6b: `position-open-1280`)
+    assert held["Liquidation"]["price"] == 9.1 and held["Liquidation"]["color"] == "#F0616D"
+    assert held["Liquidation"]["tag"] == "Liq. price"
     assert held["Liquidation"]["name"] == "Liquidation" and "Stop" in held and "Target" in held
     #: a reduce or a leverage change: Hyperliquid states another price, the page's next read draws it
     s.tn.book.liq_px = "9.45"

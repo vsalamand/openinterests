@@ -13,6 +13,7 @@
    "abc": [],
    "bars": [],
    "bg": "#0B0C0E",
+   "boxlab": "RR 9.0",
    "coin": "AVAX",
    "dec": 3,
    "entry": 10.2,
@@ -21,23 +22,34 @@
    "from": 1790899200,
    "held": [
     {
-     "color": "#58a6ff",
+     "color": "#ECEDEF",
      "name": "Entry",
      "price": 10.2,
      "role": "limit",
+     "tag": "",
      "title": "Entry"
     },
     {
      "color": "#F0616D",
      "name": "Stop loss",
      "price": 10.0,
+     "tag": "Stop −$50.00",
      "title": "Stop"
     },
     {
      "color": "#3DD68C",
      "name": "Target",
      "price": 12.0,
+     "tag": "Target +$450.00",
      "title": "Target"
+    },
+    {
+     "color": "#F0616D",
+     "frame": false,
+     "name": "Liquidation",
+     "price": 9.6739,
+     "tag": "Liq. price",
+     "title": "Liquidation"
     }
    ],
    "indicators": true,
@@ -47,13 +59,21 @@
    "limit": null,
    "mode": "pre",
    "net": "test",
+   "pnl": {
+    "abs": true,
+    "at": 10.2,
+    "follow": true,
+    "qty": 250.0,
+    "short": false
+   },
    "stop": 10.0,
+   "tags": true,
    "target": 12.0,
    "target_kind": "price",
    "tf": "4H",
    "tf_s": 14400
   },
-  "chip": "<button type=\"button\" class=\"achip\" data-sheet=\"oiacct\" aria-haspopup=\"dialog\" aria-label=\"Account\"><span class=\"aad\">0xc3c3…c3c3</span><svg class=\"aic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"6.5\" width=\"17\" height=\"12\" rx=\"2\"></rect><path d=\"M15 12.5h2.5\"></path></svg><svg class=\"ich\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 10l5 5 5-5\"></path></svg></button><template id=\"oiacct\" data-title=\"Account\"><div class=\"srow aaddr\"><span>0xc3c3…c3c3</span><button type=\"button\" class=\"acopy\" data-copy=\"0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3\">Copy</button></div><div class=\"srow\"><span>Network</span><b class=\"anet\">Testnet</b></div><a class=\"srow anot\" href=\"profile/notifications/\"><span>Notifications</span></a><a class=\"srow aset\" href=\"portfolio/settings/\"><span>Settings</span></a></template>",
+  "chip": "<button type=\"button\" class=\"achip\" data-sheet=\"oiacct\" aria-haspopup=\"dialog\" aria-label=\"Account\"><span class=\"aad\">0xc3c3…c3c3</span><svg class=\"aic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"6.5\" width=\"17\" height=\"12\" rx=\"2\"></rect><path d=\"M15 12.5h2.5\"></path></svg><svg class=\"ich\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 10l5 5 5-5\"></path></svg></button><template id=\"oiacct\" data-title=\"Account\"><div class=\"srow aaddr\"><span>0xc3c3…c3c3</span><button type=\"button\" class=\"acopy\" data-copy=\"0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3\" data-close><svg class=\"ich\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"8.5\" y=\"8.5\" width=\"11\" height=\"11\" rx=\"1.5\"></rect><path d=\"M5 15V6a1.5 1.5 0 0 1 1.5-1.5H15\"></path></svg>Copy</button></div><div class=\"srow anw\"><span>Network</span><b class=\"anet\">Testnet</b></div><hr><a class=\"srow anot\" href=\"profile/notifications/\"><span>Notifications</span></a><a class=\"srow aset\" href=\"portfolio/settings/\"><span>Settings</span></a></template>",
   "counts": {
    "History": 0,
    "Orders": 0,

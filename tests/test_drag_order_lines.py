@@ -14,8 +14,8 @@ import json
 import pytest
 
 from tests.test_asset_page import browser  # noqa: F401
-from tests.test_drag_position_stop import (CHART, PRICE_AT, _apart, _candles, _crosshair_label, _field, _gx, _prepares, _shot,
-                                           _x)
+from tests.test_drag_position_stop import (CHART, PRICE_AT, TAGGED, _apart, _candles, _crosshair_label, _field, _gx, _prepares,
+                                           _shot, _x)
 from tests.test_orders_enable_journey import GO, PLACE, _head, _trading, stack  # noqa: F401
 from tests.test_orders_gestures_journey import held_views, release
 from tests.test_terminal_manage_journey import _free, _held, _toast
@@ -23,18 +23,21 @@ from tests.test_terminal_manage_journey import _free, _held, _toast
 pytestmark = [pytest.mark.render, pytest.mark.journey, pytest.mark.real_account]
 
 ROLE = {"entry": "Entry", "stop": "Stop", "target": "Target"}
-#: THE ORDER IN FORCE'S LINES, AS HYPERLIQUID'S READ DRAWS THEM, AND THEIR NAMES
-NAME = {"entry": "Entry", "stop": "Stop loss", "target": "Target"}
-NEW = {"entry": "New entry", "stop": "New stop", "target": "New Target"}
+#: THE ORDER IN FORCE'S LINES, AS HYPERLIQUID'S READ DRAWS THEM, EACH TAGGED ON THE AXIS (framing 106, lot 6b): the
+#: entry its price alone, the stop and the Target their word and P&L (« Stop −$x »); the price proposed tagged too
+NAME = ROLE
+NEW = {"entry": "", "stop": "Stop ", "target": "Target "}
 #: WHERE EACH IS DRAGGED: the entry lower, the stop under the entry, the Target higher — each on its own side
 TO = {"entry": 10.1, "stop": 9.9, "target": 12.5}
 LINE_Y = (f"k => {{ const c = {CHART}; return c.chartElement().getBoundingClientRect().top"
           " + c.oiSeries.priceToCoordinate(c.oiHeld[k].options().price); }")
-NAMES = "[...document.querySelectorAll('#oichart .oiheld')].filter(t => !t.hidden).map(t => t.textContent)"
+NAMES = TAGGED
 PROPOSED = (f"(() => {{ const c = {CHART}, l = c.oiProp; if (!l) return null; const o = l.options();"
-            " const n = [...document.querySelectorAll('#oichart .oiheld')].filter(t => /^New /.test(t.textContent))[0];"
-            " return {price: o.price, style: o.lineStyle, color: o.color, label: o.axisLabelColor,"
-            " name: n ? n.textContent : null, key: window.oiProposal && window.oiProposal.key}; })()")
+            " const n = ((c.oiTagPrim && c.oiTagPrim.items) || []).filter(t => t.key === 'Proposed')[0];"
+            " return {price: o.price, style: o.lineStyle, color: o.color, name: n ? n.word : null, out: n ? n.out : null,"
+            " key: window.oiProposal && window.oiProposal.key}; })()")
+#: THE ORDER IN FORCE'S LINE UNDER A PRICE PROPOSED: dotted (`position-stop-1280`)
+STYLE = f"k => {CHART}.oiHeld[k].options().lineStyle"
 #: EACH HANDLE SHOWN: its line's title and its centre's height on the page
 GRIPS = ("(() => Object.fromEntries([...document.querySelectorAll('#oichart .oigrip')].filter(g => !g.hidden).map(g => {"
          " const r = g.getBoundingClientRect(); return [g.dataset.k, r.top + r.height / 2]; })))()")
@@ -106,13 +109,15 @@ def test_released_the_order_s_window_opens_on_the_price_dragged_nothing_sent(sta
     assert p.input_value(".pm .pin") == _field(want) and abs(want - TO[key]) < 0.1, (p.input_value(".pm .pin"), want)
     p.wait_for_timeout(500)
     got = p.evaluate(PROPOSED)
-    assert got and abs(got["price"] - want) < 1e-9 and got["name"] == NEW[key] and got["key"] == ROLE[key], got
+    assert got and abs(got["price"] - want) < 1e-9 and got["name"].startswith(NEW[key]) and not got["out"] and got["key"] == ROLE[key], got
     assert _in_force(p, key) == {"entry": 10.2, "stop": 10, "target": 12}[key]
     #: THE LINES' NAMES PLACED ON THE CHART'S NEXT FRAMES (the full proof of e00c19c1, run 50642443391, [stop-400]: none
     #: shown yet on a slow runner, the phone's window having resized the chart): waited for, never a fixed pause
-    want_names = sorted(NAME.values())
+    #: — THE LINE DRAGGED DOTTED AND UNTAGGED WHILE ITS PRICE IS PROPOSED (lot 6b, `position-stop-1280`), the proposal
+    #: tagged in its place, the other two tagged
+    want_names = sorted([v for k, v in NAME.items() if k != key] + ["Proposed"])
     p.wait_for_function(f"n => n.every(x => ({NAMES}).includes(x))", arg=want_names, timeout=5000)
-    assert set(NAME.values()) <= set(p.evaluate(NAMES))
+    assert ROLE[key] not in p.evaluate(NAMES) and p.evaluate(STYLE, ROLE[key]) == 1
     ok, boxes = _apart(p)
     assert ok, boxes
     _shot(p, f"drag-order-{key}-released-{width}.png")
@@ -143,7 +148,7 @@ def test_escape_close_or_a_tap_outside_takes_the_price_proposed_away_the_order_u
     assert p.evaluate("window.oiProposal") is None
     p.wait_for_function(f"{NAMES}.indexOf('Entry') >= 0", timeout=2000)
     assert _in_force(p, "entry") == 10.2
-    assert not [n for n in p.evaluate(NAMES) if n.startswith("New ")]
+    assert not [n for n in p.evaluate(NAMES) if n == "Proposed"]
     p.wait_for_timeout(500)
     assert sent == [] and stack.hl.sent == []
     #: EVERY LINE BACK ON THE CHART BEFORE THE SECOND DRAG (the full proof of 04ab0c83, run 50684656969, [close-400]: on
@@ -216,7 +221,7 @@ def test_accepted_the_order_in_force_stays_drawn_and_named_until_hyperliquid_s_r
     p.wait_for_timeout(1000)
     assert stack.hl.sent, "nothing sent at Hyperliquid"
     pending = p.evaluate(PROPOSED)
-    assert pending and abs(pending["price"] - want) < 1e-9 and pending["name"] == NEW[key] + " · pending", pending
+    assert pending and abs(pending["price"] - want) < 1e-9 and pending["out"] and pending["name"].startswith(NEW[key]), pending
     assert pending["color"] != proposed["color"]
     assert _in_force(p, key) == before and NAME[key] in p.evaluate(NAMES)
     ok, boxes = _apart(p)
@@ -227,7 +232,7 @@ def test_accepted_the_order_in_force_stays_drawn_and_named_until_hyperliquid_s_r
     _free(p)
     p.wait_for_function(f"{PROPOSED} === null", timeout=5000)
     p.wait_for_function(f"Math.abs({CHART}.oiHeld[{json.dumps(ROLE[key])}].options().price - {want}) < 1e-9", timeout=5000)
-    assert not [n for n in p.evaluate(NAMES) if n.startswith("New ")]
+    assert not [n for n in p.evaluate(NAMES) if n == "Proposed"]
     _shot(p, f"drag-order-{key}-accepted-{width}.png")
 
 
@@ -245,7 +250,7 @@ def test_refused_the_order_in_force_stays_the_refusal_said_as_the_window_says_it
     said = p.inner_text(".oitoast.no")
     _free(p)
     p.wait_for_function(f"{PROPOSED} === null", timeout=5000)
-    p.wait_for_function(f"{NAMES}.indexOf('Stop loss') >= 0", timeout=2000)
+    p.wait_for_function(f"{NAMES}.indexOf('Stop') >= 0", timeout=2000)
     assert _in_force(p, "stop") == 10 and stack.hl.sent == [], said
     assert "The stop and the Target must be either side of the entry." in said, said
     _shot(p, f"drag-order-refused-{width}.png")
@@ -280,8 +285,9 @@ def test_one_price_on_the_line_in_the_window_and_in_the_request(stack, browser, 
     field = p.input_value(".pm .pin")
     got = p.evaluate(PROPOSED)
     assert field == _field(want) and abs(got["price"] - float(field)) < 1e-12, (field, got)
-    line = p.evaluate(f"(() => {{ const o = {CHART}.oiProp.options(); return [o.price, o.axisLabelVisible]; }})()")
-    assert line == [float(field), True], line
+    line = p.evaluate(f"(() => {{ const t = {CHART}.oiTagPrim.items.filter(x => x.key === 'Proposed')[0];"
+                      " return t ? [t.price, t.text, t.at !== null] : null; })()")
+    assert line == [float(field), "$" + field, True], line     # its tag on the axis (lot 6b)
     assert _crosshair_label(p, got["price"]) == 0
     p.click(".pm .pmt .pgo")
     _toast(p, "Order updated")

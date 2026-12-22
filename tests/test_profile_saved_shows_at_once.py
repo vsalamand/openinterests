@@ -146,8 +146,8 @@ def test_the_notifications_row_is_every_signed_in_account_s_whoever_the_operator
     root = _operator_s_root(tmp_path, operator_file)
     with af.account(OPERATOR):
         page = profile_page.now(root, "settings", address=OPERATOR, now_ms=T)
-    assert 'href="profile/notifications/"' in page and '<div class="ptitle">Settings</div>' in page
-    assert 'class="pset" href="profile/notifications/"' not in profile_page.account_settings(root, address=None)
+    assert 'href="profile/notifications/"' in page and '<h1>Settings</h1>' in page
+    assert 'class="arow" href="profile/notifications/"' not in profile_page.account_settings(root, address=None)
 
 
 def test_the_desk_renders_risk_from_the_profile_saved_now(tmp_path):

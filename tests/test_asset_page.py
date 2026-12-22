@@ -71,10 +71,12 @@ def test_a_prepared_trade_shows_its_figures_and_approve_is_open(tmp_path, sdk_ty
     assert "Target +$450.00 $12.000" in panel
     assert "Stop −$50.00" in panel and "Size 250 AVAX · $2,550" in panel and "Cancelled if" not in panel
     assert 'data-go="approve" disabled' not in page
-    #: THE CHART DRAWS THE PRICES SET: the limit dashed, named « Limit »; the stop; the Target; their box
+    #: THE CHART DRAWS THE PRICES SET: the limit dashed, named « Limit »; the stop; the Target; their box; the ticket's
+    #: Liq. price (framing 106, lot 6b)
     p = json.loads(re.search(r'oiTimeframes\(document.getElementById\("oichart"\),document.getElementById\("oitf"\),(\{.*?\})\);',
                              page).group(1))
-    assert [(x["title"], x["price"]) for x in p["held"]] == [("Entry", 10.2), ("Stop", 10.0), ("Target", 12.0)]
+    assert [(x["title"], x["price"]) for x in p["held"]] == [("Entry", 10.2), ("Stop", 10.0), ("Target", 12.0),
+                                                              ("Liquidation", 9.6739)]
     assert p["entry"] == 10.2 and p["stop"] == 10.0 and p["target"] == 12.0
 
 # -- in a real browser -----------------------------------------------------------------------------------------------

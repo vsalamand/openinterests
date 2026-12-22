@@ -370,17 +370,24 @@ kbd{display:inline-flex;align-items:center;justify-content:center;padding:1px 5p
 .khead input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--oi-text);font:500 var(--oi-fs-sm) var(--oi-font)}
 .khead input::placeholder{color:var(--oi-dim)}.khead input::-webkit-search-cancel-button{display:none}
 .kx{display:inline-flex;align-items:center;justify-content:center;width:36px;height:100%;padding:0;border:0;background:none;color:var(--oi-sub);cursor:pointer}
-.klist{overflow:auto;max-height:calc(100vh - 176px)}
+.klist{overflow:auto;max-height:min(400px,calc(100vh - 176px))}.khead{flex:none}
+/* late, its figures blurred and « Data delayed » in the field; read for the first time, rows of its shape; not read, one try */
+.kld{display:none;flex:none;color:var(--oi-amber);white-space:nowrap}.kpal.late .kld{display:inline}
+.kpal.late :is(.kp,.kd,.klv),.krow.kwt>*{filter:blur(4px);opacity:.5;user-select:none}.krow.kwt{pointer-events:none}
+.krow.kwt>i{width:18px;height:18px;margin-right:2px;border-radius:50%;background:var(--oi-chip);flex:none}.krow.kwt .kp{margin-left:auto}
+.kpal.late .kd{color:inherit}.knr{display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 20px;color:var(--oi-sub)}
 .krow{display:flex;align-items:center;gap:6px;height:40px;padding:0 20px;white-space:nowrap;color:var(--oi-text)}
-.krow[aria-selected=true]{background:var(--oi-hover)}
+.krow[aria-selected=true],.krow:hover{background:var(--oi-hover)}
 .krow .logo{width:18px;height:18px;border-radius:50%;margin-right:2px;flex:none}
 .krow .kn{display:flex;align-items:center;gap:6px;min-width:0}.krow .klv{margin-left:auto}.krow .klv i{font-style:normal;color:var(--oi-sub)}
 .krow .kp{width:90px;text-align:right}.krow .kd{width:66px;text-align:right}.krow .kna{color:var(--oi-dim)}
 .knone{padding:12px 20px;color:var(--oi-sub)}
-@media(max-width:899px){.kpal{inset:0;width:auto;margin:0;padding:8px 0;border:0;border-radius:0;background:var(--oi-bg);font-size:var(--oi-fs-ph);overflow:auto}
+@media(max-width:899px){.kpal{inset:0;width:auto;margin:0;padding:8px 0;border:0;border-radius:0;background:var(--oi-bg);font-size:var(--oi-fs-ph)}
+ .kpal{display:flex;flex-direction:column}.klist{flex:1;min-height:0}.knr{padding:0 16px;font-size:var(--oi-fs-phsm)}.kld{font-size:var(--oi-fs-phsm)}
+ .krow.kwt>i{width:24px;height:24px;margin-right:6px}
  .khead{height:44px;margin:0 16px 8px}.khead input{font-size:var(--oi-fs-ph)}.klist{max-height:none}
  .krow{height:52px;padding:0 16px}.krow .logo{width:24px;height:24px;margin-right:6px}.krow .klv{visibility:hidden;width:0;overflow:hidden}
- .krow .kd{width:74px}.krow[aria-selected=true]{background:none}.knone{padding:12px 16px}html.kopen body{overflow:hidden}}
+ .krow .kd{width:74px}.krow[aria-selected=true]{background:none}.krow:active{background:var(--oi-hover)}.knone{padding:12px 16px}html.kopen body{overflow:hidden}}
 /* ONE ⓘ, ONE SHEET, ONE TOAST FOR EVERY SCREEN (§0ter.4): the ⓘ opens one line on a tap, closed by a tap outside; the
    sheet is Markets' (`.cpop`, a bottom sheet on a phone, a panel under its button on a desktop); the toast the asset
    page's (`.oitoast`) — `oiUI` in the script */
@@ -414,13 +421,55 @@ kbd{display:inline-flex;align-items:center;justify-content:center;padding:1px 5p
 .cpop[data-of=oiacct] .srow{width:100%;min-height:32px;padding:0 12px;border:0;background:none;color:var(--oi-text);font:inherit;
  font-size:var(--oi-fs-xs);text-align:left;white-space:nowrap}
 .cpop[data-of=oiacct] a.srow:hover,.cpop[data-of=oiacct] button.srow:hover{background:var(--oi-hover)}.cpop .aout{cursor:pointer}
-.cpop[data-of=oiacct] .aaddr{min-height:36px;margin-bottom:4px;padding-bottom:4px;border-bottom:1px solid var(--oi-line2)}
+.cpop[data-of=oiacct] hr{height:1px;margin:4px 0;border:0;background:var(--oi-line2)}.cpop[data-of=oiacct] .anw{color:var(--oi-sub)}
 .cpop[data-of=oiacct] .srow b{font-weight:500;color:var(--oi-sub)}.cpop[data-of=oiacct] .srow .odot{position:static;width:6px;height:6px}
-.acopy{height:32px;margin-right:-6px;padding:0 6px;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.acopy{display:inline-flex;align-items:center;gap:4px;height:32px;margin-right:-12px;padding:0 12px;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
 .cpop.sheet[data-of=oiacct]{width:auto;padding:0 0 calc(12px + env(safe-area-inset-bottom,0px))}
 .cpop.sheet[data-of=oiacct] .ph3{height:48px;margin:0;padding:0 16px;border:0;font-size:var(--oi-fs-ph);line-height:48px}
 .cpop.sheet[data-of=oiacct] .srow{min-height:48px;padding:0 16px;font-size:var(--oi-fs-ph)}
-.odot{position:absolute;top:1px;right:1px;width:8px;height:8px;border-radius:50%;background:var(--oi-up)}
+.acopy .ich{width:14px;height:14px;fill:none;stroke:var(--oi-sub);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.sheet .acopy{height:44px;margin-right:-16px;padding:0 16px}
+/* THE ACCOUNT'S PAGES (framing 107, group 3): Settings and Notifications, one column of 480, rows on the surface; the
+   alert line over Notifications (`.anote`) */
+.page:has(>.acol){max-width:none;padding:0}.acol{width:480px;max-width:100%;margin:72px auto 0;padding-bottom:64px}
+.atop{display:flex;align-items:center;gap:4px;height:36px;margin-bottom:12px;padding:0 16px}
+.atop h1{margin:0;font-size:var(--oi-fs-xl);line-height:26px;font-weight:600;letter-spacing:0}
+.atop a{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;margin-left:-10px;border-radius:var(--oi-r-sm);color:var(--oi-sub)}
+.atop a:hover{background:var(--oi-raise);color:var(--oi-text)}
+.acol .ich,.anote .ich{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.arows{border-top:1px solid var(--oi-line)}
+.arow{display:flex;align-items:center;gap:12px;height:48px;padding:0 16px;border-bottom:1px solid var(--oi-line);color:var(--oi-text);
+ font-size:var(--oi-fs-sm);white-space:nowrap}
+a.arow:hover{background:var(--oi-raise)}.arow[hidden]{display:none}.arow.two{height:60px}.arow>.k{display:inline-flex;align-items:center;gap:2px;min-width:0}
+.arow>.k:has(small){flex-direction:column;align-items:flex-start;gap:4px}.arow small{font-size:var(--oi-fs-xs);line-height:15px;color:var(--oi-sub)}
+.arow b{font-weight:500;line-height:16px}.arow>.e{display:inline-flex;align-items:center;gap:8px;margin-left:auto;font-variant-numeric:tabular-nums}
+.arow>.e>.ich,.arow>.e.q{color:var(--oi-sub)}.arow>.e:has(small){flex-direction:column;align-items:flex-end;gap:4px}.arow.off>.k{color:var(--oi-sub)}
+.arow .oii{width:28px;height:28px;margin:0 0 0 -4px;color:var(--oi-dim)}.arow .oii svg{width:14px;height:14px;stroke-width:1.5}
+.arow .tgn{display:inline-flex;align-items:center;gap:10px}.arow .tgn svg{width:20px;height:20px;flex:none}
+.abt{display:inline-flex;align-items:center;justify-content:center;flex:none;height:28px;padding:0 12px;border:1px solid var(--oi-line2);
+ border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);font:500 var(--oi-fs-xs) var(--oi-font);cursor:pointer;white-space:nowrap}
+.abt:hover{background:var(--oi-raise)}.abt.go{border-color:var(--oi-up);background:var(--oi-up);color:var(--oi-bg);font-weight:600}
+.abt:disabled{background:none;color:var(--oi-dim);cursor:default}.abt.go:disabled{border-color:var(--oi-chip);background:var(--oi-chip);color:var(--oi-sub)}
+.asw{position:relative;flex:none;width:32px;height:18px;padding:0;border:0;border-radius:9px;background:var(--oi-line2);cursor:pointer}
+.asw::before{content:"";position:absolute;inset:-8px}
+.asw::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--oi-sub)}
+.asw[aria-checked=true]{background:var(--oi-text)}.asw[aria-checked=true]::after{left:16px;background:var(--oi-bg)}.asw:disabled{opacity:.4;cursor:default}
+.anote{display:flex;align-items:center;gap:12px;height:36px;padding:0 20px;border-bottom:1px solid var(--oi-line);color:var(--oi-amber);
+ font-size:var(--oi-fs-xs);white-space:nowrap}.anote i{font-style:normal;color:var(--oi-sub)}.anote .ich{margin-left:auto;color:var(--oi-text)}
+.cpop[data-of=nfirst]{width:300px;padding:12px;border-radius:var(--oi-r-md);background:var(--oi-panel);box-shadow:var(--oi-shadow);font-size:var(--oi-fs-xs);line-height:18px}
+.cpop[data-of=nfirst] .ph3{margin:0;padding:0;border:0;font-size:inherit;line-height:18px}.cpop[data-of=nfirst] p{margin:4px 0 0}
+@media(max-width:899px){.acol{margin-top:16px;padding-bottom:24px}.atop{height:40px}.atop a{width:40px;height:40px;margin-left:-14px}
+ .arow{height:56px;font-size:var(--oi-fs-ph)}.arow.two{height:68px}.arow small{font-size:var(--oi-fs-phsm);line-height:17px}.arow b{line-height:20px}
+ .arow .oii{width:36px;height:36px;margin-left:-8px}.arow .oii svg{width:16px;height:16px}.arow .tgn svg{width:24px;height:24px}
+ .abt{height:36px;font-size:var(--oi-fs-phsm)}.asw{width:44px;height:26px;border-radius:13px}.asw::after{left:3px;top:3px;width:20px;height:20px}
+ .asw[aria-checked=true]::after{left:21px}.anote{height:44px;padding:0 16px;font-size:var(--oi-fs-phsm)}
+ .anote.anh{flex-wrap:wrap;align-content:center;gap:4px 12px;height:60px}.anote.anh b{width:100%}
+ .cpop.sheet[data-of=nfirst]{width:auto;padding:0 16px 20px;border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0;font-size:var(--oi-fs-phsm);line-height:21px}
+ .cpop.sheet[data-of=nfirst]::before{content:"";display:block;width:36px;height:4px;margin:8px auto 12px;border-radius:2px;background:var(--oi-field)}
+ .cpop.sheet[data-of=nfirst] .ph3{line-height:21px}
+ body:has(.acol):not(:has(.psheet)) .oitoast{top:auto;bottom:calc(76px + env(safe-area-inset-bottom,0px))}}
+.anote b{font-weight:500}
+.odot{position:absolute;top:1px;right:1px;width:8px;height:8px;border-radius:50%;background:var(--oi-up)}.achip>.odot{top:-2px;right:-2px;width:6px;height:6px}
 /* THE HISTORY'S « NEW » DOT (history report S5; the mock-ups' report.css, round 10): on « Portfolio » in the top bar and
    the phone's bottom bar, beside « Last month » — placed absolutely in the link, nothing moves (HR-REQ-107) */
 nav.desk a[href="portfolio/"],nav.tabs a[href="portfolio/"]{position:relative}
@@ -484,7 +533,6 @@ html[data-period=allTime] .pper [data-c=allTime]{background:var(--oi-line);color
 .otabs em{font-style:normal;font-size:var(--oi-fs-xs);background:var(--oi-chip);color:var(--oi-sub);border-radius:6px;
  padding:1px 6px;margin-left:6px}
 .empty.dt{display:none}
-.prk .psets{padding:0}
 /* A DESKTOP'S TRADE HISTORY AND FUNDING (the mockups, § 5 and § 6): one line each, the period's total first; a row
    shows in the periods it is of (`data-in`), the chip's (`html[data-period]`, a week by default on a desktop) */
 .jt .sec{color:var(--oi-sub)}
@@ -497,10 +545,6 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
 /* THE TRADE JOURNAL'S LINES KEEP THEIR FIGURES ON A DESKTOP (independent review of UX-P2), as the Journal's ledger */
 .pfo>.back{display:inline-block;margin:8px 16px 0}.pfo>.ptitle{padding:0 16px}
 /* PORTFOLIO › RISK AND SET MY RISK (§1.5): three lines reopening their question; three full screens, one figure each */
-.pset.rk a{display:flex;flex-direction:column;align-items:flex-end;color:var(--oi-text);text-align:right}
-.pset.rk a b{color:var(--oi-text);font-weight:600}.pset.rk a i{display:none}.pset.rk small{font-size:var(--oi-fs-sm);color:var(--oi-sub)}
-.pset.rk a b::after{content:" ›";color:var(--oi-sub);font-weight:400}
-.psets .btn.go{margin-top:16px}
 .mrisk{padding:8px 16px 24px;max-width:560px}.mrisk section{display:flex;flex-direction:column;min-height:calc(100vh - 140px)}
 .mrisk section[hidden]{display:none}
 .mrstep{font-size:var(--oi-fs-sm);color:var(--oi-sub);margin:6px 0 18px}.mrq{font-size:var(--oi-fs-xl);font-weight:600;line-height:1.25;margin-bottom:18px}
@@ -541,8 +585,6 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
 /* a task's page (Set my risk, no bottom bar): its tabs where every other Portfolio page has them */
 body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail .page>.btabs.pnav{margin-top:-4px}}
 /* PORTFOLIO › SETTINGS (§1.8): one line each, its value at its end */
-.psets{padding:0 16px}.pset{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;
- border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-md);color:var(--oi-text)}.pset b{font-weight:500;color:var(--oi-sub)}
 .col small{display:block;margin-top:2px;font-size:var(--oi-fs-sm);color:var(--oi-sub)}.col b{font-weight:500}
 .cpop .mrow{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;padding:0 10px;
  border:0;border-radius:8px;background:none;font:inherit;font-size:var(--oi-fs-md);color:var(--oi-text);cursor:pointer;text-align:left}.cpop .mrow .odot{position:static}
@@ -721,6 +763,11 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 
 ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>'
 ICON_DOWN = '<svg class="ich" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>'
+ICON_NEXT = '<svg class="ich" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7l5 5-5 5"></path></svg>'
+ICON_BACK = '<svg class="ich" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 7l-5 5 5 5"></path></svg>'
+ICON_OUT = '<svg class="ich" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16L17 7M9.5 7H17v7.5"></path></svg>'
+ICON_COPY = ('<svg class="ich" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="1.5"></rect>'
+             '<path d="M5 15V6a1.5 1.5 0 0 1 1.5-1.5H15"></path></svg>')
 ICON_WALLET = ('<svg class="aic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6.5" width="17" height="12" rx="2"></rect>'
                '<path d="M15 12.5h2.5"></path></svg>')
 ICON_INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg>'
@@ -751,7 +798,13 @@ LIVE_JS = r"""
 //: Connect (framing 107), only once the server says nobody is signed in: a session not answered is never a zero —
 //: NOR ONE THIS BROWSER NEVER SAW CLOSED (`oi.gen`, « s… »): the server's store unread answers « nobody » too, and the
 //: account's page would read $0.00
-if(H.hasAttribute("data-oi-arrive")){var t=0;try{t=+sessionStorage.getItem("oi.arrive")||0;}catch(x){}
+//: SETTINGS AND NOTIFICATIONS UNDER THEIR OWN NAME, never Portfolio's empty frame (framing 107)
+if(H.hasAttribute("data-oi-arrive")){var t=0,own={"/portfolio/settings/":"Settings","/profile/notifications/":"Notifications"}[location.pathname],
+    ot=own&&document.getElementById("oiown");
+  if(ot){document.querySelector(".page").replaceChildren(ot.content.cloneNode(true));document.querySelector(".acol h1").textContent=own;
+    var tl=document.querySelector(".top .ttl");if(tl)tl.textContent=own;
+    [].forEach.call(document.querySelectorAll("nav.desk a.on,nav.tabs a.on"),function(a){a.classList.remove("on");a.removeAttribute("aria-current");});}
+  try{t=+sessionStorage.getItem("oi.arrive")||0;}catch(x){}
   if(Date.now()-t>10000)fetch("/api/account/me",{cache:"no-store"}).then(function(r){return r.ok?r.json():{no:r.status!==401};}).then(function(j){
     var z=!j.address&&!j.no&&gen().charAt(0)!=="s"&&location.pathname==="/portfolio/"&&document.getElementById("oizero");
     if(z){H.removeAttribute("data-oi-arrive");document.querySelector(".page").replaceChildren(z.content.cloneNode(true));return;}
@@ -1145,13 +1198,13 @@ function sheet(b){var t=document.getElementById(b.dataset.sheet);if(!t)return;sh
   //: TradingView's); IN THE ELEMENT SHOWN FULLSCREEN, fixed there (framing 106, lot 2: the chart's own fullscreen)
   var r=b.getBoundingClientRect(),
       sx=F?0:window.scrollX,sy=F?0:window.scrollY;H.appendChild(P);if(F)P.style.position="fixed";var w=P.offsetWidth;
-  P.style.top=(sy+r.bottom+4)+"px";P.style.left=Math.max(8,Math.min(sx+(b.dataset.anchor==="left"||b.dataset.sheet==="oipos"?r.left:r.right-w),sx+innerWidth-w-8))+"px";focusIn();}
+  P.style.top=(sy+r.bottom+4)+"px";P.style.left=Math.max(8,Math.min(sx+(b.dataset.anchor==="left"||b.hasAttribute("data-left")||b.dataset.sheet==="oipos"?r.left:r.right-w),sx+innerWidth-w-8))+"px";focusIn();}
 function tip(b){shut();T=document.createElement("div");T.className="oitip";T.setAttribute("role","tooltip");
   T.textContent=b.dataset.tip;document.body.appendChild(T);var r=b.getBoundingClientRect(),w=T.offsetWidth;
   T.style.top=(window.scrollY+r.bottom+6)+"px";T.style.left=Math.max(8,Math.min(window.scrollX+r.left+r.width/2-w/2,window.scrollX+innerWidth-w-8))+"px";}
 document.addEventListener("click",function(e){var x=e.target.closest&&e.target.closest(".oii,[data-sheet]");
   if(x&&(x===(P&&P.oiFrom)||x===(T&&T.oiFrom))){e.preventDefault();return shut();}
-  if(x){e.preventDefault();if(x.classList.contains("oii"))tip(x);else sheet(x);if(P||T)(P||T).oiFrom=x;return;}
+  if(x){e.preventDefault();if(x.dataset.sheet)sheet(x);else tip(x);if(P||T)(P||T).oiFrom=x;return;}
   if((P&&P.contains(e.target)&&!e.target.closest("[data-close]"))||(T&&T.contains(e.target)))return;shut();});
 document.addEventListener("keydown",function(e){if(e.key==="Escape")shut();});
 function toast(ok,title,line){var t=document.createElement("div");t.className="oitoast"+(ok?"":" no");t.setAttribute("role","status");
@@ -1476,9 +1529,12 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
   "[data-oi-connect],[data-oi-signout],[data-oi-renew],[data-oi-disable]");
   if(!b)return;e.preventDefault();
   if(b.hasAttribute("data-oi-connect"))window.oiWalletLoad(function(){window.oiWallet.open();});
-  else if(b.hasAttribute("data-oi-renew"))window.oiWalletLoad(function(){window.oiWallet.enable(null,function(){location.reload();});});
+  else if(b.hasAttribute("data-oi-renew"))window.oiWalletLoad(function(){window.oiWallet.enable(null,function(){
+    try{sessionStorage.setItem("oi.said",b.getAttribute("data-oi-renew"));}catch(x){}location.reload();});});
   else if(b.hasAttribute("data-oi-disable"))window.oiWalletLoad(function(){window.oiWallet.disable();});
   else window.oiWalletLoad(function(){window.oiWallet.signOut(b.getAttribute("data-account"));});});
+//: ITS END SAID ONCE THE PAGE IS READ AGAIN: « Trading enabled », « Trading renewed »
+try{var W=sessionStorage.getItem("oi.said");sessionStorage.removeItem("oi.said");if(W&&window.oiUI)window.oiUI.toast(true,W,"");}catch(x){}
 //: A PAGE OF A SESSION, ITS MENU DRAWN BY THE SERVER (« Sign out » in it): its wallet listened to as well — a personal
 //: page's at its load, an asset's once its account's view put the chip in place (`asset_page.SCRIPT`)
 (window.oiWatchMenu=function(){var T=document.getElementById("oiacct"),
@@ -1819,24 +1875,28 @@ var mac=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||"");
 [].forEach.call(document.querySelectorAll(".sfind kbd"),function(k){if(!mac)k.textContent="Ctrl K";});
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 //: A FIGURE NO LONGER CURRENT IS NEVER SHOWN AS CURRENT (GPT's review of bb356467: a read refused after a minute left
-//: the old prices standing): the markets stay, open as ever; their figures say « N/A », the system's unread value
+//: the old prices standing): the markets stay, open as ever, their figures blurred, « Data delayed » in the field (framing 107)
 var stale=false;
-function row(r,i){var f=function(v){return stale||v==null?'<span class="kna">N/A</span>':esc(v);};
+function row(r,i){var U=stale?' aria-hidden="true"':"",f=function(v){return v==null?'<span class="kna">N/A</span>':esc(v);};
   return '<a class="krow" role="option" id="kr'+i+'" href="'+esc(r.h)+'" aria-selected="'+(i===sel)+'">'
   +'<img class="logo" src="'+esc(r.l)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
   +'<span class="kn">'+esc(r.n)+(r.x?'<span class="dex">'+esc(r.x)+'</span>':'')+'</span>'
-  +'<span class="klv">'+(stale||!r.w?"":'<i>'+esc(r.w[0])+'</i> '+esc(r.w[1]))+'</span>'
-  +'<span class="kp">'+f(r.p)+'</span><span class="kd '+(stale?"":r.t)+'">'+f(r.d)+'</span></a>';}
+  +'<span class="klv"'+U+'>'+(!r.w?"":'<i>'+esc(r.w[0])+'</i> '+esc(r.w[1]))+'</span>'
+  +'<span class="kp"'+U+'>'+f(r.p)+'</span><span class="kd '+r.t+'"'+U+'>'+f(r.d)+'</span></a>';}
 function draw(){if(!K)return;var q=K.querySelector("input").value.trim().toLowerCase(),l=K.querySelector(".klist");
-  if(!rows){l.innerHTML='<div class="knone">'+(rows===false?"Not read":"")+'</div>';return;}
-  //: THE NAMES THAT BEGIN BY IT, THEN THOSE THAT HOLD IT, each by volume (framing 107): 10, a phone's 12
+  K.classList.toggle("late",stale);
+  if(!rows){shown=[];l.innerHTML=rows===false?'<div class="knr"><span>Not read</span><button type="button" class="abt">Try again</button></div>'
+      :[3,3,4,5,3,4,3,5,4,3].map(function(n){return '<div class="krow kwt" aria-hidden="true"><i></i><span>'+"MARKETS".slice(0,n)
+        +'</span><span class="kp">$00.000</span><span class="kd">+0.0%</span></div>';}).join("");
+    var B=l.querySelector("button");if(B)B.onclick=function(){rows=null;draw();K.querySelector("input").focus();read();};return;}
+  //: THE NAMES THAT BEGIN BY IT, THEN THOSE THAT HOLD IT, each by volume (framing 107); every market, scrolled
   var a=[],b=[];rows.forEach(function(r){var n=r.n.toLowerCase(),c=r.c.toLowerCase();
     if(!q||n.indexOf(q)===0||c.indexOf(q)===0)a.push(r);else if(n.indexOf(q)>0)b.push(r);});
-  shown=a.concat(b).slice(0,innerWidth<900?12:10);
+  shown=a.concat(b);
   sel=Math.max(0,Math.min(sel,shown.length-1));
   l.innerHTML=shown.length?shown.map(row).join(""):'<div class="knone">No market</div>';
   K.querySelector("input").setAttribute("aria-activedescendant",shown.length?"kr"+sel:"");}
-function move(d){if(!shown.length)return;sel=(sel+d+shown.length)%shown.length;
+function move(d){if(!shown.length)return;sel=Math.max(0,Math.min(sel+d,shown.length-1));
   [].forEach.call(K.querySelectorAll(".krow"),function(a,i){a.setAttribute("aria-selected",i===sel?"true":"false");});
   K.querySelector("input").setAttribute("aria-activedescendant","kr"+sel);
   var a=K.querySelector("#kr"+sel);if(a)a.scrollIntoView({block:"nearest"});}
@@ -1848,7 +1908,7 @@ function open(from){if(K)return close();FROM=from||document.activeElement;sel=0;
   K.setAttribute("aria-label","Search");
   K.innerHTML='<div class="khead"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>'
    +'<input type="search" autocomplete="off" spellcheck="false" placeholder="Search" aria-label="Search" role="combobox" aria-controls="klist" aria-expanded="true">'
-   +'<button type="button" class="kx" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"></path></svg></button></div>'
+   +'<span class="kld">Data delayed</span><button type="button" class="kx" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"></path></svg></button></div>'
    +'<div class="klist" id="klist" role="listbox"></div>';
   document.body.appendChild(K);document.documentElement.classList.add("kopen");
   var i=K.querySelector("input");i.focus();K.querySelector(".kx").onclick=close;
@@ -1856,14 +1916,13 @@ function open(from){if(K)return close();FROM=from||document.activeElement;sel=0;
   i.addEventListener("keydown",function(e){if(e.key==="ArrowDown"){e.preventDefault();move(1);}
     else if(e.key==="ArrowUp"){e.preventDefault();move(-1);}
     else if(e.key==="Enter"){e.preventDefault();var r=shown[sel];if(r)location.href=r.h;}});
-  K.addEventListener("mousemove",function(e){var a=e.target.closest&&e.target.closest(".krow");if(!a)return;
-    var n=+a.id.slice(2);if(n!==sel){sel=n;move(0);}});
   draw();
   //: READ AGAIN AT EACH OPENING ONCE A MINUTE OLD (Codex on 910530bc: a page left open showed the first read's prices as
   //: current) — the last rows stay shown while the new read answers, never stale ones presented as fresh
-  if(!rows||Date.now()-(window.oiSearchAt||0)>=60000)fetch("search.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+  if(!rows||Date.now()-(window.oiSearchAt||0)>=60000)read();}
+function read(){fetch("search.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
     .then(function(j){rows=j.rows||[];stale=false;window.oiSearchAt=Date.now();draw();})
-    .catch(function(){if(!rows){rows=false;draw();rows=null;}else{stale=true;draw();}});}
+    .catch(function(){if(!rows)rows=false;else stale=true;draw();});}
 document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("[data-palette]");
   if(a){e.preventDefault();open(a);return;}
   var c=e.target.closest&&e.target.closest("[data-copy]");if(!c)return;e.preventDefault();
@@ -2079,9 +2138,10 @@ def account_menu(network: "str | None") -> str:
     from openinterests.account.profile import short_address
     address = _ACCOUNT.get()[0]
     rows = (f'<div class="srow aaddr"><span>{h(short_address(address))}</span>'
-            f'<button type="button" class="acopy" data-copy="{h(address)}">Copy</button></div>')
+            f'<button type="button" class="acopy" data-copy="{h(address)}" data-close>{ICON_COPY}Copy</button></div>')
     if network:
-        rows += f'<div class="srow"><span>Network</span><b class="anet">{h(network)}</b></div>'
+        rows += f'<div class="srow anw"><span>Network</span><b class="anet">{h(network)}</b></div>'
+    rows += "<hr>"
     #: THE CHIP'S GREEN DOT SAYS THE RISK PROFILE IS TO SET (independent review of lot 3): its menu leads there
     if risk_incomplete():
         rows += '<a class="srow arisk" href="portfolio/risk/set/"><span>Set my risk</span>' + DOT + '</a>'
@@ -2094,7 +2154,7 @@ def account_menu(network: "str | None") -> str:
     #: SIGN OUT, IN « SESSION » MODE ONLY (plan A5 §6, mockup 18): this browser's session closed (`wallet.py`)
     from openinterests.account import request
     if request.mode() == request.SESSION:
-        rows += (f'<button type="button" class="srow aout" data-oi-signout data-account="{h(address.lower())}" data-close>'
+        rows += (f'<hr><button type="button" class="srow aout" data-oi-signout data-account="{h(address.lower())}" data-close>'
                  '<span>Sign out</span></button>')
     return sheet("oiacct", "Account", rows)
 
@@ -2133,6 +2193,23 @@ POSITIONS_SHEET = '<template id="oipos" data-label="Positions and orders"></temp
 CONNECT_FILE = "connect.html"
 
 
+def account_page(title: str, rows: str, *, back: str = "", after: str = "") -> str:
+    """A PAGE OF THE ACCOUNT MENU (framing 107, group 3): its title, its way back before it, its rows in one column."""
+    way = f'<a href="{h(back)}" aria-label="Back to Settings">{ICON_BACK}</a>' if back else ""
+    return (f'<div class="acol"><div class="atop">{way}<h1>{h(title)}</h1></div>'
+            + (f'<div class="arows">{rows}</div>' if rows else "") + after + "</div>")
+
+
+def account_row(name: str, end: str = "", *, second: str = "", cls: str = "", href: str = "", out: bool = False) -> str:
+    """One of its rows: `name` and `end` as given, `second` under the name; `href`, the row a link (`out`, a new tab)."""
+    k = f'<span class="k"><b>{name}</b><small>{second}</small></span>' if second else f'<span class="k">{name}</span>'
+    cls = " ".join(x for x in ("arow", "two" if second or "<small>" in end else "", cls) if x)
+    if href:
+        tab = ' target="_blank" rel="noopener noreferrer"' if out else ""
+        return f'<a class="{cls}" href="{h(href)}"{tab}>{k}<span class="e">{ICON_OUT if out else ICON_NEXT}</span></a>'
+    return f'<div class="{cls}">{k}{end}</div>'
+
+
 def connect_page() -> str:
     """A PERSONAL PAGE ASKED WITHOUT A SESSION (plan A5 §5, I6; mockup UX-B1 22): its frame, empty — never an empty
     portfolio —, the chip's place a visitor's « Connect » once the part says so, the Connect window opened once the
@@ -2140,7 +2217,7 @@ def connect_page() -> str:
     address loaded again. PORTFOLIO'S OWN ADDRESS draws the page at zero instead (`portfolio_page.zero`, inert in its
     template until nobody is known to be signed in). Sent with its 401 by the dashboard (`CONNECT_FILE`) and by the desk."""
     from .portfolio_page import zero
-    return shell("Portfolio", "Portfolio", f'<template id="oizero">{zero()}</template>', common=True).replace(
+    return shell("Portfolio", "Portfolio", f'<template id="oizero">{zero()}</template><template id="oiown">{account_page("", "")}</template>', common=True).replace(
         '<html lang="en" data-oi-part="wait">', '<html lang="en" data-oi-part="wait" data-oi-arrive>', 1)
 
 
