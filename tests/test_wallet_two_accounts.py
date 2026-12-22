@@ -167,7 +167,7 @@ def test_a_visitor_s_change_to_markets_asks_connect(scene, browser):
     address: the site's root is the Home since lot H1."""
     p = _page(_context(browser, scene, [A]), scene, "/markets/")
     p.wait_for_selector(".top [data-oi-connect]", timeout=10000)
-    p.click('[data-col="0"] [data-act="order"]')
+    p.click('#oictl [data-tf="1h"]')
     p.wait_for_selector('.oiconn .wrow[data-wallet="io.oi.fake"]', timeout=10000)
     assert not p.query_selector(".oitoast")
 
@@ -179,7 +179,7 @@ def test_an_account_s_markets_whose_session_ended_is_read_anew_on_its_next_chang
     _connect(p)
     _signed_in(p, A)
     p.context.clear_cookies()                                           # the session gone, no tab told
-    p.click('[data-col="0"] [data-act="order"]')
+    p.click('#oictl [data-tf="1h"]')
     p.wait_for_selector(".top [data-oi-connect]", timeout=10000)
     assert profile.short_address(A) not in _shown(p) and not p.query_selector(".oiconn")
 
