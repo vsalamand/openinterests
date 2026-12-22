@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "e9ce564dd86b4013fa9d2ba30de84d430e617113a70f8a09a5ea00111f4b3877",
-  "asset-empty": "e9ce564dd86b4013fa9d2ba30de84d430e617113a70f8a09a5ea00111f4b3877",
-  "asset-history": "4b21823f02f1382f9be7791f5c6c66e32372e9ac1c7f32ad8093889cfc2f32ca",
-  "asset-order-on-the-book": "db7dd92e092bc486a9072959e6ec4303604b9f78be8181cb5e733e9c9911dabc",
-  "asset-position": "3eaccdec9de8809b98a3bc994679481ee261b6e07b2b7ed45313246612a30a7a",
-  "asset-prepared": "e9ce564dd86b4013fa9d2ba30de84d430e617113a70f8a09a5ea00111f4b3877",
-  "asset-signal-ready": "a03c26e1cd0ad13f10e33476ac47d1055fe1d743d278d4547b420e961c3c9297",
-  "asset-signal-watching": "b391fb3c351837ecd5bfdfb578acc1d69eaf9c99e828c35ec28feae5fd4ab341"
+  "asset-confirm": "5177e220ba420f9e6d1ad462f7d9aae3c0bb7414edb08ebab1141cc381d16726",
+  "asset-empty": "5177e220ba420f9e6d1ad462f7d9aae3c0bb7414edb08ebab1141cc381d16726",
+  "asset-history": "deb091102cc0946e18b34d4c7924a39f38a60800bcf0c9c26bc18a8d721a3f38",
+  "asset-order-on-the-book": "cb2b136b9b0cf0c11a6757157689099851d972b8062197f41e9fc9ec50deb127",
+  "asset-position": "9409d433f35b0bff559256387cbed37652fb5b235fbb82fa55a495716156fe44",
+  "asset-prepared": "5177e220ba420f9e6d1ad462f7d9aae3c0bb7414edb08ebab1141cc381d16726",
+  "asset-signal-ready": "c092a008b4676dd56991c20034c0bdde3d90e0b4fb348a09c80289b37e2a58da",
+  "asset-signal-watching": "ffb033e61a337b69f42f4e37f79aecb37836ea7bab7869deceec18131248827e"
  },
  "validated": {
   "by": "Vincent",
@@ -1089,6 +1089,24 @@
   ],
   "from": "106-asset-page mock-ups, lot 2 (shots timeframes-1280, charttype-1280, heikin-1280, default-1280, default-400)",
   "head": "a9576f1f309a3c34cac2350db4da88f90a6c4f42",
+  "status": "validated by Vincent, 2026-12-22"
+ },
+ "asset-page-106-lot6": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« j'adore, bravo. Je valide ! »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "PR (lot 6), 106 shots",
+  "head": "3b6e2f3468196ce4abb00e6f01cdce1e5d38a26c",
   "status": "validated by Vincent, 2026-12-22"
  }
 }
