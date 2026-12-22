@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "c3185ddd08056365f7d8c9cade2cf4ff839c0dfa59d43243ffd38d19b5ca0023",
-  "asset-empty": "c3185ddd08056365f7d8c9cade2cf4ff839c0dfa59d43243ffd38d19b5ca0023",
-  "asset-history": "77d5e280934b7d5bec4458891018e56963bc8066365b8d752c5e965b6243d44e",
-  "asset-order-on-the-book": "f5aa921163ad515fa076f1f60cd0529198d7b405bfcf0aa4a41697dfc2a148f3",
-  "asset-position": "3ab89384e423d71c54bebc925d02b255fb295ec40d9a032f0b08d64f5b34fb11",
-  "asset-prepared": "c3185ddd08056365f7d8c9cade2cf4ff839c0dfa59d43243ffd38d19b5ca0023",
-  "asset-signal-ready": "086a893092fbfcdcfc7f9d1dc131b189db5efc8c10025908f14d31b9aa4783c8",
-  "asset-signal-watching": "7f15f92f30c2ed0b98d1763a9b39891f8584ae2796807b97519f2820c579ec4a"
+  "asset-confirm": "c49951112d51f9065750a47f2cd2ab5828302d335a4715c14048b2d1857d6758",
+  "asset-empty": "c49951112d51f9065750a47f2cd2ab5828302d335a4715c14048b2d1857d6758",
+  "asset-history": "34440bd4b484f1fa626c83717068b8f7b48f8c22c47542b5d6dca5048972d87c",
+  "asset-order-on-the-book": "09d6bc3252c497c4b59208583f014aef22028a3a7d0f07e215097cffddda18b4",
+  "asset-position": "deabffb92efda19cb72ec62b71d498730df3c8c3dca6d42695cba4694d5c7fbb",
+  "asset-prepared": "c49951112d51f9065750a47f2cd2ab5828302d335a4715c14048b2d1857d6758",
+  "asset-signal-ready": "4ea9cd8f981d1f6ffa6362f62c1aec8737e50b989e612b47d56e584363808986",
+  "asset-signal-watching": "fe3cd9efbf19411659b1c486b88caeb95b51384e5582d7d96c9e8aa51d752e7d"
  },
  "validated": {
   "by": "Vincent",
@@ -1179,6 +1179,24 @@
   ],
   "from": "framing 107-app-pages, group 2 (Portfolio's stops and Targets, each with its gestures): inline scripts and styles only, no visible text moved",
   "head": "46589968d2788e6e81e77a4f2cfb3c205f74adbd",
+  "status": "validated by Vincent, 2026-12-22"
+ },
+ "asset_106_fixed_frame": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« oui je valdie »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "the live mock-up openinterests-reviews/106-asset-page/mockup/fit.html, 2026-12-22 (the fixed frame); with #1842, the signed-out ticket as in the shot signedout-1280 he validated: « j'adore, bravo. Je valide ! »",
+  "head": "207b2a9226dea1e407cbf32ea4ca49b14ccd3f66",
   "status": "validated by Vincent, 2026-12-22"
  }
 }
