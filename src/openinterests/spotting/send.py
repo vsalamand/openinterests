@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.request
 from decimal import Decimal
+from pathlib import Path
 
 from openinterests.spotting import store
 from openinterests.spotting import texts as tx
@@ -28,6 +29,10 @@ TOKEN_ENV, CHAT_ENV = "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT"
 OPERATOR_ENV = "OI_SPOTTING_OPERATOR"
 _ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")
 SENDING, SENT, DROPPED, REFUSED = "sending", "sent", "dropped", "refused"
+#: WHAT THE ACCOUNT DID WITH AN ALERT: its page opened (story 7.3, AD-17), a trade closed from it (`spotting.report`)
+OPENED, TRADED = "opened", "traded"
+#: THE ACCOUNT'S HISTORY RECORD (`account.insights.FILE`), read here as a file
+HISTORY_FILE = "history-insights.json"
 LATE, TELEGRAM, UNCERTAIN = "late", "telegram", "uncertain"
 #: THE LAST CALL LEAVES WITH THIS MUCH OF THE WINDOW LEFT: a name resolved, a connection and its TLS opened
 LAST_CALL_MS = 15_000
@@ -51,7 +56,7 @@ class Uncertain(Exception):
 
 def sort_key(line: dict, stats: "dict | None" = None) -> tuple:
     """Contract `sort_key`, each key highest first: traded alerts of the same kind and agreement, net dollars on the
-    coin, opened alerts on the coin (S5's, empty in S1), spot agreeing, open interest in dollars."""
+    coin, opened alerts on the coin (`learned`), spot agreeing, open interest in dollars."""
     stats = stats or {}
     e = line["event"]
     return ((stats.get("traded") or {}).get((e["kind"], bool(line.get("agrees"))), 0),
@@ -59,6 +64,25 @@ def sort_key(line: dict, stats: "dict | None" = None) -> tuple:
             (stats.get("opened") or {}).get(e["coin"], 0),
             1 if line.get("agrees") else 0,
             Decimal(str(e.get("oi_usd") or 0)))
+
+
+def learned(account_dir) -> dict:
+    """THE THREE LEARNED KEYS OF AN ACCOUNT (S5: SP-REQ-18 to SP-REQ-20), from its files only: its alerts traded ever by
+    `(kind, agrees)` and opened by coin, each alert once (its log), its trades' summed net by coin (its history record,
+    `account.insights`). The record unread: no net for any coin, every line the same key."""
+    traded, opened, net = {}, {}, {}
+    for x in store.log_lines(account_dir):
+        if x.get("fate") == TRADED:
+            traded.setdefault((x.get("kind"), bool(x.get("agrees"))), set()).add(x.get("event_id"))
+        elif x.get("fate") == OPENED:
+            opened.setdefault(x.get("coin"), set()).add(x.get("event_id"))
+    try:
+        for t in json.loads((Path(account_dir) / HISTORY_FILE).read_text(encoding="utf-8"))["trades"]:
+            net[t["coin"]] = net.get(t["coin"], Decimal(0)) + Decimal(t["net"])
+    except (OSError, ValueError, KeyError, TypeError, ArithmeticError):
+        net = {}
+    return {"traded": {k: len(v) for k, v in traded.items()}, "net_usd": net,
+            "opened": {k: len(v) for k, v in opened.items()}}
 
 
 def ordered(lines: list, stats: "dict | None" = None) -> list:
