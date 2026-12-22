@@ -58,4 +58,4 @@ def test_the_anomaly_is_shown_dated_on_trade_and_positions(tmp_path, sdk_types):
     body = trades.positions_body([dict(fiche, status="active", execution={"state": "declared",
                                                                           "declared": {"at": "2026-11-03T19:00:00Z", "entry_price": "10.2", "size": "250"}})],
                                  marks={}, capture=None, anomalies=T.anomalies(s.root))
-    assert f"{ui.paris(at)} · #1 AVAX · Target sale not resting · NOT placed again" in re.sub(r"<[^>]+>", "", body)
+    assert f"{ui.paris(at)} #1 AVAX · Target sale not resting · NOT placed again" in re.sub(r"<[^>]+>", "", body)

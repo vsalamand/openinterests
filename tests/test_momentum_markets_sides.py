@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import json
-import re
 from decimal import Decimal as D
 
 import pytest
@@ -20,7 +19,8 @@ import pytest
 from openinterests.ideas import recommendations as recs
 from openinterests.app import market_page as market, trades, ui
 from openinterests.orders import quotes
-from tests.test_momentum_ui import AAVE, before_the_trade, rows
+from tests.portfolio_figures import positions
+from tests.test_momentum_ui import AAVE, before_the_trade
 from tests.test_recommendations_surfaces import NOW, rec
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -52,15 +52,15 @@ def test_the_journal_names_a_plan_ended_by_its_stop_stop_crossed():
 
 def test_positions_lists_a_short_with_the_gain_of_a_short():
     body = trades.positions_body([short_position()], marks={"AVAX": D("3.40")}, capture=None)
-    assert rows(body) == ["AVAX"] and 'data-size="-389"' in body and '<span class="pill side short">Short</span>' in body
+    assert list(positions(body)) == ["AVAX"] and 'data-size="-389"' in body and '<span class="neg">Short</span>' in body
     #: −389 × (3.40 − 3.4431) = +$16.77: a gain for a short (Portfolio mandate rev. 3 §1.3, P&L in $)
-    assert '<div class="fig pos" data-pnl data-tone>+$16.77</div>' in body
+    assert '<span class="pos" data-pnl data-tone>+$16.77' in body
 
 
 def test_positions_lists_a_long_as_before():
     body = trades.positions_body([AAVE], marks={"AAVE": D("182.565")}, capture=None)
     #: 0.5 × (182.565 − 181.57) = +$0.50
-    assert 'data-size="0.5"' in body and '<div class="fig pos" data-pnl data-tone>+$0.50</div>' in body
+    assert 'data-size="0.5"' in body and '<span class="pos" data-pnl data-tone>+$0.50' in body
 
 
 def test_the_browser_inverts_a_short_s_change_and_computes_its_rr():
@@ -85,7 +85,7 @@ def test_positions_lists_a_recommendation_s_position_on_the_page_rendered_every_
     from openinterests.app import columns
     columns.save_view(s.tn.sc.root, "movers")                # a view that ranks every market (Explore opens a new profile)
     files = s.site()
-    assert re.findall(r'data-coin="([^"]+)" data-kind="held"', files["portfolio/index.html"]) == ["COINB"]
+    assert list(positions(files["portfolio/index.html"])) == ["COINB"]
     #: and Markets says it on its market's row (arbitrages G, L): the account's part's words, the page everybody's — its
     #: rows open their asset's page, its trade followed there (plan A3, lot 2)
     from openinterests.account import files as account_files

@@ -106,19 +106,20 @@ class Text(HTMLParser):
             self.texts.append(data.strip())
 
 
-#: ROUND 9 OF THE VALUE MEASURE (story 2.2): « Your trades » sets a line's parts apart by the 12 px space, read here as two
-GAP = Y.GAP
-
-
 def texts(html: str) -> list:
     p = Text()
-    p.feed(html.replace(GAP, "  "))
+    p.feed(html)
     return p.texts
+
+
+def line(html: str) -> str:
+    """What a piece of HTML says, its parts a space apart."""
+    return " ".join(re.sub(r"<[^>]+>", "", html).split())
 
 
 def tiles(html: str) -> dict:
     """`{data-t: the tile's HTML}`."""
-    return dict(re.findall(r'<a class="mdc itile" href="[^"]*" data-t="([^"]+)">(.*?)</a>', html, re.S))
+    return dict(re.findall(r'<a class="ytc" href="[^"]*" data-t="([^"]+)">(.*?)</a>', html, re.S))
 
 
 # -- HR-REQ-90: the first read running ---------------------------------------------------------------------------------
@@ -126,8 +127,8 @@ def tiles(html: str) -> dict:
 def test_no_record_or_one_without_its_trades_two_tiles_loading_at_their_final_height_no_figure():
     for rec in (None, {"last": {"status": I.COMPLETE, "results": {}}}, {"last": {"status": I.PARTIAL}}):
         got = Y.block(rec, now_ms=NOW)
-        assert got.count('class="mdc itile"') == 2 and "oi-sk" in got and "$" not in got
-        assert texts(got) == ["Your trades", "All trades"]
+        assert got.count('class="ytc" aria-busy="true"') == 2 and "oi-sk" in got and "$" not in got
+        assert texts(got) == ["Your trades"]
         assert Y.asset_tile(rec, "AVAX") == "" and Y.filters_html(rec, now_ms=NOW) == ""
 
 
@@ -142,8 +143,29 @@ def test_the_trader_s_minute_render_which_starts_no_pass_shows_no_loading_block(
 
 def test_trades_recorded_profiles_pending_the_account_tiles_and_the_period_line_no_list_yet():
     got = Y.block(record(karim(), profiles=False), now_ms=NOW)
-    assert "All trades" in got and f"8 Dec 2026 to 14 Dec 2026{GAP}3 markets" in got
-    assert "What costs" not in got and "What pays" not in got and ">Trades<" not in got
+    assert "All trades" in got and line(got).endswith("8 Dec 2026 to 14 Dec 2026 3 markets")
+    assert "What costs" not in got and "What pays" not in got and "<h2>Trades" not in got
+
+
+def test_no_stop_under_ten_trades_is_said_before_the_profiles_are_written():
+    ts = karim()
+    ts[0]["stop"] = ts[1]["stop"] = I.WITHOUT_STOP
+    for profiles in (True, False):
+        got = Y.block(record(ts, profiles=profiles), now_ms=NOW)
+        assert '<section class="yl yap"' in got and "−$250.00" in got[got.index('<section class="yl yap"'):], profiles
+
+
+def test_a_phone_s_trade_says_its_day_its_entry_and_exit_and_its_r():
+    ts = karim(3)
+    ts[0].update(stop=I.WITHOUT_STOP)
+    ts[1].update(stop=I.STOP_KNOWN, r=D("-1.02"))
+    closed = [{"coin": t["coin"], "closed_ms": t["closed_ms"], "entry": D("2000"), "exit": D("1950.5")} for t in ts[:2]]
+    got = Y.block(record(ts), now_ms=NOW, closed=closed)
+    rows = re.findall(r'<a class="yr tr".*?</a>', got)
+    assert [re.search(r'class="ee">(.*?)</span>', x).group(1) for x in rows] == [
+        '<i class="na">N/A</i>', "$2,000.0 → $1,950.5", "$2,000.0 → $1,950.5"]
+    assert [re.search(r'class="tr2">(.*?)</span>', x).group(1) for x in rows] == [
+        '<i class="na">N/A</i>', '<i class="neg">−1.02R</i>', "No stop"]
 
 
 # -- HR-REQ-78, HR-REQ-77: an empty wallet, then a trade closes ----------------------------------------------------------
@@ -167,8 +189,8 @@ def test_the_history_not_read_no_block_no_asset_tile_no_journal_filter_whatever_
 
 def test_one_trade_its_row_alone_then_one_trade_and_its_date():
     got = Y.block(record(karim(1)), now_ms=NOW)
-    assert texts(got) == ["Your trades", "ETH", "Long", "Against 1D trend  Away from levels", "−$64.00", "8 Dec",
-                          "1 trade  8 Dec 2026"]
+    assert texts(got) == ["Your trades", "ETH", "Long", "Against 1D trend, away from levels", "8 Dec", "N/A", "−$64.00", "N/A",
+                          "1 trade", "8 Dec 2026"]
     assert "All trades" not in got and "What costs" not in got and 'href="portfolio/journal/"' in got
 
 
@@ -177,13 +199,13 @@ def test_one_trade_its_row_alone_then_one_trade_and_its_date():
 def test_four_trades_all_trades_the_lists_few_trades_then_the_trades_newest_first_no_last_month():
     got = Y.block(record(karim()), now_ms=ms(2027, 1, 5))
     t = tiles(got)
-    assert list(t) == ["all"] and texts(t["all"]) == ["All trades", "−$132.00", "4 trades  2 wins"]
-    assert got.index("What costs") < got.index("What pays") < got.index(">Trades<") < got.index("8 Dec 2026 to")
-    trades_part = got[got.index(">Trades<"):]
+    assert list(t) == ["all"] and texts(t["all"]) == ["All trades", "−$132.00", "4 trades", "2 wins"]
+    assert got.index("What costs") < got.index("What pays") < got.index("<h2>Trades") < got.index("8 Dec 2026 to")
+    trades_part = got[got.index("<h2>Trades"):]
     assert [x for x in texts(trades_part) if re.fullmatch(r"\d+ Dec", x)] == ["14 Dec", "11 Dec", "10 Dec", "8 Dec"]
-    assert f"No 1D trend{GAP}Away from levels" in trades_part         # HR-REQ-114: 1D trend, then the prior level
-    rows = texts(got[got.index("What costs"):got.index(">Trades<")])
-    assert all(x.endswith("few trades") for x in rows if " win" in x)
+    assert "No 1D trend, away from levels" in trades_part         # HR-REQ-114: 1D trend, then the prior level
+    rows = re.findall(r'<a class="yr[^"]*" href="[^"]*f=p-.*?</a>', got, re.S)
+    assert rows and all("few trades" in x for x in rows)
     assert "month" not in tiles(got)
 
 
@@ -196,7 +218,7 @@ def test_from_ten_trades_last_month_the_last_full_utc_month_opening_the_journal_
     assert list(t) == ["month", "all"]
     #: SAID BY WHAT IT IS (pre-order review PRD, revision 4, slice 0): the trades closed in December, never « Last month »
     #: beside the month end's last 30 trades
-    assert texts(t["month"]) == ["December", "−$14.50", "3 trades  1 win"]
+    assert texts(t["month"]) == ["December", "−$14.50", "3 trades", "1 win"]
     assert 'href="portfolio/journal/?f=m-2026-12"' in got
     assert "month" not in tiles(Y.block(record(ts), now_ms=ms(2027, 3, 5)))      # February 2027 holds no trade
 
@@ -212,7 +234,7 @@ def test_all_trades_r_is_the_recorded_r_never_the_sum_of_the_rounded_r():
     rec = record(ts)
     rec["last"]["results"]["all"].update(r="1.00", r_trades=3)        # 3 × 0.335 summed exactly, rounded once
     got = tiles(Y.block(rec, now_ms=NOW))["all"]
-    assert "+1.00R  3 with stop" in texts(got) and "1.02" not in got
+    assert "+1.00R 3 with stop" in line(got) and "1.02" not in got
 
 
 # -- HR-REQ-55, HR-REQ-116: list lengths -----------------------------------------------------------------------------------
@@ -223,15 +245,17 @@ def _profiles(n, sign):
              "mark": "few trades"} for i in range(n)]
 
 
-def test_five_rows_then_show_all_without_a_script_none_under_an_empty_list():
+def test_five_rows_by_dollars_then_show_all_n_none_under_an_empty_list():
     rec = record(karim())
-    rec["profiles"].update(costs=_profiles(7, -1), pays=[])
+    #: WHATEVER THEIR ORDER IN THE RECORD (framing 107): the largest first
+    rec["profiles"].update(costs=_profiles(7, -1)[::-1], pays=[])
     got = Y.block(rec, now_ms=NOW)
     costs = got[got.index("What costs"):got.index("What pays")]
-    shown, rest = costs.split('<details class="rmore">')
-    assert shown.count("irow") == 5 and rest.count("irow") == 2 and '<summary class="btn rall">Show all</summary>' in rest
-    pays = got[got.index("What pays"):got.index(">Trades<")]
-    assert '<div class="empty">None</div>' in pays and "<script" not in got
+    assert re.findall(r'class="rn">(C\d)<', costs) == [f"C{i}" for i in range(7)]
+    assert costs.count('class="yr"') == 5 and costs.count('class="yr x"') == 2
+    assert 'data-all="costs" data-n="7" aria-expanded="false">Show all 7</button>' in costs
+    pays = got[got.index("What pays"):got.index("<h2>Trades")]
+    assert '<div class="pfnone">None</div>' in pays and "<button" not in pays.split("None")[1]
 
 
 # -- HR-REQ-89, HR-REQ-110, HR-REQ-111: curves -----------------------------------------------------------------------------
@@ -247,7 +271,7 @@ def test_a_curve_from_five_trades_on_tiles_and_rows_none_under_five_none_on_stop
         t["stop"] = I.WITHOUT_STOP
     got = Y.block(record(ts, gone=[t["k"] for t in ts if t["net"] < 0][:6]), now_ms=NOW)
     assert "<svg" in tiles(got)["all"]
-    apart = got[got.index('<section class="rsec iapart"'):]
+    apart = got[got.index('<section class="yl yap"'):got.index("What costs")]
     assert "No stop" in apart and "<polyline" not in apart
 
 
@@ -261,17 +285,16 @@ def test_more_than_half_with_stop_known_the_r_with_its_count_under_the_dollars_o
     got = Y.block(rec, now_ms=NOW)
     t = tiles(got)
     #: THE PANEL'S TILES COUNT THEM « WITH STOP » (framing 100-monthly-report, departure 6); the asset tile as served
-    assert f'<span class="ir">+3.50R{GAP}7 with stop</span>' in t["all"]
-    assert f'<span class="ir">+1.50R{GAP}3 with stop</span>' in t["month"]
-    assert re.search(r'<div class="end"><div class="fig [a-z]*">[^<]+</div><div class="sub">[+−]\d+\.\d\dR'
-                     + re.escape(GAP) + r'\d+ trades?</div>', got)
+    assert "+3.50R 7 with stop" in line(t["all"])
+    assert "+1.50R 3 with stop" in line(t["month"])
+    assert re.search(r'<span class="r (pos|neg)">[+−]\d+\.\d\dR</span> <span class="s">\d+<em> with stop</em></span>', got)
     assert '<span class="ir">+0.50R · 1 trade</span>' in Y.asset_tile(rec, "AVAX")
     for t in ts[5:7]:
         t.update(stop=I.NOT_KNOWN, r=None)                              # half, not more: no R anywhere
     few = record(ts)
-    assert f"R{GAP}" not in Y.block(few, now_ms=NOW) and "R ·" not in Y.asset_tile(few, "AVAX")
+    assert not re.search(r"\dR<", Y.block(few, now_ms=NOW)) and "R ·" not in Y.asset_tile(few, "AVAX")
     unread = record([dict(t, stop=I.NOT_READ, r=None) for t in many(12)], r_read=False)
-    assert f"R{GAP}" not in Y.block(unread, now_ms=NOW)
+    assert not re.search(r"\dR<", Y.block(unread, now_ms=NOW))
 
 
 # -- HR-REQ-64, HR-REQ-93, HR-REQ-94: no stop ---------------------------------------------------------------------------
@@ -281,15 +304,15 @@ def test_no_stop_its_dollars_and_number_left_out_from_ten_trades_under_ten_the_t
     for t in ts[:2]:
         t["stop"] = I.WITHOUT_STOP
     got = Y.block(record(ts), now_ms=NOW)
-    apart = got[got.index('<section class="rsec iapart"'):]
-    assert texts(apart)[:4] == ["Stops", "No stop", "−$250.00", "2 trades"]
+    apart = got[got.index('<section class="yl yap"'):]
+    assert texts(apart)[:5] == ["Stops", "Net", "No stop", "2 trades", "−$250.00"]
     assert 'href="portfolio/journal/?f=nostop"' in apart
     #: HR-REQ-63: Stops and exits after the lists and the trades, before the period line
-    assert got.index(">Trades<") < got.index('class="rsec iapart"') < got.index('class="iread"')
+    assert got.index("<h2>Trades") < got.index('class="yl yap"') < got.index('class="yspan"')
     big = many(12)
     for t in big[:3]:
         t["stop"] = I.WITHOUT_STOP
-    assert "iapart" not in Y.block(record(big), now_ms=NOW)
+    assert "yl yap" not in Y.block(record(big), now_ms=NOW)
     gone = [t["k"] for t in big]
     held = Y.block(record(big, gone=gone[:10], covered=11), now_ms=NOW)
     assert ">Exits<" in held and "No stop" not in held
@@ -303,10 +326,8 @@ def test_no_stop_its_dollars_and_number_left_out_from_ten_trades_under_ten_the_t
 def test_the_1_percent_tile_dollars_losing_trades_its_rule_and_the_covered_count_behind_its_info():
     ts = karim()
     got = Y.block(record(ts, gone=[ts[1]["k"]], covered=2), now_ms=NOW)
-    gone = tiles(got)["gone"]
-    assert texts(gone) == ["Had gone 1 % their way",
-                           "Price 1 % past the entry their way on an hourly candle, then closed at a loss, 2 losing "
-                           "trades read", "−$186.00", "1 losing trade"]
+    gone = re.search(r'<a class="yr sm" href="[^"]*f=gone">.*?</a>', got, re.S).group(0)
+    assert texts(gone) == ["Had gone 1 % their way", f"{Y.GONE}\n{Y.GONE_RULE}\n2 losing trades read.", "1 losing trade", "−$186.00"]
     assert 'href="portfolio/journal/?f=gone"' in got
     assert Y.filters(record(ts, gone=[ts[1]["k"]], covered=2), now_ms=NOW)["gone"]["hrefs"] == [
         pf.trade_href(ts[1])]
@@ -318,7 +339,7 @@ def test_the_period_line_first_and_last_close_and_markets_the_complete_from_date
     cut = ms(2026, 2, 3)
     rec = record(karim(), complete_from_ms=cut)
     got = Y.block(rec, now_ms=NOW)
-    assert texts(got)[-1] == "8 Dec 2026 to 14 Dec 2026  3 markets"
+    assert texts(got)[-2:] == ["8 Dec 2026 to 14 Dec 2026", "3 markets"]
     assert rec["last"]["results"]["complete_from_ms"] == cut and "3 Feb" not in got and "Feb" not in got
 
 
@@ -367,7 +388,7 @@ def test_a_profile_row_opens_the_journal_on_its_trades_a_trade_row_unfiltered():
     f = Y.filters(rec, now_ms=NOW)[ident]
     assert (f["group"], f["name"], f["computed"]) == ("What costs", "Under 1h", "Under 1h") and f["key"] == I.definition(under)
     assert sorted(f["hrefs"]) == sorted(pf.trade_href(t) for t in ts if t["values"]["hold"] == "Under 1h")
-    assert 'class="row hold jrow irow" href="portfolio/journal/"' in Y.block(record(karim()), now_ms=NOW)
+    assert 'class="yr tr" href="portfolio/journal/"' in Y.block(record(karim()), now_ms=NOW)
 
 
 def test_the_journal_carries_the_filters_only_with_the_record_s_trades():
@@ -386,9 +407,8 @@ def test_portfolio_s_block_after_the_balances_row_without_a_record_portfolio_unc
     bare = pf.frame("Portfolio", "<p>positions</p>")
     with pf.given(YOURS='<section id="iyou"></section>'):
         got = pf.frame("Portfolio", "<p>positions</p>")
-    assert got == bare.replace('<i aria-hidden="true">›</i></button>', '<i aria-hidden="true">›</i></button>'
-                               '<section id="iyou"></section>', 1)
-    assert got.index("<p>positions</p>") < got.index('class="pbrow"') < got.index('id="iyou"') < got.index('class="pcards"')
+    assert got == bare.replace('<aside class="pfside">', '<section id="iyou"></section><aside class="pfside">', 1)
+    assert got.index("<p>positions</p>") < got.index('class="pbrow"') < got.index('id="iyou"') < got.index('class="pfside"')
 
 
 # -- HR-REQ-59 to HR-REQ-62: rename -----------------------------------------------------------------------------------
@@ -407,12 +427,12 @@ def test_rename_shown_with_the_computed_name_first_on_its_foot_kept_after_a_new_
             200, {"ok": True, "key": key, "name": "Scalps", "renames": 1})
         names = I.names(tmp_path, NET)
         row = Y.block(rec, names, now_ms=NOW)
-        assert f'<span class="rn">Scalps</span></div><div class="sub">Under 1h{GAP}6 trades{GAP}0 wins' in row
+        assert "Scalps Under 1h" in line(row) and "<span class=own>Under 1h</span>" in row
         assert Y.filters(rec, names, now_ms=NOW)[Y.profile_id(under)]["name"] == "Scalps"
         #: A NEW PASS, MORE TRADES: the definition still listed, its name kept (HR-REQ-61)
         again = record(ts + [trade("BTC", "Long", ms(2026, 12, 20), "-12.00", hold="1–24h")])
         AH._keep(AH.folder(tmp_path, NET) / I.FILE, again)
-        assert '<span class="rn">Scalps</span>' in Y.block(again, I.names(tmp_path, NET), now_ms=NOW)
+        assert '<b class="rn">Scalps</b>' in Y.block(again, I.names(tmp_path, NET), now_ms=NOW)
         for bad in ({"key": "[[\"hold\",\"Held over 1d\"]]", "name": "x"}, {"key": key, "name": "x" * 41},
                     {"key": key, "name": "Sca\nlps"}, {"key": key, "name": 3}, {"name": "x"}):
             code, said = web_decide.Desk.set_history_name(desk, bad)
@@ -425,7 +445,7 @@ def test_rename_shown_with_the_computed_name_first_on_its_foot_kept_after_a_new_
         assert web_decide.Desk.set_history_name(desk, {"key": key, "name": "Scalps "})[1]["renames"] == 1
         assert (AH.folder(tmp_path, NET) / I.NAMES_FILE).stat().st_mtime_ns == before
         assert web_decide.Desk.set_history_name(desk, {"key": key, "name": ""})[1]["name"] is None
-        assert I.names(tmp_path, NET) == {} and '<span class="rn">Under 1h</span>' in Y.block(
+        assert I.names(tmp_path, NET) == {} and '<b class="rn">Under 1h</b>' in Y.block(
             again, I.names(tmp_path, NET), now_ms=NOW)
         assert json.loads((AH.folder(tmp_path, NET) / I.NAMES_FILE).read_text())["renames"] == 2
         #: AN UNNAMED PROFILE CLEARED: nothing written, the count unchanged
@@ -443,14 +463,16 @@ def test_the_name_route_is_an_account_s_own_post():
 
 # -- HR-REQ-58, INV-2: fixed labels, short names, figures and the user's names only ----------------------------------------
 
-LABELS = {"Your trades", "All trades", "What costs", "What pays", "Trades", "Stops and exits", "Stops",
+LABELS = {"Trades", "Wins", "R", "N/A", "With stop", "Net", "Closed", "Profiles", Y.GONE_RULE, "wins", "win", "trades", "trade", "with stop",
+          "Your trades", "All trades", "What costs", "What pays", "Trades", "Stops and exits", "Stops",
           "Exits", "No stop", "Had gone 1 % their way", "None", "Show all", "Long", "Short", "by dollars",
           "Price 1 % past the entry their way on an hourly candle, then closed at a loss", "few trades", "steady",
           "mixed", "Price 1 % past the entry their way on an hourly candle", "then closed at a loss"}
 FIGURE = re.compile(r"[+−]?\$[\d,]+\.\d\d|[+−]?\d+\.\d\dR|\d[\d,]* (trades?|won|wins?|with stop|markets?|listed|tried"
                     r"|losing trades?( read)?)"
+                    r"|\d+ and \d+ listed|Show all \d+|by dollars\.|\d+ losing trades read\."
                     r"|\d{1,2} [A-Z][a-z]{2}( \d{4})?( to \d{1,2} [A-Z][a-z]{2} \d{4})?|[A-Z][a-z]{2}( \d{4})?"
-                    r"|\d+ % from one trade|Your [A-Z0-9]+ trades|(January|February|March|April|May|June|July|August|September|October|November|December)|[A-Z0-9]+")
+                    r"|\d+ % from one trade|Your [A-Z0-9]+ trades|(January|February|March|April|May|June|July|August|September|October|November|December)|[A-Z0-9]*[A-Z][A-Z0-9]*|\d[\d,]*[A-Z]+")
 
 
 def _allowed(text: str, mine=()) -> bool:
@@ -461,7 +483,7 @@ def _allowed(text: str, mine=()) -> bool:
     def ok(part):
         return any(x in LABELS or x in vocabulary or x in mine or FIGURE.fullmatch(x)
                    for x in (part, part[:1].upper() + part[1:]))
-    parts = re.split(r" · |  ", re.sub(r" \(\d[\d,]*\)$", "", text))
+    parts = re.split(r" · |\n", re.sub(r" \(\d[\d,]*\)$", "", text))
     return all(ok(p) or all(ok(q) for q in p.split(", ")) for p in parts)
 
 
@@ -474,6 +496,9 @@ def test_every_text_of_the_block_tile_and_chip_is_a_fixed_label_a_short_name_a_f
     names = {I.definition(rec["profiles"]["costs"][0]): "Scalps"}
     html = "".join([Y.block(rec, names, now_ms=NOW), Y.block(record(karim()), now_ms=NOW),
                     Y.block(record(karim(1)), now_ms=NOW), Y.block(None, now_ms=NOW), Y.asset_tile(rec, "AVAX")])
+    #: A NUMBER ALONE only under a head that names it (`Trades`, `Wins`): anywhere else it says nothing
+    html, counted = re.subn(r'(<span class="[tws]">)\d[\d,]*(?= |<)', r"\1", html)
+    assert counted
     said = texts(html) + [v for f in Y.filters(rec, names, now_ms=NOW).values()
                           for v in (f["name"], f.get("computed", ""))]
     bad = [x for x in said if x and not _allowed(x, ("Scalps",))]
@@ -539,7 +564,7 @@ def test_the_hours_are_one_class_1_to_24h_a_name_given_to_1_4h_or_4_24h_stays_on
         names = I.names(tmp_path, NET)
         assert names == {short: "Scalps", day: "Day trades"}
         html = Y.block(rec, names, now_ms=NOW)
-        assert "Scalps" not in html and "Day trades" not in html and '<span class="rn">1–24h</span>' in html
+        assert "Scalps" not in html and "Day trades" not in html and '<b class="rn">1–24h</b>' in html
         assert "Day trades" not in json.dumps(Y.filters(rec, names, now_ms=NOW), ensure_ascii=False)
         for old in (short, day):
             with pytest.raises(ValueError):
@@ -582,7 +607,7 @@ def test_a_name_given_to_a_held_over_1d_profile_stays_on_its_archived_definition
         names = I.names(tmp_path, NET)
         assert names == {old: "Swing"}
         html = Y.block(rec, names, now_ms=NOW)
-        assert "Swing" not in html and '<span class="rn">1–3 days</span>' in html
+        assert "Swing" not in html and '<b class="rn">1–3 days</b>' in html
         assert "Swing" not in json.dumps(Y.filters(rec, names, now_ms=NOW), ensure_ascii=False)
         with pytest.raises(ValueError):
             I.rename(tmp_path, NET, old, "x")                  # archived: never listed, never renamed
@@ -611,3 +636,10 @@ def test_profiles_formed_with_held_over_1d_are_formed_again_a_minute_on(tmp_path
         AH._keep(folder / I.FILE, rec)
         assert I.due(tmp_path, NET, NOW) and not I.due(tmp_path, NET, at + 1_000)
     assert not never
+
+
+def test_under_ten_trades_and_no_kind_yet_the_trades_alone():
+    rec = record(karim())
+    rec["profiles"].update(costs=[], pays=[])
+    got = Y.block(rec, now_ms=NOW)
+    assert "What costs" not in got and "What pays" not in got and got.count('class="yr tr"') == 4

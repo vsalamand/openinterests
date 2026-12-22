@@ -669,9 +669,60 @@ def test_the_trading_scene_serves_the_proposed_prices_route_alone(tmp_path, monk
 def test_closing_connect_on_a_personal_page_without_a_session_leads_to_the_home_never_an_empty_frame(stack, browser):
     """The whole-product review of 2026-11-21: a visitor on `/portfolio/` saw the Connect window open over the page's empty
     frame; closing it left an empty black page. Closed with no session, the frame has nothing to show: the Home, the
-    default page."""
+    default page. Portfolio's own page, drawn at zero under the bar's Connect (framing 107), stays under the window."""
     p = _open(browser, stack, {"accounts": [A]})
     p.goto(stack.origin + "/portfolio/")
+    p.wait_for_selector(".page .pbal", timeout=10000)
+    p.click(".top [data-oi-connect]")
+    p.wait_for_selector(".oiconn .x", timeout=10000)
+    p.click(".oiconn .x")
+    p.wait_for_selector(".oiconn", state="detached", timeout=10000)
+    assert p.url == stack.origin + "/portfolio/" and p.inner_text(".page .pbal") == "$0.00"
+    p.goto(stack.origin + "/portfolio/risk/")
     p.wait_for_selector(".oiconn .x", timeout=10000)
     p.click(".oiconn .x")
     p.wait_for_url(stack.origin + "/home/", timeout=10000)
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_portfolio_shows_zero_only_once_the_server_says_nobody_is_signed_in(stack, browser):
+    """An account's balance is never drawn « $0.00 » for want of an answer (framing 107): the session asked and not yet
+    answered, or the server away, no figure; nobody signed in, said by the server, the page at zero."""
+    p = _open(browser, stack, {"accounts": [A]})
+    asked = []
+    p.route("**/api/account/me", lambda r: asked.append(r))                   # held: no answer yet
+    p.goto(stack.origin + "/portfolio/")
+    p.wait_for_function("document.querySelector('.top [data-oi-connect]')", timeout=10000)
+    assert asked and not p.query_selector(".page .pbal")
+    asked[0].fulfill(status=502, body="")                                     # the server away
+    p.wait_for_selector(".oiconn .x", timeout=10000)
+    assert not p.query_selector(".page .pbal")
+    p.unroute("**/api/account/me")
+    p.goto(stack.origin + "/portfolio/")                                      # nobody, its own answer
+    p.wait_for_selector(".page .pbal", timeout=10000)
+    assert p.inner_text(".page .pbal") == "$0.00" and not p.query_selector(".oiconn")
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_portfolio_after_a_sign_out_resumes_without_a_signature_and_a_store_unread_is_never_a_zero(stack, browser):
+    """Signed out by its menu, Portfolio is the page at zero; the same wallet connected from it, its session is back and
+    nothing is signed. And the sessions' file unread, the server answers « nobody » for an account signed in here: its
+    page asks to connect, never « $0.00 »."""
+    signed = _signatures(stack)
+    p = _open(browser, stack, {"accounts": [A]})
+    _on_set_my_risk(p)
+    _signed_out_by_the_menu(p, stack)
+    p.goto(stack.origin + "/portfolio/")
+    p.wait_for_selector(".page .pbal", timeout=10000)
+    assert p.inner_text(".page .pbal") == "$0.00"
+    _connect(p)
+    _signed_in(p, A)
+    p.wait_for_function("!document.querySelector('.page #oizero') && !document.querySelector('[data-oi-connect]')", timeout=10000)
+    assert signed == [A.lower()] and _me(p) == A.lower()
+    store = Path(os.environ["OI_SESSION_STORE"])
+    store.write_text("{")
+    p.goto(stack.origin + "/portfolio/")
+    p.wait_for_selector(".oiconn .x", timeout=10000)
+    assert not p.query_selector(".page .pbal")

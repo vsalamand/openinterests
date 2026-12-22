@@ -62,12 +62,12 @@ def record(alerts=((ms(2026, 11, 10, 12), "8.00"), (ms(2026, 11, 24, 12), "-1.40
 
 
 def section(html: str) -> list:
-    got = re.search(r'<section class="rsec ilist irv">(.*?)</section>', html)
+    got = re.search(r'<section class="yl yrv">(.*?)</section>', html, re.S)
     if not got:
         return []
-    body = re.sub(r"<span class=\"oii.*?</span></span>|<button.*?</button>", "", got.group(1))
+    body = re.sub(r"<button.*?</button>", "", got.group(1), flags=re.S)
     return [" ".join(unescape(re.sub(r"<[^>]+>", " ", x)).split())
-            for x in re.findall(r'<h5.*?</h5>|<(?:a|div) class="row hold jrow irow".*?</(?:a|div)></div></(?:a|div)>',
+            for x in re.findall(r'<div class="yh sm">.*?</div>|<(?:a|div) class="yr sm".*?</span></(?:a|div)>',
                                 body)]
 
 
@@ -76,17 +76,14 @@ def test_the_month_s_review_under_the_tiles_avoided_and_from_alerts(tmp_path):
     m = yt.review_of(tmp_path, "main", A, NOW)
     assert (m["dropped"], m["changed"], m["net_usd"]) == (3, 1, "12.40")
     html = yt.block(record(), now_ms=NOW, review=m)
-    #: ROUND 9 OF THE VALUE MEASURE (story 2.2): « Your trades » without « · », its parts apart by the 12 px space
-    assert section(html)[1:] == ["Avoided 3 dropped 1 changed +$12.40", "From alerts 2 trades 1 win +$6.60"]
-    assert "Review November" in section(html)[0] and '1 dropped<span class="vgap"> </span>' not in html
-    assert '3 dropped<span class="vgap"> </span>1 changed' in html and " · " not in html
+    assert section(html)[0] == "Review November Net"
+    assert section(html)[1:] == ["Avoided 3 dropped 1 changed +$12.40", "From alerts 2 trades 1 win +$6.60"] and " · " not in html
     #: UNDER THE TWO TILES, BEFORE WHAT COSTS; « FROM ALERTS » OPENS THE JOURNAL ON THEM, « AVOIDED » ON NOTHING
-    assert html.index('data-t="all"') < html.index('class="rsec ilist irv"') < html.index('<div class="irep">')
-    assert '<a class="row hold jrow irow" href="portfolio/journal/?f=alert">' in html
-    assert '<div class="row hold jrow irow"><div class="mid"><div class="name"><span class="rn">Avoided' in html
-    #: THE ⓘ, THE VALIDATED WORDS, apart by commas (round 9 of the value measure, story 2.2)
-    assert ("Closed in November, Dropped or changed after a flag, as if sent, Trades opened from an alert, "
-            "not in your balance") in unescape(html)
+    assert html.index('data-t="all"') < html.index('class="yl yrv"') < html.index('data-l="costs"')
+    assert '<a class="yr sm" href="portfolio/journal/?f=alert">' in html and '<div class="yr sm"><span class="nm"><b>Avoided' in html
+    #: THE ⓘ, THE VALIDATED WORDS, a sentence each
+    assert ("Closed in November.\nDropped or changed after a flag, as if sent.\nTrades opened from an alert.\n"
+            "Not in your balance.") in unescape(html)
 
 
 def test_a_month_below_zero_says_missed():

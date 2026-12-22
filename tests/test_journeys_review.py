@@ -29,10 +29,6 @@ def test_portfolio_s_tabs_stand_before_every_page_s_column_and_say_risk_to_set()
         assert page.startswith(portfolio_page.nav("Risk")) and 'Risk<i class="odot"' in page
 
 
-def test_a_position_says_stop_then_target_on_a_phone_as_on_a_desktop():
-    assert trades._tpsl_line(D("126217"), D("58250")) == '<div class="sub">Stop · Target $58,250 · $126,217</div>'
-
-
 def test_the_journal_says_a_trade_s_origin_as_the_mandate_promised():
     """Trade Ideas mandate §7 (« la position, l'historique et le Journal disent l'origine »): observed on the served
     product, no row said it. A round trip matched to the app's trade carries its idea's name; a free trade nothing."""
@@ -42,7 +38,7 @@ def test_the_journal_says_a_trade_s_origin_as_the_mandate_promised():
     row = portfolio_page.journal_row(t, numbers, strategies=True)
     assert '<span role="cell" class="st">Spot bid · Breakout</span>' in row and "?closed=" in row
     table = portfolio_page.trade_table([t], numbers, 1_762_948_900_000)
-    assert '<small class="by">Spot bid · Breakout</small>' in table
+    assert '<span role="cell" class="st">Spot bid · Breakout</span>' in table
     assert "Spot bid" not in portfolio_page.journal_row(t, [("AVAX", 1_762_948_860_000, 7, None)], strategies=True)
 
 
@@ -52,7 +48,8 @@ def test_portfolio_s_position_names_the_idea_it_came_from():
     idea = {"origin": "manual", "idea_name": "Spot bid · Breakout", "instrument": "AVAX"}
     free = {"origin": "manual", "instrument": "AVAX"}
     assert '<span class="by">Spot bid · Breakout</span>' in trades._position("AVAX", pos, D("10.5"), f=idea, read=False)
-    assert 'class="by"' not in trades._position("AVAX", pos, D("10.5"), f=free, read=False)
+    unnamed = trades._position("AVAX", pos, D("10.5"), f=free, read=False)
+    assert unnamed.count('<span class="by"></span>') == unnamed.count('class="by"') == 2
 
 
 @pytest.mark.render

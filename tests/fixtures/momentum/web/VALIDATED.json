@@ -227,18 +227,18 @@
  },
  "chart_library_sha256": "c46c8cf0ece6dbb2c827220ac3c4f530b839766b3f87ec604c6e4a4587f48cbd",
  "states": {
-  "connect": "e5b1bcfbdd1e49419363788c6e098d700df73669faf9adfa5bac4fb40f40c2c7",
+  "connect": "8c2d1e81b747073e3f38f871ad89b2ab8c69b2d0e386cfe5465f44fa2377a61c",
   "journal": "2b85a53e6eb800bcbd9d32ce1f094289f56d1abb45fd5350473b95f1f7670de6",
   "performance": "0151f5b3b0ea5fb939eea8132261a8a0911de5f6cf48ffc0414b8bf1ce197d01",
   "plan-after-the-fill": "a12029f7af366612171d1a27ae51b9fd87d4d8128ace5768c2e069d68c343bc1",
   "plan-before-the-trade": "a5b58af45fdd9230521316ec92c01befca0d2f673efe994f969f292e046464fc",
   "plan-valid-again": "7bc4e7a11f4b4091bf08c882d6ba33417995ec232c23571895cac197ecaface2",
-  "portfolio-risk-set": "1a77034c057ea1a048e1334efa91db2445e0339bde147b0f581569436c373b77",
-  "portfolio-risk": "e2ce4ab0355a4b61292fef58c672c20a1e6c0c0e82c2a7e8107c32f05442d51f",
+  "portfolio-risk-set": "d5c9a335be3289af40ee1568ce004046af8d14cda8202c6351d0436822cf789a",
+  "portfolio-risk": "e95cefcb2d160f8f2630a1a67c2b9c3221bdb9cc2cf5d5d27870447e7cd98d4e",
   "portfolio-settings-session": "cdba3bd3d8a16ec16af90eff820e0d52fa0fa5ba94842fa1c6bd8deb9f8e624b",
   "portfolio-settings": "a479faf3c413a326d495ea51d4ebd2324be50bdbb24d8db785175056dacdb8a1",
   "position-sui": "33fb3462509c49c6204c5e18d4439a42895e51254e7d556bd035d8d61b546aba",
-  "positions": "d7cc194890ccf7a927adc878d6c4d63e9f750a3eeab2ee69d533de983b566221",
+  "positions": "b1eaf74149d8074329dae3e4803bf296cfa5cc37c9e8376e44d00aec84ab7a62",
   "profile-notifications-close": "84f1d4fd945d9c7e1df1027764e0928fb8c2d5fbacf420c8470af395b42a0266",
   "profile-notifications-times": "205cd0f409b2f2c67cb6ef04d8b91589beade201d38ae830cadd3d20b42a6af0",
   "scan-0600": "141581c6fa7fa40d881b5ed11cd281784557fc6e3f5e1f6ba2149998e95becbe",
@@ -1242,6 +1242,20 @@
   ],
   "from": "framing 107-app-pages, mock-ups 60e7c847 and a25f46e2 of openinterests-reviews: top bar, Markets, Home, Risk, Set my risk, Trade journal; the other pages move by the bar and the colours only",
   "head": "4ffe055d6",
+  "status": "validated by Vincent, 2026-12-22"
+ },
+ "redesign-107-portfolio": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« oiu j'accepte tout »",
+  "pages": [
+   "connect",
+   "portfolio-risk",
+   "portfolio-risk-set",
+   "positions"
+  ],
+  "from": "framing 107-app-pages, group 2, mock-ups a25f46e2 of openinterests-reviews: Portfolio's own page, its position sheet and windows, the page at zero signed out; Risk moves by the common sheet only",
+  "head": "a660e0146",
   "status": "validated by Vincent, 2026-12-22"
  }
 }

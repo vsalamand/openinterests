@@ -63,7 +63,7 @@ def _surface(p, stack, where):
     if p.evaluate("location.pathname") != page:
         p.goto(stack.origin + page)
     if where == "portfolio":
-        p.wait_for_selector(PF + " [data-lg]", timeout=20000)
+        p.wait_for_selector(PF + " [data-lg]", state="attached", timeout=20000)
         return PF
     p.wait_for_selector(LINE["tab"] + " [data-lg]", state="attached", timeout=20000)
     if where != "block":
@@ -81,7 +81,17 @@ def _tab(p):
 
 
 def _lg(p, line, gesture, **kw):
-    """A line's gesture pressed: a row of the right column opens its « ⋯ » first, where its gestures are."""
+    """A line's gesture pressed: a row of the right column opens its « ⋯ » first, where its gestures are; Portfolio's, its
+    « ⋯ » for Reduce and Close on a computer, its sheet on a phone — which takes no press for 350 ms, a second tap of the
+    one that opened it (framing 107)."""
+    if line.startswith(".posx"):
+        if p.evaluate("innerWidth") < 900:
+            if not p.query_selector(f"{line}.open"):
+                p.click(f"{line} .pf1")
+                p.wait_for_timeout(400)
+        elif gesture in ("reduce", "close") and not p.query_selector(f"{line} details.lgm[open]"):
+            p.click(f"{line} .lgm summary")
+        return p.click(f'{line} [data-lg="{gesture}"]:visible', **kw)
     if ".cpl" in line and not p.query_selector(f"{line} details.lgm[open]"):
         p.click(f"{line} .lgm summary", **kw)
     p.click(f'{line} [data-lg="{gesture}"]', **kw)
@@ -91,7 +101,7 @@ def _press(p, line, gesture):
     """One gesture pressed on its surface, its window or sheet filled the same way, Confirm."""
     if line is None:
         p.click(PRESS["block"][gesture])
-    elif gesture in ("reduce", "close"):
+    elif gesture in ("reduce", "close") and not line.startswith(".posx"):
         p.click(f'{line} .lgm summary')                       # Reduce and Close behind the line's « ⋯ », its menu
         p.click(f'{line} [data-lg="{gesture}"]')
     else:
@@ -152,7 +162,7 @@ def test_the_window_has_the_chart_s_preview_only_for_the_asset_shown(stack, brow
         #: THE ASSET SHOWN'S LINE: ITS EDITOR IN THE TICKET (mock-up 1796555864-7b22, C6, GO of 2026-12-06: « La ligne active s'ouvre dans le ticket, à sa place »), no title
         assert p.evaluate("document.querySelector('.pm').classList.contains('inl')") is side, where
         assert bool(p.query_selector(".pm .lvu")) is (not side), where
-        assert side or p.inner_text(".pm h3") == "Target AVAX · Long"
+        assert side or " ".join(p.inner_text(".pm h3").split()) == ("AVAX Long" if where == "portfolio" else "Target AVAX · Long")
         #: — THE TICKET'S OWN EDITOR, ON THE POSITION THE TICKET HOLDS (asset_page `oiAssetWindow`); elsewhere the line's
         assert p.get_attribute(".pm", "data-line") == (None if side else "AVAX")
         assert p.input_value(".pm .pin") == "12.000"                                  # the Target as held
@@ -187,17 +197,16 @@ def test_reduce_from_portfolio_on_a_phone_its_sheet_over_the_line(stack, browser
     p = _held(stack, browser, width=400)
     stack.hl.position = D("4")                                  # 4 held: a quarter above Hyperliquid's $10
     line = _surface(p, stack, "portfolio")
-    p.wait_for_function(f"document.querySelector({json.dumps(line)}).innerText.indexOf('4 AVAX') >= 0", timeout=15000)
-    p.click(f'{line} .lgm summary')
-    p.click(f'{line} [data-lg="reduce"]')
+    p.wait_for_function(f"document.querySelector({json.dumps(line)}).dataset.size === '4'", timeout=15000)
+    _lg(p, line, "reduce")
     p.click('.wz .wzp [data-v="0.25"]')
     p.click(".wz .wzf .go")
-    assert "4 AVAX · Long" in p.inner_text(".wz .wzc") and p.query_selector(line)       # the line under it
+    assert "4 AVAX Long" in " ".join(p.inner_text(".wz .wzc").split()) and p.query_selector(line)       # the line under it
     p.click(".wz .wzf [data-oi-reduce]")
     _toast(p, "Reduced")
     assert [x["action"]["type"] for x in stack.hl.sent] == ["order"] and stack.hl.sent[0]["action"]["orders"][0]["r"]
     assert stack.hl.position == 3
-    p.wait_for_function(f"document.querySelector({json.dumps(line)}).innerText.indexOf('3 AVAX') >= 0", timeout=15000)
+    p.wait_for_function(f"document.querySelector({json.dumps(line)}).dataset.size === '3'", timeout=15000)
 
 
 def _box(p, sel):
@@ -479,7 +488,7 @@ def test_a_position_without_a_target_its_line_says_a_dash_and_its_stop_s_window_
         p.wait_for_selector(".pm .pin")
         p.fill(".pm .pin", "10,2")
         p.wait_for_timeout(300)
-        assert "RR" not in p.inner_text(".pm .pmt"), where
+        assert "RR" not in p.inner_text(".pm" if where == "portfolio" else ".pm .pmt"), where
         p.keyboard.press("Escape")
         p.wait_for_selector(".pm", state="detached")
     assert stack.hl.sent == []
@@ -545,7 +554,7 @@ def test_set_target_from_both_tabs_and_portfolio_the_same_action_signed_said_and
         _lg(p, line, "target")
         p.wait_for_selector(".pm .pin")
         #: the asset shown's line: its editor in the ticket, no title (C6)
-        assert where == "tab" or p.inner_text(".pm h3") == "Target AVAX · Long"
+        assert where == "tab" or " ".join(p.inner_text(".pm h3").split()) == ("AVAX Long" if where == "portfolio-tab" else "Target AVAX · Long")
         p.fill(".pm .pin", "12")
         p.click(".pm .pmt .pgo")
         _toast(p, "Target set")
@@ -569,9 +578,10 @@ def test_portfolio_s_positions_are_the_account_s_lines_with_their_gestures(stack
     link; Close from it, end to end, the line gone."""
     p = _held(stack, browser)
     line = _line_of(p, stack, "portfolio-tab")
-    assert [b.get_attribute("data-lg") for b in p.query_selector_all(f"{line} [data-lg]")] == [
+    p.click(f"{line} .lgm summary")
+    assert [b.get_attribute("data-lg") for b in p.query_selector_all(f"{line} [data-lg]") if b.is_visible()] == [
         "move_stop", "move_target", "reduce", "close"]
-    assert p.get_attribute(f"{line} a.pnm", "href").rstrip("/").endswith("/asset/avax")
+    assert p.get_attribute(f"{line} .mk a", "href").rstrip("/").endswith("/asset/avax")
     _press(p, line, "close")
     _toast(p, "Closed")
     p.wait_for_selector(line, state="detached", timeout=20000)
@@ -581,53 +591,42 @@ def test_portfolio_s_positions_are_the_account_s_lines_with_their_gestures(stack
 #: THE LINE'S CELLS AND BUTTONS, LEFT TO RIGHT: each beside the next, none over another
 BOXES = """(sel => { const L = document.querySelector(sel);
   const shown = el => !el.closest('details.lgm:not([open]) .lgmn');  // a closed menu's buttons: its « ⋯ » is the one
-  const items = [...L.querySelectorAll(':scope > .td')].flatMap(td => td.querySelector('button, summary')
+  const items = [...L.querySelectorAll('.c')].filter(c => c.offsetParent).flatMap(td => td.querySelector('button, summary')
     ? [...td.querySelectorAll('button, summary')].filter(shown) : [td]);
   const inner = el => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect();
     return [b.left, b.right]; };
   return items.map(el => el.tagName === 'BUTTON' || el.tagName === 'SUMMARY' ? [el.getBoundingClientRect().left, el.getBoundingClientRect().right]
     : inner(el)); })"""
-#: ONE LINE OF TEXT: « asset · side » and every title — each of its parts on the same row
-ONE_ROW = """(el => { const tops = [...el.children].filter(c => c.getBoundingClientRect().width)
-  .map(c => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2));
-  return tops.every(x => Math.abs(x - tops[0]) <= 2); })"""
-
 
 @pytest.mark.parametrize("target", (True, False), ids=("its-target", "set-target"))
-def test_the_tab_s_line_at_1280_is_the_mockup_s_one_row_nothing_over_anything_nothing_scrolled(stack, browser, target):
-    """The built screens of lots 3 and 4 at 1280 × 900, framing 74's mockup (`mockup-1280-positions.png`): « asset ·
-    side » on one line, « Liq. price » on one line, each cell and button beside the next (« 1.91 AVAX$10.500 », the
-    Target's button under « Reduce » before), the header's titles over their own column, Reduce and Close in view —
-    never behind a sideways scroll; « Set stop » and « Set Target », the widest, too. THE TABLE NOW PORTFOLIO'S: an asset
-    page's computer shows the right column's rows (framing 90, C26; `test_each_row_s_menu_whole…`)."""
+def test_portfolio_s_line_at_900_and_1280_is_one_row_under_its_heads_nothing_over_anything(stack, browser, target):
+    """Framing 107, at 1280 and at the narrowest computer: each cell and button beside the next, its right edge its head's,
+    one line high; « ⋯ » in view, never behind a sideways scroll; « + » alone where no stop nor Target is, its words said
+    to a reader."""
     p = _held(stack, browser) if target else _held_without_target(stack, browser)
     if not target:
         stack.hl.resting = {}                                   # its stop gone too: « Set stop » and « Set Target »
         p.reload()
     line = _surface(p, stack, "portfolio")
     if not target:
-        p.wait_for_selector(f'{line} [data-lg="stop"]', state="attached", timeout=20000)
-        p.wait_for_selector(f'{line} [data-lg="target"]', state="attached", timeout=20000)
-    boxes = p.evaluate(BOXES, line)
-    for (l1, r1), (l2, r2) in zip(boxes, boxes[1:]):
-        assert r1 <= l2 + 0.5, boxes
-    heads = p.evaluate("""[...document.querySelectorAll('.apos .aph .th')].map(t => t.getBoundingClientRect().left)""")
-    cells = p.evaluate(f"""[...document.querySelector({json.dumps(line)}).querySelectorAll(':scope > .td')]
-      .map(t => t.getBoundingClientRect().left)""")
-    assert [round(x) for x in heads] == [round(x) for x in cells]
-    assert p.evaluate(f"(el => ({ONE_ROW})(el))(document.querySelector({json.dumps(line + ' .an')}))")
-    assert p.evaluate("""[...document.querySelectorAll('.apos .aph .th')].every(t => {
-      const r = document.createRange(); r.selectNodeContents(t); return r.getClientRects().length <= 1; })""")
-    assert p.evaluate("(() => { const a = document.querySelector('.apos'); return a.scrollWidth <= a.clientWidth; })()"), \
-        p.evaluate("(() => { const a = document.querySelector('.apos'); return [a.scrollWidth, a.clientWidth]; })()")
+        for k, word in (("stop", "Set stop"), ("target", "Set Target")):
+            p.wait_for_selector(f'{line} [data-lg="{k}"]', timeout=20000)
+            assert p.get_attribute(f'{line} [data-lg="{k}"]', "aria-label") == word
+    for width in (1280, 900):
+        p.set_viewport_size({"width": width, "height": 900})
+        boxes = p.evaluate(BOXES, line)
+        assert len(boxes) > 6 and all(r1 <= l2 + 0.5 for (_l, r1), (l2, _r) in zip(boxes, boxes[1:])), (width, boxes)
+        rights = "s => [...document.querySelectorAll(s)].filter(t => t.offsetParent).map(t => Math.round(t.getBoundingClientRect().right))"
+        assert p.evaluate(rights, ".oipf .pfth .c") == p.evaluate(rights, line + " .c"), width
+        assert _box(p, line)[3] <= 48 and p.is_visible(f"{line} .lgm summary")
+        assert p.evaluate("document.documentElement.scrollWidth") == width
 
 
 def _portfolio_swapped(p, stack):
     """Portfolio served again different (its minute's `again()`: the page swapped in place when its HTML changed)."""
     def changed(route):
         r = route.fetch()
-        route.fulfill(response=r, body=r.text().replace('<div class="posh"><b>Positions</b>',
-                                                       '<div class="posh"><b>Positions</b><i hidden data-swapped></i>'))
+        route.fulfill(response=r, body=r.text().replace('<section class="posx">', '<section class="posx"><i hidden data-swapped></i>'))
     p.route("**/portfolio/", changed)
 
 
@@ -640,20 +639,20 @@ def test_portfolio_s_minute_swap_keeps_the_account_s_lines_and_never_runs_under_
     _line_of(p, stack, "portfolio-tab")
     _portfolio_swapped(p, stack)
     p.clock.fast_forward("01:05")
-    p.wait_for_selector(".posh [data-swapped]", state="attached", timeout=15000)
+    p.wait_for_selector(".posx [data-swapped]", state="attached", timeout=15000)
     p.wait_for_selector(PF + ' [data-lg="close"]', state="attached", timeout=5000)
     assert p.evaluate("document.querySelector('.posx>[data-ptab=\"pos\"]').classList.contains('oipf')")
     #: A LINE'S WINDOW OPEN: no swap under it
-    p.evaluate("document.querySelector('.posh [data-swapped]').remove()")
-    p.click(f'{PF} [data-lg="move_target"]')
+    p.evaluate("document.querySelector('.posx [data-swapped]').remove()")
+    p.click(f'{PF} [data-lg="move_target"]:visible')
     p.wait_for_selector(".pm .pin")
     p.clock.fast_forward("01:05")
     p.wait_for_timeout(1500)
-    assert p.query_selector(".posh [data-swapped]") is None and p.query_selector(".pm .pin") and p.query_selector(PF)
+    assert p.query_selector(".posx [data-swapped]") is None and p.query_selector(".pm .pin") and p.query_selector(PF)
 
 
 def test_on_a_phone_portfolio_says_no_position_once_its_last_line_is_closed(stack, browser):
-    """The UI review of the parts, finding 3: at 400 px Portfolio's « No position » is its own (a desktop's hidden):
+    """The UI review of the parts, finding 3: at 400 px Portfolio's « No open positions » is its own:
     the last line closed from Portfolio, the section says it, never blank; the count follows, and is Portfolio's own
     again when the account no longer trades here (finding 4)."""
     p = _held(stack, browser, width=400)
@@ -661,8 +660,8 @@ def test_on_a_phone_portfolio_says_no_position_once_its_last_line_is_closed(stac
     _press(p, line, "close")
     _toast(p, "Closed")
     p.wait_for_selector(line, state="detached", timeout=20000)
-    assert p.evaluate("""(() => [...document.querySelectorAll('.posx .empty')].some(e => e.offsetParent !== null
-      && e.textContent === 'No position'))()""")
+    assert p.evaluate("""(() => [...document.querySelectorAll('.posx .pfnone')].some(e => e.offsetParent !== null
+      && e.textContent === 'No open positions'))()""")
     served = p.evaluate("(() => { const p = document.querySelector('.posx>[data-ptab=\"pos\"]'); return p.oiSrvN; })()")
     p.evaluate("window.oiAccountDraw(null)")
     assert p.evaluate("(() => { const e = document.querySelector('.posx .otabs [data-t=\"pos\"] em');"
@@ -738,7 +737,7 @@ def test_r8_remove_stop_from_the_block_s_window(stack, browser, r8):
 
 def test_r8_move_stop_of_a_position_opened_elsewhere_from_its_line_its_loss_shown_before_confirm(stack, browser, r8):
     """R8 §2.1 corrected: a position held, its stop moved by the price's side alone — one opened elsewhere too, no risk
-    read; its window says the loss at the new stop before Confirm (« At the stop »)."""
+    read; its window says the loss at the new stop before Confirm."""
     p = _held(stack, browser)
     from openinterests.orders import state as ST
     from tests.test_orders_enable_journey import B
@@ -749,7 +748,7 @@ def test_r8_move_stop_of_a_position_opened_elsewhere_from_its_line_its_loss_show
     p.wait_for_selector(f'{line} [data-lg="move_stop"]', state="attached", timeout=20000)
     _lg(p, line, "move_stop")
     p.fill(".pm .pin", "8")
-    p.wait_for_function("document.querySelector('.pm .pat').textContent.indexOf('At the stop') >= 0", timeout=5000)
+    p.wait_for_function("document.querySelector('.pm .lv .fg').textContent.indexOf('−$') >= 0", timeout=5000)
     p.click(".pm .pmt .pgo")
     _toast(p, "Stop updated")
     (sent,) = [x["action"] for x in stack.hl.sent]
