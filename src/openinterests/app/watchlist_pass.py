@@ -68,7 +68,7 @@ def r_said(g: dict) -> dict:
     return {"r": str(g["r"]), "r_trades": g["r_trades"]} if 2 * g["r_trades"] > g["trades"] else {}
 
 
-def _reason(g: dict) -> dict:
+def reason(g: dict) -> dict:
     return {"net_usd": str(g["net"]), "trades": g["trades"], **r_said(g)}
 
 
@@ -101,7 +101,7 @@ def decide(x: dict) -> dict:
         """Why the agent's market is due to leave: `(criterion, reason)`, or None."""
         g = None if per is None else per.get(coin)
         if g and g["net"] < 0 and g["trades"] >= SAMPLE:
-            return RESULTS, _reason(g)
+            return RESULTS, reason(g)
         if medians.get(coin) is None:
             skipped.append({"criterion": LIQUIDITY, "coin": coin, "why": "fewer than 7 daily volumes kept"})
         elif medians[coin] < FLOOR:
@@ -139,8 +139,8 @@ def decide(x: dict) -> dict:
             fate = "no free slot"
         else:
             fate, free = "added", free - 1
-            changes.append({"coin": coin, "change": "add", "criterion": RESULTS, "reason": _reason(g)})
-        candidates.append({"coin": coin, **_reason(g), "median_usd": None if m is None else str(m), "fate": fate})
+            changes.append({"coin": coin, "change": "add", "criterion": RESULTS, "reason": reason(g)})
+        candidates.append({"coin": coin, **reason(g), "median_usd": None if m is None else str(m), "fate": fate})
     return {"changes": changes, "candidates": candidates, "skipped": skipped}
 
 

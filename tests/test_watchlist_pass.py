@@ -587,6 +587,46 @@ def test_a_removal_undone_comes_back_starred_and_no_later_pass_removes_it(desk, 
     assert "AAVE" in _list(scene)["coins"]
 
 
+def test_his_own_removal_undone_comes_back_where_it_stood_after_the_nearest_one_still_his(desk, scene):
+    """AW-REQ-45: GOLD (third) then SPCX (second) removed; GOLD back after MSTR, SPCX back between them; MSTR, first,
+    back first."""
+    def tap(body):
+        desk.at += MIN
+        status, got = desk.set_watchlist({**body, "v": _list(scene)["v"]})
+        assert status == 200
+        return got["coins"]
+
+    def line(coin):
+        return next(e["id"] for e in reversed(_log(scene)) if e["change"] == "remove" and e["coin"] == coin)
+    tap({"coin": "xyz:GOLD", "on": False})
+    tap({"coin": "xyz:SPCX", "on": False})
+    assert tap({"undo": line("xyz:GOLD")}) == ["xyz:MSTR", "xyz:GOLD", *STARS[3:], *FOUR]
+    assert tap({"undo": line("xyz:SPCX")}) == STARS + FOUR
+    tap({"coin": "xyz:MSTR", "on": False})
+    assert tap({"undo": line("xyz:MSTR")}) == STARS + FOUR
+
+
+def test_a_market_s_reason_is_its_result_now_and_its_line_s_the_day_s(desk, scene):
+    """A loss since the add: the row says it, the line keeps its day; the record not read, no figure."""
+    path = _folder(scene) / "history-insights.json"
+    path.write_text(json.dumps({"last": {"status": "complete"}, "trades": _record() + _trades("PUMP", "-28.63")}))
+    got = _said(desk)
+    assert got["agent"]["PUMP"] == {"criterion": "results", "reason": {"net_usd": "-8.20", "trades": 3, "r": "1.84",
+                                                                       "r_trades": 2}}
+    assert next(x for x in got["digest"] if x["coin"] == "PUMP")["reason"]["net_usd"] == "20.43"
+    path.unlink()
+    assert _said(desk)["agent"]["PUMP"] == {"criterion": "results", "reason": None} and len(_said(desk)["digest"]) == 4
+
+
+def test_a_line_is_said_undone_only_by_the_log(desk):
+    """An add undone says so; an add kept, or removed by his star, loses « Undo » without being said undone."""
+    v = desk.set_watchlist({"undo": f"{NIGHT}-xyz:SOXL", "v": NIGHT})[1]["v"]
+    v = desk.set_watchlist({"coin": "ENA", "on": True, "v": v})[1]["v"]
+    desk.set_watchlist({"coin": "PUMP", "on": False, "v": v})
+    adds = {x["coin"]: (x["undo"], x.get("undone")) for x in _said(desk)["digest"] if x["change"] == "add"}
+    assert adds == {"ENA": (False, None), "PUMP": (False, None), "AAVE": (True, None), "xyz:SOXL": (False, True)}
+
+
 def test_a_removal_of_a_market_no_longer_listed_is_not_undone(desk, scene):
     """Adversarial review of 8a4d3538: refused as its star is."""
     t = NIGHT + DAY

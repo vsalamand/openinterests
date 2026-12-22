@@ -227,9 +227,9 @@ def _still(edits, read: dict, now: dict, logged) -> list:
 
 def change(root, edits, *, by: str, base, at_ms: int, undoes: "str | None" = None, read: "dict | None" = None,
            skipped=None) -> dict:
-    """THE ONE WRITE FUNCTION OF THE LIST'S MARKETS (AD-8): `edits` (`[{coin, change: add|remove}]`) applied in order to
-    the list as kept, under the profile's lock. Refused (`Stale`) when built on a version (`base`) that is not the one
-    kept; an edit already as asked changes nothing, and nothing at all is written when none changes; past `MAX`, refused
+    """THE ONE WRITE FUNCTION OF THE LIST'S MARKETS (AD-8): `edits` (`[{coin, change: add|remove, place?}]`, `place`: a
+    user's add put at that rank of the starred ones, last without it) applied in order to the list as kept, under the
+    profile's lock. Refused (`Stale`) when built on a version (`base`) that is not the one kept; an edit already as asked changes nothing, and nothing at all is written when none changes; past `MAX`, refused
     (`ValueError`); a profile that is not read, refused (`profile.Unread`): nothing written in each case.
 
     A STAR ON THE AGENT'S MARKET KEEPS IT (AW-REQ-34): moved to the end of the starred ones, its reason dropped. `undoes`:
@@ -278,7 +278,7 @@ def change(root, edits, *, by: str, base, at_ms: int, undoes: "str | None" = Non
             if on and agent:
                 picks.append({"coin": coin, "criterion": e["criterion"], "at_ms": int(at_ms), "reason": e["reason"]})
             elif on:
-                starred.append(coin)
+                starred.insert(e.get("place", len(starred)), coin)
             changed.append((e, _whole(starred, picks)))
         if not changed and not agent:
             return _given(starred, picks, kept)
@@ -328,10 +328,23 @@ def undoable(entries, kept: dict) -> set:
             and (c in (kept.get(AGENT) or {}) if e["change"] == "add" else c not in kept["coins"])}
 
 
+def _former_place(lines: list, line: dict, kept: dict) -> "int | None":
+    """WHERE A MARKET THE USER REMOVED STOOD, PURE (AW-REQ-45): its rank among the starred ones, right after the nearest
+    market before it then that is still his, first when none is. None (last) for the agent's removal, or a list before
+    it that is not known."""
+    at_ = lines.index(line)
+    before = lines[at_ - 1]["coins"] if at_ else []
+    if line.get("by") != "user" or line["coin"] not in before:
+        return None
+    starred = [c for c in kept["coins"] if c not in (kept.get(AGENT) or {})]
+    ahead = [c for c in before[:before.index(line["coin"])] if c in starred]
+    return starred.index(ahead[-1]) + 1 if ahead else 0
+
+
 def undo(root, line_id: str, *, base, at_ms: int, listed=lambda coin: True) -> dict:
-    """ONE CHANGE UNDONE (AW-REQ-44, AW-REQ-45): an add's market taken out, a removal's put back starred, the new line
-    naming the one it undoes. Built on an older version, refused (`Stale`) as the star; a line that cannot be undone
-    changes nothing; one the log does not hold, or a removal of a market no longer `listed`, `ValueError`."""
+    """ONE CHANGE UNDONE (AW-REQ-44, AW-REQ-45): an add's market taken out, a removal's put back starred (the user's
+    own removal where it stood, `_former_place`; the agent's, last), the new line naming the one it undoes. Built on an
+    older version, refused (`Stale`) as the star; a line that cannot be undone changes nothing; one the log does not hold, or a removal of a market no longer `listed`, `ValueError`."""
     lines, kept = entries(root), load(root)
     if kept["v"] is not None and base != kept["v"]:
         raise Stale("changed elsewhere")
@@ -342,8 +355,20 @@ def undo(root, line_id: str, *, base, at_ms: int, listed=lambda coin: True) -> d
         return kept
     if e["change"] == "remove" and not listed(e["coin"]):
         raise ValueError("Unknown market")
-    return change(root, [{"coin": e["coin"], "change": "remove" if e["change"] == "add" else "add"}], by="user",
-                  base=base, at_ms=at_ms, undoes=line_id)
+    edit = {"coin": e["coin"], "change": "remove" if e["change"] == "add" else "add"}
+    place = _former_place(lines, e, kept) if e["change"] == "remove" else None
+    return change(root, [{**edit, **({} if place is None else {"place": place})}], by="user", base=base, at_ms=at_ms,
+                  undoes=line_id)
+
+
+def _results_now(root) -> dict:
+    """`{coin: reason}`, each market's closed trades as the account's history record holds them now, in the pass's own
+    terms (`watchlist_pass.reason`); `{}` when the record is not read."""
+    from openinterests.account import insights
+    from openinterests.app import watchlist_pass, your_trades
+    from openinterests.execution import network
+    rows = your_trades.trades(insights.record(root, network.current()))
+    return {c: watchlist_pass.reason(g) for c, g in watchlist_pass.results(rows).items()} if isinstance(rows, list) else {}
 
 
 def digest(root, now_ms: int) -> dict:
@@ -351,20 +376,26 @@ def digest(root, now_ms: int) -> dict:
     first], unseen}`; `{}` for an account whose list the agent never kept, its answers left as they were.
 
     A line for each add and removal of the last 7 days, the user's own too; a keep and an undo have none (the line they
-    concern loses its « Undo »). `unseen`: the agent's among them made since the digest was last opened (`seen_ms`)."""
+    concern loses its « Undo »); `undone: true` on a line another one undoes, said by the log, never inferred. `unseen`:
+    the agent's among them made since the digest was last opened (`seen_ms`).
+
+    A MARKET'S `reason` IS ITS RESULT NOW, off the history record (negative too), none when the record is not read; a
+    line's stays the figures of its day."""
     from openinterests.account import profile
     lines, kept = entries(root), load(root)
     if not kept.get(AGENT) and not any(e.get("by") == AGENT for e in lines):
         return {}
     can, out, before = undoable(lines, kept), [], []
+    undone = {e["undoes"] for e in lines if e.get("undoes")}
     for e in lines:
         keep, before = e["change"] == "add" and e.get("coin") in before, e["coins"]
         if e["change"] in ("add", "remove") and not keep and not e.get("undoes") and now_ms - e["t_ms"] < DIGEST_MS:
             out.append({**{k: e[k] for k in ("id", "t_ms", "coin", "change", "by", "criterion", "reason") if k in e},
-                        "undo": e.get("id") in can})
+                        "undo": e.get("id") in can, **({"undone": True} if e.get("id") in undone else {})})
     was = (profile._doc(root).get(KEY) or {}).get("seen_ms")
     since = was if isinstance(was, int) else 0
-    return {AGENT: {c: {"criterion": p["criterion"], "reason": p["reason"]} for c, p in (kept.get(AGENT) or {}).items()},
+    now = _results_now(root) if kept.get(AGENT) else {}
+    return {AGENT: {c: {"criterion": p["criterion"], "reason": now.get(c)} for c, p in (kept.get(AGENT) or {}).items()},
             "digest": sorted(out, key=lambda x: -x["t_ms"]),
             "unseen": sum(1 for x in out if x.get("by") == AGENT and x["t_ms"] > since)}
 
