@@ -131,11 +131,25 @@ def live(root, now_ms: int) -> dict:
 
 
 def checked(root, address) -> bool:
-    """CONTRACT `checked_accounts` (AD-1): is `address`'s watchlist read by the run? Until S4, the account spotting
-    follows alone, as the run writes it; S4 changes this one function."""
+    """CONTRACT `checked_accounts` (AD-1): is `address`'s watchlist read by the run? S4 (story 7.4): every account, linked
+    chat or not, alerts on or off, ONLY while the run's 1h serving switch is on (AD-4, `limits.every`, the run's own
+    choice); else the account spotting follows alone, as the run writes it."""
     from openinterests.spotting import limits as lm
+    if not address:
+        return False
+    if lm.every(root):
+        return True
     followed = lm.followed(root)
-    return bool(address) and bool(followed) and str(address).lower() == followed
+    return bool(followed) and str(address).lower() == followed
+
+
+def every_account(root, environ) -> bool:
+    """AD-4: THE RUN READS EVERY WATCHLIST ONLY WHILE ITS 1H TAILS ARE SERVED: `OI_MARKETS_WS_1H_SERVE` on in its own
+    environment, and the 1h serving not switched off for good by a difference (`candle_tails.OFF`)."""
+    from openinterests.market import candle_tails
+    if "1h" not in candle_tails.serving(environ):
+        return False
+    return not (Path(root) / candle_tails.FOLDER / candle_tails.OFF.format("1h")).exists()
 
 
 #: THE NAMES OF EVENTS ALREADY READ, BY ID: a record is written once and never changes (AD-7)

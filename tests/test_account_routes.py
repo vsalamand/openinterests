@@ -58,7 +58,7 @@ DESK = {
     (POST, W.ASSET_VIEW_PATH): R.OWN, (POST, RL.NOSTOP_PATH): R.OWN,
     **{(POST, p): R.MARKET for p in (AR.CHALLENGE_PATH, AR.VERIFY_PATH, AR.SIGNOUT_PATH, AR.RESUME_PATH)},
     **{(POST, p): R.OWN for p in (W.ALLOCATED_PATH, W.RISK_PATH, W.DRAWDOWN_PATH, W.LIMITS_PATH, W.STYLE_PATH,
-                                  W.NOTIFICATIONS_PATH,
+                                  W.NOTIFICATIONS_PATH, W.ALERTS_PATH,
                                   W.COLUMNS_PATH, W.SCOPE_PATH, W.WATCHLIST_PATH, W.USAGE_PATH)},
     #: A PROFILE NAMED BY THE USER, THE ACCOUNT'S OWN NAMES FILE (history report S3, HR-REQ-59)
     (POST, W.HISTORY_NAME_PATH): R.OWN,
@@ -1212,7 +1212,6 @@ def test_an_account_page_rendered_now_asked_in_another_form_is_never_the_minute_
     for who in ("A", "B"):
         status, text = _page(dashboard.port, path, dashboard.cookies[who])
         assert status == 200 and "page of A" not in text, (who, status, text[:200])
-    assert 'href="profile/notifications/"' not in _page(dashboard.port, path, dashboard.cookies["A"])[1]
     status, text = _page(dashboard.port, path)
     assert status == 401 and A not in text
     dashboard.handler.api_port = 1                          # the desk down: never the minute's file
@@ -1223,12 +1222,12 @@ def test_an_account_page_rendered_now_asked_in_another_form_is_never_the_minute_
 
 def test_settings_is_each_account_s_own_rendered_now_by_its_session(dashboard, desk_scene):
     """AMENDMENT 3.3 POINT 5 (« Settings et Notifications d'abord »): Settings is every account's, rendered by the desk
-    for the request's session — never the minute's file, rendered for the trader's; its « Notifications › » row the
-    operator's account's alone, the one whose Telegram the notifier serves (`operator.json`; mandate §2, no notification
-    to the beta's users; UX-B1 mockup 12, no such row). B, signed in, gets its own; nobody, the Connect window."""
+    for the request's session — never the minute's file, rendered for the trader's; its « Notifications › » row every
+    signed-in account's (spotting story 7.4, SP-REQ-49; the mandate's « no notification to the beta's users » lifted
+    for watchlist alerts on 2026-12-21). B, signed in, gets its own; nobody, the Connect window."""
     status, text = _page(dashboard.port, "/portfolio/settings/", dashboard.cookies["B"])
     assert status == 200 and "page of A" not in text, (status, text[:200])
-    assert not [m for m in _marks_of_a() if m in text] and 'href="profile/notifications/"' not in text
+    assert not [m for m in _marks_of_a() if m in text] and 'class="pset" href="profile/notifications/"' in text
     assert profile.short_address(B) in text                             # its own account's frame
     status, text = _page(dashboard.port, "/portfolio/settings/")
     assert status == 401 and A not in text
@@ -1244,7 +1243,7 @@ def test_b_s_settings_asked_of_the_desk_gives_nothing_of_a_and_writes_nothing(de
     before = _tree(s.base, but=but)
     status, text = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings", cookie=s.cookies["B"])
     assert status == 200 and not [m for m in _marks_of_a() if m in text], text[:400]
-    assert 'href="profile/notifications/"' not in text
+    assert 'class="pset" href="profile/notifications/"' in text                         # its own row (story 7.4)
     assert _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings")[0] == 401
     assert _tree(s.base, but=but) == before
 

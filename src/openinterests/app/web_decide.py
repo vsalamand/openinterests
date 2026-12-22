@@ -122,6 +122,8 @@ LIMITS_PATH = "/api/profile/limits"
 #: THE PROFILE'S STYLE (epic-pre-order-review S5, PO-REQ-82): Swing or Intraday, from Portfolio › Risk's « Style » sheet
 STYLE_PATH = "/api/profile/style"
 NOTIFICATIONS_PATH = "/api/profile/notifications"
+#: THE WATCHLIST ALERTS SWITCH (epic-spotting-notifications, story 7.4, SP-REQ-51): On or Off, the account's own
+ALERTS_PATH = "/api/profile/alerts"
 #: MARKETS' COLUMNS, kept on the server (manual trade process mandate, revision 6, §0quinquies.5)
 COLUMNS_PATH = "/api/markets/columns"
 #: MARKETS' GLOBAL FILTERS (lot L1): the scope, kept apart from the columns
@@ -289,7 +291,7 @@ def _routes() -> dict:
            #: origin sends no cookie — given only while the session that asked for it is live (`orders.relay`)
            AGENT_PATH: OWN, NOSTOP_PATH: OWN, PREPARED_PATH: MARKET}
     post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, LIMITS_PATH, STYLE_PATH, NOTIFICATIONS_PATH,
-                             COLUMNS_PATH, SCOPE_PATH, WATCHLIST_PATH, USAGE_PATH, HISTORY_NAME_PATH, HISTORY_DOT_PATH),
+                             ALERTS_PATH, COLUMNS_PATH, SCOPE_PATH, WATCHLIST_PATH, USAGE_PATH, HISTORY_NAME_PATH, HISTORY_DOT_PATH),
                             OWN),
             **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
                              MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH,
@@ -3476,9 +3478,10 @@ class Desk:
                 "spotting": self._spotting_banner(root, now_ms)}
 
     def _spotting_banner(self, root, now_ms) -> str:
-        from . import limits_view, profile_page
+        from . import limits_view
         who = account_files.named()
-        return limits_view.for_page(root, who, now_ms, notifications=profile_page.telegram_s(root, who))
+        #: EVERY SIGNED-IN ACCOUNT HAS ITS NOTIFICATIONS (story 7.4): the held banner leads there
+        return limits_view.for_page(root, who, now_ms, notifications=bool(who))
 
     def set_history_name(self, body) -> tuple:
         """A PROFILE NAMED FROM ITS FILTERED TRADE JOURNAL (history report S3, HR-REQ-59 to HR-REQ-62): `{key: its
@@ -4971,6 +4974,23 @@ class Desk:
             return 400, {"ok": False, "say": str(exc)}
         return 200, {"ok": True, **doc, "summary": recaps.summary(doc)}
 
+    def set_alerts(self, body) -> tuple:
+        """NOTIFICATIONS › WATCHLIST ALERTS (epic-spotting-notifications, story 7.4, SP-REQ-51): On or Off in one tap,
+        `spotting.on` written to the request's own account; refused while no chat is linked (the switch is disabled
+        then) or without a boolean. No order, card or approval reads it: the hourly run and the counters job only."""
+        from openinterests.spotting import link
+        on = (body or {}).get("on") if isinstance(body, dict) else None
+        if not isinstance(on, bool) or not account_files.named():
+            return 400, {"ok": False, "say": "Not saved"}
+        try:
+            got = link.set_on(self.service._momentum, on, at_ms=int(self.clock() * 1000),
+                              address=account_files.named())
+        except OSError:
+            return _not_saved()
+        if got is None:
+            return 409, {"ok": False, "say": "Not saved"}
+        return 200, {"ok": True, "on": got["on"]}
+
     def set_columns(self, body) -> tuple:
         """MARKETS' COLUMNS (manual trade process mandate, revision 6, §0quinquies.5): the user's configuration,
         written to `profile.json` and nowhere else — no order, card or strategy reads it."""
@@ -5578,6 +5598,8 @@ def _handler(desk: Desk):
                 return self._send(*desk.set_style(body.get("value")))
             if url.path == NOTIFICATIONS_PATH:
                 return self._send(*desk.set_notifications(body))
+            if url.path == ALERTS_PATH:
+                return self._send(*desk.set_alerts(body))
             if url.path == COLUMNS_PATH:
                 return self._send(*desk.set_columns(body))
             if url.path == SCOPE_PATH:

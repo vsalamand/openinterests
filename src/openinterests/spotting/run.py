@@ -68,6 +68,12 @@ class Inputs:
     #: EACH PHASE OF THE RUN SAID AS IT STARTS, `(words) -> None` (incident of 2026-12-21: three runs stopped at :15 had
     #: printed nothing): the journal names where a run that hangs stands; the runs log's line too (`phase`)
     say: object = lambda words: None
+    #: S4 (story 7.4, AD-4): `() -> bool`, every account's watchlist read — only while the 1h serving switch is on
+    #: (`live.every_account`); else the followed account's alone
+    every: object = lambda: False
+    #: S4 (SP-REQ-51): `(address) -> (on, since_ms)`, the account's alerts switch and since when its alerts leave
+    #: (`link.on`, `link.since`); None: on, always (S1's operator)
+    alerts: object = None
     notes: list = field(default_factory=list)
 
 
@@ -146,8 +152,9 @@ def _run(root, x: Inputs, line: dict, *, net: str, base: str) -> None:
     _phase(x, line, "watchlist")
     operator = x.operator()
     #: THE WATCHLISTS READ, CHOSEN BY `checked` ALONE (AD-1, story 7.6): the Home marks exactly the accounts whose
-    #: watchlist was read; until S4, the account spotting follows, written here first
-    lm.note_followed(root, operator)
+    #: watchlist was read; the account spotting follows, written here first, and S4's every account only while the 1h
+    #: serving switch is on (AD-4)
+    lm.note_followed(root, operator, every=bool(x.every()))
     try:
         accounts = list(x.accounts())
     except Exception as exc:                            # noqa: BLE001 — the operator's markets still detected
@@ -303,11 +310,20 @@ def _readings_of(e: dict, style: "str | None") -> dict:
 
 def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) -> None:
     """Each account its own watchlist's lines, by close, to the chat its resolver gives; an account without one is
-    sent nothing (S1: the operator alone has one)."""
+    sent nothing and logs nothing (SP-REQ-54). S4: only an account whose watchlist the run checked (a watchlist not
+    read is never sent as quiet, AD-1), only while its alerts are on (SP-REQ-51), only the events whose window was
+    still open when its alerts began (`link.since`): an alert never sent is never this account's fate."""
     by_close: dict = {}
     for e in found:
         by_close.setdefault(e["close_ms"], []).append(e)
     for address in x.accounts():
+        if not lv.checked(root, address):
+            continue
+        since = 0
+        if x.alerts is not None:
+            on, since = x.alerts(address)
+            if not on:
+                continue
         chat = x.chat(address)
         if chat is None:
             if address == x.operator():
@@ -317,6 +333,8 @@ def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) ->
         folder = x.account_dir(address)
         style = lm.style(folder) if folder is not None else None
         for c in sorted(by_close):
+            if c + sd.WINDOW_MS <= since:
+                continue
             lines = [dict(_readings_of(e, style), event=e, agrees=bool((e.get("spot") or {}).get("agrees")))
                      for e in by_close[c] if e["coin"] in mine]
             if not lines:
