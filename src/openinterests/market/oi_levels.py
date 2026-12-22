@@ -73,8 +73,8 @@ def _px(x: float) -> float:
 
 def aggregate(coin: str, positions, *, mark: float, oi: "float | None", now_ms: int) -> dict:
     """THE MARKET'S DOCUMENT from its positions: an iterable of `(szi, entry, liq, read_ms)`, one per account, `liq`
-    None when Hyperliquid gave none. `oi`: the market's open interest in coins (one side, as Hyperliquid states it),
-    None when unread."""
+    None when Hyperliquid gave none. `oi`: the market's open interest in coins as Hyperliquid states it (the long and
+    the short sizes summed, never doubled), None when unread."""
     entries, longs, shorts = {}, {}, {}
     cov = {"long_usd": 0.0, "short_usd": 0.0, "no_liq_usd": 0.0, "no_liq_accounts": 0, "accounts": 0}
     lo, hi = mark * (1 - RANGE), mark * (1 + RANGE)

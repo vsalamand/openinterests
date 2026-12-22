@@ -90,7 +90,7 @@ def test_each_market_is_dated_by_its_own_positions_reads_never_by_their_publicat
     """BOTH ADVERSARIAL PASSES OF #1808: dated by the publication, positions three days old or reads stopped were
     « read »; dated by the first tier alone, the accounts under $1M were. A market's document is current while at most
     5 % of its dollars are past their turn."""
-    ctx = {"BTC": (100.0, 50_000.0)}                                                     # $10M both sides
+    ctx = {"BTC": (100.0, 50_000.0)}                                                     # $5M, both sides summed
     D = "0x" + "d" * 40
     s = P.Store(["BTC"])
     s.applied(A, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, T0)                    # $5M: every hour
