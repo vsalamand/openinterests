@@ -2943,14 +2943,15 @@ FRAME_CSS = """
 #oimd .mdcb,#oimd .mdcb.pos,#oimd .mdcb.neg{margin:0;padding:10px 12px 9px;border-radius:0;background:none;color:var(--oi-text);
  border-bottom:1px solid var(--oi-line);font:500 var(--oi-fs-sm)/1.35 var(--oi-font)}
 #oimd .mdc:not(.itile){display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n s" "f w";align-items:center;
- column-gap:8px;row-gap:3px;min-height:52px;margin:0;padding:7px 12px;border:0;border-bottom:1px solid var(--oi-line);
+ column-gap:4px;row-gap:3px;min-height:52px;margin:0;padding:7px 12px;border:0;border-bottom:1px solid var(--oi-line);
  border-radius:0;background:none}
 #oimd .mdc:not(.itile) .mdr,#oimd .mdc:not(.itile) .mdb{display:contents}
 #oimd .mdc:not(.itile) .mdn{grid-area:n;display:flex;align-items:center;gap:2px;min-height:14px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
 #oimd .mdn .oii{width:16px;height:16px;margin:0}#oimd .mdn .oii svg{width:12px;height:12px}
 #oimd .mdc:not(.itile) .mdp{grid-area:w;justify-self:end;padding:0;border-radius:0;background:none;box-shadow:none;
  color:var(--oi-sub);font-size:var(--oi-fs-xs);font-weight:500}
-#oimd .mdc:not(.itile) .mdf{grid-area:f;display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
+/* Inter is wider than the former font: the figures a little tighter, never over the words beside (« Shorts pay ») */
+#oimd .mdc:not(.itile) .mdf{grid-area:f;display:flex;align-items:baseline;gap:4px;min-width:0;white-space:nowrap;letter-spacing:-.02em}
 .md .mdin .mdc .mdw{display:flex;align-items:baseline;gap:6px}
 /* A ROW WHOSE CURVE IS REFUSED SAYS « Not available » ALONE (`oiP5TileNa`), above the flex just set */
 .md .mdin .mdc.p5no .mdw{display:none}
