@@ -4,6 +4,7 @@ complete; the periods 24H · 7D · 30D · ALL; each period's curve. Unread or st
 pill — never 0, never a former value that looks current."""
 from __future__ import annotations
 
+import json
 import re
 from decimal import Decimal as D
 
@@ -46,55 +47,61 @@ def _portfolio(at_ms=NOW, value="978.18"):
 
 
 OPEN = {"open": True}
+ADDR = "0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7"
 
 
-def test_the_value_its_menu_and_each_period_s_change_with_its_bounds():
-    with ui.account("0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", 3):
-        html = pf.head(_portfolio(), OPEN, now_ms=NOW)
-    assert re.search(r'<div class="pval"><div class="pbal">\$978\.18</div><button type="button" class="pfmenu pfstats"', html)
-    changes = re.findall(r'<div class="pchg" data-per="(\w+)"><b class="(\w*)">([^<]+)</b> (\w+)', html)
-    assert changes == [("day", "pos", "+$13.22", "24h"), ("week", "pos", "+$26.99", "7d"),
-                       ("month", "neg", "−$4.10", "30d"), ("allTime", "", "$0.00", "all")]
-    assert html.count('class="oii"') == 4 and 'data-tip="from 9 Nov 09:40 to 10 Nov 09:40"' in html
-    assert re.findall(r'data-c="(\w+)">(\w+)<', html) == [("day", "24H"), ("week", "7D"), ("month", "30D"),
-                                                          ("allTime", "ALL")]
-    assert re.findall(r'<svg class="pcurve" data-per="(\w+)"', html) == ["day", "week", "month", "allTime"]
-    assert "ppill" not in html and "prisk" not in html and "oi-sk" not in html
+def test_the_value_and_each_period_s_change_with_its_bounds_then_the_points_of_its_curves():
+    html = pf.head(_portfolio(), now_ms=NOW)
+    assert '<b class="pbal">$978.18</b>' in html
+    assert re.findall(r'<span class="pchg" data-per="(\w+)"><b class="(\w*)">([^<]+)</b>', html) == [
+        ("day", "pos", "+$13.22"), ("week", "pos", "+$26.99"), ("month", "neg", "−$4.10"), ("allTime", "", "$0.00")]
+    assert html.count('class="oii"') == 4 and 'data-tip="P&amp;L of the period\n9 Nov 09:40 to 10 Nov 09:40"' in html
+    assert re.findall(r'data-c="(\w+)">(\w+)<', html) == [("day", "24h"), ("week", "7d"), ("month", "30d"), ("allTime", "All")]
+    points = json.loads(re.search(r'id="oipfc">(.*?)</script>', html).group(1))
+    assert list(points) == ["day", "week", "month", "allTime"] and points["day"]["value"][-1] == [NOW, 978.18]
+    assert points["month"]["pnl"] == [[NOW - 720 * H, 0.0], [NOW, -4.1]]
+    assert "oi-sk" not in html and "Data delayed" not in html
 
 
-def test_stats_its_button_and_the_dot_on_the_risk_tab_while_the_profile_is_to_set():
-    """Review of the journeys (2026-11-12): Portfolio's tabs reach Risk, the Trade journal, the Playbook and Settings —
-    ⋯ repeated them; on a phone, Stats is its own button; the green dot is on the Risk tab while the profile is to set."""
-    with ui.account("0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", 1):
-        html = pf.head(_portfolio(), OPEN, now_ms=NOW)
-        tabs = pf.nav("Portfolio")
-    assert '<button type="button" class="pfmenu pfstats" data-sheet="oistats">Stats</button>' in html
-    assert "oimenu" not in html and "⋯" not in html
-    assert 'href="portfolio/risk/">Risk<i class="odot"' in tabs
-    card = re.search(r'<div class="prisk">(.*?)</a></div>', html).group(1)
-    assert "<b>Risk profile</b><span>1 of 3</span>" in card and 'href="portfolio/risk/set/">Set my risk' in card
+def test_a_period_s_change_not_read_is_never_zero():
+    doc = _portfolio()
+    doc["periods"]["month"].pop("pnlHistory")
+    html = pf.head(doc, now_ms=NOW)
+    assert '<span class="pchg" data-per="month"><b class="na">N/A</b></span>' in html and "+$26.99" in html
+
+
+def test_the_risk_profile_to_set_on_the_alert_line_and_its_tab():
+    with ui.account(ADDR, 1):
+        html = pf.frame("Portfolio", "")
+    assert 'href="portfolio/risk/">Risk<i class="odot"' in html
+    [card] = re.findall(r'<a class="rkal jnal" href="portfolio/risk/set/">.*?</a>', html)
+    assert "Risk profile<i>1 of 3</i>" in card and "Set my risk" in card
 
 
 @pytest.mark.parametrize("steps", [3, None])
-def test_no_card_and_no_dot_when_the_profile_is_complete_or_unread(steps):
-    with ui.account("0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", steps):
-        html = pf.head(_portfolio(), OPEN, now_ms=NOW)
-    assert "prisk" not in html and "odot" not in html
+def test_no_line_and_no_dot_when_the_profile_is_complete_or_unread(steps):
+    with ui.account(ADDR, steps):
+        html = pf.frame("Portfolio", "")
+    assert 'class="rkal jnal"' not in html and "odot" not in pf.nav("Portfolio")
 
 
 @pytest.mark.parametrize("state", [None, {"open": False}, {}])
-def test_the_pill_unless_the_trader_says_new_orders_open(state):
-    html = pf.head(_portfolio(), state, now_ms=NOW)
-    assert '<div class="ppill"><i></i>New orders paused</div>' in html
+def test_the_line_unless_the_trader_says_new_orders_open(state):
+    assert pf.account_line(state) == "New orders paused" and pf.account_line(OPEN) == ""
+    with ui.account(ADDR, 1), pf.given(LINE=pf.account_line(state)):          # it stands alone, before the profile's
+        html = pf.frame("Portfolio", "")
+    assert html.count('class="rkal jnal"') == 1 and "<span>New orders paused</span>" in html
 
 
 @pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
-@pytest.mark.parametrize("portfolio", [None, _portfolio(at_ms=NOW - pf.STALE_MS - 1), {"periods": {}, "at_ms": NOW}])
-def test_unread_or_stale_every_figure_blurred_and_the_pill_never_a_former_value(portfolio):
-    html = pf.head(portfolio, OPEN, now_ms=NOW)
-    assert "$978.18" not in html and "$0.00" not in html and "+$13.22" not in html and "pcurve\" data-per" not in html
-    assert html.count('oi-sk') == 3                              # the value, the change, the curve
-    assert "New orders paused" in html and 'class="pfmenu pfstats"' in html and "data-c=\"day\"" in html
+@pytest.mark.parametrize("portfolio, late", [(None, False), (_portfolio(at_ms=NOW - pf.STALE_MS - 1), True),
+                                             ({"periods": {}, "at_ms": NOW}, False)])
+def test_unread_or_stale_every_figure_loading_never_a_former_value(portfolio, late):
+    html = pf.head(portfolio, now_ms=NOW)
+    assert "$" not in html and "oipfc" not in html
+    assert html.count("oi-sk") == 2 and '<div class="pfc wt"></div>' in html       # the value, the change; the curve
+    assert ('<span class="pflate" role="status">Data delayed</span>' in html) is late
+    assert pf.account_line(OPEN, known=pf._known(portfolio, NOW)) == "New orders paused" and 'data-c="day"' in html
 
 
 def test_money_reads_as_hyperliquid_s():
@@ -108,28 +115,32 @@ def test_the_live_render_s_portfolio_carries_the_head(tmp_path, monkeypatch):
     monkeypatch.setattr(account_history, "portfolio", lambda *a, **k: _portfolio())
     monkeypatch.setattr(pages, "trader_account", lambda root: "0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7")
     files = pages.render_live(tmp_path, [], rendered_ms=NOW)
-    assert '<div class="pbal">$978.18</div>' in files["portfolio/index.html"]
+    assert '<b class="pbal">$978.18</b>' in files["portfolio/index.html"]
     assert "pbal" not in files["portfolio/journal/index.html"] and pf.HEAD == ""
 
 
 @pytest.mark.render
-@pytest.mark.parametrize("width, first", [(400, "day"), (1280, "week")])
-def test_the_period_24h_on_a_phone_7d_on_a_desktop_a_chip_sets_it_the_menu_under_its_button(width, first, monkeypatch):
+@pytest.mark.parametrize("width", [400, 1280])
+def test_a_period_sets_the_change_and_the_curve_and_the_address_the_p_and_l_its_own(width, monkeypatch):
     from playwright.sync_api import sync_playwright
     monkeypatch.setenv("OI_NETWORK", "testnet")
-    with ui.account("0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", 1):
-        _given(monkeypatch, HEAD=pf.head(_portfolio(), OPEN, now_ms=NOW))
+    with ui.account(ADDR, 3):
+        _given(monkeypatch, HEAD=pf.head(_portfolio(), now_ms=NOW), NOW_MS=NOW)
         files = {"index.html": ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", "")), **ui.assets()}
     with sync_playwright() as pw:
         b, p = _page(pw, width, files)
-        shown = lambda: [e.get_attribute("data-per") for e in p.locator("[data-per]").all() if e.is_visible()]  # noqa: E731
-        assert shown() == [first, first]                                # its change and its curve
+        change = lambda: [e.inner_text().strip() for e in p.locator(".pchg").all() if e.is_visible()]           # noqa: E731
+        assert change() == ["+$26.99"] and p.locator('[data-c="week"]').get_attribute("aria-pressed") == "true"
+        assert p.locator(".pfc svg").is_visible() and p.url == SITE
+        line = p.locator(".pfc svg").inner_html()
         p.click('[data-c="month"]')
-        assert shown() == ["month", "month"] and "−$4.10" in p.locator(".pchg[data-per=month]").inner_text()
-        if width < 900:                    # Stats, its own button (review of the journeys): the tabs reach the pages
-            p.click(".pfmenu.pfstats")
-            assert p.locator(".cpop").count() == 1                         # the Stats sheet, opened
-            assert p.locator(".cpop .mrow").count() == 0
-        else:                                                            # ⋯ is a phone's; the chip opens the account
-            assert not p.locator(".pfmenu").is_visible() and p.locator(".achip").is_visible()
+        assert change() == ["−$4.10"] and p.url == SITE + "?per=30d"
+        p.click('button[data-pfm="pnl"]')
+        assert "curve=pnl" in p.url and p.locator(".pfc svg").inner_html() != line
+        assert p.locator(".pbal").is_visible() is False and p.locator('button[data-pfm="pnl"]').get_attribute("aria-pressed") == "true"
+        p.reload()
+        assert change() == ["−$4.10"] and p.locator('button[data-pfm="pnl"]').get_attribute("aria-pressed") == "true"
+        p.click('[data-c="week"]')
+        p.click('button[data-pfm="value"]')
+        assert p.url == SITE and p.locator(".pbal").inner_text() == "$978.18"
         b.close()

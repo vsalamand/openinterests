@@ -22,7 +22,6 @@ def test_the_account_menu_leads_to_settings_before_sign_out():
 
 def test_portfolio_s_tabs_and_phone_menu_no_longer_name_settings():
     assert "Settings" not in dict(portfolio_page.PAGES)
-    assert "Settings" not in dict(portfolio_page.MENU)
     assert "Settings" not in portfolio_page.nav("Portfolio")
 
 

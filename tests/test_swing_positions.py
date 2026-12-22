@@ -13,6 +13,7 @@ from openinterests.app import trades, ui
 from tests.test_momentum_markets_sides import short_position
 from tests.test_momentum_trades import AAVE
 from tests.account_scene import mine
+from tests.portfolio_figures import positions, said
 
 D = Decimal
 ADDRESS = "0xabc"
@@ -64,37 +65,24 @@ def scene(tmp_path, *, xyz=None, kept=None):
                                                  "DOGE": D("0.15"), "LINK": D("14")}, capture=None, book=b)
 
 
-def _rows(body):
-    """{coin: (lines under the name, value, P&L)} of the phone's rows."""
-    import re
-    out = {}
-    for m in re.finditer(r'data-coin="([^"]+)" data-kind="held"[^>]*>.*?<div class="mid">.*?</div>((?:<div class="sub">.*?</div>)+)'
-                         r'</div>.*?<div class="end">(.*?)</div><div class="fig[^"]*"[^>]*>([^<]*)</div>', body):
-        out[m.group(1)] = (re.findall(r'<div class="sub">(.*?)</div>', m.group(2)),
-                           re.sub(r"<[^>]+>", "", m.group(3)), m.group(4))
-    return out
-
-
 def test_each_position_its_size_tp_sl_value_at_the_price_now_and_p_and_l(tmp_path):
     _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
-    rows = _rows(body)
+    rows = positions(body)
     #: COINA long 10 from 100 at 104: $1,040.00, +$40.00 · AVAX short 389 from 3.4431 at 3.40: $1,322.60, +$16.77
-    assert rows["COINA"][1:] == ("$1,040.00", "+$40.00") and rows["AVAX"][1:] == ("$1,322.60", "+$16.77")
+    assert [(rows[c]["Value"], rows[c]["P&L"]) for c in ("COINA", "AVAX")] == [("$1,040.00", "+$40.00"), ("$1,322.60", "+$16.77")]
     #: AN APP TRADE'S TP AND SL AS POSED (independent review of UX-P2): COINA's stop rests at 95, no Target sale rests
-    assert rows["COINA"][0][0].startswith("10 COINA · <span class=\"by\">") and rows["COINA"][0][1] == "Stop · Target $95.000 · —"
+    assert rows["COINA"]["row"].startswith("COINA Long 10 ") and (rows["COINA"]["Stop"], rows["COINA"]["Target"]) == ("−$50.00 $95.000", "")
     #: ONE LIST (Vincent on the real screens, 2026-11-10): the app's positions, then those opened outside it, labelled
     assert "Opened outside the app" not in body and body.index('data-coin="COINA"') < body.index('data-coin="DOGE"')
-    doge = body.split('data-coin="DOGE"')[1].split("</a>")[0]
-    assert '<span class="pill side short">Short</span><span class="pill tag opill">Not managed</span>' in doge
-    assert "Not managed" not in body.split('data-coin="COINA"')[1].split("</a>")[0]
+    assert rows["DOGE"]["row"].startswith("DOGE Short Not managed") and "Not managed" not in rows["COINA"]["row"]
 
 
 def test_outside_the_app_its_tp_and_sl_read_a_side_without_one_says_so(tmp_path):
     _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
-    rows = _rows(body)
+    rows = positions(body)
     #: DOGE short 1 000 from 0.16 at 0.15: $150.00, +$10.00; its TP 0.14 and SL 0.18 rest · LINK none rests
-    assert rows["DOGE"] == (["1,000 DOGE", "Stop · Target $0.18000 · $0.14000"], "$150.00", "+$10.00")
-    assert rows["LINK"][0] == ["10 LINK", "Stop · Target — · —"] and rows["LINK"][2] == "−$10.00"
+    assert [rows["DOGE"][k] for k in ("Value", "P&L", "Stop", "Target")] == ["$150.00", "+$10.00", "−$20.00 $0.18000", "+$20.00 $0.14000"]
+    assert (rows["LINK"]["Stop"], rows["LINK"]["Target"], rows["LINK"]["P&L"]) == ("", "", "−$10.00")
 
 
 def test_a_stop_above_a_long_s_entry_protects_a_gain(tmp_path):
@@ -106,10 +94,11 @@ def test_an_unread_main_dex_every_figure_loading_never_a_sum(tmp_path):
     held = [long_position("COINA", "100")]
     b = trades.book(tmp_path, ADDRESS, coins=["COINA"], now_ms=NOW, post=hyperliquid(None, None))
     body = trades.positions_body(held, marks={"COINA": D("104")}, capture=None, book=b)
-    assert 'data-coin="COINA"' not in body and "COINA" in body                    # its name, nothing of its figures
+    got = positions(body)["COINA"]                                                 # its name, nothing of its figures
+    assert {got[k] for k in ("Entry", "Mark", "P&L", "Liq. price", "Stop", "Target")} <= {"...", "... ..."} and "data-size" not in got["attrs"]
     assert "$0.00" not in body and "$1,040" not in body and body.count("oi-sk") >= 4
     #: WHAT IT HOLDS THERE: unknown, one loading line in the list — never « nothing »
-    assert '<div class="row hold"><div class="sub blk oi-sk" aria-busy="true"></div></div>' in body
+    assert body.count('<div class="pfnone"><b class="oi-sk"') == 1 and "No open positions" not in body
 
 
 def test_a_dex_s_orders_not_read_its_positions_listed_their_tp_and_sl_loading(tmp_path):
@@ -120,15 +109,15 @@ def test_a_dex_s_orders_not_read_its_positions_listed_their_tp_and_sl_loading(tm
     b = trades.book(tmp_path, ADDRESS, coins=["COINA"], now_ms=NOW, post=post)
     assert b["dexes"][""] == {**b["dexes"][""], "read": False, "positions": True}
     body = trades.positions_body([], marks={"DOGE": D("0.15")}, capture=None, book=b)
-    assert "+$10.00" in body and 'Stop · Target <span class="oi-sk"' in body and "— · —" not in body
+    got = positions(body)["DOGE"]
+    assert got["P&L"] == "+$10.00" and got["Stop"] == got["Target"] == "..."
 
 
 def test_the_desktop_reads_value_entry_mark_p_and_l_roe_liq_stop_target(tmp_path):
-    """The mockups validated by Vincent on 2026-11-10 (openinterests-reviews/53, § 1): six columns."""
+    """Framing 107: a computer's nine heads, no menu column while no gesture is."""
     _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
-    assert ('<span class="grow">Asset</span><span class="col">Value</span><span class="col">Entry → Mark</span>'
-            f'<span class="col"><u title="{ui.h(trades.ROE_WORDS)}">P&amp;L (ROE %)</u></span>'
-            '<span class="col">Liq. price</span><span class="col">Stop · Target</span></div>') in body
+    head = body[body.index('<div class="pfth"'):body.index('<div class="apr pfr"')]
+    assert said(head) == "Market Size Value Entry Mark P&L (ROE %) Liq. price Stop Target" and ui.h(trades.ROE_WORDS) in head
     for gone in ("At the stop", "To the stop", "at the stops", "Usable", "Long <b>", "R</span>"):
         assert gone not in body
 
@@ -136,7 +125,8 @@ def test_the_desktop_reads_value_entry_mark_p_and_l_roe_liq_stop_target(tmp_path
 def test_without_a_book_the_trade_s_own_fill_and_the_marks(tmp_path):
     held = [long_position("COINA", "100")]
     body = trades.positions_body(held, marks={"COINA": D("104")}, capture=None)
-    assert _rows(body)["COINA"][1:] == ("$1,040.00", "+$40.00") and "Not managed" not in body
+    got = positions(body)["COINA"]
+    assert (got["Value"], got["P&L"]) == ("$1,040.00", "+$40.00") and "Not managed" not in body
 
 
 def test_the_minute_s_render_reads_the_book():
@@ -165,23 +155,23 @@ def test_an_app_trade_s_stop_moved_or_never_posed_shows_what_protects_never_the_
                             "orderType": "Limit"})
             return got
         b = trades.book(tmp_path, ADDRESS, coins=["COINA"], now_ms=NOW, post=post)
-        return _rows(trades.positions_body(held, marks={"COINA": D("104")}, capture=None, book=b))["COINA"][0][1]
-    assert body({"COINA": ("99", "10")}, sale="112") == "Stop · Target $99.000 · $112.00"
-    assert body({}) == "Stop · Target — · —"
+        got = positions(trades.positions_body(held, marks={"COINA": D("104")}, capture=None, book=b))["COINA"]
+        return got["Stop"], got["Target"]
+    assert body({"COINA": ("99", "10")}, sale="112") == ("−$10.00 $99.000", "+$120.00 $112.00")
+    assert body({}) == ("", "")
 
 
 def test_the_book_is_dated_when_it_is_read_not_when_the_market_was_captured(tmp_path):
     """SERVED a154ef66 (2026-11-13 22:06 UTC): the book read at the minute's render was dated by the market's capture
     (22:02) — Risk said the free margin « — » once that capture was 3 minutes old, and Balances said « Updated 23:02 »
     beside a spot read of the same minute. The render dates the book by its own instant."""
-    from openinterests.app import portfolio_page, profile_page
+    from openinterests.app import profile_page
     captured = NOW - 5 * 60_000                                       # the market's capture, five minutes before
     trades.pages([], root=tmp_path, capture={"t_ms": captured}, marks={}, account=None, address=ADDRESS,
                  read_book=hyperliquid(MAIN), read_ms=NOW)
     kept = json.loads((mine(tmp_path) / trades.MARGIN_FILE).read_text())
     assert kept[""]["at_ms"] == NOW
     assert profile_page.free_margin(tmp_path, now_ms=NOW) == Decimal("54.04")
-    assert portfolio_page.read_at({"now_ms": NOW}, {"at_ms": NOW}) is None
 
 
 def test_the_live_render_passes_its_own_instant_to_the_book_s_read():

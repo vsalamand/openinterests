@@ -37,7 +37,7 @@ def portfolio(rec, names=None, *, now_ms=NOW) -> str:
     from openinterests.app import trades as tr
     from tests.test_desktop_grid_and_navigation import ADDR, NOW as BOOK_NOW, SPOT, _post
     book = tr.book(None, ADDR, now_ms=BOOK_NOW, post=_post(), funds=True)
-    with ui.account(A, 3), pf.given(SPOT=SPOT, HEAD=pf.head(None, {"open": True}, now_ms=now_ms),
+    with ui.account(A, 3), pf.given(SPOT=SPOT, HEAD=pf.head(None, now_ms=now_ms),
                                     YOURS=Y.block(rec, names, now_ms=now_ms)):
         body = tr.positions_body([], marks={}, capture=None, book=book)
         return ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", body, book=book), network="")
@@ -119,33 +119,37 @@ def test_the_block_after_positions_on_a_computer_after_balances_on_a_phone_its_l
         p = s.go("portfolio/")
         assert p.locator("#iyou").is_visible()
         if width >= 900:
-            assert not p.locator(".pbrow").is_visible()
-            assert _top(p, "#iyou") > _top(p, ".pmain .empty, .pmain .row") - 1
+            assert not p.locator(".pbrow").first.is_visible()
+            assert _top(p, "#iyou") > _top(p, ".posx") + 60
         else:
             assert _top(p, "#iyou") > _top(p, ".pbrow")
-        tiles = p.locator("#iyou .mdc.itile")
-        assert [t.locator(".mdn").inner_text() for t in tiles.all()] == [Y.month_title((2026, 12)), "All trades"]
-        heads = [h.inner_text() for h in p.locator(".irep .rh h5").all()]
-        assert heads[:2] == ["What costs", "What pays"] and ">Trades<" not in p.content()
-        first = p.locator(".irep .rsec.ilist").first
-        assert first.locator(".irow:visible").count() == min(5, len(costs))
-        assert first.locator("summary.rall").count() == (1 if len(costs) > 5 else 0)
-        assert p.locator(".iread").inner_text().endswith("2026 2 markets")      # round 9: the 12 px space, no « · »
+        tiles = p.locator("#iyou a.ytc")
+        assert [t.locator(".nm").inner_text() for t in tiles.all()] == [Y.month_title((2026, 12)), "All trades"]
+        heads = [h.inner_text() for h in p.locator(".yl h2").all()]
+        assert heads[:2] == ["What costs", "What pays"] and "<h2>Trades" not in p.content()
+        first = p.locator('.yl[data-l="costs"]')
+        assert first.locator(".yr:visible").count() == min(5, len(costs))
+        assert first.locator("[data-all]").count() == (1 if len(costs) > 5 else 0)
+        assert " ".join(p.locator(".yspan").inner_text().split()).endswith("2026 2 markets")
         p.screenshot(path=str(shots(tmp_path) / f"portfolio-many-{width}.png"), full_page=True)
         s.close()
 
 
-def test_show_all_opens_the_rest_of_a_list_without_a_script(pw, tmp_path):
+def test_show_all_opens_the_rest_of_a_list_and_closes_it(pw, tmp_path):
     from tests.test_your_trades import _profiles
     rec = record(karim())
     rec["profiles"].update(costs=_profiles(7, -1))
     for width in WIDTHS:
         s = Site(pw, width, {"portfolio/": portfolio(rec)})
         p = s.go("portfolio/")
-        costs = p.locator(".irep .rsec.ilist").first
-        assert costs.locator(".irow:visible").count() == 5
-        costs.locator("summary.rall").click()
-        assert costs.locator(".irow:visible").count() == 7 and not costs.locator("summary.rall").is_visible()
+        costs = p.locator('.yl[data-l="costs"]')
+        more = costs.locator("[data-all]")
+        assert costs.locator(".yr:visible").count() == 5 and more.inner_text() == "Show all 7"
+        more.click()
+        assert costs.locator(".yr:visible").count() == 7 and more.inner_text() == "Show 5"
+        assert more.get_attribute("aria-expanded") == "true"
+        more.click()
+        assert costs.locator(".yr:visible").count() == 5
         s.close()
 
 
@@ -162,12 +166,12 @@ def test_four_trades_one_trade_and_loading_as_the_mock_ups_draw_them(pw, tmp_pat
         block = p.locator("#iyou")
         assert block.is_visible()
         if name == "portfolio-four-trades":
-            assert [t.inner_text() for t in p.locator(".irep .rh h5").all()][:3] == ["What costs", "What pays", "Trades"]
-            assert p.locator(".irep .ilist").nth(2).locator(".irow").count() == 4
+            assert [t.inner_text() for t in p.locator(".yl h2").all()][:3] == ["What costs", "What pays", "Trades"]
+            assert p.locator(".yl").nth(2).locator(".yr").count() == 4
         elif name == "portfolio-first-trade":
-            assert p.locator("#iyou .irow").count() == 1 and p.locator("#iyou .iread").inner_text() == "1 trade 8 Dec 2026"
+            assert p.locator("#iyou .yr").count() == 1 and " ".join(p.locator("#iyou .yspan").inner_text().split()) == "1 trade 8 Dec 2026"
         else:
-            sk = p.locator("#iyou .mdc.itile")
+            sk = p.locator("#iyou .ytc")
             assert sk.count() == 2
             heights = {round(t.bounding_box()["height"]) for t in sk.all()}
             assert len(heights) == 1 and min(heights) > 60
@@ -192,7 +196,7 @@ def test_a_row_and_the_month_open_the_journal_on_their_trades_an_unknown_filter_
     for width in WIDTHS:
         s = Site(pw, width, {"portfolio/": portfolio(rec), "portfolio/journal/": journal(rec)}, root=tmp_path, rec=rec)
         p = s.go("portfolio/")
-        p.locator(f'#iyou ~ .irep a[href="portfolio/journal/?f={Y.profile_id(under)}"]').click()
+        p.locator(f'#iyou ~ .ytwo a[href="portfolio/journal/?f={Y.profile_id(under)}"]').click()
         p.wait_for_selector(".set:visible")
         assert p.url.endswith(f"portfolio/journal/?f={Y.profile_id(under)}")
         assert _pill(p, width).startswith("Under 1h Rename")
@@ -236,7 +240,7 @@ def test_rename_from_the_journal_kept_shown_on_its_chip_and_its_row_then_cleared
         assert _pill(p, width).startswith("Scalps Under 1h Rename" if width >= 900 else "Scalps Rename")
         q = s.go("portfolio/")
         row = q.locator(f'a[href="portfolio/journal/?f={ident}"]')
-        assert row.locator(".rn").inner_text() == "Scalps" and row.locator(".sub").first.inner_text().startswith("Under 1h ")
+        assert row.locator(".rn").inner_text() == "Scalps" and row.locator(".nm > i" if width >= 900 else ".own").inner_text() == "Under 1h"
         if width == 1280:
             q.screenshot(path=str(shots(tmp_path) / "portfolio-renamed-1280.png"), full_page=True)
         p = s.go(f"portfolio/journal/?f={ident}")

@@ -13,6 +13,7 @@ from openinterests.execution.l4 import registry
 from openinterests.app import pages, ui
 from openinterests.app import trade_view
 from tests.test_prepared_entry_trigger_send import WaitTN
+from tests.portfolio_figures import orders as listed, positions, said
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
 
 WORDS = {"words": "1H close > 6-candle high", "timeframe": "1h", "invalid": "4H close < signal candle"}
@@ -232,20 +233,16 @@ def test_positions_lists_a_prepared_entry_under_orders_its_risk_if_filled_its_ma
     orders, html = positions_of(s)
     [o] = orders
     assert o["state"] == "prepared" and o["margin"] > 0
-    #: PORTFOLIO'S « N PENDING ORDER(S) » (Portfolio mandate rev. 3 §1.3): its size and price, its value, its state;
-    #: its trigger and deadline on its page, which the row opens
-    assert "1 pending order" in html and f"{o['qty'].normalize():f} COINA · Market $3.5333" in html
-    assert '<div class="fig osz">Waiting</div>' in html and f'href="{ui.wait_href(s.w["id"])}"' in html
-    #: ITS SIDE AND « PENDING » (Vincent, 2026-11-10: « juste Pending pour être plus court »), as a position's tag
-    assert '<span class="pill side">Long</span><span class="pill tag opill">On the book' not in html  # no word resting
+    #: ITS SIZE AND PRICE, ITS STATE; its trigger and deadline on its page, which the row opens
+    [row] = listed(html)
+    assert row["mk"] == "COINA Long Market" and row["sz"] == f"{o['qty'].normalize():,f}" and row["en"] == "Market $3.5333"
+    assert row["sa"] == "Waiting" and f'href="{ui.wait_href(s.w["id"])}"' in html
     risk = trades.orders_at_stops(orders)
     assert risk == o["qty"] * (D("3.18") - o["px"]) < 0                               # kept for the decision's cover
 
 
 def test_a_desktop_s_open_orders_tab_its_value_entry_stop_target_risk_and_state(tmp_path, sdk_types):
-    """The mockups validated by Vincent on 2026-11-10 (openinterests-reviews/53, § 4): an order in its own tab, its
-    columns Value · Entry · Stop · Target · Risk · State."""
-    import re
+    """An order in its own tab: Size, Value, Entry, Stop, Target, Risk, State (framing 107)."""
     from openinterests.app import trades
     s = a_wait(tmp_path)
     authorised(s)
@@ -253,10 +250,10 @@ def test_a_desktop_s_open_orders_tab_its_value_entry_stop_target_risk_and_state(
     [o] = orders
     left = o["qty"] - o["filled"]
     assert trades.ORDER_COLUMNS in html
-    row = html[html.index(trades.ORDER_COLUMNS) + len(trades.ORDER_COLUMNS):]
-    cells = [re.sub(r"<[^>]+>", " ", c).split() for c in re.findall(r'<span class="col">(.*?)</span>(?=<span class="col"|<div class="end")', row)]
-    assert cells[0] == [f"${(left * o['px']).quantize(D('0.01')):,}"] and cells[1][-2:] == ["Market", "buy"]
-    assert cells[3] == [f"${(left * abs(o['px'] - D('3.18'))).quantize(D('0.01')):,}"] and cells[4] == ["Waiting"]
+    assert said(trades.ORDER_COLUMNS) == "Market Size Value Entry Stop Target Risk State"
+    [row] = listed(html)
+    assert row["va"] == f"${(left * o['px']).quantize(D('0.01')):,}" and row["sl"] == "$3.1800"
+    assert row["rk"] == f"${(left * abs(o['px'] - D('3.18'))).quantize(D('0.01')):,}" and row["sa"] == "Waiting"
     assert 'data-t="ord" aria-selected="false">Open orders<em>1</em>' in html
 
 
@@ -266,8 +263,9 @@ def test_positions_says_an_order_resting_with_its_size_price_and_margin_held(tmp
     orders, html = positions_of(s)
     [o] = orders
     assert o["state"] == "resting"
-    assert f"{D(str(line['quantity'])).normalize():f} COINA · Limit $3.3000" in html
-    assert '<div class="fig osz"></div>' in html and "On the book" not in html
+    [row] = listed(html)
+    assert row["sz"] == f"{D(str(line['quantity'])).normalize():,f}" and row["en"] == "Limit $3.3000"
+    assert row["sa"] == "" and "On the book" not in html
 
 
 def test_an_unauthorised_wait_and_a_cancelled_one_are_no_order(tmp_path, sdk_types):
@@ -439,8 +437,8 @@ def test_a_part_filled_is_listed_a_position_its_rest_a_pending_order(tmp_path, s
     b["stops"] = {"COINA": [{"px": D("3.18"), "sz": D("4")}]}
     html = trades.positions_body(fiches, marks={}, capture={"t_ms": now}, book=b, orders=orders, now_ms=now)
     #: THE PART FILLED A POSITION, ITS REST AN ORDER (M3, lot P4), in Portfolio's groups
-    assert html.index('data-kind="held"') < html.index("1 pending order")
-    assert '<div class="sub">4 COINA' in html                                      # its size, the part filled
+    assert html.index('class="apr pfr"') < html.index('class="jnr pfo8"') and len(listed(html)) == 1
+    assert positions(html)["COINA"]["Size"].split()[0] == "4"                                      # its size, the part filled
 
 
 def test_b_filled_says_its_target_2r_from_the_fill_on_its_page_and_its_message(tmp_path, sdk_types):
@@ -485,8 +483,8 @@ def test_a_part_filled_is_a_position_with_its_gestures_and_its_rest_s_cancel(tmp
     #: Positions: the part a position, its rest an order — the count and the rows agree
     orders, html = positions_of(s)
     [o] = orders
-    assert o["state"] == "partly" and f"{(q - 4).normalize():f} COINA · Limit $3.3000" in html
-    assert '<div class="fig osz">Partly filled</div>' in html
+    [row] = listed(html)
+    assert o["state"] == "partly" and (row["sz"], row["en"], row["sa"]) == (f"{(q - 4).normalize():,f}", "Limit $3.3000", "Partly filled")
 
 
 def test_the_stop_is_said_resting_only_on_the_trader_s_own_stop_covering_what_is_held(tmp_path, sdk_types):

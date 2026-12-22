@@ -15,6 +15,7 @@ import pytest
 from openinterests.market import capture as cap
 from openinterests.app import pages, ui
 from openinterests.orders.record import ms
+from tests.portfolio_figures import positions
 
 DATA = Path(__file__).parent / "fixtures" / "momentum" / "web" / "data"
 AAVE = json.loads((DATA / "mbs-AAVE-2026100308-2026100316.json").read_text())
@@ -54,7 +55,7 @@ def test_a_position_shows_its_p_and_l_since_the_fill_at_testnet_s_price():
     from openinterests.app import trades
     body = trades.positions_body([AAVE], capture=capture_of(AAVE=("182.3", 10488289)),
                                  marks={"AAVE": D("182.565")})
-    assert rows(body) == ["AAVE"] and "$182.57" in body                    # the price now, a desktop's column
+    assert list(positions(body)) == ["AAVE"] and "$182.57" in body                    # the price now, a desktop's column
     assert "+$0.50" in body and 'data-net="test"' in body
 
 
@@ -136,7 +137,7 @@ def test_markets_is_rendered_at_its_address_and_its_former_files_no_more(tmp_pat
     cap.append(tmp_path, {**capture_of(AAVE=("182.3", 10488289)), "t_ms": SUN_1000 - 60_000})
     files = pages.render_live(tmp_path, [AAVE], rendered_ms=SUN_1000, marks={"AAVE": D("182.565")})
     assert "index.html" not in files and "screener.html" not in files
-    assert '<span class="cap">' in files["markets/index.html"] and 'data-coin="AAVE" data-kind="held"' in files["portfolio/index.html"]
+    assert '<span class="cap">' in files["markets/index.html"] and 'class="apr pfr" role="row" data-coin="AAVE"' in files["portfolio/index.html"]
     assert {"search.html", "positions.html"} <= set(files)
     assert 'href="portfolio/"' in files["markets/index.html"] and "+$0.50" in files["portfolio/index.html"]
 
