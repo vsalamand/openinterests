@@ -308,7 +308,7 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None, *, close
         f["lvl"] = {g: near_level(f, g, words, unread) for g in LEVEL_GROUPS}
         #: THE GROUPS WHOSE LEVELS ARE NOT KNOWN: a period of theirs unread, or no level read at all; a period the market was
         #: not listed in is no level, not an unread one (`markets_facts.period_levels_of`)
-        f["lvl_unread"] = tuple(g for g, ps in LEVEL_GROUPS.items() if not f["period_high"] or any(p in unread for p in ps))
+        f["lvl_unread"] = [g for g, ps in LEVEL_GROUPS.items() if not f["period_high"] or any(p in unread for p in ps)]
         #: THE PRICE'S CURVE OF EACH PERIOD (`curves`), none beside a price that is not current
         #: nor over a change not said (a split, a base not read): one rule for both (`_price_change`)
         drawn = {} if stale else ((extra or {}).get("curves") or {}).get(coin) or {}
