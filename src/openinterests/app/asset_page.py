@@ -1737,7 +1737,7 @@ def chart_payload(coin: str, state: dict, candles: list, *, now_ms: int, net: st
 
 
 #: THE ORDER LINES' COLOURS ON THIS PAGE (framing 106, round 3, rule 5: « Red is the stop, Liq. price and down; green the
-#: target and up; white the entry »), the page's palette (`ui.py`, `--oi-t-*`)
+#: target and up; white the entry »), the page's palette (`ui.py`'s `--oi-up`, `--oi-down`, `--oi-text`)
 TAG_COLOURS = {"Stop": "#F0616D", "Target": "#3DD68C", "Liquidation": "#F0616D", "Entry": "#ECEDEF", "Limit": "#ECEDEF"}
 
 
@@ -2744,8 +2744,7 @@ function lastPx(){var c=chartOf(),d=c&&c.oiSeries?c.oiSeries.data():[];return d.
 function rrOf(en,st,tg){if(!(en>0&&st>0&&tg>0))return "—";var r=en-st,w=tg-en;if(r*w<=0)return "—";
   return (Math.round(w/r*10+1e-9)/10).toFixed(1);}
 function unpaint(){if(!OF)return;var o=OF;OF=null;o.back.forEach(function(x){if(x[0].isConnected)x[0].innerHTML=x[1];});
-  o.hide.forEach(function(x){if(x.isConnected)x.hidden=false;});if(o.row.isConnected)o.row.remove();
-  o.r=null;
+  o.hide.forEach(function(x){if(x.isConnected)x.hidden=false;});if(o.row&&o.row.isConnected)o.row.remove();
   P.classList.remove("oiof");}
 function paintOffer(){var me=PROP;unpaint();if(!me||!me.block)return;
   var r=P.querySelector('[data-row="stop"]'),b=r&&r.querySelector('.eb[data-menu="stop"]'),w=b&&b.closest("b");if(!w)return;
@@ -2753,13 +2752,14 @@ function paintOffer(){var me=PROP;unpaint();if(!me||!me.block)return;
     was=window.oiTagPnl(q,"Stop",me.was),now=window.oiTagPnl(q,"Stop",me.v),tb=rowBtn("target"),
     rr=[].filter.call(P.querySelectorAll(".hr"),function(x){var s=x.querySelector("span");return s&&s.textContent==="RR";})[0],
     rb=rr&&rr.querySelector("b"),keep=b.firstChild?b.firstChild.nodeValue:"";
-  OF={r:r,chg:r.classList.contains("chg"),back:[[w,w.innerHTML]].concat(rb?[[rb,rb.innerHTML]]:[]),hide:[],row:null};
+  OF={back:[[w,w.innerHTML]].concat(rb?[[rb,rb.innerHTML]]:[]),hide:[],row:null};
   function hat(x){return '<em class="hat '+(x.charAt(0)==="\u2212"?"neg":"pos")+'">'+x+"</em>";}
   w.innerHTML=(was&&now?"<s>"+hat(was)+"</s>"+hat(now):"")+b.outerHTML;
   var nb=w.querySelector(".eb");if(nb&&nb.firstChild)nb.firstChild.nodeValue=pxw(me.v);
   if(rb&&tb){var en=+P.dataset.entry,tg=+tb.dataset.v,a=rrOf(en,me.was,tg),z=rrOf(en,me.v,tg);
     rb.innerHTML=a===z?z:"<s>"+a+"</s>"+z;}
-  //: A STOP PAST THE PRICE NOW, JUDGED AGAINST THE PRICE AS AGAINST THE ENTRY (the relay's own refusal, before it)
+  //: A STOP PAST THE PRICE NOW (the relay's own refusal, said before it): judged against the last price; past the entry
+  //: it stays a stop, a gain locked (its P&L a gain, its RR « — »)
   var m=lastPx(),bad=m>0&&(short?me.v<=m:me.v>=m);
   [].forEach.call(P.querySelectorAll(":scope > .acts, :scope > .row2"),function(x){if(!x.hidden){x.hidden=true;OF.hide.push(x);}});
   var row=document.createElement("div");row.className="row2 oiofr";
@@ -3657,7 +3657,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
    the new one in its own; « Keep $10.000 » in the text's colour */
 .tb.oiof .hr>b>s{color:var(--oi-sub);font-weight:400}.tb.oiof .hr>b:not(.hwb)>s{margin-right:8px}.tb.oiof .hr b.hwb s em.hat{color:var(--oi-sub);margin:0}
 .tb.oiof [data-row="stop"] b.hwb{flex-wrap:nowrap;gap:8px}
-.tb.oiof .row2.oiofr .go{border:0;background:var(--oi-up);color:var(--oi-t-bg)}
+.tb.oiof .row2.oiofr .go{border:0;background:var(--oi-up);color:var(--oi-bg)}
 .tb.oiof .row2.oiofr .go:disabled{opacity:.5;cursor:default}
 .tb.oiof .row2.oiofr .back{border:0;min-height:40px;font-weight:500;font-size:var(--oi-fs-md);color:var(--oi-text)}
 .tb.oiof .row2 .why{margin-bottom:8px;color:var(--oi-down)}

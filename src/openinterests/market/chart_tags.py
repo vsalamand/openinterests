@@ -23,7 +23,8 @@ from __future__ import annotations
 TAG_H = 20
 
 TAGS_JS = r"""
-//: FRAMING 106, LOT 6b: THE PAGE'S PALETTE (`ui.py`'s `--oi-t-*`), a tag's height, the box's width from the edge
+//: FRAMING 106, LOT 6b: THE PAGE'S PALETTE (`ui.py`'s `--oi-up`, `--oi-down`, `--oi-text`, `--oi-bg`), a tag's height,
+//: the box's width from the edge
 var OI_TG = {up: "#3DD68C", down: "#F0616D", text: "#ECEDEF", bg: "#0B0C0E"}, OI_TG_H = %(tag_h)d, OI_TG_BOX = 140;
 function oiTagColour(key) { return key === "Target" ? OI_TG.up : key === "Stop" || key === "Liquidation" ? OI_TG.down : OI_TG.text; }
 //: THE P&L AT A PRICE, AS THE TICKET AND THE BLOCK SAY IT (`asset_page.level_pnl`): size × distance from the entry, to
