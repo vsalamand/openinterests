@@ -5,6 +5,7 @@ nothing; a price its order would refuse is not sent. And a page of another accou
 from __future__ import annotations
 
 import json
+import re
 from decimal import Decimal as D
 
 import pytest
@@ -442,6 +443,60 @@ def test_another_account_s_lines_are_never_drawn_in_this_page_nor_acted_on_from_
     assert stack.hl.sent == [] and stack.hl.position == 4
     assert not p.query_selector(".wz,.pm,.pfscrim,.pfrow.open")
     assert [s for u, s in asked if u in ("prepare", "relay")] in ([], [409])
+    assert p.evaluate("window.oiDrawnFor().toLowerCase()") == OTHER
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_a_press_under_which_another_account_signs_in_is_refused_by_the_server(stack, browser, width):
+    """THE SERVER'S OWN REFUSAL, PROVEN (the test above stops before it: the key check, read anew at the press, finds none
+    for the other account). The press's key checked, its preparation on its way, the session becomes the other's: 409, the
+    page being the first account's; nothing at Hyperliquid. The page's reads of the account are held until then, then let
+    go: read anew as the other's."""
+    from playwright.sync_api import Error as PlaywrightError
+    READS, PREPARE = re.compile(r"/api/(orders/nostop|account/(part|me))"), "**/api/orders/prepare"
+    p = _held(stack, browser, width=width)
+    flying, reads, press, asked = set(), [], [], []
+    p.on("request", lambda r: flying.add(r) if READS.search(r.url) else None)
+    for end in ("requestfinished", "requestfailed"):
+        p.on(end, lambda r: flying.discard(r))
+    p.on("request", lambda r: asked.append(r.url.rsplit("/", 1)[-1]) if r.url.endswith(("/prepare", "/relay")) else None)
+    line = _four(p, stack)
+    _lg(p, line, "close")
+    p.wait_for_selector(".wz .cl:not([disabled])")
+
+    def until(done, what):
+        for _ in range(400):
+            if done():
+                return
+            p.wait_for_timeout(50)
+        raise AssertionError(what)
+    p.route(READS, lambda r: reads.append(r))
+    p.route(PREPARE, lambda r: press.append(r))
+    until(lambda: not flying - {r.request for r in reads}, "a read asked before the hold never answered")
+    p.evaluate("window.firstDocument = true")
+    try:
+        p.click(".wz .cl")
+        until(lambda: press, "the press never prepared")
+        assert p.evaluate(SIGN_IN, OTHER) == 200
+        _forget(stack)
+        p.unroute(PREPARE)
+        with p.expect_response(PREPARE) as got:
+            press[0].continue_()
+        #: REFUSED FOR THE ACCOUNT, never for want of a key (« Enable trading. », a 409 too)
+        assert (got.value.status, got.value.json()) == (409, {"say": "Not available for this account."})
+        assert p.evaluate("window.firstDocument") and stack.hl.sent == [] and stack.hl.position == 4
+        until(lambda: reads, "its end never read the account")
+        assert asked == ["prepare"]
+    finally:
+        p.unroute(READS)
+        for r in reads:
+            try:
+                r.continue_()
+            except PlaywrightError:                         # given up by the page meanwhile
+                pass
+    p.wait_for_function("!window.firstDocument", timeout=20000)
+    p.wait_for_selector(".pfp", timeout=20000)
+    assert not p.query_selector(".wz,.pm,.pfscrim,.pfrow.open") and stack.hl.sent == [] and stack.hl.position == 4
     assert p.evaluate("window.oiDrawnFor().toLowerCase()") == OTHER
 
 
