@@ -6,8 +6,8 @@
 Run at 00:20 UTC by `openinterests-night.timer`. Per person (`deploy/person.json` first, then every other account
 alone): each account's complete history insights pass and the review sessions' outcomes, then the replays of the
 originals still running and the outcomes register, the effects, the candidates, the next catalogue version, the week's
-and the month's files. Hyperliquid read as the background reader « night » within the background readers' one ceiling.
-One night at a time (a lock under the network's coach folder). Places no order, signs nothing, holds no key, never
+and the month's files; last, each account's watchlist (rehearsed only while the agent is off). Hyperliquid read as the
+background reader « night » within the background readers' one ceiling. One night at a time (a lock under the network's coach folder). Places no order, signs nothing, holds no key, never
 deletes. Exit 0 on a run, 1 when an account or a person failed (said), 2 when refused, 3 when another night runs."""
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def main(environ=None, *, clock=time.time, sleep=time.sleep, read=None) -> int:
         if read is None:
             read, measures = night.paced(root, net, clock=clock, sleep=sleep)
         start = clock()
-        got = night.run(root, net, now_ms=int(clock() * 1000), read=read)
+        got = night.run(root, net, now_ms=int(clock() * 1000), read=read, clock=clock)
     print(f"night: {round(clock() - start, 1)} s" + (f", weight {measures()['weight']}" if measures else ""),
           flush=True)
     failed = night.failures(got)

@@ -496,6 +496,8 @@ MONTH_ENDS_HEAD = "Month ends on Mainnet:"
 #: week before, in the month's first seven days the month before —, read at most once a day by one quiet `cat`
 REVIEW_DIR = "/var/lib/openinterests-mainnet/momentum-breakout/mainnet/coach/{person}/"
 PERSON_FILE = Path(__file__).resolve().parents[1] / "deploy" / "person.json"
+WATCHLIST_REPORT = ("/var/lib/openinterests-mainnet/momentum-breakout/mainnet/accounts/{address}/watchlist/"
+                    "report-{month}.json")
 REVIEW_CACHE = Path.home() / ".cache" / "openinterests" / "review-lines" / "read.json"
 REVIEW_TIMEOUT_S = 6
 
@@ -538,13 +540,18 @@ def review_lines(today: "dt.date | None" = None, run=None, judge=None, cache: "P
         kept = {}
     said = kept.setdefault("said", [])
     wanted = {k: n for k, n in due.items() if f"{k}-{n}" not in said}
-    if not wanted or person is None or kept.get("tried") == today.isoformat():
+    #: THE WATCHLIST'S MONTH OF VINCENT'S ACCOUNTS (agent watchlist, story 8.2; AW-REQ-56 to AW-REQ-61), in the same read,
+    #: under the review's month; an account without one says nothing and holds nothing back
+    lists = {f"watchlist-{a}-{due['month']}": WATCHLIST_REPORT.format(address=a, month=due["month"])
+             for a in OPERATOR_ACCOUNTS if "month" in due}
+    lists = {n: p for n, p in lists.items() if n not in said}
+    if not (wanted or lists) or person is None or kept.get("tried") == today.isoformat():
         return "", ""
     if ssh_unavailable(run, config):
         return "", ""
     if timeout < 1:
         return "Review on Mainnet: not read at this session start (its time spent before it).", ""
-    paths =[REVIEW_DIR.format(person=person) + f"{k}-{n}.json" for k, n in sorted(wanted.items())]
+    paths = [REVIEW_DIR.format(person=person) + f"{k}-{n}.json" for k, n in sorted(wanted.items())] + list(lists.values())
     try:
         got = mainnet_reads.cat(paths, quiet=True, connect=3, timeout=timeout, config=config, run=run, judged=judge)
     except mainnet_reads.Refused as exc:
@@ -573,6 +580,10 @@ def review_lines(today: "dt.date | None" = None, run=None, judge=None, cache: "P
         lines = [str(x) for x in doc.get("lines") or ()]
         out[kind] = "\n".join(lines)
         said.append(f"{kind}-{name}")
+    for name in lists:
+        if name in docs:
+            out["month"] = "\n".join(x for x in (out["month"], *map(str, docs[name].get("lines") or ())) if x)
+            said.append(name)
     if all(n in docs for n in wanted.values()):
         kept["tried"] = today.isoformat()
     _keep_cache(cache, kept)
