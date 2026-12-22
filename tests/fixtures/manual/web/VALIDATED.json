@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "38493435bc3249369a0c531f0be47e218ca5a5352b77918ad6e14a0f002efa30",
-  "asset-empty": "38493435bc3249369a0c531f0be47e218ca5a5352b77918ad6e14a0f002efa30",
-  "asset-history": "ec937cfb4e53c444a4102e1c25a11df43579a1222d8fa87c7a81adb5defb136d",
-  "asset-order-on-the-book": "fa351adccb6a521a08db31a70b85cfc41cd022e80e069bc33425a5347a678b24",
-  "asset-position": "1bf32247d0221d132607bfdad5922d06076d5b4ed911ce1c369a2c450b11d5b7",
-  "asset-prepared": "38493435bc3249369a0c531f0be47e218ca5a5352b77918ad6e14a0f002efa30",
-  "asset-signal-ready": "097b5db453aa1cf7ac99278ae46955a3fb5d1d1027f2757e7b9ce6c87163f14e",
-  "asset-signal-watching": "f8ab23c4ac8ca9697a9e7846b2ce0f3c1d080d63234ab9dd5daf1414c1987725"
+  "asset-confirm": "59a095fc274be6f5707681f6dda618967c541b9c847c071cb5be198fa90465a0",
+  "asset-empty": "59a095fc274be6f5707681f6dda618967c541b9c847c071cb5be198fa90465a0",
+  "asset-history": "826ee047f965ca77ba5f53d3036bc51705f5e0c83e048ccde35ef7f993e19a89",
+  "asset-order-on-the-book": "ca393a5115334ce554ca7253773639efc4ea6223cdd58c134389f84168b791c9",
+  "asset-position": "02e27ae9db4290fc008c3d7c7adc46be26da6ee5239bd865ba2931699c31285e",
+  "asset-prepared": "59a095fc274be6f5707681f6dda618967c541b9c847c071cb5be198fa90465a0",
+  "asset-signal-ready": "42d4e43cd617a62a35a793a2dd8edbaebcee3818aae513a2eb7d429da230bc6e",
+  "asset-signal-watching": "b0518dc53bd090f9717d9cab2447303ad711800dfc06ddac62d79aaf511a4514"
  },
  "validated": {
   "by": "Vincent",
@@ -1107,6 +1107,24 @@
   ],
   "from": "PR #1826 (lot 6, review of c66b352d), 106 shots",
   "head": "95683a2b0c0426cf7d2eba4237358aaa3204dbe1",
+  "status": "validated by Vincent, 2026-12-22"
+ },
+ "spotting-7-3": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« ok je valide les maquettes »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "story 7.3 PR #1829 (framing 95-spotting-notifications, 96-value-measure spot-ended-at-press and spot-manual-no-target; toasts « ok » 2026-12-17); shots asset-event, asset-stop-passed, asset-filled, spot-ended-at-press at 1280 and 400",
+  "head": "5e63ef2f",
   "status": "validated by Vincent, 2026-12-22"
  }
 }
