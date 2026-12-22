@@ -497,7 +497,7 @@ def test_settings_agent_is_as_recorded_until_hyperliquid_s_list_has_it_no_more(t
     monkeypatch.setattr(RL, "LISTED_WAIT_S", 0.1)
     for bad in (lambda body: (_ for _ in ()).throw(OSError("down")), lambda body: {"error": "?"}, lambda body: None, late):
         t.hl_.info = bad
-        t.clock_.t += 61
+        t.clock_.t += 301
         start = time.monotonic()
         assert t.agent_listed(A) == recorded and time.monotonic() - start < 0.8
     monkeypatch.setattr(RL, "LISTED_WAIT_S", 5)
@@ -505,20 +505,73 @@ def test_settings_agent_is_as_recorded_until_hyperliquid_s_list_has_it_no_more(t
     def limited(body):
         raise B_.RateLimited(10)
     t.hl_.info = limited
-    t.clock_.t += 61
+    t.clock_.t += 301
     assert t.agent_listed(A) == recorded and getattr(t.budget, "_hot", 0.0) <= t.clock_.t     # no other account held back
     calls = []
     t.hl_.info = lambda body: calls.append(body) or []
     with monkeypatch.context() as m:
         m.setattr(type(t.budget), "charge", lambda self, bodies, urgent=False: (_ for _ in ()).throw(B_.Yielded(9)))
         assert t.agent_listed(A) == recorded and calls == []
-    t.clock_.t += 61
+    t.clock_.t += 301
     #: READ, AND NOT IN IT: none — and still nothing written, so that an order's own check is what it was
     assert t.agent_listed(A) is None and len(calls) == 1
     t.hl_.info = lambda body: [{"name": "openinterests", "address": KEY_N, "validUntil": 9}]
-    t.clock_.t += 61
+    t.clock_.t += 301
     assert t.agent_listed(A) is None                                      # another browser's key replaced it
     assert own.path.read_bytes() == kept and _agent(t) == KEY_A
+
+
+def test_settings_agent_s_listing_is_read_once_in_five_minutes_and_forgotten_by_an_approval_or_a_disable(t):
+    """Settings reads itself again each minute: one answer an account, kept five minutes (adverse review of 2f79c4cf2)."""
+    enable(t)
+    t.clock_.t += 301
+    calls, listed = [], [[]]
+    real = t.hl_.info
+    t.hl_.info = lambda body: (calls.append(body["type"]), listed[0])[1] if body["type"] == "extraAgents" else real(body)
+    assert t.agent_listed(A) is None and calls == ["extraAgents"]
+    t.clock_.t += 59
+    assert t.agent_listed(A) is None and calls == ["extraAgents"]
+    t.clock_.t += 242
+    assert t.agent_listed(A) is None and len(calls) == 2                  # five minutes gone: read again
+    #: THE SAME KEY APPROVED AGAIN: the answer kept is of before it
+    enable(t, n=8)
+    before = len(calls)
+    assert t.agent_listed(A) == ST.State(t.root, A, "testnet").agent() is not None and len(calls) == before
+    assert A not in t._listings
+    t.clock_.t += 301
+    assert t.agent_listed(A) is None and A in t._listings
+    disable(t)
+    assert t.agent_listed(A) is None and A not in t._listings
+
+
+def test_settings_agent_approved_late_in_the_wallet_is_as_recorded_for_five_minutes_from_its_acceptance(t):
+    """Built, then confirmed 4 min 59 s later: two seconds on, Settings said « Not enabled » under « Trading renewed »."""
+    register(t)
+    out = call(t, RL.APPROVAL_PATH, {})[1]
+    t.typed_signed[(repr(out["typed"]), hex(7))] = A
+    t.clock_.t += 299
+    real = t.hl_.info
+    t.hl_.info = lambda body: [] if body["type"] == "extraAgents" else real(body)
+    assert call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(7)})[0] == 200
+    recorded = ST.State(t.root, A, "testnet").agent()
+    t.clock_.t += 2
+    assert recorded and t.agent_listed(A) == recorded
+    t.clock_.t += 299
+    assert t.agent_listed(A) is None
+
+
+def test_settings_agent_whose_approval_in_doubt_landed_is_never_judged_on_a_list_read_before_it(t):
+    enable(t)
+    t.clock_.t += 301
+    real = t.hl_.info
+    assert t.agent_listed(A)["address"] == KEY_A and A in t._listings
+    t.hl_.drop = {"approveAgent"}
+    assert enable(t, agent=KEY_N, n=8)[1][0] == 502
+    t.hl_.drop = set()
+    t.hl_.info = lambda body: ([{"name": "openinterests", "address": KEY_N, "validUntil": int(T0 * 1000) + 10 ** 10}]
+                               if body["type"] == "extraAgents" else real(body))
+    assert _agent(t) == KEY_N and ST.State(t.root, A, "testnet").asking() == []
+    assert t.agent_listed(A)["address"] == KEY_N
 
 
 def test_settings_agent_is_as_recorded_while_an_approval_is_in_doubt(t):

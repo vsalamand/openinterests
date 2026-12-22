@@ -1271,6 +1271,7 @@ def test_settings_says_a_session_s_trading_and_its_three_gestures_under_the_enfo
     assert "frame-src 'self' http://localhost:8785" in r.getheader("Content-Security-Policy")
     #: REVOKED AT HYPERLIQUID: not enabled, what is recorded untouched (`relay.agent_listed`)
     t.hl.agents = []
+    t._listings.clear()                                             # kept five minutes (`test_orders_relay`)
     text = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings", cookie=s.cookies["B"])[1]
     assert '<b>Trading</b><small>Not enabled</small>' in text and "Disable trading" not in text and t._state(B).agent()["valid_until"] == until
     t._state(B).set_agent({"address": "0x" + "c3" * 20, "valid_until": t._ms() - 1})

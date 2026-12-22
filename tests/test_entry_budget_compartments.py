@@ -294,6 +294,28 @@ def test_the_addition_closes_under_the_line_entry_read_on_a_real_press_view_room
     assert B.PAGES - B.VIEW_ROOM == 40
 
 
+@pytest.mark.parametrize("room", (True, False))
+def test_settings_agent_s_listing_leaves_a_builder_s_cold_ticket_its_room(tmp_path, monkeypatch, sdk_types, room):
+    """Settings left open in a tab reads its agent's listing (`Trading.agent_listed`): as a warm read, within the 40 of
+    the warm prices and the visitors — those spent, not read, the agent as recorded —, so that a ticket always fits."""
+    from tests.test_orders_desk import B as ACCOUNT
+    s = _signed_scene(tmp_path, monkeypatch, "exact", "builder", net="mainnet")
+    _open(s)
+    if not room:
+        _visitors_full(s)
+    asked, info, trading = [], s.hl.info, s.desk.trading
+    s.hl.info = lambda body: (asked.append(body), [])[1] if body["type"] == "extraAgents" else info(body)
+    before = _spent(s, "pages")
+    got = trading.agent_listed(ACCOUNT)
+    assert (got, len(asked)) == ((None, 1) if room else (trading._state(ACCOUNT).agent(), 0))
+    if room:
+        assert _spent(s, "pages") > before
+        _visitors_full(s)
+    assert _spent(s, "pages") <= B.PAGES - B.VIEW_ROOM
+    _usable(_cold_ticket(s))
+    _bounded(s)
+
+
 # -- 2. the whole journey ----------------------------------------------------------------------------------------------
 
 def _journey(s) -> dict:
