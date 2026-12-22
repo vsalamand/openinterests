@@ -301,6 +301,10 @@ class SharedPacer(Pacer):
                     touch_capturing(self.folder, now)   # it runs: the other background readers stand aside
                     self.marked = repr(float(now))
                 if self.who == NIGHT:
+                    #: A READ THAT CAN NEVER FIT THE CEILING NOW (Testnet's 61 while a signed asset page is open, a read of
+                    #: 120; review of #1825): refused at once, the others never held for it (`spend` raises `Deferred`)
+                    if w > background_share(self.folder, now):
+                        return NIGHT_TOO_HEAVY
                     touch_night(self.folder, now)       # it runs: the other background readers stand aside
                 if self.who == PROPOSED:
                     #: PAST WHAT IS LENT, NO HOLD: the room the others would leave could not be lent (a page asking coin
@@ -330,12 +334,10 @@ class SharedPacer(Pacer):
                 #: THE NIGHT'S OWN SLICE OF THE BACKGROUND (Mainnet, 2026-12-17 to 2026-12-22: its reads of 120 fit only
                 #: when the others spent 72 at most in the minute, the background at 186 a minute all night — one read
                 #: admitted in 29 minutes, the rest never, every account's history review unwritten five days): while it
-                #: runs (`NIGHT_RUNNING`), the other background readers but the capture and a ticket's proposed prices
-                #: leave it the ceiling
-                if self.who in BACKGROUND and self.who not in ("capture", PROPOSED, NIGHT) \
-                        and night_running(self.folder, now):
+                #: runs (`NIGHT_RUNNING`), the other background readers but NIGHT_BESIDE leave it the ceiling
+                if self.who in BACKGROUND and self.who not in NIGHT_BESIDE and night_running(self.folder, now):
                     return NIGHT_ASK_S
-                wait =self._over_share(spends, w, now)
+                wait = self._over_share(spends, w, now)
                 if wait is None and self.who in BACKGROUND:
                     wait = self._over_background(spends, w, now)
                 if wait is not None:
@@ -673,6 +675,8 @@ class SharedPacer(Pacer):
             if self.who == "capture":
                 wait = min(wait, CAPTURE_ASK_S)         # asked again within its marker's life
             if self.who == NIGHT:
+                if wait == NIGHT_TOO_HEAVY:
+                    raise Deferred(wait)                # it can never fit this ceiling: nothing written, said
                 wait = min(wait, NIGHT_ASK_S)           # asked again within its marker's life
             self.yielded += wait
             before = self.clock()
@@ -866,9 +870,14 @@ def touch_capturing(folder, now: float) -> None:
 
 
 #: THE NIGHT RUNNING (`SharedPacer._try`), as the capture: the instant of its last ask in `<reads>/NIGHT_RUNNING`; the
-#: other background readers but the capture and the proposed prices stand aside while it is younger than NIGHT_S — a
-#: night killed, or computing without reading, holds them no longer. Its asks come every few seconds (NIGHT_ASK_S)
-NIGHT_RUNNING, NIGHT_S, NIGHT_ASK_S = "night-running", 20.0, 5.0
+#: other background readers but NIGHT_BESIDE stand aside while it is younger than NIGHT_S — a night killed, or computing
+#: without reading, holds them no longer. Its asks come every few seconds (NIGHT_ASK_S). A read of its heavier than the
+#: ceiling now is refused at once (NIGHT_TOO_HEAVY, `SharedPacer.spend`), its marker never written for it
+NIGHT_RUNNING, NIGHT_S, NIGHT_ASK_S, NIGHT_TOO_HEAVY = "night-running", 20.0, 5.0, 3600.0
+#: WHAT READS BESIDE THE NIGHT (review of #1825): the capture and its own funding reads (« series »: the predicted
+#: funding, AD-94, and the funding kept per hour, stale past the night otherwise), and the reads a person waits on — a
+#: ticket's proposed prices, the pre-order review's map worker, the strategy editor
+NIGHT_BESIDE = frozenset(("capture", "series", PROPOSED, "preorder", "strategy-editor", NIGHT))
 
 
 def night_running(folder, now: float) -> bool:

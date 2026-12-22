@@ -11,9 +11,9 @@ the next catalogue version (`coach.versions`), and the week's and the month's fi
 
 Hyperliquid is read through `read` only (the insights pass's account reads, the 15-minute candles and the funding of
 the originals replayed), as the background reader « night » within the background's one ceiling, the other background
-readers but the capture standing aside while it reads; past its end (`END_S`, short of its unit's hour) it reads no more
-and fails, saying « incomplete » and what it did not read. It places no order, signs nothing, writes nothing in
-`trades`, never deletes."""
+readers but those `market.candles.NIGHT_BESIDE` names standing aside while it reads; past its end (`END_S`, short of its
+unit's hour) it reads no more and fails, saying « incomplete » and what it did not read. It places no order, signs
+nothing, writes nothing in `trades`, never deletes."""
 from __future__ import annotations
 
 import contextlib
@@ -131,16 +131,23 @@ def cost(body: dict) -> int:
 END_S = 50 * 60
 
 
-class Incomplete(Exception):
-    """A read refused at the night's end (`paced`): nothing spent, nothing asked."""
+class Busy(Exception):
+    """A REFUSAL OF THE READS' BUDGET, KNOWN BY ITS NAME (`account.context._busy`, as `orders.budget.Busy`, which no
+    module of coach/ imports): the values it leaves pending, never « failed » — no profile formed from a part."""
+
+
+class Incomplete(Busy):
+    """A read the night does not make (`paced`): past its end, or heavier than the background's ceiling now. Nothing
+    spent, nothing asked."""
 
 
 def paced(root, net: str, *, clock=time.time, sleep=time.sleep, end_s=None):
     """`(read, measures)`: the network's public `info` within the background's one ceiling as « night », each read's
-    weight spent before it (`cost`: its weight and the most its answer may add) — the other background readers but the
-    capture standing aside while it reads (`market.candles.NIGHT_RUNNING`). NEVER PAST ITS END (`END_S` from now, or
-    `end_s`): a read that could not be spent by then raises `Incomplete`, unread, and is kept in `read.unread` (`run`
-    says it, `failures` fails on it)."""
+    weight spent before it (`cost`: its weight and the most its answer may add) — the other background readers but
+    `market.candles.NIGHT_BESIDE` standing aside while it reads (`NIGHT_RUNNING`). NEVER PAST ITS END (`END_S` from now,
+    or `end_s`), NEVER HEAVIER THAN THE CEILING NOW: a read that could not be spent by then, or never fits, raises
+    `Incomplete` at once — a refusal of the budget (`Busy`), its values pending —, unread, and is kept in `read.unread`
+    (`run` says it, `failures` fails on it)."""
     from openinterests.execution import network
     from openinterests.market import candles as cd
     pacer = cd.pacer_for(root, READER, clock=clock, sleep=sleep)
@@ -152,7 +159,7 @@ def paced(root, net: str, *, clock=time.time, sleep=time.sleep, end_s=None):
         req = body.get("req") if isinstance(body.get("req"), dict) else {}
         unread.append(f"{body.get('type')} {str(body.get('user') or body.get('coin') or req.get('coin') or '')[:10]}"
                       .strip())
-        return Incomplete(f"past the night's end: {body.get('type')} not read")
+        return Incomplete(f"no room before the night's end: {body.get('type')} not read")
 
     def read(body):
         left = end - clock()
@@ -363,7 +370,7 @@ def failures(got: dict) -> list:
     an account that failed or whose insights pass raised, a person that failed. A pass that recorded itself partial (a
     read refused within the ceiling) is in the run's line only: its sessions wait, and the next night reads it again."""
     unread = got.get("incomplete") or ()
-    out = [f"incomplete at its end, not read: {', '.join(unread)}"[:400]] if unread else []
+    out = [f"incomplete, not read: {', '.join(unread)}"[:400]] if unread else []
     out += [f"account {a[:10]}: {s.get('failed') or s.get('insights')}" for a, s in got["accounts"].items()
             if s.get("failed") or not str(s.get("insights")).startswith(("complete", "pass "))]
     return out + [f"person {p}: {s['failed']}" for p, s in got["persons"].items() if "failed" in s]

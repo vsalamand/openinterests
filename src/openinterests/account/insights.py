@@ -788,7 +788,9 @@ def profile(root, net: str, trades, r_read: bool, *, now_ms: int, read, clock=ti
             "coverage": coverage}
     if context.holds_profiles(got):
         said["ms"] = {"reads": read_ms, "total": round((clock() - start) * 1000)}
-        return said, None, None, near
+        #: G1'S ROWS KEPT WITH THE PROFILES (review of #1825): a Daily pending reads « target under a day's move » as
+        #: None, never a value — the last complete pass's stay (`g1_set` with no `near`)
+        return said, None, None, None
     rows = [{"key": context.key(t), "values": tagged[context.key(t)]["values"], "net": t["net_usd"],
              "closed_ms": t["closed_ms"], "r": t.get("r") if t.get("stop_status") == STOP_KNOWN else None}
             for t in sorted(trades, key=lambda t: t["closed_ms"])]
