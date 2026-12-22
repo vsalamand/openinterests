@@ -166,4 +166,4 @@ def test_the_desk_renders_risk_from_the_profile_saved_now(tmp_path):
     profile.write_max_drawdown(tmp_path, "30", at_ms=T)
     page = desk.risk_page("risk")
     assert "30%" in page and 'class="odot"' not in page
-    assert "Set my risk · 1 of 3" in desk.risk_page("set")
+    assert "<b>Set my risk</b><span>1 of 3</span>" in desk.risk_page("set")

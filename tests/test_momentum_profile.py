@@ -92,11 +92,11 @@ def test_the_live_render_writes_the_page(tmp_path, monkeypatch):
     p.write_text(json.dumps({"account": ADDR}))
     monkeypatch.setattr("openinterests.app.market_page.account_state", lambda a: None)
     files = pages.render_live(tmp_path, [], rendered_ms=NOW, strategy_dexes={"xyz"})
-    #: PORTFOLIO › RISK, THE V9'S (Portfolio mandate rev. 3 §1.5): three lines, the capital read; the balances left
+    #: PORTFOLIO › RISK, THE V9'S (Portfolio mandate rev. 3 §1.5): the settings' rows, the capital read; the balances left
     #: with Usable (the v9) — the account's value is Portfolio's head
     t = text(files["portfolio/risk/index.html"])
     #: the admin's reference capital (`capital.json`) is retired (M1b): never read as the trading capital
-    assert "Trading capital — ›" in t and "Max drawdown — ›" in t and "Perps · Hyperliquid" not in t
+    assert "Trading capital Not set" in " ".join(t.split()) and "Max drawdown Not set" in " ".join(t.split()) and "Perps · Hyperliquid" not in t
     assert "Set my risk" in t and "portfolio/risk/set/index.html" in files
     #: THE NETWORK IN THE ACCOUNT'S MENU: Markets everybody's, its chip the account's part (plan A3, lot 2)
     from openinterests.account import files as account_files
