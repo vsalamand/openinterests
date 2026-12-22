@@ -19,7 +19,7 @@ SRC = "https://collector.example/public/oi-levels/"
 
 
 def doc(coin="BTC", at=NOW):
-    return L.aggregate(coin, [(1.0, 100.0, 80.0, at), (-1.0, 101.0, 120.0, at)], mark=100.0, oi=1.0, now_ms=at)
+    return L.aggregate(coin, [(1.0, 100.0, 80.0, at), (-1.0, 101.0, 120.0, at)], mark=100.0, oi=2.0, now_ms=at)
 
 
 def bundle(docs):
