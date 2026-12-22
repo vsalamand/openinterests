@@ -21,6 +21,7 @@ var P={isMetaMask:false,
     window.__fwCalls=calls;
     if(s.refuse[m]==="reject")return Promise.reject(err(4001,"User rejected the request."));
     if(s.refuse[m]==="pending")return Promise.reject(err(-32002,"Request already pending."));
+    if(s.refuse[m]==="open")return new Promise(function(){}); // its pop-up left open: never answered
     var visible=s.locked?[]:s.authorized;
     switch(m){
       case "eth_chainId":return Promise.resolve(hex(s.chainId));
