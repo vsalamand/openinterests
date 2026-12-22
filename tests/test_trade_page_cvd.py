@@ -42,7 +42,7 @@ def test_the_pane_s_drawing_is_the_browser_s_on_binance_spot():
     assert "https://data-api.binance.vision/api/v3/klines" in js and "#9299A3" in js and '(span ? "Binance spot + Coinbase" : "Binance spot") + " \\u00b7 "' in js
     assert "oiCvd(" in chart.SWITCH_JS and "lineStyle: 2" in js and "oiCvdDone(el, false)" in js     # the dashed zero, hidden on failure
     assert "Math.min(0, r.priceRange.minValue)" in js                          # the zero always in view
-    assert chart.CVD_JS in chart.library()
+    assert chart.shipped(chart.CVD_JS) in chart.library()
 
 
 @pytest.mark.render

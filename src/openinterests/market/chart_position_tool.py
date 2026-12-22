@@ -195,7 +195,7 @@ window.oiToolOwns = function (e) { var c = oiTC();
   return !!OI_T && (OI_T.sel || oiTNear(c, e, 5) || !!(e.target && e.target.closest && e.target.closest(".oipt"))); };
 function oiTEvents(el) {
   var press = null;
-  el.addEventListener("pointerdown", function (e) { var c = el.oiChart; press = null; if (!OI_T || !c || e.button) return;
+  el.addEventListener("pointerdown", function (e) { var c = el.oiChart; press = null; if (!OI_T || !c || e.button || window.oiPriceHid && oiPriceHid(c)) return;
     var h = e.target.closest && e.target.closest(".oipth");
     if (e.target.closest && e.target.closest(".oiptb,.oipts")) return;
     if (!h && !oiTNear(c, e, 5)) { press = {x: e.clientX, y: e.clientY}; return; }

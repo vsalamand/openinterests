@@ -73,6 +73,24 @@ def test_the_gauge_has_five_stops_and_says_its_figure_over_100():
     assert asset_page.over_pct({"qty": "0.22124", "size_max": "0.22124"}) is None
 
 
+def test_a_visitor_s_ticket_draws_the_gauge_at_0_and_an_empty_size():
+    """Vincent, 2026-12-22, on the served page signed out: « il y a un bug au niveau du champs Size non ? en plus je ne
+    vois pas le slider »; `signedout-1280` (framing 106): the gauge at 0 %, disabled, under an empty Size — no figure in
+    it, its field inert —; the Leverage no account's, « — » (none read: never a value of the product)."""
+    html = asset_page.prepare_panel({"coin": "BTC", "panel": "prepare", "visitor": True, "figures": None, "now": None,
+                                     "draft": {"coin": "BTC", "direction": "long", "kind": "market"}})
+    g = re.search(r'<div class="sgz[^"]*".*?</span></div>', html, re.S)
+    assert g, "the size gauge under Size"
+    g = g.group(0)
+    assert 'class="sgz off"' in g and "--p:0%" in g and " disabled" in g and '<span class="sgp"><b>0</b>%</span>' in g
+    assert re.findall(r'class="sgk[^"]*" style="left:(\d+)%"', g) == ["0", "25", "50", "75", "100"]
+    assert html.index('data-row="size"') < html.index('class="sgz') < html.index('data-row="stop"')
+    field = re.search(r'<input id="oiszi"[^>]*>', html).group(0)
+    assert 'value=""' in field and "placeholder" not in field and " disabled" in field, field
+    assert rows(html)["Leverage"] == "—"
+    assert "Connect to trade" in html
+
+
 def _position(pending=None) -> str:
     """The mock-up's position: long 0.050 BTC from $44,907, its stop $44,400, its Target $46,800, 10× isolated."""
     state = {"coin": "BTC", "panel": "filled", "trade": {"direction": "long"}, "signed": True,

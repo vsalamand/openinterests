@@ -201,6 +201,10 @@ def test_on_a_phone_the_positions_tab_exists_and_opens(tmp_path, sdk_types, brow
             #: framing 106, mock-ups validated 2026-12-21: a phone opens on its chart, Positions its third tab
             assert p.get_attribute(".dgrid", "data-pt") == "chart" and p.evaluate(js) == [], width
             p.click('.dtabs3 [data-pt="pos"]')
+        else:
+            #: the fixed frame, Vincent, 2026-12-22: a computer opens on its chart too, the table one press away
+            assert p.evaluate(js) == [], width
+            p.click('.btabs [data-tab="Positions"]')
         assert p.is_visible('.btabs [data-tab="Positions"]')
         assert p.evaluate(js) == ["Positions"], width
     srv.server.shutdown()
