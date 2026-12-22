@@ -1,7 +1,7 @@
 """THE CLOSED HOUR'S READINGS (technical design AD-3, AD-15): for a market with an event, the asset page's own row,
 computed by spotting at the run's instant with the page's functions (`markets_facts.reading`, `markets_reading`,
 `facts_of`, then `columns.facts` on the latest capture and its window bases, as the asset page builds it), and the
-words of its tiles that the page shows as not usual (`market_data.alert_readings`). Its rows are written to
+words of the alert's own readings that are not usual (`market_data.alert_readings`). Its rows are written to
 `<root>/spotting/facts.json`, which the asset page reads when they are newer than the facts pass's."""
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ def spot(facts: dict, kind: str) -> "dict | None":
 
 
 def readings(row: dict, kind: str, at: "str | None" = None) -> list:
-    """The words of the tiles the asset page shows as not usual on the row, at `at` (the event's own window unless
+    """The words of the alert's readings not usual on the row (`market_data.alert_readings`), at `at` (the event's own window unless
     said: `readings_window`), the funding tile left out of a funding flip's own event."""
     from openinterests.app import market_data
     return market_data.alert_readings(row, at or window(kind), funding=kind != FUNDING_FLIP)

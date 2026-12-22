@@ -167,22 +167,37 @@ def absent(coin: str, f: dict, books: "str | None" = None) -> set:
             if not has[t] and not any(columns.value(f, m, w) is not None for m in ms for w in PERIODS)}
 
 
-#: THE TILES AN ALERT MAY NAME, IN THE TILES' ORDER (epic-spotting-notifications, copy/COPY.md `tg.readings`): Vol Spot
-#: is none of the PRD's readings; Volatility and RSI 14 left the column (framing 106, validated 2026-12-21), so an alert
-#: names them no more: it carries only what the page shows
-ALERT_TILES = ("act", "cvs", "prs", "pos", "fund")
+#: THE READINGS AN ALERT MAY NAME, IN THEIR ORDER: ITS OWN VALIDATED LIST (framing 95-spotting-notifications, validated
+#: by Vincent on 2026-12-16; epic-spotting-notifications, copy/COPY.md `tg.readings`), not the page's rows. Vol Spot is
+#: none of the PRD's readings; Volatility and RSI 14 left the asset page's column (framing 106) but stay in the alert
+#: (Vincent, 2026-12-22: « Le rsi divergence est important. Et c'est quelque chose que je regarde pour confirmer un
+#: trade »)
+ALERT_TILES = ("act", "cvs", "prs", "pos", "fund", "vol", "rsi")
+#: THE RSI'S UNIT OF EACH PERIOD (the mock-up v8c), an alert's
+RSI_UNIT = {"1h": "1h", "4h": "4h", "24h": "1D", "7d": "1W"}
+#: AN ALERT SAYS NO SIDE (round 2 of its copy): a regular RSI divergence, in an alert, is « RSI divergence »
+ALERT_DIVERGENCE = "RSI divergence"
 
 
 def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
-    """THE READINGS AN ALERT CARRIES (SP-REQ-64, SP-REQ-65): the words of the tiles this column shows at `period`, by
-    the same rules, only those the page shows as not usual (`hot`), in the tiles' order; a reading not read is left
+    """THE READINGS AN ALERT CARRIES (SP-REQ-64, SP-REQ-65), its own list (`ALERT_TILES`): the five rows this column
+    shares with it (Volume perps, CVD spot, CVD perps, Open interest, Funding) by the same rules and as the page shows
+    them not usual (`hot`), then Volatility and RSI 14, which the page no longer shows, by their own rules
+    (`readings.volatility`, `readings.rsi`): Volatility when hot, the RSI only on a regular divergence at the period's
+    unit, said « RSI divergence », never its Overbought or Oversold zone. In that order; a reading not read is left
     out. `funding` False: the Funding tile left out (a funding flip's own event)."""
     rules = {"act": lambda: readings.perps_activity(f, period), "cvs": lambda: readings.spot_pressure(f, period),
              "prs": lambda: readings.perps_pressure(f, period), "pos": lambda: readings.oi_quadrant(f, period),
-             "fund": lambda: readings.funding(f)}
+             "fund": lambda: readings.funding(f), "vol": lambda: readings.volatility(f)}
     out = []
     for tile in ALERT_TILES:
         if tile == "fund" and not funding:
+            continue
+        if tile == "rsi":
+            u = RSI_UNIT[period]
+            zone, div = readings.rsi(f, u, divergence=False), readings.rsi(f, u)
+            if div["tone"] == readings.HOT and div["words"] != zone["words"]:
+                out.append(ALERT_DIVERGENCE)
             continue
         r = rules[tile]()
         if r["tone"] == readings.HOT:
