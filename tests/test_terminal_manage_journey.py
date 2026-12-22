@@ -756,6 +756,41 @@ def test_r8_move_stop_of_a_position_opened_elsewhere_from_its_line_its_loss_show
     assert sent["type"] == "batchModify" and sent["modifies"][0]["order"]["t"]["trigger"]["triggerPx"] == "8"
 
 
+@pytest.mark.parametrize("where", ("block", "tab"))
+@pytest.mark.parametrize("gesture,tpsl,to,pnl", (("move_stop", "sl", "10.2", "−$0.60"), ("move_target", "tp", "13", "+$5.00")))
+def test_the_order_whose_price_the_window_shows_is_the_one_moved_its_dollars_on_its_size(stack, browser, r8, where, gesture,
+                                                                                          tpsl, to, pnl):
+    """Two stops (or two Targets) of a fixed size at one price, 4 AVAX held from $10.50: the window's dollars on the size of
+    the order shown (2 AVAX), its Confirm naming it — that one moved, at its own size, the other resting as it was."""
+    p = _held(stack, browser)
+    h = stack.hl
+    h.position, h.entry = D("4"), D("10.5")
+    oid = _oid_of(stack, tpsl)
+    h.resting[oid].update(pos=False, sz="2")
+    h.resting[oid + 500] = dict(h.resting[oid], c="0x" + "9" * 32)
+    with stack.desk.trading._lock:
+        stack.desk.trading._given.clear()
+    p.reload()
+    line = _surface(p, stack, where)
+    el = p.wait_for_selector(PRESS["block"][gesture] + "[data-shown]" if where == "block" else line, state="attached",
+                             timeout=20000)
+    names = el.get_attribute("data-shown" if where == "block" else f"data-{gesture[5:]}-shown")
+    shown = json.loads(names)
+    assert shown["oid"] in (oid, oid + 500) and shown["sz"] == "2"
+    (other,) = {oid, oid + 500} - {shown["oid"]}
+    if where == "block":
+        p.click(PRESS["block"][gesture])
+    else:
+        _lg(p, line, gesture)
+    p.fill(".pm .pin", to)
+    p.wait_for_function(f"document.querySelector('.pm .pat').textContent.indexOf({json.dumps(pnl)}) >= 0", timeout=5000)
+    p.click(".pm .pmt .pgo")
+    _toast(p, "Stop updated" if tpsl == "sl" else "Target updated")
+    (sent,) = [x["action"] for x in h.sent]
+    assert [(m["oid"], m["order"]["s"]) for m in sent["modifies"]] == [(shown["oid"], "2")]
+    assert h.resting[other]["px"] == shown["px"]
+
+
 def test_an_order_on_the_book_its_target_removed_then_added_from_the_block(stack, browser):
     """Vincent, 2026-11-29 (« Même en pending order »): the order on the book, its Target removed from its window — its
     limit placed again alone —, then « Set › » its Target again; each « Order updated »."""

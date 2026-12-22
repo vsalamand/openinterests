@@ -71,7 +71,7 @@ MIN_TEN = "Below Hyperliquid's $10 minimum"
 #: AN EXIT ACTS ONLY ON WHAT ITS PRESS CONFIRMED (Vincent's objection to #1445, O2), the shape of the ticket's own « New
 #: price - confirm again » (`web_decide.NEW_PRICE`): the position or its stop changed elsewhere since, nothing sent
 POSITION_CHANGED, STOP_CHANGED = "Position changed - confirm again", "Stop changed - confirm again"
-CONFIRM_AGAIN = (POSITION_CHANGED, STOP_CHANGED)
+CONFIRM_AGAIN = (POSITION_CHANGED, STOP_CHANGED, CHANGED["target"])
 #: AN ENTRY'S ENDS THAT LEAVE IT PLACED: its order or its position kept (`orders.state.opened`)
 PLACED = (None, NO_TARGET)
 
@@ -257,11 +257,27 @@ def find(f: dict, role: str, entry: "str | None" = None) -> "tuple | None":
     return got[0] if got else None
 
 
+def moving(seq: dict, f: dict) -> "tuple | None":
+    """`(oid, order)` THE CURRENT MODIFICATION ACTS ON. The order its page showed (`stop_was`, `named`): by its own id;
+    once sent, the one that replaced it — its cloid's, or, without a cloid, one of its kind not listed at the press, at
+    the price and size asked —, never another. None named — a page from before, « Modify order » —: `find`'s."""
+    m, was = seq["mods"][seq["i"]], seq.get("stop_was") or {}
+    if not was.get("named"):
+        return find(f, m["role"], seq["cloids"].get("rest"))
+    o = f["listed"].get(was["oid"])
+    if o is not None or not seq.get("sent"):
+        return None if o is None else (was["oid"], o)
+    return next(((i, x) for i, x in sorted(f["listed"].items()) if i not in was["beside"] and (
+        x.get("cloid") == was["cloid"] if was["cloid"] else
+        x.get("sl" if m["role"] == "stop" else "tp") and x["pos"] == was["pos"] and D(x["px"]) == D(m["px"])
+        and D(x["sz"]) == D(m["sz"] or 0))), None)
+
+
 def _holds(seq: dict, f: dict) -> bool:
     """THE CURRENT MODIFICATION READ BACK: its order listed at its price, and at its size when it names one — the limit's
     always (what can fill), an attached Target's when Hyperliquid lists one."""
     m = seq["mods"][seq["i"]]
-    x = find(f, m["role"], seq["cloids"].get("rest"))
+    x = moving(seq, f)
     return x is not None and D(x[1]["px"]) == D(m["px"]) and (
         m["sz"] is None or D(x[1]["sz"]) == D(m["sz"]) or m["role"] != "entry" and not D(x[1]["sz"]))
 
@@ -282,6 +298,11 @@ def kept(rec: dict, seq: dict, f: dict) -> dict:
     """A RECORD AFTER A CHANGE, as Hyperliquid now holds it: its Target; a limit's price, size and stop — never the
     initial stop of a position (« Move stop » moves the risk, never the R)."""
     e, s, t = (find(f, r, (rec.get("cloids") or {}).get("entry")) for r in ("entry", "stop", "target"))
+    was = seq.get("stop_was") or {}
+    if was.get("named") and seq["mods"][0]["role"] == "target":
+        #: THE TARGET SHOWN MOVED: the record's follows when it is the position's own or the one it named, never another's
+        t = moving(seq, f) if not seq["i"] and (
+            was["pos"] or D(rec.get("target") or was["px"]) == D(was["px"])) else None
     out = dict(rec, **({"target": _plain(t[1]["px"])} if t else {}))
     if seq.get("order"):
         out.update({"limit": _plain(e[1]["px"]), "qty": _plain(e[1]["sz"])} if e else {},
@@ -436,8 +457,10 @@ def ready(seq: dict, f: dict) -> tuple:
             seq, say = None, seq["says"][0]
         elif seq["step"] == MODIFY and _holds(seq, f):
             seq, say = dict(seq, i=seq["i"] + 1), None
-        elif seq["step"] == MODIFY and find(f, seq["mods"][seq["i"]]["role"], seq["cloids"].get("rest")) is None:
-            seq, say = stopped(seq)
+        elif seq["step"] == MODIFY and moving(seq, f) is None:
+            #: THE ORDER SHOWN GONE BEFORE ANYTHING WAS SENT: changed, said so
+            seq, say = (None, CHANGED[seq["mods"][seq["i"]]["role"]]) if (seq.get("stop_was") or {}).get("named") \
+                and not seq.get("sent") else stopped(seq)
         elif (seq["step"] == REST and not _rest(seq, f)
               or seq["step"] == PROTECT and seq["kind"] != "entry" and not f["position"]):
             seq, say = after(seq, None, f)
@@ -472,7 +495,7 @@ def remains(seq: dict, f: dict) -> bool:
 
 def moving_stop(seq: dict) -> bool:
     """« Move stop » (lot L4), begun with what its press confirmed (`relay._manage`: the position, the stop's id, trigger
-    and size)."""
+    and size) — « Move Target » too when its page named the order it showed."""
     return seq["kind"] == "modify" and seq["step"] == MODIFY and "stop_was" in seq
 
 
@@ -537,7 +560,7 @@ def action(seq: dict, f: dict, *, expires_after: int) -> tuple:
                                        cloid=c["entry"])], expires_after=expires_after), seq
     if step == MODIFY:
         m = seq["mods"][seq["i"]]
-        oid, o = find(f, m["role"], c.get("rest"))
+        oid, o = moving(seq, f)
         w = (A.limit_order(a, is_buy=seq["long"], size=m["sz"], limit_px=m["px"], cloid=o.get("cloid"))
              if m["role"] == "entry" else
              #: AN ATTACHED TARGET KEEPS A SIZE OF ITS OWN: the one asked, else as listed, else its limit's (`order`)

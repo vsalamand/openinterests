@@ -519,8 +519,16 @@ def held_positions(states: dict, book: list) -> list:
                         "roe": num("returnOnEquity"), "liq": num("liquidationPx"),
                         "lev": (p.get("leverage") or {}).get("value"),
                         "stop": D(str(stops[0]["triggerPx"])) if stops else None,
-                        "target": D(str(tps[0]["triggerPx"])) if tps else None})
+                        "target": D(str(tps[0]["triggerPx"])) if tps else None,
+                        "stop_shown": order_shown(stops[0] if stops else None),
+                        "target_shown": order_shown(tps[0] if tps else None)})
     return out
+
+
+def order_shown(o: "dict | None") -> "dict | None":
+    """WHAT A PAGE NAMES OF THE ORDER WHOSE PRICE IT SHOWS — `shown` of « Move stop », « Move Target » —: its id, its
+    trigger and its size as Hyperliquid lists them (`o`, a row of `frontendOpenOrders`)."""
+    return {"oid": int(o["oid"]), "px": str(o["triggerPx"]), "sz": str(o["sz"])} if o and "oid" in o else None
 
 
 def line_gestures(rec: "dict | None", book: list, coin: "str | None" = None) -> dict:
@@ -2109,6 +2117,24 @@ class Trading:
             return None, why[:1].upper() + why[1:]
         return S.target(coin, not short, f"{px.normalize():f}", now), ""
 
+    @staticmethod
+    def _picked(f, role, shown, held) -> "tuple | None":
+        """THE ORDER « MOVE STOP », « MOVE TARGET » ACTS ON: the one its page showed (`shown`, `order_shown`) — listed now
+        under its id, of its role, closing the position held, at the trigger and size shown —, else None: never another.
+        None shown (a page from before): `find`'s."""
+        if shown is None:
+            return S.find(f, role)
+        try:
+            oid, px, sz = shown["oid"], D(str(shown["px"])), D(str(shown["sz"]))
+        except (ArithmeticError, KeyError, TypeError):
+            raise ValueError("shown") from None
+        if type(oid) is not int or not px.is_finite() or not sz.is_finite():
+            raise ValueError("shown")
+        o = f["listed"].get(oid)
+        same = o is not None and o["sl" if role == "stop" else "tp"] and o["b"] is (held < 0) \
+            and D(o["px"]) == px and D(o["sz"]) == sz
+        return (oid, o) if same else None
+
     def _manage(self, account, f, rec, rest, gesture, ask, coin, now) -> tuple:
         """THE MANAGEMENT GESTURES (lot L4; mandate §6.3, §6.4), `(sequence, "")` or `(None, why)`, on what Hyperliquid
         holds now. On a position: « Move stop » on its side of the price, its loss within the risk per trade (`moves`,
@@ -2165,8 +2191,12 @@ class Trading:
         removing = gesture == "modify" and bool(ask.get("remove"))
         if px is None and not removing:
             return None, "Give a price."
+        shown = ask.get("shown") if gesture != "modify" else None
+        picked = self._picked(f, k, shown, held) if gesture != "modify" else None
+        if shown is not None and picked is None:
+            return None, S.CHANGED[k]
         if gesture == "move_stop":
-            if S.find(f, "stop") is None:
+            if picked is None:
                 return None, "No stop resting"
             from .revision import stop_optional
             risk = rec.get("risk") or (abs(held) * abs(f["entry"] - D(rec["stop"])) if rec.get("stop") else None)
@@ -2177,20 +2207,29 @@ class Trading:
             why = "The risk per trade is not read" if risk is None else moves.stop_refusal(
                 short=not long, qty=held, entry=f["entry"], new=px, mark=f["mark"], max_loss=risk)
         elif gesture == "move_target":
-            why = moves.target_refusal(short=not long, new=px, mark=f["mark"]) if S.find(f, "target") else \
+            why = moves.target_refusal(short=not long, new=px, mark=f["mark"]) if picked else \
                 S.MOVED["target"][1]
         if gesture != "modify":
             if why:
                 return None, why[:1].upper() + why[1:]
-            seq = S.change(coin, long, [{"role": k, "px": f"{px.normalize():f}", "sz": None}], now, says=S.MOVED[k])
-            if gesture == "move_target":
+            oid, o = picked
+            size = None
+            if shown is not None and not o["pos"] and D(o["sz"]):
+                #: A FIXED SIZE KEPT, NEVER ABOVE THE POSITION LEFT — a Target waiting for a limit that still fills covers
+                #: what is to come: its own
+                fills = k == "target" and any(not x["sl"] and not x["tp"] for x in f["listed"].values())
+                size = o["sz"] if fills or D(o["sz"]) <= abs(held) else f"{abs(held).normalize():f}"
+            seq = S.change(coin, long, [{"role": k, "px": f"{px.normalize():f}", "sz": size}], now, says=S.MOVED[k])
+            if gesture == "move_target" and shown is None:
                 #: WHAT THE PRESS CONFIRMED (Codex adversarial review of 8e90c1ee): the position its Target protects
                 seq = dict(seq, confirmed=[f"{held}", f"{f['entry']}"])
-            if gesture == "move_stop":
-                #: WHAT THE PRESS CONFIRMED (O2): the position and its stop — its id, trigger and size
-                oid, o = S.find(f, "stop")
+            else:
+                #: WHAT THE PRESS CONFIRMED (O2): the position and its stop — its id, trigger and size; THE ORDER ITS PAGE
+                #: SHOWED (`named`), a Target's too: that id only, and those beside it, never taken for it (`S.moving`)
                 seq = dict(seq, held=f"{held}", held_entry=f"{f['entry']}",
-                           stop_was={"oid": oid, "cloid": o.get("cloid"), "px": o["px"], "sz": o["sz"]})
+                           stop_was={"oid": oid, "cloid": o.get("cloid"), "px": o["px"], "sz": o["sz"],
+                                     **({"named": True, "pos": o["pos"], "beside": sorted(set(f["listed"]) - {oid})}
+                                        if shown is not None else {})})
             return seq, ""
         e, s, t = (S.find(f, r, rest["cloids"]["entry"]) for r in ("entry", "stop", "target"))
         #: A LIMIT ENTERED WITHOUT A STOP (framing 74, lot 4B, R8) has none to find; one entered with a stop and none
@@ -2934,7 +2973,12 @@ class Trading:
         return "", None
 
     @staticmethod
-    def _check_round(account: str, p, seq) -> list:
+    def _was_id(was: dict):
+        """THE ID AN ORDER MOVED IS CHECKED BY BEFORE IT IS SENT: the oid its page named — its cloid may name one that
+        replaced it since —, else its cloid's."""
+        return int(was["oid"]) if was.get("named") or not was.get("cloid") else was["cloid"]
+
+    def _check_round(self, account: str, p, seq) -> list:
         """THE READS `_refusal` MAKES FOR AN EXIT'S STEP, EXACTLY (Testnet journey of 2026-11-24: one after another, 0.26 s
         each — Move Target's checks three rounds): a close's position alone (one read, nothing to group); a stop moved,
         its position and its stop by its id (`_confirmed`); any other exit's step, its position and its book (`_facts`)
@@ -2949,8 +2993,7 @@ class Trading:
             return []
         position = {"type": "clearinghouseState", "user": account, **on}
         if S.moving_stop(seq):
-            was = seq["stop_was"]
-            return [position, {"type": "orderStatus", "user": account, "oid": was.get("cloid") or int(was["oid"])}]
+            return [position, {"type": "orderStatus", "user": account, "oid": self._was_id(seq["stop_was"])}]
         if S.fixed(seq):
             return []
         listed = [{"type": "frontendOpenOrders", "user": account, **on}] if p["step"] in (S.REST, S.UNPROTECT, S.MODIFY,
@@ -3098,9 +3141,11 @@ class Trading:
         was = seq["stop_was"]
         if held != D(seq["held"]) or entry != D(seq.get("held_entry") or entry):
             return S.POSITION_CHANGED
-        now = self._stops(account, p["coin"], [was.get("cloid") or int(was["oid"])])
-        same = [o for o in now.values() if o["sl"] and o["pos"] and D(o["px"]) == D(was["px"]) and D(o["sz"]) == D(was["sz"])]
-        return "" if same else S.STOP_CHANGED
+        role = seq["mods"][0]["role"]
+        now = self._stops(account, p["coin"], [self._was_id(was)])
+        same = [o for o in now.values() if o["sl" if role == "stop" else "tp"] and o["pos"] == was.get("pos", True)
+                and D(o["px"]) == D(was["px"]) and D(o["sz"]) == D(was["sz"])]
+        return "" if same else S.CHANGED[role]
 
     def _entry_refusal(self, p, seq) -> tuple:
         """An entry's checks replayed now (`_refusal`): the desk's, its protections, its leverage, one per market, the

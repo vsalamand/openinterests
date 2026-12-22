@@ -975,8 +975,9 @@ def _confirm_block(state: dict, m: dict, q: dict) -> str:
 
 # -- the permanent trade block (manual trade mandate §0septies.3, §0octies) -----------------------------------------
 
-def _eb(key: str, value, words: str) -> str:
-    return (f'<button type="button" class="eb" data-menu="{key}" data-v="{h(str(value))}" aria-expanded="false">'
+def _eb(key: str, value, words: str, shown: "dict | None" = None) -> str:
+    mark = f' data-shown="{h(_json.dumps(shown))}"' if shown else ""
+    return (f'<button type="button" class="eb" data-menu="{key}" data-v="{h(str(value))}"{mark} aria-expanded="false">'
             f'{words}<i>{CHEV}</i></button>')
 
 
@@ -1043,7 +1044,8 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     #: SIGNED, FILLED IN PART (lot L3; UX-B1 09): its stop waits for the entry's end, its Target for the full fill — its
     #: stop and « Reduce » closed until then (lot L4, §6.3), its Target open to « Move target »
     wait = bool(state.get("signed") and part)
-    _eb_ = (lambda key, v, w: w) if wait else _eb
+    on = b.get("shown") or {}
+    _eb_ = lambda key, v, w: w if wait else _eb(key, v, w, on.get(key))                       # noqa: E731
     #: EVERY STOP FIGURE FROM THE ENTRY, NO « TO THE STOP » (framing 106, round 3: « One stop, two losses »; Vincent,
     #: 2026-11-10: « le champ To the stop est inutile, il faut le supprimer »): a stop moved or a reduce says the Stop's
     #: P&L before, struck, and after, beside the price proposed — the same figure as the chart's tag
@@ -1070,7 +1072,7 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         #: NONE ON A POSITION SIGNED HERE: « Set Target » (framing 74, §4.3), its price window
         none = ('<button type="button" class="set" data-menu="target">Set Target<i>›</i></button>'
                 if state.get("signed") and not wait else DASH)
-        out += _ehr("Target", _eb("target", target, h(ui.price_text(target))) if target is not None else none,
+        out += _ehr("Target", _eb("target", target, h(ui.price_text(target)), on.get("target")) if target is not None else none,
                     hat=level_hat(size, entry, target, short=short) if target is not None else "")
     out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
     #: NO RISK ROW (framing 88, C17-C20, « une chose, un seul endroit »): the loss at the stop is the Stop's P&L beside
@@ -2739,14 +2741,17 @@ window.oiAssetCoin=coin;
 //: phone any other line its sheet, as before
 window.oiAssetWindow=function(btn,key,cx){var pb=P.dataset.kind==="held"&&P.dataset.signed&&cx&&cx.line===coin
     &&!(btn&&btn.closest(".cpop"))&&P.querySelector('[data-menu="'+key+'"]:not([disabled])');
-  if(pb){menu(pb,key);return M;}
+  //: — WHEN BOTH SHOW THE SAME ORDER (of two stops, the block and the line may each show one): else the line's own window
+  if(pb&&(pb.dataset.shown||"")===(cx.shown||"")){menu(pb,key);return M;}
   if(window.innerWidth<900)return window.oiPriceWindow.open(btn,key,cx);
   close();var o=chartCx(),c=Object.assign({},o,cx);
   c.closed=function(m){if(cx.closed)cx.closed(m);o.closed(m);};M=window.oiPriceWindow.open(btn,key,c);return M;};
 //: A MOVE'S LEVELS FROM THE PRICE NOW (Move stop's, Move Target's): the position's side, and each level with what it
 //: gives this position there (UX-M1 t6, objection 6: « At the stop » beside each level) — a strategy's trade's, and a
 //: position signed here (framing 74, lot 3: its line's window, the same)
-function atStop(o,key){if(!P.dataset.size||!P.dataset.entry)return "";var sh=P.dataset.dir==="short",x=(sh?-1:1)*Math.abs(+P.dataset.size)*(+o.price-(+P.dataset.entry));
+//: — ON THE SIZE OF THE ORDER SHOWN (`data-shown`), the position's for its own
+function shownOn(key){var b=P.querySelector('[data-row="'+key+'"] [data-shown]');return b&&b.dataset.shown;}
+function atStop(o,key){if(!P.dataset.size||!P.dataset.entry)return "";var sh=P.dataset.dir==="short",x=(sh?-1:1)*window.oiOrderSize(shownOn(key),P.dataset.size)*(+o.price-(+P.dataset.entry));
   return "<small>At the "+(key==="target"?"Target":"stop")+" "+money(x)+"</small>";}
 //: THE ESTIMATED P&L AT A STOP OR A TARGET TYPED (Vincent, 2026-12-06: « Pour une position ouverte prends son prix
 //: moyen et sa taille restante; pour un ticket prends entrée et taille estimées si connues »), gross — the side times
@@ -2758,7 +2763,7 @@ function atStop(o,key){if(!P.dataset.size||!P.dataset.entry)return "";var sh=P.d
 function pnlEst(){if(!prepping())return false;var k=P.querySelector('[data-set="kind"][aria-pressed="true"]');return !(k&&k.dataset.v==="limit");}
 function dirNow(){if(P.dataset.dir)return P.dataset.dir==="short"?"short":"long";return P.querySelector(".lsx button.s")?"short":"long";}
 function pnlAt(px,key){if(key==="entry"||!(px>0))return null;var e=NaN,sz=NaN;
-  if(P.dataset.size&&P.dataset.entry){e=+P.dataset.entry;sz=Math.abs(+P.dataset.size);}
+  if(P.dataset.size&&P.dataset.entry){e=+P.dataset.entry;sz=window.oiOrderSize(shownOn(key),P.dataset.size);}
   else if(P.matches(".sumr")){e=rowV("entry");var t=P.querySelector('[data-row="osize"] b'),m=t&&/^([\d,]*\.?\d+)\s/.exec(t.textContent.trim()+" ");
     sz=m?+m[1].replace(/,/g,""):NaN;}
   else if(prepping()){var i=document.getElementById("oiszi"),k=P.querySelector('[data-set="kind"][aria-pressed="true"]'),q=i&&szSame(i)?szq(i):null;
@@ -2767,7 +2772,7 @@ function pnlAt(px,key){if(key==="entry"||!(px>0))return null;var e=NaN,sz=NaN;
 //: WHAT A WINDOW OF THE BLOCK ACTS ON (`price_window`, `state`): not read while the page's view is not (`STALE`); gone,
 //: its row no longer a price to open; else the block's kind, side, entry and size, and the row's price in force
 function stateOf(key){return function(){if(STALE||VFAIL&&P.matches(".sumr"))return "unread";var b=P.querySelector('[data-menu="'+key+'"]');if(!b||b.disabled)return "gone";
-  return [P.dataset.kind||"",P.dataset.order||"",P.dataset.plan||"",dirNow(),P.dataset.entry||"",P.dataset.size||"",b.dataset.v||""].join("|");};}
+  return [P.dataset.kind||"",P.dataset.order||"",P.dataset.plan||"",dirNow(),P.dataset.entry||"",P.dataset.size||"",b.dataset.v||"",b.dataset.shown||""].join("|");};}
 //: WHAT CONFIRM DOES FROM THE BLOCK. AN ORDER ON THE BOOK (§0decies, M1–M3): a level touched goes in the field and its
 //: size is said; Confirm sends the change, loads until the exchange holds the new order, then a toast. ON A POSITION,
 //: CONFIRM SENDS THE MOVE (§0decies, M7: no old → new step): Confirm loads until the exchange holds it, then a toast

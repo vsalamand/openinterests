@@ -203,6 +203,9 @@ def _live(p: dict, net: str) -> str:
             f' data-stop="{ui.h(p["stop"] if p["stop"] is not None else "")}"'
             f' data-target="{ui.h(p["target"] if p["target"] is not None else "")}"'
             f' data-review="{ui.h(json.dumps(_close_review(p)))}"')
+    #: THE ORDERS WHOSE PRICES IT SHOWS (`relay.order_shown`): what its « Move stop » and « Move Target » name
+    gest += "".join(f' data-{k}-shown="{ui.h(json.dumps(p[f"{k}_shown"]))}"' for k in ("stop", "target")
+                    if p.get(f"{k}_shown"))
     #: ITS LEVELS REMOVED FROM THEIR WINDOWS WHERE THE RELAY TAKES IT (Vincent, 2026-11-29; `relay.line_gestures`)
     may = p.get("may") or {}
     rm = [k for k in ("stop", "target") if may.get(f"remove_{k}") and p[k] is not None]
