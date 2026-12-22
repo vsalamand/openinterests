@@ -217,17 +217,33 @@ def test_the_market_furthest_behind_is_read_first_and_an_hour_costs_an_hour(tmp_
     assert ks.fill(tmp_path, post=post, spend=lambda w: True, now_ms=now, coins=coins, calls=5) == 5
     for c in coins:
         ks.want(tmp_path, c, now_ms=now)
-        post.rates[c].update({at + k * H: "1e-6" for k in (1, 2, 3)})
+        post.rates[c][at + H] = "1e-6"
     #: FOUR HOUR-LONG READS IN THE WEIGHT OF TWO FULL ONES: the smallest waits, one hour behind
     del post.asked[:]
     weights = []
     assert ks.fill(tmp_path, post=post, spend=lambda w: weights.append(w) or True, now_ms=now + H, coins=coins) == 4
     assert [b["coin"] for b in post.asked] == coins[:4] and weights == [21] * 4
-    #: ROOM FOR ONE READ ONLY THE NEXT HOUR: the one two hours behind, never the largest again
+    #: THE NEXT HOUR ALL FIVE ARE BEHIND, ROOM FOR TWO READS: the one two hours behind first, then the largest; a market
+    #: just listed, with nothing paid yet, never takes their room
+    for c in coins:
+        post.rates[c][at + 2 * H] = "1e-6"
+    ks.want(tmp_path, "NEW", now_ms=now)
+    post.rates["NEW"] = {}
     del post.asked[:]
-    room = [True, False]
-    assert ks.fill(tmp_path, post=post, spend=lambda w: room.pop(0), now_ms=now + 2 * H, coins=coins) == 1
-    assert [b["coin"] for b in post.asked] == ["xyz:MINIMAX"]
+    room = [True, True, False]
+    assert ks.fill(tmp_path, post=post, spend=lambda w: room.pop(0), now_ms=now + 2 * H, coins=["NEW"] + coins) == 2
+    assert [b["coin"] for b in post.asked] == ["xyz:MINIMAX", "BTC"]
+
+
+def test_a_read_that_may_leave_past_the_hour_is_booked_with_that_hour(tmp_path):
+    """Review of a4ef10b8: 20 hours asked at :58, sent at :00:30, answers 21 rows (22 of weight)."""
+    now = ms("2026-12-22T04:58:00")
+    post = Funding({"BTC": {now // H * H - 20 * H: "1e-6"}})
+    ks.fill(tmp_path, post=post, spend=lambda w: True, now_ms=now - 20 * H, coins=["BTC"], calls=1)
+    ks.want(tmp_path, "BTC", now_ms=now)
+    weights = []
+    ks.fill(tmp_path, post=post, spend=lambda w: weights.append(w) or False, now_ms=now, coins=["BTC"])
+    assert weights == [22]
 
 
 def test_an_answer_not_understood_keeps_nothing(tmp_path):

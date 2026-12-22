@@ -441,7 +441,9 @@ def fill(root, *, post, spend, now_ms: int, coins, calls: "int | None" = None) -
     order = [c for c in coins if c in wanted] + [c for c in coins if c not in wanted]
 
     def todo():
-        for c in sorted((c for c in order if c in wanted), key=lambda c: state[c]["last"] if c in state else 0):
+        #: ONE WITH NOTHING KEPT AFTER THEM: a market just listed answers nothing until its first payment, and would hold
+        #: the only room of every pass (review of a4ef10b8)
+        for c in sorted((c for c in order if c in wanted), key=lambda c: state[c]["last"] if c in state else now_ms):
             s = state.get(c)
             if s is None or s["last"] < paid_hour:
                 yield c, "forward"
@@ -469,8 +471,8 @@ def fill(root, *, post, spend, now_ms: int, coins, calls: "int | None" = None) -
             start, end = paid_hour - (FUNDING_ROWS - 1) * H, None
         else:
             start, end = s["last"] + H, None
-        #: ITS ROWS AT MOST, one an hour asked (the hour being paid included)
-        hours = ((now_ms if end is None else end) - start) // H + 1
+        #: ITS ROWS AT MOST, one an hour asked; a forward read, which may wait for its room, one hour more
+        hours = (end - start) // H + 1 if end is not None else (now_ms - start) // H + 2
         weight = 20 + -(-min(FUNDING_ROWS, max(1, hours)) // 20)
         if weight > left or not spend(weight):
             break
