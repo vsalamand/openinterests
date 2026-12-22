@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "630cae40e15a961c06a92f3cb487a530a90c6b5465a0b342a7363850f8a74c60",
-  "asset-empty": "630cae40e15a961c06a92f3cb487a530a90c6b5465a0b342a7363850f8a74c60",
-  "asset-history": "2cf01e504f5bf9eaa6654ed813df54c47ceb786b6f5968417f20489d50333bf9",
-  "asset-order-on-the-book": "4735d4163536021084fae66550c5f824e816e40bf8ad0860116da652e754baf6",
-  "asset-position": "fbc55a0f3774743930233b94d336f6591f60a5047cef6d9bcf090e77bae55688",
-  "asset-prepared": "630cae40e15a961c06a92f3cb487a530a90c6b5465a0b342a7363850f8a74c60",
-  "asset-signal-ready": "974b1c95f315c8d6ec33acf8db7efa89d2063bf3da250f0f79b80642d8bf9309",
-  "asset-signal-watching": "323fb8d23eceb4b9e22da0c835eea8ff2f2c844c8007e7941160185c46f6c5c5"
+  "asset-confirm": "a81e442aa7254fddb88d94500eeef9b76d9d2c32eb5a3f2a67ac57bea129e90e",
+  "asset-empty": "a81e442aa7254fddb88d94500eeef9b76d9d2c32eb5a3f2a67ac57bea129e90e",
+  "asset-history": "f0e51a61eb3c0e4d476cb024c285a8e661bb36770b1c58f7213acdf525c2455c",
+  "asset-order-on-the-book": "fa584e2d61cb7f7e5f94e33e82b9a952617ccc4aa548d04dba16c9efed545527",
+  "asset-position": "144c9c50c86541c699c7dcfa36357bdb3b63c13dfc93b367809ca6365e3765cd",
+  "asset-prepared": "a81e442aa7254fddb88d94500eeef9b76d9d2c32eb5a3f2a67ac57bea129e90e",
+  "asset-signal-ready": "7fe54072dd3ddae3052569d990171b58acc610c2cc9a680446a02060b1870b34",
+  "asset-signal-watching": "4e42440bdb3e4631145e35e16863ef6c96b49c305a81fe1f17f4438410d0c359"
  },
  "validated": {
   "by": "Vincent",
@@ -1159,8 +1159,8 @@
    "asset-signal-ready",
    "asset-signal-watching"
   ],
-  "from": "framing 106 lot 6b, the chart half of the ticket (openinterests-reviews/106-asset-page); shots position-open-1280, position-stop-1280, limit-1280, order-resting-1280, ticket-review-1280",
-  "head": "a16818405b1c8550d054bdff787c7a5191014990",
+  "from": "framing 106 lot 6b, the chart half of the ticket (openinterests-reviews/106-asset-page), PR #1837; shots position-open-1280, position-stop-1280, limit-1280, order-resting-1280, ticket-review-1280",
+  "head": "1d7bdd82bea83418c1b5589e5ddf9029425d787e",
   "status": "validated by Vincent, 2026-12-22"
  }
 }
