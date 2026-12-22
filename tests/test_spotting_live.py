@@ -66,7 +66,7 @@ def test_a_run_writes_each_watched_market_s_latest_live_event_ids_only(tmp_path)
     sr.run(tmp_path, x, net="mainnet", base=BASE)
     doc = json.loads((tmp_path / "spotting" / "live.json").read_text())
     [sol] = store.events_at(tmp_path, CLOSE)
-    assert doc == {"close_ms": CLOSE, "coins": {
+    assert doc == {"close_ms": CLOSE, "judged": ["BTC", "ETH", "HYPE", "SOL"], "coins": {
         "SOL": {"id": sol["id"], "kind": dt.RECLAIM, "close_ms": CLOSE},
         "HYPE": {"id": _flip("HYPE", CLOSE - 2 * H)["id"], "kind": dt.FUNDING_FLIP, "close_ms": CLOSE - 2 * H}}}
     #: AD-21 FUNDING WINDOW: each market's funding read reaches 48 hours before the close at least
@@ -76,6 +76,44 @@ def test_a_run_writes_each_watched_market_s_latest_live_event_ids_only(tmp_path)
                           candles=lambda c: candles[c], funding=funding)
     sr.run(tmp_path, x2, net="mainnet", base=BASE)
     assert json.loads((tmp_path / "spotting" / "live.json").read_text()) == doc
+
+
+def test_the_live_file_says_the_markets_judged_at_its_close_and_never_one_not_read(tmp_path):
+    """Agent watchlist, AW-REQ-11: HYPE's candles unread, ETH's daily ones, BTC's close candle, SUI's funding (no flip
+    judged): none said judged, though none has a live entry; SOL is. A rerun reads the missing ones and keeps SOL's."""
+    watch = {OP: ["SOL", "HYPE", "ETH", "BTC", "SUI"]}
+
+    def candles(coin):
+        if coin == "HYPE":
+            raise sr.Unread("no room")
+        return [k for k in _flat() if k["t"] != CLOSE - H] if coin == "BTC" else _flat()
+    paid = _paid(lambda h: D("0.00002"))
+    x, _, _ = tr._inputs(tmp_path, watch=watch, candles=candles,
+                         funding=lambda c, a, b: {"paid": {}, "in_force": {}} if c == "SUI" else paid)
+    real = x.daily
+    x.daily = lambda c: [] if c == "ETH" else real(c)
+    line = sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert sorted(line["unread"]) == ["BTC", "ETH", "HYPE"]
+    assert lv.known(tmp_path, CLOSE + 5 * MIN) == (set(), {"SOL"})
+    x, _, _ = tr._inputs(tmp_path, at=CLOSE + 7 * MIN, watch=watch, candles=lambda c: _flat(), funding=lambda *a: paid)
+    sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert lv.known(tmp_path, CLOSE + 8 * MIN) == (set(), {"SOL", "HYPE", "ETH", "BTC"})
+
+
+def test_a_rerun_after_a_run_stopped_before_its_live_file_says_no_market_judged(tmp_path, monkeypatch):
+    """The state saved, the live file not: the rerun reads nothing again, so the event of that close is in no live entry;
+    the market is not said judged."""
+    x, _, _ = tr._inputs(tmp_path, watch={OP: ["SOL"]})
+    with monkeypatch.context() as m:
+        m.setattr(lv, "write", lambda *a, **k: (_ for _ in ()).throw(OSError("disk")))
+        try:
+            sr.run(tmp_path, x, net="mainnet", base=BASE)
+        except OSError:
+            pass
+    assert store.events_at(tmp_path, CLOSE) and lv.known(tmp_path, CLOSE + 5 * MIN) is None
+    x, _, _ = tr._inputs(tmp_path, at=CLOSE + 7 * MIN, watch={OP: ["SOL"]})
+    sr.run(tmp_path, x, net="mainnet", base=BASE)
+    assert lv.known(tmp_path, CLOSE + 8 * MIN) == (set(), set())
 
 
 def test_a_funding_flip_is_judged_on_48_hours_of_kept_funding_means():

@@ -8,7 +8,7 @@ import json
 from openinterests.account import files as af
 from openinterests.app import watchlist as wl, watchlist_report as wr
 from openinterests.coach import week
-from tests.test_watchlist_pass import DAY, H, NIGHT, OP, OTHER, STARS, V0, _folder, _ms, _night, _trades, scene  # noqa: F401
+from tests.test_watchlist_pass import DAY, H, NIGHT, OP, OTHER, STARS, V0, _folder, _judged, _ms, _night, _trades, scene  # noqa: F401
 
 DEC, JAN = _ms(2026, 12, 1), _ms(2027, 1, 1)
 KEPT = {"coins": ["BTC", "xyz:GOLD"], "v": V0}
@@ -88,14 +88,35 @@ def test_alerts_a_day_beside_the_list_s_mean_size_and_no_figure_without_spotting
     assert wr.mean_size(entries, dict(kept, v=9), nov, DEC) == "15.0"
 
 
+def test_the_alerts_a_day_come_from_the_report_spotting_itself_writes(tmp_path):
+    """AW-REQ-61 against its real writer (`spotting.report.update`, story 7.5): 240 alerts sent in November, one of them
+    logged twice, one more dropped, and one sent in December."""
+    from openinterests.spotting import report, store
+    nov, folder = _ms(2026, 11, 1), tmp_path / "account"
+    kept = {"coins": [f"C{i}" for i in range(10)], "v": 5}
+
+    def said(t_ms, i, fate="sent"):
+        store.log(folder, {"t_ms": t_ms, "event_id": f"{i:016x}", "fate": fate, "reason": None, "coin": "SOL",
+                           "kind": "reclaim", "agrees": False, "msg_id": 1})
+    for i in range(240):
+        said(nov + i * 3 * H, i)
+    said(nov + 239 * 3 * H + 1, 239)
+    said(nov + H, 900, "dropped")
+    said(DEC + H, 901)
+    assert report.update(tmp_path, folder, [], complete_from_ms=None, now_ms=DEC + 2 * H)["written"] == 1
+    assert wr._alerts(folder, "2026-11") == 240
+    assert wr.figures([], [], kept, nov, DEC, wr._alerts(folder, "2026-11"))["alerts_a_day"] == "8.0"
+    #: DECEMBER NOT ENDED: spotting has no report of it, so no figure
+    assert wr._alerts(folder, "2026-12") is None
+
+
 def test_the_night_writes_the_month_ended_from_a_complete_record_only(scene):  # noqa: F811
     """AW-REQ-56 to AW-REQ-61: December's file on January 1, for each account with a list then known; none for November;
     a record not complete, the file left as it was."""
-    from openinterests.spotting import live as lv
     out = _folder(scene) / "watchlist"
     assert "watchlist_month" not in _night(scene)["accounts"][OP] and not list(out.glob("report-*"))
     new_year = _ms(2027, 1, 1, 0, 20)
-    lv.write(scene, new_year // H * H, {})
+    _judged(scene, new_year)
     _folder(scene, OTHER)
     (_folder(scene, OTHER) / "profile.json").write_text("{}")
     trades = [_t("BTC", "4.00", 2026, 12, 16), _t("ENA", "-1.00", 2026, 12, 18)]

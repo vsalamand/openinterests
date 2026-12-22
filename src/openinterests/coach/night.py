@@ -328,18 +328,39 @@ def files(person_dir, accounts: dict, *, now_ms: int, proposals=(), usd_effects=
 def watchlist_step(root, net: str, address: str, acc: dict, *, start_ms: int, now_ms: int, read) -> None:
     """THE ACCOUNT'S WATCHLIST, THE NIGHT'S LAST STEP (agent watchlist, story 8.2, AD-4): the agent's pass where it keeps
     the list, a rehearsal for the followed account while it is off, then the month's report. Results only from the
-    record this night completed. Said beside the account's; a failure is said, the others go on."""
+    record this night completed. Said beside the account's; a failure is said, the others go on.
+
+    WHILE THE AGENT IS OFF, A REFUSED READ FAILS NOTHING (adversarial review of 8a4d3538): the rehearsal's positions are
+    the night's last read, so it is said « not rehearsed », the month's reports, which read nothing of Hyperliquid, still
+    written. Once on, it goes through and fails the night."""
     from openinterests.account import files as account_files
-    from openinterests.app import watchlist_pass as wp, watchlist_report as wr
+    from openinterests.app import watchlist as wl, watchlist_pass as wp, watchlist_report as wr
     said = acc["said"]
     trades = acc["rows"] if said.get("insights") == "complete" else None
+    unread = getattr(read, "unread", [])
+    before = len(unread)
     try:
         with account_files.account(address):
-            keeps = wp.kept_by_agent(root, address)
-            if keeps or wp.followed(root, address):
-                said["watchlist"] = wp.run(root, address, trades=trades, start_ms=start_ms, now_ms=now_ms, read=read,
-                                           rehearse=not keeps)
-            if trades is not None and (month := wr.write(root, address, trades, now_ms=now_ms)):
+            keeps, ours = wp.kept_by_agent(root, address), wp.followed(root, address)
+            if keeps or ours:
+                try:
+                    said["watchlist"] = wp.run(root, address, trades=trades, start_ms=start_ms, now_ms=now_ms, read=read,
+                                               rehearse=not keeps)
+                except Incomplete as exc:
+                    if keeps:
+                        raise
+                    said["watchlist"] = f"not rehearsed: {exc}"
+                    del unread[before:]
+            if trades is None:
+                return
+            try:
+                wl.load_strict(root)
+            except Exception as exc:                    # noqa: BLE001 — another user's profile never fails every night
+                if ours:
+                    raise
+                said["watchlist_month"] = f"not written, its list is not read: {type(exc).__name__}"
+                return
+            if (month := wr.write(root, address, trades, now_ms=now_ms)):
                 said["watchlist_month"] = month
     except Exception as exc:                            # noqa: BLE001 — one account's list never stops the others'
         said["watchlist_failed"] = f"{type(exc).__name__}: {exc}"[:200]

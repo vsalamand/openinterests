@@ -328,10 +328,10 @@ def undoable(entries, kept: dict) -> set:
             and (c in (kept.get(AGENT) or {}) if e["change"] == "add" else c not in kept["coins"])}
 
 
-def undo(root, line_id: str, *, base, at_ms: int) -> dict:
+def undo(root, line_id: str, *, base, at_ms: int, listed=lambda coin: True) -> dict:
     """ONE CHANGE UNDONE (AW-REQ-44, AW-REQ-45): an add's market taken out, a removal's put back starred, the new line
     naming the one it undoes. Built on an older version, refused (`Stale`) as the star; a line that cannot be undone
-    changes nothing; one the log does not hold, `ValueError`."""
+    changes nothing; one the log does not hold, or a removal of a market no longer `listed`, `ValueError`."""
     lines, kept = entries(root), load(root)
     if kept["v"] is not None and base != kept["v"]:
         raise Stale("changed elsewhere")
@@ -340,6 +340,8 @@ def undo(root, line_id: str, *, base, at_ms: int) -> dict:
         raise ValueError("Unknown change")
     if line_id not in undoable(lines, kept):
         return kept
+    if e["change"] == "remove" and not listed(e["coin"]):
+        raise ValueError("Unknown market")
     return change(root, [{"coin": e["coin"], "change": "remove" if e["change"] == "add" else "add"}], by="user",
                   base=base, at_ms=at_ms, undoes=line_id)
 

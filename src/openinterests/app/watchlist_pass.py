@@ -81,7 +81,8 @@ def held(entries, now_ms: int) -> set:
 def decide(x: dict) -> dict:
     """THE PASS'S CHANGES, PURE: no clock, file or network. `x`: `kept` (the list, `watchlist.load`), `entries` (its log),
     `trades` (this night's complete record's; None: judge nothing by results, AW-REQ-14), `positions` and `live` (sets of
-    markets; None, not read: remove nothing, AW-REQ-10, AW-REQ-11), `medians` (`{coin: 7-day median | None}`), `now_ms`.
+    markets; None, not read: remove nothing, AW-REQ-10, AW-REQ-11), `judged` (the markets spotting judged at its last
+    close: any other, watched or not, may have an event, so it stays), `medians` (`{coin: 7-day median | None}`), `now_ms`.
 
     `{changes: [{coin, change, criterion, reason}], candidates: [...], skipped: [{criterion, coin?, why}]}`: removals
     first, then the free results slots by net dollars, highest first."""
@@ -113,7 +114,8 @@ def decide(x: dict) -> dict:
         due = leaves(coin)
         if due is None or unread:
             continue
-        why = "open position" if coin in x["positions"] else "live event" if coin in x["live"] else None
+        why = "open position" if coin in x["positions"] else "live event" if coin in x["live"] else \
+            None if coin in x["judged"] else "not judged by spotting at its last close"
         if why:
             skipped.append({"criterion": due[0], "coin": coin, "why": why})
         else:
@@ -196,9 +198,10 @@ def run(root, address: str, *, trades: "list | None", start_ms: int, now_ms: int
         if start_ms % DAY >= NIGHT_UNTIL_MS:
             return "no pass: the night was missed, nothing is caught up"
     agent = list(kept.get(wl.AGENT) or {})
+    alive, judged = live.known(root, now_ms) or (None, set())
     got = decide({"kept": kept, "entries": entries, "trades": trades, "now_ms": now_ms,
                   "positions": positions(read, address, agent),
-                  "live": set(live.live(root, now_ms)) if live.fresh(root, now_ms) else None,
+                  "live": alive, "judged": judged,
                   "medians": medians(root, {*agent, *(t["coin"] for t in trades or ())}, now_ms)})
     if rehearse:
         path = mine(root).joinpath(*REHEARSAL)

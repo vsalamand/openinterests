@@ -50,11 +50,12 @@ def _pick(coin, criterion="results", at_ms=NIGHT - DAY) -> dict:
     return {"coin": coin, "criterion": criterion, "at_ms": at_ms, "reason": {"net_usd": "1.00", "trades": 1}}
 
 
-def _x(*, trades=None, agent=(), stars=STARS, entries=(), medians=None, positions=(), live=(), now_ms=NIGHT, **over):
+def _x(*, trades=None, agent=(), stars=STARS, entries=(), medians=None, positions=(), live=(), judged=tuple(VOLUMES), now_ms=NIGHT,
+       **over):
     """The pure decision's inputs: S2's scene unless said."""
     return {"kept": wl._given(list(stars), [_pick(c) for c in agent], V0), "entries": list(entries),
             "trades": _record() if trades is None else trades, "now_ms": now_ms, "positions": set(positions),
-            "live": set(live), "medians": {**{c: D(v) for c, v in VOLUMES.items()}, **(medians or {})}, **over}
+            "live": set(live), "judged": set(judged), "medians": {**{c: D(v) for c, v in VOLUMES.items()}, **(medians or {})}, **over}
 
 
 def _named(got, change) -> list:
@@ -148,6 +149,36 @@ def test_positions_or_events_not_read_remove_nothing_and_still_add():
         assert got["skipped"] == [{"criterion": "removals", "why": why}]
 
 
+@pytest.mark.parametrize("criterion, trades, medians", [
+    ("results", _trades("AAVE", "-22.40", 6), {}), ("liquidity", _trades("AAVE", "3.00"), {"AAVE": D(1)}),
+    ("untraded", _trades("AAVE", "3.00", closed=NIGHT - 91 * DAY), {})])
+def test_a_market_spotting_did_not_judge_at_its_close_is_not_removed_and_the_skip_is_said(criterion, trades, medians):
+    """AW-REQ-11: no live entry is no proof of no event. The same market, judged, leaves."""
+    due = {"trades": trades, "agent": ["AAVE"], "medians": medians}
+    got = wp.decide(_x(**due, judged=[c for c in VOLUMES if c != "AAVE"]))
+    assert got["changes"] == [] and got["skipped"] == [
+        {"criterion": criterion, "coin": "AAVE", "why": "not judged by spotting at its last close"}]
+    assert _named(wp.decide(_x(**due)), "remove") == ["AAVE"]
+
+
+@pytest.mark.parametrize("net, closed, added", [
+    ("5.00", NIGHT - 90 * DAY + 1, ["ENA"]), ("5.00", NIGHT - 90 * DAY, []), ("-5.00", NIGHT - DAY, []),
+    ("0.00", NIGHT - DAY, [])])
+def test_a_market_off_the_list_is_added_only_above_zero_and_traded_within_90_days(net, closed, added):
+    """AW-REQ-17: four slots free, liquid, never taken out."""
+    got = wp.decide(_x(trades=_trades("ENA", net, closed=closed)))
+    assert _named(got, "add") == added and [c["coin"] for c in got["candidates"]] == added
+
+
+def test_an_agent_market_whose_median_is_unknown_is_not_removed_by_liquidity():
+    """AW-REQ-21."""
+    x = {"trades": _trades("AAVE", "3.00"), "agent": ["AAVE"]}
+    got = wp.decide(_x(**x, medians={"AAVE": None}))
+    assert got["changes"] == [] and got["skipped"] == [
+        {"criterion": "liquidity", "coin": "AAVE", "why": "fewer than 7 daily volumes kept"}]
+    assert _named(wp.decide(_x(**x, medians={"AAVE": D(4_999_999)})), "remove") == ["AAVE"]
+
+
 def test_a_market_taken_out_is_held_30_days():
     """AW-REQ-12: SOXL's add undone on Dec 23."""
     undone = [{"by": "user", "change": "remove", "coin": "xyz:SOXL", "t_ms": _ms(2026, 12, 23, 8), "undoes": "x"}]
@@ -187,27 +218,36 @@ def scene(tmp_path):
     (tmp_path / "person.json").write_text(json.dumps({"person": "vincent", "accounts": [OP, OTHER]}))
     lm.note_followed(root, OP)
     _captures(root, NIGHT)
-    lv.write(root, NIGHT // H * H, {})
+    _judged(root, NIGHT)
     return root
 
 
+def _judged(root, now_ms, coins=None):
+    """Spotting's last close before `now_ms`: every market judged, `coins` its live events."""
+    lv.write(root, now_ms // H * H, coins or {}, judged=list(VOLUMES))
+
+
 class Hyperliquid:
-    """The positions' answers: `held` on every account; `fails` raised at the first ask."""
+    """The positions' answers: `held` on every account; `fails` raised at the first ask, a refusal kept in `unread` as
+    `night.paced` keeps it."""
 
     def __init__(self, held=(), fails=None):
-        self.held, self.fails, self.asked = held, fails, []
+        self.held, self.fails, self.asked, self.unread = held, fails, [], []
 
     def __call__(self, body):
         self.asked.append(body)
         assert body["type"] == "clearinghouseState"
         if self.fails:
+            if isinstance(self.fails, night.Incomplete):
+                self.unread.append(f"{body['type']} {body['user'][:10]}")
             raise self.fails
         return {"assetPositions": [{"position": {"coin": c, "szi": "-2", "positionValue": "10"}} for c in self.held
                                    if (c.split(":")[0] if ":" in c else "") == body["dex"]],
                 "marginSummary": {"accountValue": "700"}}
 
 
-def _night(root, now_ms=NIGHT, *, trades=None, status="complete", read=None, clock=None, fails=None):
+def _night(root, now_ms=NIGHT, *, trades=None, status="complete", read=None, clock=None, fails=None,
+           log=None):
     """One night, the insights pass doubled: `trades` a list (every account's) or `{address: list}`."""
     def insights(root_, net, address, **kw):
         if fails:
@@ -216,7 +256,7 @@ def _night(root, now_ms=NIGHT, *, trades=None, status="complete", read=None, clo
         (_folder(root_, address) / "history-insights.json").write_text(
             json.dumps({"last": {"status": status}, "trades": mine}))
     return night.run(root, NET, now_ms=now_ms, read=read or Hyperliquid(), person_path=root.parent / "person.json",
-                     insights_run=insights, readers_of=lambda *a: (lambda c, at: [], lambda c: {}), log=None, clock=clock)
+                     insights_run=insights, readers_of=lambda *a: (lambda c, at: [], lambda c: {}), log=log, clock=clock)
 
 
 def _list(root, address=OP) -> dict:
@@ -306,7 +346,7 @@ def test_a_second_night_the_same_day_runs_no_second_pass_and_a_missed_night_is_n
     assert _bytes(scene) == before
     #: THE NEXT DAY'S NIGHT, STARTED AT 09:00 (the machine down at 00:20): none that day
     late = NIGHT + DAY + 9 * H
-    lv.write(scene, late // H * H, {})
+    _judged(scene, late)
     assert "missed" in _night(scene, late)["accounts"][OP]["watchlist"] and _bytes(scene) == before
 
 
@@ -325,11 +365,46 @@ def test_a_refused_positions_read_stops_the_night_and_changes_nothing_after_ever
     """AW-REQ-06, AW-REQ-14: #1825's stop, let through; the person's part already done; the night fails."""
     before = _bytes(scene)
     read = Hyperliquid(fails=night.Incomplete("no room"))
-    read.unread = ["clearinghouseState 0x2e2e2e2e"]
     got = _night(scene, read=read)
     assert len(read.asked) == 1 and _bytes(scene) == before and not (_folder(scene) / "watchlist").exists()
     assert got["persons"]["vincent"].get("files") and got["accounts"][OP]["insights"] == "complete"
     assert night.failures(got) == ["incomplete, not read: clearinghouseState 0x2e2e2e2e"]
+
+
+def test_with_the_agent_off_a_refused_rehearsal_is_said_the_month_still_written_and_the_night_as_it_was(scene, capsys):
+    """Adversarial review of 8a4d3538: the rehearsal is the night's last read, so its refusal alone fails nothing."""
+    new_year = _ms(2027, 1, 1, 0, 20)
+    _judged(scene, new_year)
+    read = Hyperliquid(fails=night.Incomplete("no room before the night's end: clearinghouseState not read"))
+    got = _night(scene, new_year, read=read, log=print)
+    said = "not rehearsed: no room before the night's end: clearinghouseState not read"
+    assert len(read.asked) == 1 and got["accounts"][OP]["watchlist"] == said and said in capsys.readouterr().out
+    assert got["accounts"][OP]["watchlist_month"] == "2026-12"
+    assert (_folder(scene) / "watchlist" / "report-2026-12.json").exists()
+    assert not (_folder(scene) / "watchlist" / "rehearsal.json").exists()
+    assert night.failures(got) == [] and "incomplete" not in got
+    #: AN ACCOUNT THAT FAILED BEFORE STILL FAILS THE NIGHT
+    got = _night(scene, new_year, read=read, fails=RuntimeError("fills"))
+    assert {f.split(":")[0] for f in night.failures(got)} == {f"account {OP[:10]}"}
+
+
+def test_another_account_s_unreadable_profile_skips_its_report_and_never_fails_the_night(scene, capsys):
+    """Adversarial review of 8a4d3538. The operator's own fails it (below)."""
+    new_year = _ms(2027, 1, 1, 0, 20)
+    _judged(scene, new_year)
+    (_folder(scene, OTHER) / "profile.json").write_text("{not json")
+    got = _night(scene, new_year, log=print)
+    assert night.failures(got) == [] and got["accounts"][OP]["watchlist_month"] == "2026-12"
+    assert got["accounts"][OTHER]["watchlist_month"].startswith("not written, its list is not read: ")
+    assert "not written, its list is not read" in capsys.readouterr().out
+    assert not (_folder(scene, OTHER) / "watchlist").exists()
+
+
+@pytest.mark.parametrize("agent_on", [False, True])
+def test_the_operator_s_own_unreadable_profile_fails_the_night_on_or_off(scene, monkeypatch, agent_on):
+    monkeypatch.setattr(wp, "ON", agent_on)
+    (_folder(scene) / "profile.json").write_text("{not json")
+    assert [f.split(":")[0] for f in night.failures(_night(scene))] == [f"watchlist {OP[:10]}"]
 
 
 def _with_agent(root, *coins, trades=None):
@@ -360,14 +435,26 @@ def test_an_open_position_then_a_live_event_then_a_stale_live_set_hold_a_market_
         t = NIGHT + k * DAY
         capture.append(scene, {"t_ms": t - MIN, "ctx": {c: ["1", "1", "1", "0", str(v)] for c, v in VOLUMES.items()}})
         if live is not None:
-            lv.write(scene, t // H * H, live)
+            _judged(scene, t, live)
         _night(scene, t, trades=lost)
         return "AAVE" in _list(scene)["coins"]
     event = {"id": "e", "kind": "reclaim", "close_ms": NIGHT + DAY - 80 * MIN}         # 23:00 the day before
     assert later(1, {"AAVE": event})
-    assert not lv.fresh(scene, NIGHT + 2 * DAY) and later(2, None)
+    assert lv.known(scene, NIGHT + 2 * DAY) is None and later(2, None)
     assert not later(3, {})
     assert _log(scene)[-2]["reason"] == {"net_usd": "-22.40", "trades": 6}
+
+
+@pytest.mark.parametrize("judged", [None, [], STARS])
+def test_a_fresh_live_file_that_does_not_say_the_market_judged_keeps_it_and_logs_why(scene, on, judged):
+    """AW-REQ-11, on disk: a file of an older release (no `judged`), a market spotting could not read, and one it does not
+    watch at all (only the stars said): each unknown, so kept."""
+    _with_agent(scene, "AAVE")
+    lv.write(scene, NIGHT // H * H, {}, judged=judged)
+    lost = _trades("AAVE", "-22.40", 6)
+    _night(scene, trades=lost)
+    assert "AAVE" in _list(scene)["agent"] and _log(scene)[-1]["skipped"] == [
+        {"criterion": "results", "coin": "AAVE", "why": "not judged by spotting at its last close"}]
 
 
 def test_a_market_the_user_changed_after_the_pass_read_the_list_stays_as_he_left_it(scene, on, monkeypatch):
@@ -488,16 +575,28 @@ def test_a_removal_undone_comes_back_starred_and_no_later_pass_removes_it(desk, 
     """AW-REQ-45."""
     lost = [t for t in _record() if t["coin"] != "AAVE"] + _trades("AAVE", "-22.40", 6)
     t = NIGHT + DAY
-    lv.write(scene, t // H * H, {})
+    _judged(scene, t)
     _night(scene, t, trades=lost)
     assert "AAVE" not in _list(scene)["coins"]
     desk.at = t + H
     status, got = desk.set_watchlist({"undo": f"{t}-AAVE", "v": t})
     assert status == 200 and got["coins"][:7] == STARS + ["AAVE"] and "AAVE" not in got["agent"]
     assert _undo_of(desk)["AAVE"] is False
-    lv.write(scene, (t + DAY) // H * H, {})
+    _judged(scene, t + DAY)
     _night(scene, t + DAY, trades=lost)
     assert "AAVE" in _list(scene)["coins"]
+
+
+def test_a_removal_of_a_market_no_longer_listed_is_not_undone(desk, scene):
+    """Adversarial review of 8a4d3538: refused as its star is."""
+    t = NIGHT + DAY
+    _judged(scene, t)
+    _night(scene, t, trades=[x for x in _record() if x["coin"] != "AAVE"] + _trades("AAVE", "-22.40", 6))
+    before, desk.at, desk.listed = _bytes(scene), t + H, lambda c: c != "AAVE"
+    assert desk.set_watchlist({"undo": f"{t}-AAVE", "v": t}) == (400, {"ok": False, "say": "Unknown market"})
+    assert _bytes(scene) == before
+    desk.listed = lambda c: True
+    assert desk.set_watchlist({"undo": f"{t}-AAVE", "v": t})[0] == 200
 
 
 def test_an_undo_on_an_older_version_is_refused_as_a_stale_star_and_an_unknown_one_too(desk, scene):

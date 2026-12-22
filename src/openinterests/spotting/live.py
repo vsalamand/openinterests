@@ -1,10 +1,11 @@
 """THE LIVE EVENTS AND THE CHECKED ACCOUNTS (epic-spotting-notifications, story 7.6; technical design AD-1, AD-7, AD-21;
 contract `live_events`, `checked_accounts`):
 
-- `<root>/spotting/live.json`, `{close_ms, coins: {coin: {id, kind, close_ms}}}`: written by each hourly run by atomic
-  replace, the close it judged and, for each checked coin whose candles it read, the latest event alive at that close
-  (`detect.alive`) among the events of the last 24 hours. Ids and the three fields a mark draws only, never a copy of
-  the record (AD-7); market-level, no address.
+- `<root>/spotting/live.json`, `{close_ms, coins: {coin: {id, kind, close_ms}}, judged: [coin]}`: written by each hourly
+  run by atomic replace, the close it judged and, for each checked coin whose candles it read, the latest event alive at
+  that close (`detect.alive`) among the events of the last 24 hours. Ids and the three fields a mark draws only, never a
+  copy of the record (AD-7); market-level, no address. `judged`: the coins whose events were all judged at that close, so
+  that no entry means no event; a coin absent from both is unknown.
 - `live(root, now_ms)`: its one reader, the file kept in memory while its modification time and size hold; nothing when
   its close is older than the last close but one (a run missed), an entry dropped at its close plus 24 hours.
 - `checked(root, address)`: whose watchlist the run reads, and so whose Home carries a mark (SP-REQ-75): until S4, the
@@ -72,15 +73,23 @@ def entries(root, close_ms: int, read: dict) -> dict:
     return out
 
 
-def write(root, close_ms: int, coins: dict) -> None:
-    """`live.json` replaced atomically (`store.replace`): the close judged and its live entries."""
-    store.replace(root, FILE, {"close_ms": int(close_ms), "coins": coins})
+def write(root, close_ms: int, coins: dict, judged=None) -> None:
+    """`live.json` replaced atomically (`store.replace`): the close judged, its live entries and the coins judged (left
+    out when not said: every coin without an entry is then unknown)."""
+    store.replace(root, FILE, {"close_ms": int(close_ms), "coins": coins,
+                               **({} if judged is None else {"judged": sorted(judged)})})
 
 
 def kept_entries(root, close_ms: int) -> dict:
     """The entries `live.json` already holds for this same close (a rerun, whose markets read no candle again)."""
     doc = _read(Path(root) / store.DIR / FILE)
     return dict(doc.get("coins") or {}) if doc and doc.get("close_ms") == close_ms else {}
+
+
+def kept_judged(root, close_ms: int) -> set:
+    """The coins `live.json` already says judged at this same close (a rerun); none after a run stopped before it."""
+    doc = _read(Path(root) / store.DIR / FILE)
+    return set(doc.get("judged") or ()) if doc and doc.get("close_ms") == close_ms else set()
 
 
 # -- the pages' side ---------------------------------------------------------------------------------------------------
@@ -116,10 +125,12 @@ def _fresh(root, now_ms: int) -> "dict | None":
         return None
 
 
-def fresh(root, now_ms: int) -> bool:
-    """IS THE LIVE SET KNOWN NOW (agent watchlist, story 8.2, AD-5)? `live` answers `{}` both when no event is alive and
-    when a run was missed: the watchlist's pass removes nothing on the second."""
-    return _fresh(root, now_ms) is not None
+def known(root, now_ms: int) -> "tuple[set, set] | None":
+    """`(coins with an event alive, coins judged)` from one read of the file; None when it is not fresh (agent watchlist,
+    story 8.2, AD-5). `live` answers no entry for a coin with no event, for one not judged and after a missed run alike:
+    only a coin judged and not alive has no event."""
+    doc = _fresh(root, now_ms)
+    return None if doc is None else (set(_alive(doc, now_ms)), set(doc.get("judged") or ()))
 
 
 def live(root, now_ms: int) -> dict:
@@ -127,8 +138,11 @@ def live(root, now_ms: int) -> dict:
     the last close but one (a run missed: never a mark kept past its run); an entry dropped once `now_ms` reaches its
     close plus 24 hours (`detect.LIFE_MS`)."""
     doc = _fresh(root, now_ms)
-    if doc is None:
-        return {}
+    return {} if doc is None else _alive(doc, now_ms)
+
+
+def _alive(doc: dict, now_ms: int) -> dict:
+    """The file's entries still within their 24 hours at `now_ms`."""
     out = {}
     for coin, e in (doc.get("coins") or {}).items():
         try:

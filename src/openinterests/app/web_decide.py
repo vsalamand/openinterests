@@ -3591,7 +3591,8 @@ class Desk:
         root = Path(self.service._momentum)
         try:
             #: ONE CHANGE UNDONE (AW-REQ-44 to AW-REQ-46), refused on an older version as the star
-            doc = (watchlist.undo(root, undo, base=body.get("v"), at_ms=now_ms) if isinstance(undo, str)
+            doc = (watchlist.undo(root, undo, base=body.get("v"), at_ms=now_ms, listed=self.listed)
+                   if isinstance(undo, str)
                    else watchlist.star(root, coin, on, base=body.get("v"), at_ms=now_ms))
         except columns.Stale:
             return 409, {"ok": False, "say": "Not saved", "stale": True, **watchlist.load(root)}
