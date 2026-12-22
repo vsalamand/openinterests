@@ -80,7 +80,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   var label={entry:"Entry",stop:"Stop",target:"Target"}[key],role={entry:"Entry",stop:"Stop loss",target:"Target"}[key];
   //: ITS UNIT: the chart's when a chart chooses it; else its own, the chart's last choice to begin with
   var OWN=null;if(!cx.unit){try{OWN={"15m":"1h","1w":"1d"}[localStorage.getItem("oi.tf")]||localStorage.getItem("oi.tf");}catch(x){}
-    if(!UW[OWN])OWN="4h";}
+    if(!UW[OWN])OWN=K&&K.unit||"4h";}
   function unit(){return cx.unit?cx.unit():OWN;}
   //: ON A PHONE THE UNIT IS CHOSEN HERE (D2): the chart's, the same control; on a computer the chart's tabs, beside it —
   //: NO CHART, here at every width

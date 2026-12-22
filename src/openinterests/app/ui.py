@@ -1292,7 +1292,8 @@ function offered(coin,g){return [].some.call(document.querySelectorAll(".apr[dat
 function lines(){var W0=window.oiPriceWindow,m=W0&&W0.current();
   if(m&&m.hasAttribute("data-line"))W0.check();
   [].forEach.call(document.querySelectorAll(".wz[data-line]"),function(w){
-    if(!offered(w.getAttribute("data-line"),w.getAttribute("data-lg")))w.remove();});}
+    //: GONE UNDER THE FINGER, WHAT LAY UNDER IT TAKES NO PRESS (Portfolio's, as its sheet: `oiPfCalm`)
+    if(!offered(w.getAttribute("data-line"),w.getAttribute("data-lg"))){w.remove();if(w.classList.contains("pf")&&window.oiPfCalm)oiPfCalm();}});}
 //: THE ACCOUNT NOT READ: NO BANNER (framing 88, C18: « je veux pas qu'on affiche ça »), the page as it stood; it reads
 //: again by itself
 window.oiAccountUnread=function(){if(FROZEN)return;UNREAD=true;grey(true);lines();};

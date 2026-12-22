@@ -433,7 +433,7 @@ def _pf_level(p: dict, k: str, acts: bool) -> str:
     if acts and (k == "target" or _may(p)["move_stop"]):
         return (f'<button type="button" class="pfpk" data-lg="move_{k}" data-v="{ui.h(p[k])}" aria-label="Move {name}">'
                 f'{_px(p[k])}{CHEV}</button>')
-    return f'<span class="{"" if acts else "neg" if k == "stop" else "pos"}">{_px(p[k])}</span>'
+    return f"<span>{_px(p[k])}</span>"
 
 
 def _estimates(p: dict) -> str:

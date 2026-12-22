@@ -898,7 +898,7 @@ html[data-pfm=pnl] .pbal{display:none}html[data-pfm=pnl] .pchg{margin-left:0}htm
 .pfscrim{position:fixed;inset:0;z-index:50;background:var(--oi-scrim)}.pfscrim.calm{background:none}
 .pfrow.open>.pfd{position:fixed;z-index:51;left:0;right:0;bottom:0;display:flex;flex-direction:column;max-height:92vh;overflow-y:auto;padding:0 16px calc(16px + env(safe-area-inset-bottom,0px));
  border-top:1px solid var(--oi-line2);border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0;background:var(--oi-panel);box-shadow:var(--oi-shadow);font-size:var(--oi-fs-ph)}
-.pfd::before{content:"";flex:none;width:36px;height:4px;margin:6px auto 2px;border-radius:2px;background:var(--oi-field)}.pfd h2,.pfw h3,.wz.pf h3{display:flex;align-items:center;gap:8px}.cvr{color:var(--oi-sub)}.pfd h2{flex:none;margin:0;font-size:var(--oi-fs-ph);font-weight:600;line-height:48px}
+.pfd::before{content:"";flex:none;width:36px;height:4px;margin:6px auto 2px;border-radius:2px;background:var(--oi-field)}.pfd h2,.pfw h3,.wz.pf h3{display:flex;align-items:center;gap:5px}.cvr{color:var(--oi-sub)}.pfd h2{flex:none;margin:0;font-size:var(--oi-fs-ph);font-weight:600;line-height:48px}
 .pfd>.c{display:flex;flex:none;align-items:center;gap:12px;height:44px;border-bottom:1px solid var(--oi-line)}.pfd>.c::before{content:attr(data-l);margin-right:auto;color:var(--oi-sub)}
 .pfd>.mk,.pfd>.cp,.pfd>.mn{display:none}.pfd>.sn{color:var(--oi-amber)}.pfd>.sn::before{content:none}.pfd>.sn span+span{margin-left:auto}
 .pfd>.o1{order:1;font-size:18px;font-weight:600}.pfd>.o1::before{font-size:var(--oi-fs-ph);font-weight:500}.pfd>.o2{order:2}.pfd>.o3{order:3}.pfd>.o4{order:4}.pfd>.o5{order:5}.pfd>.o6{order:6}.pfd>.o7{order:7}
@@ -961,10 +961,12 @@ html:not([data-period]) .pfht [data-ph~=week],html[data-period=day] .pfht [data-
 .pfw :is(i,s),.wz.pf i{font-style:normal}.pfw :is(.pos,.hat.pos),.wz.pf .pos{color:var(--oi-up)}.pfw :is(.neg,.hat.neg),.wz.pf .neg{color:var(--oi-down)}.pfw .na,.pfw s,.pfw s .hat{color:var(--oi-dim)!important}
 .pfw::before,.wz.pf .wzbox::before{content:"";display:block;width:36px;height:4px;margin:8px auto 0;border-radius:2px;background:var(--oi-field)}.pfw .x,.wz.pf .wzh .x{display:none}.pfd:focus{outline:0}.pfw .pmtop{position:sticky;top:0;z-index:2;background:var(--oi-panel)}.pfw .pmh,.wz.pf .wzh{display:flex;align-items:center;justify-content:space-between;height:52px;margin:0;padding:0;border:0}
 .pfw .pmh h3,.wz.pf .wzh h3{margin:0;font-size:var(--oi-fs-ph);font-weight:600}.pfw .pmh .x,.wz.pf .wzh .x{width:44px;height:44px;margin-right:-12px;padding:0;border:0;background:none;color:var(--oi-sub);font-size:20px;cursor:pointer}
-.pwr,.wz.pf .wzc .hr{display:flex;align-items:center;gap:8px;height:52px;padding:0;border:0;border-bottom:1px solid var(--oi-line);font-size:inherit}.pwr .k,.wz.pf .hr>span{margin-right:auto;color:var(--oi-sub)}.pwr .fg{display:flex;gap:8px}
-.pfw .hat{font-size:var(--oi-fs-phsm)}.pfw .pfield{display:block}.pfw .pin{box-sizing:border-box;width:142px;height:36px;min-height:0;margin:0;padding:0 10px;border:1px solid var(--oi-text);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);font:500 var(--oi-fs-ph) var(--oi-font);text-align:right;outline:0}
-.pwsay{display:flex;align-items:center;min-height:40px}.pfw .psay{margin:0;color:var(--oi-down);font-size:var(--oi-fs-phsm)}.pfw .psay:empty{display:none}.pfw .phold{display:flex;flex:1;align-items:center;justify-content:space-between;color:var(--oi-text);font-size:inherit}.pfw .phold[hidden]{display:none}
-.pfw .pag{height:32px;padding:0 14px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);font:500 var(--oi-fs-phsm) var(--oi-font);cursor:pointer}
+.pwr,.wz.pf .wzc .hr{display:flex;align-items:center;gap:8px;height:52px;padding:0;border:0;border-bottom:1px solid var(--oi-line2);font-size:inherit}.pwr[hidden]{display:none}.pwr .k,.wz.pf .hr>span{margin-right:auto;color:var(--oi-sub)}.pwr .fg{display:flex;gap:8px}
+.pfw .hat{font-size:var(--oi-fs-phsm)}.pfw .pfield{display:flex;flex:0 1 142px;align-items:center;justify-content:flex-end;box-sizing:border-box;min-width:96px;height:36px;padding:0 10px;border:1px solid var(--oi-text);border-radius:var(--oi-r-sm);overflow:hidden;cursor:text}.pwr>:not(.pfield){flex:none}
+.pfw .pin{box-sizing:content-box;flex:1 1 auto;width:100%;min-width:0;height:34px;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:none;color:var(--oi-text);font:500 var(--oi-fs-ph) var(--oi-font);text-align:right;outline:0}.pfield>i{display:none}.pfield.cur>i{display:inline}.pfield.cur .pin{flex:0 1 auto;width:var(--w)}
+@supports(field-sizing:content){.pfield.cur .pin{width:auto;field-sizing:content}}
+.pwsay{display:flex;align-items:center;min-height:52px;padding:4px 0 12px;box-sizing:border-box}.pwsay.for{align-items:flex-start;min-height:104px;padding-top:16px}.pfw .psay{margin:0;color:var(--oi-down);font-size:var(--oi-fs-phsm)}.pfw .psay:empty{display:none}.pfw .phold{display:flex;flex:1;align-items:center;justify-content:space-between;color:var(--oi-text);font-size:inherit}.pfw .phold[hidden]{display:none}
+.pfw .pag{height:36px;padding:0 14px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);font:500 var(--oi-fs-phsm) var(--oi-font);cursor:pointer}
 .pfw .pmt{display:flex;flex-direction:column;gap:6px;margin:0}.pfw :is(.pgo,.pno,.prm){width:100%;height:44px;min-height:0;margin:0;padding:0;border:0;border-radius:var(--oi-r-md);background:none;color:var(--oi-text);font:500 var(--oi-fs-ph) var(--oi-font);cursor:pointer}
 .pfw .pgo{height:48px;background:var(--oi-up);color:var(--oi-bg);font-weight:600}.pfw .pgo:disabled{background:var(--oi-chip);color:var(--oi-sub);opacity:1;cursor:default}.pfw .prm{display:block;text-decoration:none;color:var(--oi-sub);text-align:center}
 .pfw .plv{display:flex;align-items:center;justify-content:space-between;width:100%;height:48px;margin-top:8px;padding:0;border:0;border-top:1px solid var(--oi-line);background:none;color:var(--oi-text);font:500 var(--oi-fs-ph) var(--oi-font);cursor:pointer}.pfw :is(.plv,.os) i{color:var(--oi-sub)}
@@ -976,7 +978,7 @@ html:not([data-period]) .pfht [data-ph~=week],html[data-period=day] .pfht [data-
 .wz.pf .wzf button{flex:1;height:48px;min-height:0;margin:0;padding:0 12px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);font:500 var(--oi-fs-ph) var(--oi-font);white-space:nowrap;cursor:pointer}.wz.pf .wzf :is(.go,.cl){border-color:var(--oi-text);background:var(--oi-text);color:var(--oi-bg)}
 @media(min-width:900px){
  .em.pm.pfw{inset:9vh auto auto 50%;width:440px;max-height:calc(91vh - 24px);margin-left:-220px}.wz.pf .wzbox{inset:22vh auto auto 50%;width:400px;margin-left:-200px}.em.pm.pfw,.wz.pf .wzbox{padding:0 20px 12px;border-width:1px;border-radius:var(--oi-r-lg);font-size:var(--oi-fs-sm)}
- .pfw::before,.wz.pf .wzbox::before{display:none}.pfw .pmh .x,.wz.pf .wzh .x{display:block}.pwr{height:44px}.pfw .pmh h3,.wz.pf .wzh h3{font-size:var(--oi-fs-phsm)}.pfw .hat{font-size:var(--oi-fs-xs)}.pfw .pin{width:118px;height:28px;font-size:var(--oi-fs-sm)}.pwsay{min-height:32px}.pfw .psay{font-size:inherit}.pfw .pag{font-size:var(--oi-fs-xs)}
+ .pfw::before,.wz.pf .wzbox::before{display:none}.pfw .pmh .x,.wz.pf .wzh .x{display:block}.pwr{height:44px}.pfw .pmh h3,.wz.pf .wzh h3{font-size:var(--oi-fs-phsm)}.pfw .hat{font-size:var(--oi-fs-xs)}.pfw .pfield{flex-basis:118px;height:28px}.pfw .pin{height:26px;font-size:var(--oi-fs-sm)}.pwsay{min-height:40px;padding-bottom:8px}.pwsay.for{min-height:84px;padding-top:12px}.pfw .psay{font-size:inherit}.pfw .pag{height:28px;font-size:var(--oi-fs-xs)}
  .pfw .pgo{height:44px;font-size:var(--oi-fs-md)}.pfw :is(.pno,.prm){height:40px;font-size:inherit}.pfw .plv{height:44px;font-size:inherit}.pfw .seg.lvu button,.wz.pf .seg button{height:26px;font-size:var(--oi-fs-xs)}.em.pm.pfw :is(.o,.os){height:36px;font-size:inherit}.pfw .o:not(.off):hover{background:var(--oi-raise)!important}
  .em.pm.pfw .o b{flex:none;width:76px;text-align:right}.pfw .o .hat{display:block;flex:none;width:70px;text-align:right}.pfw .o .dz{width:68px}.wz.pf .wzc .hr{height:40px;font-size:var(--oi-fs-xs)}.wz.pf .wzf{justify-content:flex-end;margin:12px -20px -12px;padding:14px 20px;border-top:1px solid var(--oi-line)}
  .wz.pf .wzf button{flex:none;height:32px;padding:0 14px;font-size:var(--oi-fs-xs)}.wz.pf .seg button{height:32px;font-size:var(--oi-fs-sm)}
@@ -1059,22 +1061,27 @@ var SK=null;
 window.oiPfSkin=function(L,lg,cx){var W=window.oiPriceWindow,k=/stop$/.test(lg)?"stop":"target",sh=L.dataset.dir==="short",has=L.dataset[k]||"",E=W.esc,
     N={stop:["Stop","Set stop","Move stop"],target:["Target","Set Target","Move Target"]}[k],below=(k==="stop")!==sh,liq=+L.dataset.liq||0,
     other=L.dataset[k==="stop"?"target":"stop"],size=Math.abs(+L.dataset.size),part=has&&+L.dataset[k==="stop"?"coverStop":"coverTarget"]||0,nm=L.dataset.coin.split(":").pop();
-  //: THE MARK IS THE STREAM'S, or its line's as just read; neither for LATE ms, it says so
-  function late(){var pp=document.querySelector('.posx>[data-ptab="pos"]');return Date.now()-Math.max(MAT[L.dataset.net+L.dataset.coin]||0,pp&&pp.oiAt||0)>LATE;}
+  //: THE MARK IS THE LAST KNOWN, the stream's or the one its line carries as last read, WITH ITS OWN AGE: the line read
+  //: again without one, or gone, leaves the mark of the opening as old as it is; past LATE ms, it says so
+  function read(){var pp=document.querySelector('.posx>[data-ptab="pos"]');return pp&&pp.oiAt||0;}
+  var T0=read();
+  function known(){var n=all(".posx .pfrow[data-mark]").filter(function(x){return x.dataset.coin===L.dataset.coin;})[0],c=L.dataset.net+L.dataset.coin,at=MAT[c]||0,
+      r=n?{m:+n.dataset.mark,t:read()}:{m:+L.dataset.mark||0,t:T0};return at>=r.t&&+(MID[L.dataset.net]||{})[L.dataset.coin]?{m:+MID[L.dataset.net][L.dataset.coin],t:at}:r;}
+  function late(){return Date.now()-known().t>LATE;}
   function num(x){return x.toLocaleString("en-US",{maximumFractionDigits:8});}
-  function mark(){return +((MID[L.dataset.net]||{})[L.dataset.coin]||L.dataset.mark)||null;}
+  function mark(){return known().m||null;}
   //: WHAT ITS ORDER GIVES, for the size it covers
   function hat(v){var x=cx.pnl(+v,k);if(x!==null&&part)x*=part/size;return x===null?"":'<i class="hat '+(x>0?"pos":x<0?"neg":"")+'">'+E(W.money(x))+"</i>";}
   function rr(v){return k==="stop"?W.rr(L.dataset.entry,v,other):W.rr(L.dataset.entry,other,v);}
   function line(n,b,c){return '<div class="pwr '+(c||"")+'"><span class="k">'+n+"</span>"+b+"</div>";}
   //: BEHIND IT, THE PAGE DIMMED AND OUT OF REACH: a press there closes the window (`price_window`, `outside`), nothing else
   var dim=document.createElement("div");dim.className="pfscrim";cx.closed=function(){dim.remove();oiPfCalm();};
-  return {cls:"pfw",
+  return {cls:"pfw",unit:"1d",
     html:function(o){document.body.appendChild(dim);return '<div class="pmtop"><div class="pmh"><h3>'+L.querySelector("h2").innerHTML+'</h3><button type="button" class="x" aria-label="Close">×</button></div></div>'
       +line("Entry","<span>"+E(W.price(L.dataset.entry))+"</span>")+line("Mark",'<span class="na lt"></span><span class="mkp"></span>')
       +(part?line("Size","<span>"+num(part)+" of "+num(size)+" "+E(nm)+"</span>"):"")
-      +line(N[0],'<span class="fg"></span><span class="pfield"><input class="pin" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Price" aria-label="'+N[0]+' price"></span>',"lv")
-      +line("From mark",'<i class="tz"></i>')+(other?line("RR",'<span class="fg rr"></span>'):"")
+      +line(N[0],'<span class="fg"></span><label class="pfield"><i>$</i><input class="pin" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Price" aria-label="'+N[0]+' price"></label>',"lv")
+      +line("From mark",'<i class="tz"></i>')+(other?line("RR",'<span class="fg rr"></span>',"rw"):"")
       +'<div class="pwsay"><div class="psay" aria-live="polite"></div><div class="phold" role="status" hidden><span></span><button type="button" class="pag" hidden>Check again</button></div></div>'
       +'<div class="pmt"><button type="button" class="pgo">'+N[has?2:1]+'</button><button type="button" class="pno">'+(has?"Keep "+E(W.price(has)):"Cancel")+"</button></div>"
       +(cx.remove?'<button type="button" class="prm">'+E(cx.remove.word)+"</button>":"")
@@ -1085,6 +1092,9 @@ window.oiPfSkin=function(L,lg,cx){var W=window.oiPriceWindow,k=/stop$/.test(lg)?
       me.querySelector(".lv .fg").innerHTML=(has?(on?"<s>"+hat(has)+"</s> ":hat(has)):"")+(on?hat(v):"");
       me.querySelector(".tz").textContent=o.ok&&m?W.pct(v,m):"";
       if(r)r.innerHTML=!has&&!on?"":(on&&a&&a!==b?"<s>"+a+"</s> ":"")+(b||'<span class="na">N/A</span>');
+      //: THE FIELD'S $ IS DRAWN, never part of what is typed nor sent; A PRICE REFUSED HAS NO RR: its word in that row's place, nothing moves
+      var i=me.querySelector(".pin"),f=i.value,w=me.querySelector(".rw"),no=!!bad&&!o.held&&!!w;i.style.setProperty("--w",Math.max(1,f.length-(f.match(/[.,]/g)||[]).length*.6)+"ch");
+      me.querySelector(".pfield").classList.toggle("cur",!!f&&f.trim().charAt(0)!=="$");if(w)w.hidden=no;me.querySelector(".pwsay").classList.toggle("for",no);
       me.querySelector(".pgo").disabled=!on||o.held;SK=function(){if(me.isConnected)me.oiTag();else SK=null;};},
     rows:function(st,o){var m=mark(),why=(st.j.unknown||{})["*"],s=why?'<div class="o off"><span>'+E(why)+"</span></div>":"",whys=[];
       function far(x){return k==="stop"&&liq&&(sh?+x.o.price>=liq:+x.o.price<=liq);}

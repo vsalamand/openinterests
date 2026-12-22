@@ -323,6 +323,44 @@ def test_a_mark_no_longer_streamed_says_so_in_the_price_window(stack, browser):
     p.wait_for_function("document.querySelector('.pm .lt').textContent === 'Data delayed'", timeout=8000)
 
 
+def test_a_read_without_a_mark_never_makes_the_opening_s_mark_new_one_with_it_does(stack, browser):
+    """No stream: the window rests on the mark of its opening, whose own age counts; a later read's mark replaces it."""
+    p = _held(stack, browser)
+    line = _surface(p, stack, "portfolio")
+    p.route("**/api/orders/nostop*", lambda r: r.abort())
+    p.evaluate("""() => { window.addEventListener('oi-mid', e => e.stopImmediatePropagation(), true);
+      window.lines = mark => { const T = document.querySelector('.posx>[data-ptab="pos"]'), t = document.createElement('template');
+        t.innerHTML = (T.querySelector('.pfpt') || T).outerHTML; const R = t.content.querySelector('.pfrow');
+        if (mark) R.dataset.mark = mark; else R.removeAttribute('data-mark');
+        window.oiAccountDraw({n: 1, k: 1, bar: '', list: '', tab: '', pf: t.innerHTML}); }; }""")
+    _lg(p, line, "move_stop")
+    p.wait_for_selector(".pm .mkp")
+    p.evaluate("(() => { const now = Date.now; Date.now = () => now() + 60000; })()")
+    p.evaluate("window.lines(null)")
+    p.wait_for_function("document.querySelector('.pm .lt').textContent === 'Data delayed'", timeout=8000)
+    p.evaluate("window.lines('10.77')")
+    p.wait_for_function("document.querySelector('.pm .mkp').textContent.indexOf('10.77') >= 0", timeout=8000)
+    assert p.text_content(".pm .lt") == ""
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+@pytest.mark.parametrize("lg", ["close", "reduce"])
+def test_a_review_whose_position_is_gone_leaves_nothing_under_the_finger(stack, browser, width, lg):
+    p = _held(stack, browser, width=width)
+    line = _four(p, stack)
+    _lg(p, line, lg)
+    x, y = _middle(p, ".wz .wzf :is(.cl,.go)")
+    p.evaluate("""() => { window.took = []; document.addEventListener('click', e => window.took.push(e.target.className), true);
+      window.calm = null; new MutationObserver(() => { if (window.calm === null && !document.querySelector('.wz'))
+        window.calm = !!document.querySelector('.pfscrim.calm'); }).observe(document.body, {childList: true}); }""")
+    stack.hl.position = D("0")
+    _forget(stack)
+    p.evaluate("void window.oiAccountRead()")
+    p.wait_for_function("window.calm !== null", timeout=15000)
+    p.mouse.click(x, y)                                                       # aimed at Confirm, the review just gone
+    assert p.evaluate("window.calm") and p.evaluate("window.took") == ["pfscrim calm"] and stack.hl.sent == []
+
+
 def test_a_press_the_page_ignores_leaves_the_sheet_and_a_position_gone_closes_it_under_the_calm(stack, browser):
     p = _held(stack, browser, width=400)
     line = _four(p, stack)
