@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "1dc3cd8379b82e4ecb304777a587d8083e360acaeb77a48b61fa828bacf6ef08",
-  "asset-empty": "1dc3cd8379b82e4ecb304777a587d8083e360acaeb77a48b61fa828bacf6ef08",
-  "asset-history": "21221062721a9b733ec58d682504e6f062ff17408999f39dabf6ee92863b3154",
-  "asset-order-on-the-book": "989433c88f78e4003001f7e74674bb8d0d5e0f7f68bbbcbd022dfa9e56600276",
-  "asset-position": "9d5ee6c71373b89806a7a3de033c7197e6c237ad280eaee5715ede9faaec90e6",
-  "asset-prepared": "1dc3cd8379b82e4ecb304777a587d8083e360acaeb77a48b61fa828bacf6ef08",
-  "asset-signal-ready": "3b0bee23cb1e62ba1061adfb9cc69625a816a00be203bfa29fd5d269ea78c364",
-  "asset-signal-watching": "103b9bc77bb0bca5d70a7ac20c130eec552850def02265ae990d207de04a0a62"
+  "asset-confirm": "d6ad3486c800e5e339980946e466adb60904ac296321f04d3cbc1186b6ea0749",
+  "asset-empty": "d6ad3486c800e5e339980946e466adb60904ac296321f04d3cbc1186b6ea0749",
+  "asset-history": "87737a3c19dccc37348f8f9e06f8d1ae5f4074882938befeb2b7f510a77513fe",
+  "asset-order-on-the-book": "c457aac397d17fd9234c27aaefe1f70f08221e6ea05b94d1c170f9bba0553dba",
+  "asset-position": "e614d1ef41503047fc8e0209d539ef13b9458e39a226ac40645286cde99ae69d",
+  "asset-prepared": "d6ad3486c800e5e339980946e466adb60904ac296321f04d3cbc1186b6ea0749",
+  "asset-signal-ready": "9aa8fe26e59140c28472455dc66ef451d9ae99a671811ece32a93e16a67514b4",
+  "asset-signal-watching": "79b07a5b7c5696441d153af1ca482c53f44fc627dda4687bc7b138f85237d5cb"
  },
  "validated": {
   "by": "Vincent",
@@ -1125,6 +1125,24 @@
   ],
   "from": "story 7.3 PR #1829 (framing 95-spotting-notifications, 96-value-measure spot-ended-at-press and spot-manual-no-target; toasts « ok » 2026-12-17); shots asset-event, asset-stop-passed, asset-filled, spot-ended-at-press at 1280 and 400",
   "head": "79665e1dfd43663f74b38846e9cf4c3fd9eb5008",
+  "status": "validated by Vincent, 2026-12-22"
+ },
+ "redesign-107-pages": {
+  "at": "2026-12-22",
+  "by": "Vincent",
+  "words": "« ok pour les trois points. » (bar, Home, Markets, the whole app's colours) and « oiu j'accepte tout » (Portfolio, Risk, Set my risk, Trade journal)",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "framing 107-app-pages, mock-ups 60e7c847 and a25f46e2 of openinterests-reviews: top bar, Markets, Home, Risk, Set my risk, Trade journal; the other pages move by the bar and the colours only",
+  "head": "4ffe055d6",
   "status": "validated by Vincent, 2026-12-22"
  }
 }
