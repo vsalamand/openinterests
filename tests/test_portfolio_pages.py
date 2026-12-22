@@ -66,7 +66,7 @@ def test_the_server_answers_301_before_a_file_left_at_the_former_address(tmp_pat
 
 def test_a_page_of_the_menu_has_portfolio_lit_its_way_back_and_its_title():
     page = ui.shell("Trade journal", "Portfolio", portfolio_page.frame("Trade journal", "<p>x</p>"))
-    assert '<a class="on" href="portfolio/">Portfolio</a>' in page and '<nav class="tabs">' in page
+    assert '<a class="on" aria-current="page" href="portfolio/">Portfolio</a>' in page and '<nav class="tabs">' in page
     #: PORTFOLIO'S TABS ON EVERY PAGE, ITS OWN LIT, NEVER A WAY BACK (Vincent, UX-I2: « fais comme sur pump.fun ou
     #: Hyperliquid »); the tab says the page, no title under it
     assert portfolio_page.nav("Trade journal") + '<div class="pfo"><p>x</p>' in page and "‹ Back" not in page
@@ -89,7 +89,7 @@ def test_the_render_writes_the_pages_and_the_former_pages(tmp_path):
     files.update(profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=0))
     files.update(strategy_pages.render(None))
     for name in ("Portfolio", "Trade journal", "Risk"):
-        assert '<a class="on" href="portfolio/">Portfolio</a>' in files[portfolio_page.file_of(name)], name
+        assert '<a class="on" aria-current="page" href="portfolio/">Portfolio</a>' in files[portfolio_page.file_of(name)], name
     for former, view in portfolio_page.FORMER.items():
         assert f'url={portfolio_page.HREFS[view]}"' in files[former], former
     assert "Capital and risk</div>" not in files["portfolio/risk/index.html"] and 'class="backbtn"' not in files[

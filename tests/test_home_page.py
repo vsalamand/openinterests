@@ -287,7 +287,7 @@ def test_the_nav_is_home_markets_portfolio_and_the_home_lights_home():
     assert re.findall(r'href="([^"]+)">(\w+)</a>', desk) == [("home/", "Home"), ("markets/", "Markets"),
                                                              ("portfolio/", "Portfolio")]
     assert re.findall(r"</svg>(\w+)</a>", tabs) == ["Home", "Markets", "Portfolio"]
-    assert '<a class="on" href="home/">Home</a>' in desk and "Watchlist" not in desk + tabs
+    assert '<a class="on" aria-current="page" href="home/">Home</a>' in desk and "Watchlist" not in desk + tabs
     assert '<html lang="en" data-oi-part="wait">' in html and "data-oi-chip" in html     # nobody's page
 
 

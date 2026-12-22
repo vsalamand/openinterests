@@ -9,7 +9,7 @@ from openinterests.market import chart
 
 def test_the_top_bar_stays_on_a_desktop_while_the_page_scrolls():
     css = ui.assets()["oi.css"]
-    assert ".top{padding:14px 24px 12px;border-bottom:1px solid rgba(255,255,255,.06);position:sticky;top:0;z-index:40;" in css
+    assert ".top{gap:24px;padding:0 16px 0 20px;position:sticky;top:0;z-index:40}" in css
 
 
 def test_a_tab_never_shortens_the_page_under_the_reader():

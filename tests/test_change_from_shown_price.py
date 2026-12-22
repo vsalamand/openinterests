@@ -57,7 +57,7 @@ def test_an_earlier_price_not_read_is_no_change_never_the_hourly_figure():
     got = table(cap({INTC: "101.05"}, {}), {})[INTC]
     assert got["price_change"] == dict.fromkeys(("1h", "4h", "24h", "7d"))
     row = ui.search_rows(cap({INTC: "101.05"}, {}), bases={}, extra=EXTRA, now_ms=T + 60_000)["rows"][0]
-    assert row["d"] == "—"
+    assert row["d"] is None
 
 
 def test_a_late_capture_gives_no_change():
