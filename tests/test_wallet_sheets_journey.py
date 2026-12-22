@@ -213,5 +213,7 @@ def test_an_agent_revoked_at_hyperliquid_is_not_enabled_in_settings(stack, brows
     assert "Enabled until" in p.inner_text(".arows")
     stack.hl.agents = []
     stack.desk.trading._ms = lambda: real() + 910_000                # the list read is kept five minutes
+    #: ANOTHER MINUTE: the asset's page left the warm reads no room, the agent then as recorded
+    (stack.desk.trading.budget.folder / "window.json").unlink()
     p.goto(stack.origin + "/portfolio/settings/")
     assert "Not enabled" in p.inner_text(".arows") and p.inner_text("[data-oi-renew]") == "Enable"
