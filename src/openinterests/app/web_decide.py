@@ -3598,9 +3598,8 @@ class Desk:
         target}` (and `direction` on a blank ticket, the side drawn): what it answers, its own refusals included. Never
         `kind`, `entry`, `size`, `risk`, `lev` nor `origin`; never an order. Each refusal writes nothing."""
         import re
-        from openinterests.ideas.strategies import levels as lv
         from openinterests.orders import manual
-        from openinterests.spotting import fill as sf, send as sd, store
+        from openinterests.spotting import detect as dt, fill as sf, send as sd, store
         from openinterests.app import ui
         b = body if isinstance(body, dict) else {}
         event_id, base = b.get("event_id"), b.get("base")
@@ -3636,10 +3635,12 @@ class Desk:
             szd = {a["name"]: int(a["szDecimals"]) for a in self._universe_of(coin)}[coin]
         except Exception:                                   # noqa: BLE001 — unread: nothing set, said
             szd = None
-        if got is None or szd is None:
+        #: THE KEY LEVELS IN FORCE NOW, as spotting judges them (`detect.levels_at`): none without yesterday's Daily
+        levels = dt.levels_at(daily, now_ms)
+        if got is None or szd is None or levels is None:
             return 200, {"ok": False, "say": "Not available"}
         mid = Decimal(str(got[0]))
-        res = sf.fill(record, side, mid, lv.key_levels(daily, [], at_ms=now_ms), szd, candles)
+        res = sf.fill(record, side, mid, levels, szd, candles)
         #: 5. THE STOP PASSED, OR NO LEVEL TO STOP A FUNDING FLIP: one neutral line, nothing written
         if res.get("refused") == sf.STOP_PASSED:
             return 200, {"refused": sf.STOP_PASSED, "say": f"Price passed the stop {ui.price_text(res['stop'])}"}
