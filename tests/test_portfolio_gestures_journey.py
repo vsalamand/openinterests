@@ -280,6 +280,7 @@ def test_a_sheet_open_while_another_account_signs_in_closes_and_the_page_is_read
     line = _four(p, stack)
     p.click(line + " .pf1")
     p.wait_for_selector(line + ".open")
+    assert " ".join(p.get_attribute(line + " .pfd", "aria-label").split()) == "AVAX Long"
     p.evaluate("""() => { window.firstDocument = true; window.drawnOver = 0;
       const d = window.oiAccountDraw; window.oiAccountDraw = a => { sessionStorage.setItem('drawn', JSON.stringify(a)); return d(a); }; }""")
     p.wait_for_function("window.oiWallet", timeout=10000)                 # the wallet's own first look at the session, done

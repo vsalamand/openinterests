@@ -469,7 +469,7 @@ def pf_row(p: dict, *, net: str, acts: bool, by: str = "", seen: str = "") -> st
             f'<button type="button" class="pf1" data-pos aria-haspopup="dialog">{ui.logo(coin)}<span class="l"><span class="a"><b>{short}</b>{dex}'
             f'{side}{tag}</span><span class="b">{size}{lev}<span class="by">{by}</span></span></span>'
             f'<span class="r">{pnl}{roe}</span></button>'
-            f'<div class="pfd"><h2><span>{short}</span>{dex}<span>{word}</span></h2>'
+            f'<div class="pfd"><h2><span>{short}</span> {dex} <span>{word}</span></h2>'
             f'<span role="cell" class="c mk"><a href="{href}">{ui.logo(coin)}<b>{short}</b>{dex}</a>{side}{lev}{tag}<span class="by">{by}</span></span>'
             f'<span class="c sn" data-l="">{seen}</span>'
             + cell("Size", size + f'<i class="ph">{_fig(p["value"], _usd, " data-val")}</i>', "o6")

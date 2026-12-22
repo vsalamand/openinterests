@@ -157,7 +157,7 @@ def test_an_app_trade_s_stop_moved_or_never_posed_shows_what_protects_never_the_
         b = trades.book(tmp_path, ADDRESS, coins=["COINA"], now_ms=NOW, post=post)
         got = positions(trades.positions_body(held, marks={"COINA": D("104")}, capture=None, book=b))["COINA"]
         return got["Stop"], got["Target"]
-    assert body({"COINA": ("99", "10")}, sale="112") == ("−$10.00 $99.000", "+$120.00 $112.00")
+    assert body({"COINA": ("99", "10")}, sale="112") == ("−$10.00 $99.000", "5 COINA +$60.00 $112.00")   # half sold there: that half's dollars
     assert body({}) == ("", "")
 
 

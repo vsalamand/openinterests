@@ -143,4 +143,4 @@ def test_signed_out_the_page_at_zero_waits_inert_until_nobody_is_known_to_be_sig
     assert page == ui.connect_page()                                       # one file, whatever the minute
     assert "'unsafe-inline'" not in policy.scripts(page).split("script-src")[1].split(";")[0]
     js = ui.LIVE_JS
-    assert '{no:r.status!==401}' in js and 'var z=!j.address&&!j.no&&location.pathname==="/portfolio/"' in js
+    assert '{no:r.status!==401}' in js and 'var z=!j.address&&!j.no&&gen().charAt(0)!=="s"&&location.pathname==="/portfolio/"' in js

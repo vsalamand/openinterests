@@ -162,7 +162,7 @@ def test_the_window_has_the_chart_s_preview_only_for_the_asset_shown(stack, brow
         #: THE ASSET SHOWN'S LINE: ITS EDITOR IN THE TICKET (mock-up 1796555864-7b22, C6, GO of 2026-12-06: « La ligne active s'ouvre dans le ticket, à sa place »), no title
         assert p.evaluate("document.querySelector('.pm').classList.contains('inl')") is side, where
         assert bool(p.query_selector(".pm .lvu")) is (not side), where
-        assert side or p.inner_text(".pm h3") == ("AVAX Long" if where == "portfolio" else "Target AVAX · Long")
+        assert side or " ".join(p.inner_text(".pm h3").split()) == ("AVAX Long" if where == "portfolio" else "Target AVAX · Long")
         #: — THE TICKET'S OWN EDITOR, ON THE POSITION THE TICKET HOLDS (asset_page `oiAssetWindow`); elsewhere the line's
         assert p.get_attribute(".pm", "data-line") == (None if side else "AVAX")
         assert p.input_value(".pm .pin") == "12.000"                                  # the Target as held
@@ -554,7 +554,7 @@ def test_set_target_from_both_tabs_and_portfolio_the_same_action_signed_said_and
         _lg(p, line, "target")
         p.wait_for_selector(".pm .pin")
         #: the asset shown's line: its editor in the ticket, no title (C6)
-        assert where == "tab" or p.inner_text(".pm h3") == ("AVAX Long" if where == "portfolio-tab" else "Target AVAX · Long")
+        assert where == "tab" or " ".join(p.inner_text(".pm h3").split()) == ("AVAX Long" if where == "portfolio-tab" else "Target AVAX · Long")
         p.fill(".pm .pin", "12")
         p.click(".pm .pmt .pgo")
         _toast(p, "Target set")
