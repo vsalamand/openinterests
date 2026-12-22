@@ -682,3 +682,23 @@ def test_closing_connect_on_a_personal_page_without_a_session_leads_to_the_home_
     p.wait_for_selector(".oiconn .x", timeout=10000)
     p.click(".oiconn .x")
     p.wait_for_url(stack.origin + "/home/", timeout=10000)
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_portfolio_shows_zero_only_once_the_server_says_nobody_is_signed_in(stack, browser):
+    """An account's balance is never drawn « $0.00 » for want of an answer (framing 107): the session asked and not yet
+    answered, or the server away, no figure; nobody signed in, said by the server, the page at zero."""
+    p = _open(browser, stack, {"accounts": [A]})
+    asked = []
+    p.route("**/api/account/me", lambda r: asked.append(r))                   # held: no answer yet
+    p.goto(stack.origin + "/portfolio/")
+    p.wait_for_function("document.querySelector('.top [data-oi-connect]')", timeout=10000)
+    assert asked and not p.query_selector(".page .pbal")
+    asked[0].fulfill(status=502, body="")                                     # the server away
+    p.wait_for_selector(".oiconn .x", timeout=10000)
+    assert not p.query_selector(".page .pbal")
+    p.unroute("**/api/account/me")
+    p.goto(stack.origin + "/portfolio/")                                      # nobody, its own answer
+    p.wait_for_selector(".page .pbal", timeout=10000)
+    assert p.inner_text(".page .pbal") == "$0.00" and not p.query_selector(".oiconn")

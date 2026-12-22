@@ -207,3 +207,37 @@ def test_a_page_of_another_account_is_never_drawn_over_this_one_s(stack, browser
       return window.oiInPlace(d.querySelector('.page')); })"""
     assert p.evaluate(ask, None) is True
     assert p.evaluate(ask, "0x" + "7b" * 20) is False
+
+
+def test_the_minute_s_new_page_keeps_the_open_position_the_period_and_the_tab(stack, browser):
+    """A phone, a position's sheet open under the finger: the account read again draws its line anew, the sheet still open,
+    and the minute's new page waits for it. Closed, the new page is put in place, never a reload: the period and the tab
+    chosen stay."""
+    p = _held(stack, browser, width=400)
+    fresh = []
+
+    def served(route):
+        if route.request.resource_type != "fetch":
+            return route.continue_()
+        fresh.append(1)
+        got = route.fetch()
+        route.fulfill(response=got, body=got.text().replace('<div class="pfh">', f'<div class="pfh" data-new="{len(fresh)}">'))
+    p.route(stack.origin + "/portfolio/*", served)
+    p.add_init_script("const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 60000 ? 1000 : ms, ...a);")
+    line = _surface(p, stack, "portfolio")
+    p.evaluate("window.sameDocument = true")
+    p.click(".pper [data-c=month]")
+    p.click(line + " .pf1")
+    p.wait_for_selector(line + ".open .pfd")
+    _forget(stack)
+    p.evaluate("s => { document.querySelector(s).dataset.old = '1'; window.oiAccountRead(); }", line)
+    p.wait_for_function("s => { const l = document.querySelector(s); return l && !l.dataset.old && l.classList.contains('open'); }",
+                        arg=line, timeout=15000)
+    seen = len(fresh)
+    p.wait_for_timeout(2500)
+    assert len(fresh) == seen and p.query_selector(line + ".open")
+    p.keyboard.press("Escape")
+    p.click('[data-tabs="ptab"] [data-t="ord"]')
+    p.wait_for_selector(".pfh[data-new]", timeout=15000)
+    assert p.evaluate("[window.sameDocument, document.documentElement.dataset.period]") == [True, "month"]
+    assert p.get_attribute('[data-tabs="ptab"] [data-t="ord"]', "aria-selected") == "true" and p.is_visible('.posx > [data-ptab="ord"]')
