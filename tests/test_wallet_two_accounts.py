@@ -162,24 +162,37 @@ def test_a_personal_page_without_a_session_is_the_connect_window_then_the_page_i
     assert _me(p) == A.lower() and p.url == scene.origin + path        # the synthetic site has no Portfolio: its 404
 
 
-def test_a_visitor_s_change_to_markets_asks_connect(scene, browser):
+#: MARKETS' TWO SAVES, each with its own answer to a session refused: the page's setting (`markets_filters.flush`), a list's
+#: (`columns.cflush`)
+def _change_markets(p, what):
+    if what == "list":
+        p.click('#oithemes [data-view="movers"]')
+        p.click('.mls [data-l="1"]')
+        p.click('#oifilters [data-cut="own:0"]')
+    else:
+        p.click('#oictl [data-tf="1h"]')
+
+
+@pytest.mark.parametrize("what", ("period", "list"))
+def test_a_visitor_s_change_to_markets_asks_connect(scene, browser, what):
     """UX-B1 decision 14, mockup 00b: a visitor changing a view is asked to connect — no « Not saved ». Markets at its
     address: the site's root is the Home since lot H1."""
     p = _page(_context(browser, scene, [A]), scene, "/markets/")
     p.wait_for_selector(".top [data-oi-connect]", timeout=10000)
-    p.click('#oictl [data-tf="1h"]')
+    _change_markets(p, what)
     p.wait_for_selector('.oiconn .wrow[data-wallet="io.oi.fake"]', timeout=10000)
-    assert not p.query_selector(".oitoast")
+    assert not p.query_selector(".oitoast, .mtoast")
 
 
-def test_an_account_s_markets_whose_session_ended_is_read_anew_on_its_next_change(scene, browser):
+@pytest.mark.parametrize("what", ("period", "list"))
+def test_an_account_s_markets_whose_session_ended_is_read_anew_on_its_next_change(scene, browser, what):
     """Codex adversarial review of 8128e40f: a save answered 401 kept A's setting and chip under the Connect window.
     Markets at its address: the site's root is the Home since lot H1."""
     p = _page(_context(browser, scene, [A]), scene, "/markets/")
     _connect(p)
     _signed_in(p, A)
     p.context.clear_cookies()                                           # the session gone, no tab told
-    p.click('#oictl [data-tf="1h"]')
+    _change_markets(p, what)
     p.wait_for_selector(".top [data-oi-connect]", timeout=10000)
     assert profile.short_address(A) not in _shown(p) and not p.query_selector(".oiconn")
 
