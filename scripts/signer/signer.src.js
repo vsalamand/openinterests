@@ -38,14 +38,17 @@ const NETWORK = MAINNET ? "mainnet" : "testnet";
 const slot = (account) => "oi.agent." + NETWORK + "." + bytesToHex(sha256(utf8ToBytes(account))).slice(0, 16);
 // THE KEYS HELD FOR THE ACCOUNT, OLDEST FIRST (2026-12-22: « Renew » wrote the new key over the one in use, lost if the
 // wallet, our server or Hyperliquid then refused): each in a slot of its own, `<slot>.<when made>.<its address, cut>` —
-// written once, never over another, so two tabs never lose each other's —; the plain slot, a key made before that day.
+// written once, never over another, so two tabs never lose each other's. THE PLAIN SLOT, the only one the
+// releases before that day read: a key made then, or a copy of the last one that signed (`keep`).
 // WHICH ONE SIGNS IS NEVER DECIDED HERE NOR BY THE PAGE: the agent our server records — approved by the main wallet and
 // accepted by Hyperliquid — named in each action it prepares (`sign`). A key never approved can do nothing
+const names = (account) => Object.keys(localStorage).filter((k) => k === slot(account) || k.startsWith(slot(account) + "."));
 function held(account) {
   const mark = slot(account);
-  return Object.keys(localStorage).filter((k) => k === mark || k.startsWith(mark + "."))
+  return names(account)
     .map((name) => ({ name, born: Number(name.slice(mark.length + 1).split(".")[0]), hex: localStorage.getItem(name) }))
-    .filter((k) => k.hex).map((k) => ({ ...k, sk: hexToBytes(k.hex), agent: addressOf(hexToBytes(k.hex)) }))
+    .filter((k, i, all) => k.hex && (k.name !== mark || !all.some((x) => x !== k && x.hex === k.hex)))
+    .map((k) => ({ ...k, sk: hexToBytes(k.hex), agent: addressOf(hexToBytes(k.hex)) }))
     .sort((a, b) => a.born - b.born);
 }
 function renew(account) {
@@ -54,9 +57,11 @@ function renew(account) {
   localStorage.setItem([slot(account), born, addressOf(sk).slice(2, 10)].join("."), bytesToHex(sk));
   return sk;
 }
-// THE KEYS MADE BEFORE THE ONE THAT SIGNS ARE FORGOTTEN: Hyperliquid replaced the agent before it, never approved again —
-// but one less than an hour old kept, its approval perhaps under way in another tab (ten minutes at most, `relay.py`)
-function forget(account, used) {
+// THE KEY THAT SIGNS, NAMED BY OUR SERVER, COPIED IN THE PLAIN SLOT: a release put back finds it there. THE KEYS MADE
+// BEFORE IT ARE FORGOTTEN — Hyperliquid replaced the agent before it, never approved again — but one less than an hour
+// old kept in its own slot, its approval perhaps under way in another tab (ten minutes at most, `relay.py`)
+function keep(account, used) {
+  if (localStorage.getItem(slot(account)) !== used.hex) localStorage.setItem(slot(account), used.hex);
   for (const k of held(account)) if (k.born < used.born && k.born < Date.now() - KEPT_MS) localStorage.removeItem(k.name);
 }
 const addressOf = (sk) => "0x" + bytesToHex(keccak_256(secp256k1.getPublicKey(sk, false).slice(1)).slice(-20));
@@ -153,7 +158,7 @@ async function sign(msg) {
   if (JSON.stringify(summary(p.action)) !== JSON.stringify(msg.shown)) throw new Error("not what the page shows");
   // RFC 6979 deterministic, low-s; « recovered » = recovery byte || r || s; r and s as the SDK writes them
   const sig = secp256k1.sign(digest(actionHash(p.action, p.nonce, p.expiresAfter)), used.sk, { prehash: false, format: "recovered" });
-  forget(msg.account, used);
+  try { keep(msg.account, used); } catch (e) { /* the storage full: the signature given all the same */ }
   const hexInt = (b) => "0x" + BigInt("0x" + bytesToHex(b)).toString(16);
   return { r: hexInt(sig.slice(1, 33)), s: hexInt(sig.slice(33, 65)), v: 27 + sig[0] };
 }
@@ -167,7 +172,7 @@ window.addEventListener("message", async (event) => {
     if (msg.type === "address" || msg.type === "renew" || msg.type === "erase") {
       if (!ADDRESS.test(msg.account)) throw new Error("bad account");
       if (msg.type === "renew") reply.result = await enroll(msg.account);
-      else if (msg.type === "erase") held(msg.account).forEach((k) => localStorage.removeItem(k.name));
+      else if (msg.type === "erase") names(msg.account).forEach((k) => localStorage.removeItem(k));
       else {
         const mine = held(msg.account), k = "agent" in msg ? mine.find((x) => x.agent === msg.agent) : mine.pop();
         reply.result = k ? k.agent : null;
