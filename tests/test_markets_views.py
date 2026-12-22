@@ -13,6 +13,7 @@ import pytest
 
 from openinterests.app import columns, markets_filters
 from tests import account_scene
+from tests.price_scene import priced
 
 T = 1_793_000_000_000
 #: [open interest (contracts), mark, oracle, hourly funding, 24h notional volume]
@@ -47,6 +48,7 @@ FACTS = {"t_ms": T - 600_000, "markets": {
     "AERO": mk(5.0, 7.5, 25.5, 800_000, -284_000, 3_000_000, -9.5),
     "TINY": mk(9.0, 40.0, 99.0, 990, -10_000, 1_000, -5.0),
     "xyz:NVDA": mk(-4.5, 3.8)}}
+CAP, BASES = priced(CAP, BASES, FACTS["markets"])
 NO_FILTER = {"tf": "24h", "types": [], "where": []}
 
 

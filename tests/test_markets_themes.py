@@ -15,6 +15,7 @@ from decimal import Decimal as D
 
 from openinterests.app import columns, markets_filters
 from tests import account_scene
+from tests.price_scene import priced
 
 T = 1_796_100_000_000
 #: [open interest (contracts), mark, oracle, hourly funding, 24h notional volume]
@@ -72,6 +73,7 @@ FACTS = {"t_ms": T - 600_000, "markets": {
     "AERO": mk(5.0, vx="3", rsi4=55, adx=12, trend=("none", "none")),
     "TINY": mk(40.0, vx="9", spot=50.0, perps=9.0, vol_spot=1_000, rsi4=90, adx=60, trend=("up", "up")),
     "xyz:NVDA": mk(-4.5, rsi4=31, adx=25, trend=("down", "down"))}}
+CAP, BASES = priced(CAP, BASES, FACTS["markets"])
 
 
 def table():
@@ -325,8 +327,8 @@ def test_a_column_where_nothing_is_read_counts_no_zero_in_its_chip():
     t = table()
     for f in t.values():
         f["price_change"] = {}
-    page = columns.board(CAP, bases=BASES, extra=dict(FACTS, markets={c: dict(v, price_change={}) for c, v in
-                                                                      FACTS["markets"].items()}),
+    #: no previous day price: the price's change is not read, whatever the hourly pass says
+    page = columns.board(dict(CAP, prev_day={}), bases=BASES, extra=FACTS,
                          config=config("movers"), now_ms=T).split('<script id="oidata"')[0]
     chips = re.search(r'<div class="csw"[^>]*>(.*?)</div>', page, re.S).group(1)
     assert re.findall(r"<b>([^<]*)</b>", chips)[:2] == ["", ""]

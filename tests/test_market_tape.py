@@ -29,7 +29,7 @@ def test_a_rate_is_no_dollar_and_the_change_says_its_sign_and_tone():
     refs, top = _rows()["groups"]
     eur = refs[0]
     assert eur["p"] == "1.0874" and eur["fx"] and not top[0]["fx"]
-    assert top[0]["p"] == "$58,876" and top[0]["d"] == "−1.41%" and top[0]["t"] == "neg"
+    assert top[0]["p"] == "$58,876" and top[0]["d"] == "−1.97%" and top[0]["t"] == "neg"
     assert top[0]["h"] == ui.asset_href("BTC")
 
 
