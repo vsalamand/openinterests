@@ -1208,10 +1208,10 @@ def common_pages(root, *, rendered_ms: int) -> dict:
 
 
 def home(root, cap, bases, extra, *, now_ms: int) -> str:
-    """THE HOME (framing 90, lot 4, `app/home_page.py`), nobody's, from what the common pass holds: the open interest's
-    All period (`home_oi.window`, the capture's files) and Markets' facts at the minute, as Markets' own page ranks them
+    """THE HOME (framing 107, `app/home_page.py`), nobody's, from what the common pass holds: the open interest's last
+    hours (`home_oi.window`, the capture's files) and Markets' facts at the minute, as Markets' own page ranks them
     (`ui.pages`, `columns.board`) — the product's setting; the account's part put in place by the page. A capture late
-    or absent gives no figure: its cards « — », « Data delayed » beside Markets' period. Market Outlook and Trade
+    or absent gives no figure: their places blurred, « Data delayed » beside the period. Market Outlook and Trade
     Signals no longer on it (Vincent, 2026-12-09: « Oui, tout retirer »): their bricks still run, nothing here reads
     them."""
     from openinterests.app import columns, home_page
@@ -1219,8 +1219,8 @@ def home(root, cap, bases, extra, *, now_ms: int) -> str:
     late = columns.is_stale(cap, now_ms) or not cap
     table = columns.facts(cap, bases, extra, now_ms=now_ms) if cap else {}
     try:
-        win = home_oi.window(root, "All")
-    except Exception:                                   # noqa: BLE001 — unread: an empty chart, never a page unrendered
+        win = home_oi.window(root, "30D")
+    except Exception:                                   # noqa: BLE001 — unread: « N/A », never a page unrendered
         import logging
         logging.getLogger(__name__).exception("home open interest not read")
         win = {}

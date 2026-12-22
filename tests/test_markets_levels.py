@@ -169,17 +169,12 @@ def test_a_level_percent_kept_from_a_tenth_to_ten_a_former_atr_share_read_as_one
         raise AssertionError(f"a percent {wrong!r} was kept")
 
 
-def test_the_home_keeps_the_four_tiles_without_the_chart():
+def test_the_home_s_lists_open_on_levels_a_row_says_the_level_and_the_move():
     from openinterests.app import home_page
-    html = home_page.oi_block({"usd": {"Total": [1e10], "Crypto": [8e9], "TradFi": [2e9], "BTC": [4e9]}})
-    assert 'id="hoic"' in html and "hoichart" not in html and 'data-menu="oi"' not in html and "hoid" not in html
-
-
-def test_the_home_snapshot_opens_on_levels_its_card_says_the_level_and_the_move():
-    from openinterests.app import home_page
-    #: THE HOME'S CARD BY THE COLUMN'S OWN RULE, WITHIN 1 %: 0.8 % under the high in, 1.8 % out
+    #: BY THE LIST'S OWN RULE, WITHIN 1 %: 0.8 % under the high in, 1.8 % out
     table = {"BTC": market("99.2", "100", "80", move="-20.4"), "ETH": market("98.2", "100", "80", move="-30")}
     html = home_page.cards(table, columns.default(), cats=True)
     assert html.index('data-view="levels"') < html.index('data-view="movers"') < html.index('data-view="trend"')
-    assert '<span class="nw">0.8% under</span> <span class="sd">High</span>' in html and "1.8% under" not in html
-    assert '<em class="lvo neg">OI −20.4%</em>' in html
+    levels = html.split('data-view="movers"')[0]
+    assert '<i class="lab">0.8% under</i> Prev day High' in levels and 'data-coin="ETH"' not in levels
+    assert '<span class="fg neg"><i class="lab">OI</i> −20.4%</span>' in levels
