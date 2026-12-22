@@ -54,18 +54,20 @@ def plain_rules(css: str) -> dict:
             if ":" in d:
                 k, v = d.split(":", 1)
                 decls[k.strip().lower()] = re.sub(r"\s+", " ", v.strip().lower())
-        for s in selectors.split(","):
+        for s in re.split(r",(?![^(]*\))", selectors):
             s = s.strip()
-            if re.fullmatch(r"\.[\w-]+", s):
+            #: A CLASS UNDER ITS PAGE'S ROOTS (`columns.scoped`, `:where`) reaches that page alone: read with its roots
+            if re.fullmatch(r"\.[\w-]+(:where\([^)]*\))?", s):
                 rules.setdefault(s, {}).update(decls)
     return rules
 
 
 def collisions(a: str, b: str) -> list:
     ra, rb = plain_rules(a), plain_rules(b)
-    return sorted(f"{name} {prop}: {ra[name][prop]} | {rb[name][prop]}"
-                  for name in ra.keys() & rb.keys() for prop in ra[name].keys() & rb[name].keys()
-                  if ra[name][prop] != rb[name][prop])
+    pairs = [(x, y) for x in ra for y in rb if x.split(":")[0] == y.split(":")[0]
+             and (x == y or not (":" in x and ":" in y))]          # two different scopes never meet on one element's page
+    return sorted(f"{x if x == y else f'{x} / {y}'} {prop}: {ra[x][prop]} | {rb[y][prop]}"
+                  for x, y in pairs for prop in ra[x].keys() & rb[y].keys() if ra[x][prop] != rb[y][prop])
 
 
 def _pairs():
@@ -93,3 +95,7 @@ def test_the_guard_sees_a_collision_and_lets_a_variant_pass():
     #: variants are free: a modifier, a context, a media query, another property
     assert collisions(".pill{color:red}", ".pill.on{color:green}.row .pill{color:blue}"
                       "@media(min-width:900px){.pill{color:white}}.pill{margin:0}") == []
+    #: a class under its page's roots still meets the common one, and its own page's other sheet; never another page's
+    assert collisions(".mk{gap:1px}", ".mk:where(.a,.a *),.b{gap:2px}") == [".mk / .mk:where(.a,.a *) gap: 1px | 2px"]
+    assert collisions(".mk:where(.a,.a *){gap:1px}", ".mk:where(.a,.a *){gap:2px}") == [".mk:where(.a,.a *) gap: 1px | 2px"]
+    assert collisions(".mk:where(.a,.a *){gap:1px}", ".mk:where(.b,.b *){gap:2px}") == []
