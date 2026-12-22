@@ -483,7 +483,8 @@ def test_at60_g8_outside_the_calendar_not_read_and_a_stock_with_no_release_not_a
 # -- AT-61: v0005 -------------------------------------------------------------------------------------------------------
 
 def test_at61_v0005_is_v0004_s_rows_with_s6_and_s7_s_and_i4_absent():
-    assert cm.PACKAGED == cb.VERSION == "v0005" and V5.version == "v0005"
+    #: PACKAGED UNTIL v0006 (S8, `tests/test_preorder_catalogue.py`)
+    assert V5.version == "v0005" and cb.VERSIONS["v0005"] == cb.S1 + cb.S2 + cb.S3 + cb.S5 + cb.S6 + cb.S7
     rows4 = {(r["id"], tuple(r["horizons"])): r for r in V4.rows}
     rows5 = {(r["id"], tuple(r["horizons"])): r for r in V5.rows}
     #: v0004'S ROWS AS SERVED, BYTE FOR BYTE, but I5 now on both horizons and T1's left words by obstacle
@@ -521,7 +522,8 @@ def test_at61_a_person_s_v0004_version_is_not_served_once_v0005_is_packaged(tmp_
     folder = tmp_path / "catalogue"
     folder.mkdir()
     (folder / "current.json").write_text(json.dumps(own))
-    assert cm.load(person_dir=tmp_path).version == "v0005"
+    #: THE PACKAGED VERSION IN FORCE (v0006 from S8)
+    assert cm.load(person_dir=tmp_path).version == cm.PACKAGED
 
 
 def test_ad122_v0005_s_t1_swing_reads_no_node_as_served_its_intraday_does():

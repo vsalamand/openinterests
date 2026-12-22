@@ -19,8 +19,8 @@ FUNDING, THE HOURLY RATES PAID
 `fundingHistory`, Hyperliquid's paid hourly rates (a capture's `funding` is the rate in force, not the one paid: on BTC
 on 2026-12-07 at 05:00, 0.0000054213 captured at 04:58, 0.0000057563 paid). Kept per market and per hour under
 `<root>/series/funding/<year>/<coin>.csv`, read after each capture within the background's budget — waiting for its
-room, never past the next capture's start (`fill`, `spender`): the markets a page asked, to the hour; every market's
-last 500 hours; a market more than seven days behind; then back towards two years. A candle's funding is the mean of the
+room, never past the next capture's start (`fill`, `spender`): the markets a page or spotting asked, to the hour, the
+furthest behind first; every market's last 500 hours; a market more than seven days behind; then back towards two years. A candle's funding is the mean of the
 hourly rates paid within it — on 4h, D and W; the daily mean of W's days is the mean of their hours.
 
 SERVED PER CANDLE (`candles`)
@@ -78,6 +78,7 @@ FUNDING_WEIGHT = 20 + FUNDING_ROWS // 20
 #: 116 of it), so that the hourly pass, which waits for the same room, is slowed by little. LOWERED TO 2 (18 a minute,
 #: 576 reads a day, the 104 weeks of every market in about 22 days): the Markets pass ran 54 of its 59 minutes on
 #: 2026-12-08, it must not end incomplete for a history that can fill a week later
+#: AS A WEIGHT: a page's or spotting's market an hour behind costs 21, not 45, so four of them fit where two did
 FUNDING_CALLS = 2
 #: A MARKET NOT ASKED BY A PAGE IS READ FORWARD ONCE THIS FAR BEHIND (its 500 hours a read): the reads go back first
 FORWARD_LATE_MS = 7 * DAY
@@ -425,9 +426,11 @@ def _paid(post, coin: str, start_ms: int, end_ms: "int | None" = None) -> "list 
 
 
 def fill(root, *, post, spend, now_ms: int, coins, calls: "int | None" = None) -> int:
-    """AT MOST `calls` `fundingHistory` READS, each written in the budget first (`spend(weight)`: False, no room before
-    the next capture — the reads end there), in this order: the markets a page asked (`want`) behind the last hour
-    paid; every market with nothing kept (its last 500 hours); a market more than seven days behind; then back towards
+    """THE WEIGHT OF `calls` FULL `fundingHistory` READS AT MOST, each read written in the budget first at what it can
+    answer (`spend(weight)`: False, no room before the next capture: the reads end there), in this order: the markets a
+    page or spotting asked (`want`) behind the last hour paid, the furthest behind first (Mainnet, 2026-12-22: the
+    largest first, 4 to 6 reads an hour for ten markets left the smallest watched ones hours behind, and spotting judged
+    no funding flip on them); every market with nothing kept (its last 500 hours); a market more than seven days behind; then back towards
     two years, a page's markets first. `coins` in the order they are taken (the capture's, the largest first). Returns
     the reads made."""
     root, calls = Path(root), FUNDING_CALLS if calls is None else calls
@@ -438,9 +441,11 @@ def fill(root, *, post, spend, now_ms: int, coins, calls: "int | None" = None) -
     order = [c for c in coins if c in wanted] + [c for c in coins if c not in wanted]
 
     def todo():
-        for c in order:
+        #: ONE WITH NOTHING KEPT AFTER THEM: a market just listed answers nothing until its first payment, and would hold
+        #: the only room of every pass (review of a4ef10b8)
+        for c in sorted((c for c in order if c in wanted), key=lambda c: state[c]["last"] if c in state else now_ms):
             s = state.get(c)
-            if c in wanted and (s is None or s["last"] < paid_hour):
+            if s is None or s["last"] < paid_hour:
                 yield c, "forward"
         for c in order:
             if c not in state:
@@ -454,9 +459,9 @@ def fill(root, *, post, spend, now_ms: int, coins, calls: "int | None" = None) -
             if s is not None and not s.get("done") and s["first"] > now_ms - FUNDING_KEEP_MS:
                 yield c, "back"
 
-    made, seen = 0, set()
+    made, seen, left = 0, set(), calls * FUNDING_WEIGHT
     for coin, kind in todo():
-        if made >= calls or (coin, kind) in seen:
+        if (coin, kind) in seen:
             continue
         seen.add((coin, kind))
         s = state.get(coin)
@@ -466,8 +471,12 @@ def fill(root, *, post, spend, now_ms: int, coins, calls: "int | None" = None) -
             start, end = paid_hour - (FUNDING_ROWS - 1) * H, None
         else:
             start, end = s["last"] + H, None
-        if not spend(FUNDING_WEIGHT):
+        #: ITS ROWS AT MOST, one an hour asked; a forward read, which may wait for its room, one hour more
+        hours = (end - start) // H + 1 if end is not None else (now_ms - start) // H + 2
+        weight = 20 + -(-min(FUNDING_ROWS, max(1, hours)) // 20)
+        if weight > left or not spend(weight):
             break
+        left -= weight
         made += 1
         rows = _paid(post, coin, start, end)
         if rows is None:

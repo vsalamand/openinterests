@@ -61,7 +61,9 @@ def test_each_horizon_s_windows_are_the_contract_s():
     assert set(horizon.WINDOWS) == {horizon.INTRADAY, horizon.SWING}
     assert set(intraday) == set(swing) == {"stop_room", "pools", "ahead", "flow", "oi", "flow_alone", "move",
                                            "funding_to_liq_h", "trend_unit", "no_trend_unit", "volatility",
-                                           "target_room", "profile", "events_h"}
+                                           "target_room", "profile", "events_h", "momentum"}
+    #: THE RSI DIVERGENCE'S TWO UNITS (contract version 6, design 2.9.0, AD-123): the trade's, then the one above
+    assert (intraday["momentum"], swing["momentum"]) == (("1h", "4h"), ("4h", "1d"))
     #: THE MOVE'S WINDOW (design 2.1.0, S2): D9's price move and its volume, G2's move and its open interest
     assert (intraday["move"], swing["move"]) == ("1h", "24h")
     assert intraday["stop_room"] == swing["stop_room"] == "1h"

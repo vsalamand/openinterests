@@ -36,9 +36,11 @@ def test_ad68_each_packaged_version_is_the_table_s_rows_of_its_slices_when_the_c
             src = rows.get((r["id"], h)) or rows[(r["id"], "both")]
             #: A ROW THE VERSION KEEPS RECORDED ONLY (v0004's G7 and T3, AD-99; v0005's, AD-121) is « trace », the
             #: table's colour else
-            traced = {"v0004": cb.TRACE_V0004, "v0005": cb.TRACE_V0005}.get(version, ())
+            traced = {"v0004": cb.TRACE_V0004, "v0005": cb.TRACE_V0005, "v0006": cb.TRACE_V0006}.get(version, ())
             want = "trace" if r["id"] in traced else src["colour"]
             assert r["colour"] == want and r["family"] == src["family"]
+            #: v0006'S WORDS VALIDATED AFTER THE TABLE (round 29: G14, C1, the tick), the builder's own record of them
+            src = dict(src, **(cb.WORDS_V0006.get((r["id"], src["horizon"]), {}) if version == "v0006" else {}))
             for side in ("long", "short"):
                 assert r["text"][side]["left"] == src[f"{side}_left"]
                 assert r["text"][side]["right"] in src[f"{side}_right"]
@@ -75,8 +77,9 @@ def test_v0003_is_served_prd_4_5_s_words_for_g1_and_t2_and_profile_added():
     proof the price alone, its swing title the average's days; PROFILE in the Profile family; every other row of
     v0002 unchanged."""
     v2, v3 = cm.load("v0002"), cm.load("v0003")
-    #: SERVED UNTIL v0004 (S5.5, `tests/test_preorder_v0004.py`), then v0005 (S6 and S7, `tests/test_preorder_v0005.py`)
-    assert CAT.version == cm.PACKAGED == cb.VERSION == "v0005"
+    #: SERVED UNTIL v0004 (S5.5, `tests/test_preorder_v0004.py`), then v0005 (S6 and S7, `tests/test_preorder_v0005.py`),
+    #: then v0006 (S8, below)
+    assert CAT.version == cm.PACKAGED == cb.VERSION == "v0006"
     assert set(v3.ids) == set(cb.S1 + cb.S2 + cb.S3 + cb.STATUS)
     g1 = v3.row("G1", "swing")
     assert v3.words(g1, "long", {"x": "0.6"}, right_kind="market") == ("Target too close", "0.6× a day's move")
@@ -98,6 +101,72 @@ def test_v0003_is_served_prd_4_5_s_words_for_g1_and_t2_and_profile_added():
     moved = {"G1", "T2"}
     old = {(r["id"], tuple(r["horizons"])): r for r in v2.rows if r["id"] not in moved}
     assert [r for r in v3.rows if (r["id"], tuple(r["horizons"])) in old] == list(old.values())
+
+
+def test_at66_v0006_is_v0005_s_rows_but_g13_shown_g14_and_c1_in_momentum_after_trend_c1_white():
+    """Design 2.9.0, AD-123 (AT-66): built from the table at 6e77d7dc; v0005's rows byte for byte but G13's colour, the
+    tick's words and their place numbers, shifted past the four Momentum rows the table inserts after Trend (the
+    rank's order among them unchanged); `combined` G4 over D2 and G13; C1 white, shown since round 29 (Vincent's
+    « ok », 2026-12-22), whose words G14, C1 and the tick take."""
+    v5, v6 = cm.load("v0005"), cm.load("v0006")
+    assert cb.SOURCES["v0006"] == "6e77d7dc2deb3f477ef13a5e9444542a9521bd47"
+    rows5 = {(r["id"], tuple(r["horizons"])): r for r in v5.rows}
+    rows6 = {(r["id"], tuple(r["horizons"])): r for r in v6.rows}
+    for k, r in rows5.items():
+        if k[0] == "G13":
+            assert {x: v for x, v in rows6[k].items() if x not in ("colour", "trace_only", "order")} == {
+                x: v for x, v in r.items() if x not in ("colour", "trace_only", "order")}
+            assert (r["colour"], r["trace_only"], rows6[k]["colour"], rows6[k]["trace_only"]) == (
+                "trace", True, "amber", False)
+            continue
+        if k[0] == "NOTHING":
+            #: ROUND 29'S TICK: « ✓ Nothing against your long », « your short », in place of « ✓ Nothing flagged »
+            assert (r["text"]["long"]["left"], rows6[k]["text"]["long"]["left"], rows6[k]["text"]["short"]["left"]) == (
+                "✓ Nothing flagged", "✓ Nothing against your long", "✓ Nothing against your short")
+            assert {x: v for x, v in rows6[k].items() if x not in ("left", "text", "order")} == {
+                x: v for x, v in r.items() if x not in ("left", "text", "order")}
+            continue
+        assert json.dumps(dict(rows6[k], order=0), sort_keys=True) == json.dumps(dict(r, order=0), sort_keys=True), k
+    assert sorted(rows5, key=lambda k: rows5[k]["order"]) == sorted(rows5, key=lambda k: rows6[k]["order"])
+    new = {k for k in rows6} - set(rows5)
+    assert new == {("G14", ("intraday",)), ("G14", ("swing",)), ("C1", ("intraday",)), ("C1", ("swing",))}
+    assert {rows6[k]["family"] for k in new} == {"Momentum"}
+    assert v6.families.index("Momentum") == v6.families.index("Trend") + 1
+    assert v6.families.index("Momentum") < v6.families.index("Levels")
+    assert [f for f in v6.families if f != "Momentum"] == list(v5.families)
+    assert v6.combined == dict(v5.combined, G4=("D2", "G13"))
+    assert cb.TRACE_V0006 == cb.TRACE_V0005
+    assert {(k[0], rows6[k]["colour"], rows6[k]["trace_only"]) for k in new} == {("G14", "amber", False),
+                                                                               ("C1", "white", False)}
+    #: ROUND 29'S WORDS (reviews d15ab3ca): the side, RSI, « div » and the unit; the second pivot by its standard word
+    words = {(k[0], k[1][0], s): (rows6[k]["text"][s]["left"], rows6[k]["text"][s]["right"])
+             for k in new for s in ("long", "short")}
+    assert words == {("G14", "intraday", "long"): ("Bearish RSI div 4h", "Higher high $655.76"),
+                     ("G14", "intraday", "short"): ("Bullish RSI div 4h", "Lower low $612.62"),
+                     ("G14", "swing", "long"): ("Bearish RSI div 1D", "Higher high $673.20"),
+                     ("G14", "swing", "short"): ("Bullish RSI div 1D", "Lower low $650.80"),
+                     ("C1", "intraday", "long"): ("Bullish RSI div 4h", "Lower low $612.62"),
+                     ("C1", "intraday", "short"): ("Bearish RSI div 4h", "Higher high $655.76"),
+                     ("C1", "swing", "long"): ("Bullish RSI div 1D", "Lower low $650.80"),
+                     ("C1", "swing", "short"): ("Bearish RSI div 1D", "Higher high $673.20")}
+    assert v6.doc["source"]["words"]["commit"] == "d15ab3cac9092776fb8db9512d304a6485227cc3"
+    assert v6.status(cm.NOTHING, side="short") == ("✓ Nothing against your short", "")
+    assert v5.status(cm.NOTHING, side="short") == ("✓ Nothing flagged", "")
+    assert v6.doc["reads"] == v5.doc["reads"] and v6.doc["thresholds_packaged"] == v5.doc["thresholds_packaged"]
+
+
+def test_po_req_92_no_answer_ever_colours_c1():
+    """PRD 4.6, PO-REQ-92: C1, a reading row, is never proposed to his week's question nor moved by an answer."""
+    assert not cm.answerable("C1@swing") and not cm.answerable("C1@intraday") and cm.answerable("G14@swing")
+    doc = json.loads(json.dumps(cm.load("v0006").doc))
+    decided = {"C1@swing": {"state": "shown"}, "C1@intraday": {"state": "shown"}}
+    cm.split_decided(doc, decided)
+    cm.apply_decided(doc, decided)
+    assert {(r["colour"], r["trace_only"]) for r in doc["rows"] if r["id"] == "C1"} == {("white", False)}
+    trace = {"C1@swing": {"state": "trace"}, "C1@intraday": {"state": "trace"}}
+    cm.split_decided(doc, trace)
+    cm.apply_decided(doc, trace)
+    assert {(r["colour"], r["trace_only"]) for r in doc["rows"] if r["id"] == "C1"} == {("white", False)}
 
 
 #: THE VALIDATED TABLE'S OWN ROWS PAST 40 CHARACTERS ON ITS EXAMPLE (counted 2026-12-18; T2's within 40 from v0003):
