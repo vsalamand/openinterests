@@ -253,10 +253,14 @@ def test_round_29_c1_is_last_after_not_read_and_no_target_and_never_alone():
     #: A FLAG AND « NO TARGET »: C1 THIRD
     got = select([_flag("I3")] + momentum + [no_target], tf.V6, side="long")
     assert [(r["id"], r["colour"]) for r in got["rows"]] == [("I3", "amber"), (cm.NO_TARGET, "white"), ("C1", "white")]
-    #: « NOT READ » AND « NO TARGET » TAKE THE FREE SLOTS FIRST: NO ROOM LEFT, C1 DROPPED BY THE THIRD RULE
+    #: « NOT READ » AND « NO TARGET » TAKE THE FREE SLOTS FIRST: NO ROOM LEFT, C1 RECORDED ONLY, NEVER A CUT FLAG
     got = select([_flag("I3")] + momentum + [unread, no_target], tf.V6, side="long")
     assert [r["id"] for r in got["rows"]] == ["I3", cm.NOT_READ, cm.NO_TARGET]
-    assert got["dropped"] == [{"id": "C1", "step": "three"}]
+    assert got["dropped"] == []
+    #: THREE FLAGS: NO ROOM, C1 STILL OUT OF `dropped`
+    got = select([_flag("I3"), _flag("D7"), _flag("D3")] + momentum, tf.V6, side="long")
+    assert len(got["rows"]) == 3 and "C1" not in [r["id"] for r in got["rows"]]
+    assert "C1" not in [d["id"] for d in got["dropped"]]
     #: « NO TARGET » ALONE, NO FLAG: C1 BESIDE IT, LAST
     got = select(momentum + [no_target], tf.V6, side="long")
     assert [r["id"] for r in got["rows"]] == [cm.NO_TARGET, "C1"]
