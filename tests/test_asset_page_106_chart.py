@@ -153,14 +153,14 @@ def test_heikin_ashi_draws_its_candles_over_the_real_ones_the_real_price_on_the_
     opts, kind, overlay_label, data, n = got
     assert opts["upColor"] == opts["downColor"] == "rgba(0,0,0,0)", "the real candles drawn transparent"
     #: THE LAST PRICE'S LABEL IS THE REAL CANDLES': the real close, in the real last candle's colour (it fell: 12 -> 10)
-    assert opts["priceLineColor"] == "#FB7185"
+    assert opts["priceLineColor"] == "#F0616D"
     assert kind == "candles" and overlay_label is False and n == 3 and data[0]["close"] == 10.5
 
 
 def test_hollow_candles_draw_a_rising_candle_as_its_outline():
     opts = json.loads(_node(_chart_js(), "(T = 'hollow', oiCt(c), main.o)"))
     assert opts["upColor"] == "rgba(0,0,0,0)" and opts["borderVisible"] is True
-    assert opts["borderUpColor"] == "#4ADE80" and opts["downColor"] == "#FB7185"
+    assert opts["borderUpColor"] == "#3DD68C" and opts["downColor"] == "#F0616D"
 
 
 def test_on_heikin_ashi_the_legend_says_its_prices_marked_ha_without_the_real_change():
@@ -178,7 +178,7 @@ def test_the_countdown_under_the_last_price_says_the_time_to_the_candle_s_close(
 
 
 def test_the_countdown_is_a_label_of_the_axis_one_label_under_the_last_price_in_its_colour():
-    js = (_fn(chart.SWITCH_JS, "oiLastColour") + "var OI_UP = '#4ADE80', OI_DN = '#FB7185';"
+    js = (_fn(chart.SWITCH_JS, "oiLastColour") + "var OI_UP = '#3DD68C', OI_DN = '#F0616D';"
           + "".join(_fn(chart_bar.BAR_JS, f) for f in ("oiCountdown", "oiInk", "oiLastBar", "OiCount"))
           + chart_bar.BAR_JS[chart_bar.BAR_JS.index("OiCount.prototype.priceAxisViews"):
                              chart_bar.BAR_JS.index("//: THE RANGES (TradingView's bottom bar)")]
@@ -188,7 +188,7 @@ def test_the_countdown_is_a_label_of_the_axis_one_label_under_the_last_price_in_
           + " priceToCoordinate: function (p) { return 100; }}};"
           + "var v = new OiCount(c).priceAxisViews()[0];")
     got = json.loads(_node(js, "[v.text(), v.coordinate(), v.backColor(), v.textColor(), v.visible(), v.tickVisible()]"))
-    assert got == ["03:00:00", 117, "#FB7185", "#FFFFFF", True, False]
+    assert got == ["03:00:00", 117, "#F0616D", "#FFFFFF", True, False]
 
 
 # -- the bar and the bottom bar ----------------------------------------------------------------------------------------
@@ -262,5 +262,5 @@ def test_the_ranges_draw_the_span_back_from_now_once_the_candles_cover_it():
 
 def test_no_ema_colour_reuses_a_meaning():
     assert chart.EMA_COLOURS == {20: "#7FD4FF", 50: "#3B6EF5", 200: "#C9CDD4"}
-    taken = {"#4ADE80", "#FB7185", "#3DD68C", "#F0616D", "#E9B44C", "#F0A93B", "#2DD4BF", "#F472B6"}
+    taken = {"#3DD68C", "#F0616D", "#E9B44C", "#2DD4BF", "#F472B6"}
     assert not taken & set(chart.EMA_COLOURS.values())

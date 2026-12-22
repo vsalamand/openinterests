@@ -748,7 +748,7 @@ function oiLegend(el, c, s, p) {
     hover = q && q.time !== undefined && index[q.time] !== undefined ? index[q.time] : null; show(); });
   c.oiLegend = show;
   //: THE LEGEND MEASURED AGAIN WHEN THE PAGE'S FONTS ARRIVE (the code review of f7b81693: on every first visit the top
-  //: kept for the legend, `oiReserve`, and the names under it stayed as the fallback font drew them; IBM Plex loads with
+  //: kept for the legend, `oiReserve`, and the names under it stayed as the fallback font drew them; Inter loads with
   //: `display=swap`): that top read again, the legend and the names laid again — no name's width is read. ON EVERY
   //: CHART WITH A LEGEND, names or none (the code review of dfe358b1: an asset page without a position or an idea never
   //: had it). Let go when the page draws the chart again (`c.oiFontsOff`), or at the next font for a chart it no

@@ -140,8 +140,8 @@ def _payload(bars, held):
 
 IDEA = [{"price": 0.10495, "title": "Level", "color": "#8B8B93", "idea": True, "name": "20-candle high"},
         {"price": 0.11011, "title": "Idea entry", "color": "#58a6ff", "idea": True, "role": "bound", "name": "Idea max buy"},
-        {"price": 0.10266, "title": "Idea stop", "color": "#FB7185", "idea": True, "name": "Idea stop"},
-        {"price": 0.12501, "title": "Idea target", "color": "#4ADE80", "idea": True, "name": "Idea target"}]
+        {"price": 0.10266, "title": "Idea stop", "color": "#F0616D", "idea": True, "name": "Idea stop"},
+        {"price": 0.12501, "title": "Idea target", "color": "#3DD68C", "idea": True, "name": "Idea target"}]
 
 
 # -- 6. the EMAs' colours (Vincent, 2026-12-01, on the validation page: « couleurs des EMA: 20 rouge, 50 bleu foncé, 200

@@ -184,7 +184,7 @@ def test_the_tool_selected_a_press_on_the_real_stop_moves_nothing_and_opens_noth
     #: UNSELECTED (Escape), THE REAL STOP IS ITS OWN AGAIN, its colour back
     p.keyboard.press("Escape")
     p.wait_for_function(f"!{TOOL}.sel")
-    assert p.evaluate("document.getElementById('oichart').oiChart.oiHeld.Stop.options().color") == "#FB7185"
+    assert p.evaluate("document.getElementById('oichart').oiChart.oiHeld.Stop.options().color") == "#F0616D"
 
 
 @signed_scene
