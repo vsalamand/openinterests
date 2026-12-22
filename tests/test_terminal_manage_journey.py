@@ -777,6 +777,8 @@ def test_the_order_whose_price_the_window_shows_is_the_one_moved_its_dollars_on_
     names = el.get_attribute("data-shown" if where == "block" else f"data-{gesture[5:]}-shown")
     shown = json.loads(names)
     assert shown["oid"] in (oid, oid + 500) and shown["sz"] == "2"
+    if where == "block":                                    # its row's dollars its window's: 2 AVAX, never the 4 held
+        assert ("−$1.00" if tpsl == "sl" else "+$3.00") in p.inner_text(f'#oiprep [data-row="{gesture[5:]}"]')
     (other,) = {oid, oid + 500} - {shown["oid"]}
     if where == "block":
         p.click(PRESS["block"][gesture])
@@ -789,6 +791,50 @@ def test_the_order_whose_price_the_window_shows_is_the_one_moved_its_dollars_on_
     (sent,) = [x["action"] for x in h.sent]
     assert [(m["oid"], m["order"]["s"]) for m in sent["modifies"]] == [(shown["oid"], "2")]
     assert h.resting[other]["px"] == shown["px"]
+
+
+def _two(stack, p, tpsl):
+    """The level's order made of a fixed size, 2 AVAX of 4 held, and a second one at the same price; the page read again."""
+    h, oid = stack.hl, _oid_of(stack, tpsl)
+    h.position, h.entry = D("4"), D("10.5")
+    h.resting[oid].update(pos=False, sz="2")
+    h.resting[oid + 500] = dict(h.resting[oid], c="0x" + "9" * 32)
+    with stack.desk.trading._lock:
+        stack.desk.trading._given.clear()
+    p.reload()
+    return {oid, oid + 500}
+
+
+@pytest.mark.parametrize("where", ("block", "tab"))
+@pytest.mark.parametrize("tpsl,limit", (("sl", False), ("tp", False), ("sl", True), ("tp", True)),
+                         ids=("stop", "target", "stop limit", "take profit limit"))
+def test_the_one_shown_is_removed_of_two_from_its_window_or_without_one_of_the_limit_kind(stack, browser, r8, where, tpsl,
+                                                                                          limit):
+    """Of two at one price, « Remove » names the one shown: its oid cancelled, the other left. One of the limit kind has no
+    window — its price no button —: « Remove » in the line's menu, among the block's gestures."""
+    p, key = _held(stack, browser), "stop" if tpsl == "sl" else "target"
+    if limit:
+        stack.hl.resting[_oid_of(stack, tpsl)]["lim"] = "9.9" if tpsl == "sl" else "11.9"
+    both = _two(stack, p, tpsl)
+    line, move = _surface(p, stack, where), f"move_{key}"
+    if where == "block":
+        el = p.wait_for_selector((f'#oiprep [data-wz="remove-{key}"]' if limit else PRESS["block"][move]) + "[data-shown]",
+                                 timeout=20000)
+        oid = json.loads(el.get_attribute("data-shown"))["oid"]
+        if limit:
+            assert p.query_selector(PRESS["block"][move]) is None
+        el.click()
+    else:
+        el = p.wait_for_selector(line, state="attached", timeout=20000)
+        oid = json.loads(el.get_attribute(f"data-{key}-shown"))["oid"]
+        if limit:
+            assert p.query_selector(f'{line} [data-lg="{move}"]') is None
+        _lg(p, line, f"remove_{key}" if limit else move)
+    if not limit:
+        p.wait_for_selector(".pm .prm")
+        p.click(".pm .prm")
+    _toast(p, "Stop removed" if tpsl == "sl" else "Target removed")
+    assert _cancelled(stack) == [(1, oid)] and both & set(stack.hl.resting) == both - {oid}
 
 
 def test_an_order_on_the_book_its_target_removed_then_added_from_the_block(stack, browser):

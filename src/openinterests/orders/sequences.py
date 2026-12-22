@@ -260,7 +260,8 @@ def find(f: dict, role: str, entry: "str | None" = None) -> "tuple | None":
 def moving(seq: dict, f: dict) -> "tuple | None":
     """`(oid, order)` THE CURRENT MODIFICATION ACTS ON. The order its page showed (`stop_was`, `named`): by its own id;
     once sent, the one that replaced it — its cloid's, or, without a cloid, one of its kind not listed at the press, at
-    the price and size asked —, never another. None named — a page from before, « Modify order » —: `find`'s."""
+    the price and size asked —, never another (one the same placed by a third hand in those seconds is not told apart:
+    accepted, 2026-12-22). None named — a page from before, « Modify order » —: `find`'s."""
     m, was = seq["mods"][seq["i"]], seq.get("stop_was") or {}
     if not was.get("named"):
         return find(f, m["role"], seq["cloids"].get("rest"))
@@ -271,6 +272,14 @@ def moving(seq: dict, f: dict) -> "tuple | None":
         x.get("cloid") == was["cloid"] if was["cloid"] else
         x.get("sl" if m["role"] == "stop" else "tp") and x["pos"] == was["pos"] and D(x["px"]) == D(m["px"])
         and D(x["sz"]) == D(m["sz"] or 0))), None)
+
+
+def unlisted(seq: dict, got: "list | None", f: dict) -> bool:
+    """A MOVE WITHOUT A CLOID, ACCEPTED (`got`; None: known already), ITS ORDER STILL LISTED UNDER THE ID IT REPLACED: a
+    modification replaces it at once, so the listing is late — gone from it, it is not."""
+    was = seq.get("stop_was") or {}
+    return moving_stop(seq) and not was.get("cloid") and (got is None or got[0]["outcome"] == ACCEPTED) \
+        and was.get("oid") in f["listed"] and not _holds(seq, f)
 
 
 def _holds(seq: dict, f: dict) -> bool:
@@ -457,7 +466,8 @@ def ready(seq: dict, f: dict) -> tuple:
             seq, say = None, seq["says"][0]
         elif seq["step"] == MODIFY and _holds(seq, f):
             seq, say = dict(seq, i=seq["i"] + 1), None
-        elif seq["step"] == MODIFY and moving(seq, f) is None:
+        elif seq["step"] == MODIFY and (moving(seq, f) is None or moving(seq, f)[1].get("limit")):
+            #: — OR OF THE LIMIT KIND (`relay.at_limit`), its trigger never sent again as one at market
             #: THE ORDER SHOWN GONE BEFORE ANYTHING WAS SENT: changed, said so
             seq, say = (None, CHANGED[seq["mods"][seq["i"]]["role"]]) if (seq.get("stop_was") or {}).get("named") \
                 and not seq.get("sent") else stopped(seq)

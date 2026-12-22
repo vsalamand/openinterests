@@ -194,15 +194,17 @@ def test_the_position_reduced_after_the_press_nothing_is_sent(s, long, role):
     s.hl_.position /= 2
     assert fetch(s, x["id"])[0] == 404
     assert play(s, "move_" + role, **dict(ask(long, role, shown(s, 201)), gid="a" * 32))[0] == 200     # confirmed again
-    assert modified(s) == [(201, "1")]
+    assert modified(s) == [(201, "1.5")]
 
 
 @SIDES
 @ROLES
-def test_the_position_already_below_the_order_s_size_it_moves_at_what_is_left(s, long, role):
+def test_the_position_already_below_the_order_s_size_it_moves_at_its_own_size(s, long, role):
     scene(s, long, (201, role, None, "1.5"), size="0.4")
     assert play(s, "move_" + role, **ask(long, role, shown(s, 201)))[1]["say"] == SQ.MOVED[role][0]
-    assert modified(s) == [(201, "0.4")]
+    #: ITS OWN SIZE, REDUCE-ONLY: what it closes is capped by Hyperliquid, never by us
+    assert modified(s) == [(201, "1.5")] and s.hl_.sent[0]["action"]["modifies"][0]["order"]["r"] is True
+    assert book(s) == [("sl" if role == "stop" else "tp", AT[long, role][1], D("1.5"), False)]
 
 
 def test_an_attached_target_waiting_for_its_limit_keeps_the_limit_s_size(s):
@@ -254,6 +256,164 @@ def test_refused_by_hyperliquid_the_order_shown_rests_as_it_was_and_is_said_not_
     s.hl_.refuse_types = {"batchModify"}
     end = play(s, "move_" + role, **ask(long, role, shown(s, 201)))
     assert end[1]["say"] == SQ.MOVED[role][1] and book(s) == before
+
+
+# -- a Stop Limit, a Take Profit Limit: never sent again as a market one ------------------------------------------------
+
+#: ITS LIMIT, AWAY FROM ITS TRIGGER
+LIM = {(True, "stop"): "9.9", (True, "target"): "11.9", (False, "stop"): "11.1", (False, "target"): "9.1"}
+
+
+@SIDES
+@ROLES
+@pytest.mark.parametrize("fixed", (True, False), ids=("fixed", "the position's"))
+@pytest.mark.parametrize("named", (True, False), ids=("shown", "a page from before"))
+def test_a_trigger_of_the_limit_kind_is_never_moved_nothing_sent_said_not_updated(s, long, role, fixed, named):
+    scene(s, long, (201, role, None, "1" if fixed else None))
+    s.hl_.resting[201]["lim"] = LIM[long, role]
+    before = {k: dict(v) for k, v in s.hl_.resting.items()}
+    want = "No stop resting" if role == "stop" and fixed and not named else SQ.MOVED[role][1]
+    assert play(s, "move_" + role, **ask(long, role, shown(s, 201) if named else None)) == (409, {"say": want})
+    assert s.hl_.sent == [] and s.hl_.resting == before
+
+
+@SIDES
+@ROLES
+@pytest.mark.parametrize("named", (True, False), ids=("shown", "a page from before"))
+@pytest.mark.parametrize("when", ("before the fetch", "between the fetch and the relay"))
+def test_become_of_the_limit_kind_after_the_press_nothing_is_sent(s, long, role, named, when):
+    """Changed elsewhere under its cloid, its trigger and size the same: read again before it is given, and sent."""
+    scene(s, long, (201, role, None))
+    body = dict(ask(long, role, shown(s, 201) if named else None), coin="AVAX", gesture="move_" + role, gid=GID)
+    x = call(s, RL.PREPARE_PATH, body)[1]
+
+    def change():
+        s.hl_.resting[9100 if named else 201] = dict(s.hl_.resting.pop(201), lim=LIM[long, role])
+    if when == "before the fetch":
+        change()
+        assert fetch(s, x["id"])[0] == 404
+    else:
+        assert fetch(s, x["id"])[0] == 200
+        change()
+        assert unsettled(call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1])
+        s.clock_.t += 27
+    said = call(s, RL.PREPARE_PATH, body)[1]["say"]
+    assert said in (SQ.CHANGED[role], SQ.MOVED[role][1]) and s.hl_.sent == []
+
+
+@SIDES
+@ROLES
+def test_the_pages_offer_no_move_on_one_of_the_limit_kind_its_remove_stays(s, long, role):
+    from openinterests.app import account_bar
+    scene(s, long, (201, "stop", None), (202, "target", None))
+    s.hl_.resting[201 if role == "stop" else 202]["lim"] = LIM[long, role]
+    (p,) = RL.held_positions({"": s.hl_.info({"type": "clearinghouseState"})}, s.hl_.info({"type": "frontendOpenOrders"}))
+    other = "target" if role == "stop" else "stop"
+    p = dict(p, may={"move_stop": True, "remove_stop": True, "remove_target": True})
+    for out in (account_bar.tab({"positions": [p]}), account_bar.compact({"positions": [p]})):
+        assert f'data-lg="move_{role}"' not in out and f'data-lg="move_{other}"' in out
+        word = "Remove stop" if role == "stop" else "Remove Target"
+        assert f'data-lg="remove_{role}">{word}</button>' in out and f'data-lg="remove_{other}"' not in out
+    #: NOT WHERE THE RELAY DOES NOT TAKE IT
+    assert "data-lg=\"remove_" not in account_bar.tab({"positions": [dict(p, may={"move_stop": True})]})
+
+
+# -- « Remove stop », « Remove Target »: the order shown -----------------------------------------------------------------
+
+@SIDES
+@ROLES
+@pytest.mark.parametrize("which", (201, 202))
+def test_of_two_at_one_price_the_one_shown_is_removed_the_other_stays(s, long, role, which):
+    at = AT[long, role][0]
+    scene(s, long, (201, role, at, "0.5"), (202, role, at, "0.7"))
+    assert play(s, "remove_" + role, price=at, shown=shown(s, which)) == (200, {"done": True, "say": SQ.REMOVED[role]})
+    assert set(s.hl_.resting) == {201, 202} - {which}
+    assert [c["o"] for p in s.hl_.sent for c in p["action"]["cancels"]] == [which]
+
+
+@SIDES
+@ROLES
+@pytest.mark.parametrize("change", (_gone, _smaller, _moved, _repriced, _turned))
+def test_the_one_to_remove_changed_since_the_page_nothing_is_removed_said(s, long, role, change):
+    at = AT[long, role][0]
+    scene(s, long, (201, role, at, "0.5"), (202, role, at, "0.7"), (203, role, at))
+    seen = shown(s, 201)
+    change(s, 201)
+    before = book(s)
+    assert play(s, "remove_" + role, price=at, shown=seen) == (409, {"say": SQ.CHANGED[role]})
+    assert s.hl_.sent == [] and book(s) == before
+
+
+@SIDES
+@ROLES
+def test_one_of_the_limit_kind_is_removed_all_the_same(s, long, role):
+    scene(s, long, (201, role, None, "1"))
+    s.hl_.resting[201]["lim"] = LIM[long, role]
+    assert play(s, "remove_" + role, price=AT[long, role][0], shown=shown(s, 201))[1]["say"] == SQ.REMOVED[role]
+    assert s.hl_.resting == {}
+
+
+@SIDES
+@ROLES
+@pytest.mark.parametrize("body", ({}, {"shown": None}), ids=("absent", "null"))
+def test_a_page_from_before_removes_as_today(s, long, role, body):
+    """By its price: the position's first."""
+    at = AT[long, role][0]
+    scene(s, long, (201, role, at, "0.5"), (202, role, at))
+    assert play(s, "remove_" + role, price=at, **body)[1]["say"] == SQ.REMOVED[role] and set(s.hl_.resting) == {201}
+
+
+@pytest.mark.parametrize("bad", ("10", 201, [], {}, {"oid": "x", "px": "10", "sz": "1"}))
+def test_a_removal_that_names_no_order_is_refused(s, bad):
+    scene(s, True, (201, "stop", None, "1"))
+    assert play(s, "remove_stop", price="10", shown=bad) == (400, {"say": "Refused."}) and s.hl_.sent == []
+
+
+@ROLES
+@pytest.mark.parametrize("which", ("the position's", "a fixed one beside it"))
+def test_the_trade_s_record_loses_its_own_level_only(s, role, which):
+    held(s)
+    (oid,) = [k for k, v in s.hl_.resting.items() if v["tpsl"] == ("sl" if role == "stop" else "tp")]
+    s.hl_.resting[301] = order(True, 301, role, "9.8" if role == "stop" else "12.8", "1")
+    was, got = own(s).opened("AVAX")[role], shown(s, oid if which == "the position's" else 301)
+    assert was and play(s, "remove_" + role, price=got["px"], shown=got)[1]["say"] == SQ.REMOVED[role]
+    assert own(s).opened("AVAX")[role] == (None if which == "the position's" else was)
+
+
+# -- an accepted move, its listing late ----------------------------------------------------------------------------------
+
+def _late(s, reads):
+    """`frontendOpenOrders` answering what rested before the modification, its next `reads` times once it is applied."""
+    real, info, old = s.hl_.exchange, s.hl_.info, {}
+
+    def exchange(payload):
+        rows = info({"type": "frontendOpenOrders"})
+        out = real(payload)
+        if payload["action"]["type"] == "batchModify":
+            old.update(rows=rows, left=reads)
+        return out
+
+    def late(body):
+        if body["type"] == "frontendOpenOrders" and old.get("left"):
+            old["left"] -= 1
+            return old["rows"]
+        return info(body)
+    s.hl_.exchange, s.hl_.info = exchange, late
+
+
+@SIDES
+@ROLES
+@pytest.mark.parametrize("reads", (1, 2, 3))
+@pytest.mark.parametrize("noop_refused", (False, True), ids=("its noop taken", "its noop refused"))
+def test_an_accepted_move_is_never_said_not_updated_because_its_listing_is_late(s, long, role, reads, noop_refused):
+    """An order without a cloid, its new id unknown: looked for again, never « not updated » on the old answer."""
+    scene(s, long, (201, role, None, "0.5", False), (202, role, None, "0.5", False))
+    s.hl_.noop_refused = noop_refused
+    _late(s, reads)
+    assert play(s, "move_" + role, **ask(long, role, shown(s, 201))) == (200, {"done": True, "say": SQ.MOVED[role][0]})
+    assert len([p for p in s.hl_.sent if p["action"]["type"] == "batchModify"]) == 1
+    if reads == 1:                                      # found at the second look: nothing more to sign
+        assert [p["action"]["type"] for p in s.hl_.sent] == ["batchModify"]
 
 
 # -- the trade's record, the pages from before, what is no order ------------------------------------------------------
@@ -317,3 +477,47 @@ def test_a_position_s_line_names_the_orders_whose_prices_it_shows(s):
     out = account_bar._live(dict(p, may={}), "test")
     assert 'data-stop-shown="{"oid": 201, "px": "9.9", "sz": "1"}"' in out.replace("&quot;", '"').replace("&#34;", '"')
     assert "data-target-shown=" in out and "-shown" not in account_bar._live(dict(p, may={}, stop_shown=None, target_shown=None), "test")
+
+
+def _block(long, stop, target, size="4", may=None):
+    from openinterests.app import asset_page
+    state = {"coin": "AVAX", "panel": "filled", "trade": {"direction": "long" if long else "short"}, "signed": True,
+             "may": may or {"remove_stop": True, "remove_target": True},
+             "held": {"held": {"entry": "10.5", "size": size if long else "-" + size, "risk": "1"}, "rows": [],
+                      "block": {"stop": stop["px"], "target": target["px"], "mark": "10.6", "stop_sizes": [size],
+                                "sale": True, "leverage": 5, "shown": {"stop": stop, "target": target}}}}
+    out, acts, _last = asset_page._block_position(state)
+    return {k: out.split(f'data-row="{k}">')[1].split("</b></div>")[0] for k in ("stop", "target")}, acts, \
+        asset_page.side_summary(state)
+
+
+@SIDES
+def test_the_dollars_beside_a_stop_and_a_target_are_those_of_the_order_shown(long):
+    """As its window's: on the order's own size, the position's at most; the position's own order, its whole size."""
+    at, to = AT[long, "stop"][0], AT[long, "target"][0]
+    for sz, stop, target in (("2", "−$1.00", "+$3.00"), ("9", "−$2.00", "+$6.00"), ("0.0", "−$2.00", "+$6.00")):
+        rows, _acts, _page = _block(long, {"oid": 1, "px": at, "sz": sz}, {"oid": 2, "px": to, "sz": sz})
+        assert f">{stop}</em>" in rows["stop"] and f">{target}</em>" in rows["target"], (sz, rows)
+
+
+@SIDES
+@ROLES
+def test_the_block_offers_no_move_on_one_of_the_limit_kind_its_remove_stays(long, role):
+    seen = {k: {"oid": i, "px": AT[long, k][0], "sz": "2", **({"limit": True} if k == role else {})}
+            for i, k in enumerate(("stop", "target"))}
+    rows, acts, page = _block(long, seen["stop"], seen["target"])
+    other, word = "target" if role == "stop" else "stop", "Remove stop" if role == "stop" else "Remove Target"
+    assert "data-menu" not in rows[role] and f'data-menu="{other}"' in rows[other]
+    assert [(a[0], a[1]) for a in acts] == [("reduce", "Reduce"), (f"remove-{role}", word)]
+    assert f'data-wz="remove-{role}" data-v="{AT[long, role][0]}" data-shown=' in page
+    assert [a[0] for a in _block(long, seen["stop"], seen["target"], may={"move_stop": True})[1]] == ["reduce"]
+
+
+def test_modify_order_never_sends_again_a_level_of_the_limit_kind(s):
+    from tests.test_orders_limit import placed
+    placed(s)
+    s.hl_.sent.clear()
+    (o,) = [v for v in s.hl_.resting.values() if v.get("tpsl") == "tp"]
+    o["lim"] = "11.9"
+    assert play(s, "modify", key="target", price="13") == (409, {"say": SQ.MOVED["order"][1]}) and s.hl_.sent == []
+    assert play(s, "modify", key="entry", price="10.1") == (409, {"say": SQ.MOVED["order"][1]}) and s.hl_.sent == []

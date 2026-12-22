@@ -138,20 +138,33 @@ def _price_button(gesture: str, word: str, x) -> str:
             f'{_px(x)}{PEN}</button>')
 
 
+def _fixed(p: dict, key: str) -> bool:
+    """ITS STOP OR ITS TARGET OF THE LIMIT KIND (`relay.order_shown`, `limit`): its price no button, never moved; its
+    « Remove » in the line's menu (`_unmoved`), no window holding it."""
+    return bool((p.get(f"{key}_shown") or {}).get("limit"))
+
+
+def _unmoved(p: dict) -> str:
+    return "".join(f'<button type="button" class="lgb" data-lg="remove_{k}">{w}</button>'
+                   for k, w in (("stop", "Remove stop"), ("target", "Remove Target"))
+                   if _fixed(p, k) and (p.get("may") or {}).get(f"remove_{k}"))
+
+
 def _stop(p: dict) -> str:
     """ITS STOP (framing 74, lot 3): « Set stop » without one, its price window opened in place — the banner's gesture
     on the position's line (decision of 2026-11-27) —; its price a button where « Move stop » is permitted, else shown
     without being one (a position opened elsewhere: no risk recorded here, R7 §1.2)."""
     if p["stop"] is None:
         return _icon("stop", "Set stop", "setstp")
-    return _price_button("move_stop", "Move stop", p["stop"]) if _may(p)["move_stop"] else _px(p["stop"])
+    return _price_button("move_stop", "Move stop", p["stop"]) if _may(p)["move_stop"] and not _fixed(p, "stop") \
+        else _px(p["stop"])
 
 
 def _target(p: dict) -> str:
     """ITS TARGET, A BUTTON (« Move Target », its price window); none, « Set Target » in amber as « Set stop » (framing
     74, §4.3, its mockup), the same price window — « — » while its limit still fills (its Target attached to it)."""
     if p["target"] is not None:
-        return _price_button("move_target", "Move Target", p["target"])
+        return _px(p["target"]) if _fixed(p, "target") else _price_button("move_target", "Move Target", p["target"])
     return _icon("target", "Set Target", "setstp") if _may(p)["set_target"] else "—"
 
 
@@ -165,7 +178,7 @@ def _acts(p: dict, levels: bool = False) -> str:
     #: design review: a position never closed in one click by a « × » like the windows')
     return (f'<details class="lgm"><summary class="lgk" title="{word}">'
             f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{ICON["exit"]}"></path></svg>'
-            f'<span class="lgs">{word}</span></summary><div class="lgmn">{_levels(p) if levels else ""}'
+            f'<span class="lgs">{word}</span></summary><div class="lgmn">{_levels(p) if levels else ""}{_unmoved(p)}'
             f'<button type="button" class="lgb" data-lg="reduce"{off}>Reduce</button>'
             '<button type="button" class="lgb lgc" data-lg="close">Close</button></div></details>')
 
@@ -177,10 +190,10 @@ def _levels(p: dict) -> str:
     may, out = _may(p), ""
     if p["stop"] is None:
         out += '<button type="button" class="lgb setstp" data-lg="stop">Set stop</button>'
-    elif may["move_stop"]:
+    elif may["move_stop"] and not _fixed(p, "stop"):
         out += f'<button type="button" class="lgb" data-lg="move_stop" data-v="{ui.h(p["stop"])}">Move stop</button>'
     if p["target"] is not None:
-        out += f'<button type="button" class="lgb" data-lg="move_target" data-v="{ui.h(p["target"])}">Move Target</button>'
+        out += "" if _fixed(p, "target") else f'<button type="button" class="lgb" data-lg="move_target" data-v="{ui.h(p["target"])}">Move Target</button>'
     elif may["set_target"]:
         out += '<button type="button" class="lgb setstp" data-lg="target">Set Target</button>'
     return out

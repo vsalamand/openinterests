@@ -1659,10 +1659,11 @@ document.addEventListener("click",function(e){var c=e.target.closest&&e.target.c
   W.querySelector(".wzf").replaceChildren(no,go);},true);
 document.addEventListener("click",function(e){var g=e.target.closest&&e.target.closest("#oiprep[data-signed] [data-go],"+
   "#oiprep[data-signed] [data-wz]"),go=g&&(g.dataset.go||g.dataset.wz);
-  if(!g||["enable","place","close","cancel-order","cancel-rest","cancel"].indexOf(go)<0)return;e.stopPropagation();e.preventDefault();
+  if(!g||["enable","place","close","cancel-order","cancel-rest","cancel","remove-stop","remove-target"].indexOf(go)<0)return;e.stopPropagation();e.preventDefault();
   if(g.disabled||g.hasAttribute("aria-busy")||go!=="enable"&&busy())return;
   if(go==="enable")return window.oiWalletLoad(function(){window.oiWallet.enable(g.closest("#oiprep").dataset.coin,enabled);});
   if(go==="cancel")return untie(g);
+  if(/^remove-/.test(go))return oiBlockRemove(go.slice(7),g);
   //: « CANCEL ORDER », « CANCEL THE REST » (lot L3, §6.4): one gesture, the server's sequence decides by what is filled
   if(go==="close")return review(g);run(g,go==="place"?"enter":go.indexOf("cancel")===0?"cancel":go);},true);
 //: A POSITION'S LINE, ITS GESTURES IN PLACE (framing 74, the trading screen, lot 3, « gérer en place »; Vincent's « ok »,
@@ -1732,6 +1733,7 @@ function lineNow(coin,list){return lineVis([].filter.call(document.querySelector
 //: THE ORDER A STOP'S OR A TARGET'S PRICE IS (`relay.order_shown`: its id, price and size), named by its « Move » — the
 //: relay moves that one or says « changed », never another —; its dollars on its own size, never above the position
 function shownOf(j){try{return JSON.parse(j||"null");}catch(x){return null;}}
+function named(L,k){var o=shownOf(L.dataset[k+"Shown"]);return o?{shown:o}:null;}
 window.oiOrderSize=function(j,held){var o=shownOf(j),z=Math.abs(+held);return o&&+o.sz>0?Math.min(+o.sz,z):z;};
 function lineCx(b,L,lg,gesture){var sh=L.dataset.dir==="short",W0=window.oiPriceWindow,coin0=L.dataset.coin,list0=b.oiList;
   function now(){var n=lineNow(coin0,list0);return n&&n.querySelector('[data-lg="'+lg+'"]');}
@@ -1753,20 +1755,20 @@ function lineCx(b,L,lg,gesture){var sh=L.dataset.dir==="short",W0=window.oiPrice
       return [n.dataset.dir,n.dataset.entry,n.dataset.size,n.dataset.stop,n.dataset.target,n.dataset.stopShown,n.dataset.targetShown].join("|");},
     back:now,again:function(){var g=now();if(!g)return null;g.click();return W0.current();},
     confirm:function(a){if(!a.field||a.go.disabled||busy())return;W0.close();
-      var o=/^move_/.test(lg)&&shownOf(L.dataset[lg.slice(5)+"Shown"]);lineGo(b,L,lg,gesture,a.field,o?{shown:o}:null);},
+      lineGo(b,L,lg,gesture,a.field,/^move_/.test(lg)?named(L,lg.slice(5)):null);},
     //: ITS LEVEL REMOVED WHERE THE RELAY TAKES IT (Vincent, 2026-11-29; the line's `data-rm`, `relay.line_gestures`)
     remove:/^move_/.test(lg)&&(" "+(L.dataset.rm||"")+" ").indexOf(" "+lg.slice(5)+" ")>=0?{
       word:lg==="move_stop"?"Remove stop":"Remove Target",
       //: THE PRICE IT SHOWS NAMED (the review of these gestures, finding 5): of several, that one removed
-      go:function(){if(busy())return;W0.close();lineGo(b,L,lg,"remove_"+lg.slice(5),L.dataset[lg.slice(5)]||null);}}:null};}
+      go:function(){if(busy())return;W0.close();lineGo(b,L,lg,"remove_"+lg.slice(5),L.dataset[lg.slice(5)]||null,named(L,lg.slice(5)));}}:null};}
 //: « SET TARGET » (framing 74, §4.3): the Target's window, its gesture `target` (`relay._set_target`)
 var LG={stop:["stop","stop"],target:["target","target"],move_stop:["stop","move_stop"],move_target:["target","move_target"]};
 //: THE BLOCK'S LEVEL REMOVED FROM ITS WINDOW (Vincent, 2026-11-29; `asset_page`'s `data-rm`): a position's « Remove stop »,
 //: « Remove Target »; an order on the book's, its « Modify order » without it — its row carrying the wait
-window.oiBlockRemove=function(key){var P=document.querySelector("#oiprep[data-signed]");if(!P||busy())return;
-  var row=P.querySelector('[data-row="'+key+'"] [data-menu]');if(!row)return;
+window.oiBlockRemove=function(key,b){var P=document.querySelector("#oiprep[data-signed]");if(!P||busy())return;
+  var row=b||P.querySelector('[data-row="'+key+'"] [data-menu]'),o=row&&shownOf(row.dataset.shown);if(!row)return;
   if(window.oiPriceWindow)oiPriceWindow.close();
-  if(P.dataset.kind==="held")return run(row,"remove_"+key,row.dataset.v||null,null,true);
+  if(P.dataset.kind==="held")return run(row,"remove_"+key,row.dataset.v||null,o?{shown:o}:null,true);
   run(row,"modify",null,{key:key,remove:true},true);};
 //: A ROW'S MENU PLACED ON THE SCREEN, ON A DESKTOP (Vincent, 2026-12-06; `.lgmn`'s CSS): fixed under its button, its
 //: right edge on the button's; above it when the room under is short; never cut by the table nor the panel that
@@ -1796,6 +1798,8 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
   var lg=b.dataset.lg,W0=window.oiPriceWindow;
   if(lg==="close")return lineClose(b,L);
   if(lg==="reduce")return lineReduce(b,L);
+  //: NO MOVE ON ITS LEVEL (`account_bar._unmoved`): its « Remove », as its window's
+  if(/^remove_/.test(lg)){if(!busy())lineGo(b,L,lg,lg,L.dataset[lg.slice(7)]||null,named(L,lg.slice(7)));return;}
   if(!LG[lg]||!W0)return;var key=LG[lg][0],cx=lineCx(b,L,lg,LG[lg][1]);
   //: THE CHART'S PREVIEW ON A COMPUTER ONLY (review of the integration, finding 3; criterion 8): on a phone the page's
   //: window puts the page on its chart, the line pressed off the screen — a line's is the sheet any other line opens

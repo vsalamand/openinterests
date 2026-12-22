@@ -1045,7 +1045,11 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     #: stop and « Reduce » closed until then (lot L4, §6.3), its Target open to « Move target »
     wait = bool(state.get("signed") and part)
     on = b.get("shown") or {}
-    _eb_ = lambda key, v, w: w if wait else _eb(key, v, w, on.get(key))                       # noqa: E731
+    #: ONE OF THE LIMIT KIND NEVER MOVED (`relay.order_shown`, `limit`): its price no button, its « Remove » below
+    fixed = [k for k in ("stop", "target") if (on.get(k) or {}).get("limit")]
+    _eb_ = lambda key, v, w: w if wait and key == "stop" or key in fixed else _eb(key, v, w, on.get(key))   # noqa: E731
+    #: A LEVEL'S P&L ON THE SIZE OF THE ORDER SHOWN, what is open at most: its window's figure (`ui.LIVE_JS`, `oiOrderSize`)
+    at_ = lambda key, q: min(D(on[key]["sz"]), q) if on.get(key) and D(on[key]["sz"]) > 0 else q      # noqa: E731
     #: EVERY STOP FIGURE FROM THE ENTRY, NO « TO THE STOP » (framing 106, round 3: « One stop, two losses »; Vincent,
     #: 2026-11-10: « le champ To the stop est inutile, il faut le supprimer »): a stop moved or a reduce says the Stop's
     #: P&L before, struck, and after, beside the price proposed — the same figure as the chart's tag
@@ -1053,7 +1057,7 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     #: as if it rested
     bare = bool(state.get("signed") and not own)
     if kind in ("stop", "reduce") and stop is not None and new_stop is not None and not (kind == "reduce" and bare):
-        was, now = level_hat(size, entry, stop, short=short), level_hat(new_size, entry, new_stop, short=short)
+        was, now = (level_hat(at_("stop", q), entry, x, short=short) for q, x in ((size, stop), (new_size, new_stop)))
         out += _ehr("Stop", _eb("stop", new_stop, h(ui.price_text(new_stop))) if kind == "stop" else _eb_("stop", stop, h(ui.price_text(stop))),
                     "chg", hat=f"<s>{was}</s>{now}")
     elif kind == "stop":
@@ -1065,15 +1069,15 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         #: ITS P&L AT THE STOP BESIDE IT, AS THE TICKET'S (framing 88, C17): the size held from its entry
         out += _ehr("Stop", _eb_("stop", stop, h(ui.price_text(stop))) if stop is not None else DASH,
                     tip=AFTER_ENTRY if wait else "",
-                    hat=level_hat(size, entry, stop, short=short) if stop is not None else "")
+                    hat=level_hat(at_("stop", size), entry, stop, short=short) if stop is not None else "")
     if kind == "target":
         out += _ehr("Target", _eb("target", new_target, f"<s>{h(ui.price_text(target))}</s>{h(ui.price_text(new_target))}"), "chg")
     else:
         #: NONE ON A POSITION SIGNED HERE: « Set Target » (framing 74, §4.3), its price window
         none = ('<button type="button" class="set" data-menu="target">Set Target<i>›</i></button>'
                 if state.get("signed") and not wait else DASH)
-        out += _ehr("Target", _eb("target", target, h(ui.price_text(target)), on.get("target")) if target is not None else none,
-                    hat=level_hat(size, entry, target, short=short) if target is not None else "")
+        out += _ehr("Target", _eb_("target", target, h(ui.price_text(target))) if target is not None else none,
+                    hat=level_hat(at_("target", size), entry, target, short=short) if target is not None else "")
     out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
     #: NO RISK ROW (framing 88, C17-C20, « une chose, un seul endroit »): the loss at the stop is the Stop's P&L beside
     #: it, as in the ticket; a move of the stop or a reduce says it there
@@ -1112,6 +1116,9 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     close = state.get("close")
     if close in ("open", "stalled", "confirming", None):
         acts = [("reduce", "Reduce", " disabled" if wait else "")]
+        acts += [(f"remove-{k}", {"stop": "Remove stop", "target": "Remove Target"}[k],
+                  f' data-v="{b[k]}" data-shown="{h(_json.dumps(on[k]))}"')
+                 for k in fixed if (state.get("may") or {}).get(f"remove_{k}")]
         if part and state.get("cancel"):
             acts.append(("cancel-rest", "Cancel the rest"))
         last = '<button type="button" class="cl" data-go="close">Close position</button>'
