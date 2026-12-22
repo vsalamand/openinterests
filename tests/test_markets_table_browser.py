@@ -545,6 +545,20 @@ def test_a_star_adds_to_the_watchlist_again_on_a_list_changed_elsewhere(tmp_path
     assert p.url.endswith("/markets/")
 
 
+def test_the_agent_s_market_has_an_empty_star_and_one_tap_keeps_it(tmp_path, browser):  # noqa: F811
+    """Story 8.2, AW-REQ-34: filled for his own only; the tap asks for the star, never for a removal."""
+    scene = Scene(tmp_path)
+    scene.watch = {"ok": True, "coins": ["BTC", "ETH"], "v": 1, "agent": {"ETH": {"criterion": "results"}}}
+    p = _open(browser, scene.serve(), query="?theme=movers&col=most-traded")
+    p.wait_for_selector('.mstar[data-star="BTC"][aria-pressed="true"]')
+    eth = '.mstar[data-star="ETH"]'
+    assert (p.get_attribute(eth, "aria-pressed"), p.get_attribute(eth, "aria-label")) == ("false", "Keep ETH on watchlist")
+    p.click(eth)
+    p.wait_for_selector(eth + '[aria-pressed="true"]')
+    p.wait_for_function("!oiColumns.saving()")
+    assert [x[1]["on"] for x in scene.asked if x[1].get("coin") == "ETH"] == [True] and p.errors == []
+
+
 def test_stars_tapped_while_one_is_written_are_all_kept(tmp_path, browser):  # noqa: F811
     scene = Scene(tmp_path)
     p = _open(browser, scene.serve(), query="?theme=movers&col=most-traded")

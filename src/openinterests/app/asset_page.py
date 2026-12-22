@@ -3330,18 +3330,20 @@ function spotBan(html){if(html===undefined)return;[].forEach.call(document.query
   if(!html)return;var at=document.getElementById("oipos");if(at)at.before(frag(html));}
 //: THE WATCHLIST'S STAR (framing 90, lot 2): set by the account's list; a tap stars or unstars at once and writes it on
 //: the version read — refused when another page or device changed the list since, then written again on the list kept
-//: (the tap is about this one asset); a visitor's tap opens Connect, nothing written
+//: (the tap is about this one asset); a visitor's tap opens Connect, nothing written. FILLED FOR HIS OWN ONLY (story 8.2):
+//: a market the agent put on the list (`agent`) is drawn off, and a tap keeps it, never removes it
 var WL=null,WBUSY=false;
+function his(w,c){return (w.coins||[]).indexOf(c)>=0&&!(w.agent&&w.agent[c]);}
 function starIn(w){if(!w)return;WL=w;var b=document.querySelector(".wstar");if(!b)return;
-  var on=(w.coins||[]).indexOf(b.dataset.coin)>=0;b.setAttribute("aria-pressed",on?"true":"false");
-  b.setAttribute("aria-label",on?"Remove from watchlist":"Add to watchlist");}
+  var c=b.dataset.coin,on=his(w,c);b.setAttribute("aria-pressed",on?"true":"false");
+  b.setAttribute("aria-label",on?"Remove from watchlist":w.agent&&w.agent[c]?"Keep on watchlist":"Add to watchlist");}
 function starSave(b,on,again){WBUSY=true;
   fetch("/api/watchlist",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({coin:b.dataset.coin,on:on,v:WL?WL.v:null})}).then(function(r){
     if(r.status===401){WBUSY=false;starIn({coins:[],v:null});return window.oiWalletLoad(function(){window.oiWallet.open();});}
     return r.json().then(function(j){WBUSY=false;
       if(j&&j.ok)return starIn(j);
-      if(j&&j.stale&&!again){starIn(j);if(((j.coins||[]).indexOf(b.dataset.coin)>=0)!==on){starIn(dict(j,b.dataset.coin,on));WL=j;return starSave(b,on,true);}return;}
+      if(j&&j.stale&&!again){starIn(j);if(his(j,b.dataset.coin)!==on){starIn(dict(j,b.dataset.coin,on));WL=j;return starSave(b,on,true);}return;}
       if(j&&j.stale)starIn(j);else if(WL)starIn(WL);
       toast(false,"Not saved",r.status===400&&j&&j.say?j.say:"No answer. Try again.");});})
   .catch(function(){WBUSY=false;if(WL)starIn(WL);toast(false,"Not saved","No answer. Try again.");});}

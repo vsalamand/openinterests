@@ -2086,10 +2086,11 @@ function toast(line,again){var o=document.querySelector(".mtoast"),t=document.cr
   if(again)t.querySelector("button").onclick=function(){t.remove();again();};setTimeout(function(){t.remove();},8000);}
 //: THE WATCHLIST'S STARS (framing 90, the asset page's): the account's list, read once it is known; a tap stars at once and
 //: is written on the version read, again on the list kept when another page changed it since; those tapped meanwhile (`SQ`)
-//: are written next, one at a time; a visitor's opens Connect
+//: are written next, one at a time; a visitor's opens Connect. Filled for his own only: the agent's market (`agent`,
+//: story 8.2) is drawn off, and a tap keeps it
 var STARS={},WL={coins:[],v:null},WB=false,SQ=[];
-function stars(w){if(w)WL=w;STARS={};(WL.coins||[]).forEach(function(c){STARS[c]=1;});SQ.forEach(function(x){if(x[1])STARS[x[0]]=1;else delete STARS[x[0]];});B.querySelectorAll(".mstar").forEach(function(b){var c=b.dataset.star,on=!!STARS[c],n=c.split(":").pop();
-  b.setAttribute("aria-pressed",on);b.setAttribute("aria-label",(on?"Remove ":"Add ")+n+(on?" from":" to")+" watchlist");});}
+function stars(w){if(w)WL=w;STARS={};var ag=WL.agent||{};(WL.coins||[]).forEach(function(c){if(!ag[c])STARS[c]=1;});SQ.forEach(function(x){if(x[1])STARS[x[0]]=1;else delete STARS[x[0]];});B.querySelectorAll(".mstar").forEach(function(b){var c=b.dataset.star,on=!!STARS[c],n=c.split(":").pop();
+  b.setAttribute("aria-pressed",on);b.setAttribute("aria-label",(on?"Remove ":ag[c]?"Keep ":"Add ")+n+(on?" from":ag[c]?" on":" to")+" watchlist");});}
 function readStars(){fetch("/api/watchlist",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(w){if(w&&Array.isArray(w.coins)&&!WB)stars(w);}).catch(function(){});}
 function star(c,on){SQ.push([c,on]);stars();if(!WB)write();}
 function write(again){if(!SQ.length){WB=false;return;}WB=true;var x=SQ[0];

@@ -215,3 +215,24 @@ def test_on_a_phone_the_header_holds_at_the_top_over_the_tabs_opened_on_the_char
     assert p.evaluate("Math.round(document.querySelector('.dh.pf').getBoundingClientRect().top)") == 0
     assert not errors, errors
     srv.server.shutdown()
+
+
+def test_the_agent_s_market_has_an_empty_star_and_one_tap_keeps_it(browser):
+    """Story 8.2, AW-REQ-34: the page's own star and its script: filled for his own only; the tap asks for the star, never
+    for a removal, again on a list changed since where the agent still holds the market."""
+    from openinterests.app import asset_page
+    star = asset_page.SCRIPT[asset_page.SCRIPT.index("var WL=null,WBUSY"):asset_page.SCRIPT.index("function filled()")]
+    p = browser.new_page()
+    p.set_content(asset_page.head("ENA", None))
+    p.evaluate("""js => { window.NOBODY = false; window.toast = () => {}; window.sent = [];
+      const kept = {coins: ["BTC", "ENA"], v: 2, agent: {ENA: {criterion: "results"}}};
+      window.fetch = (u, o) => { const b = JSON.parse(o.body); sent.push(b);
+        const j = b.v === 2 ? {ok: true, coins: ["BTC", "ENA"], v: 3} : {ok: false, stale: true, ...kept};
+        return Promise.resolve({status: b.v === 2 ? 200 : 409, json: () => Promise.resolve(j)}); };
+      (0, eval)(js); starIn({...kept, v: 1}); }""", star)
+    b = p.locator(".wstar")
+    assert (b.get_attribute("aria-pressed"), b.get_attribute("aria-label")) == ("false", "Keep on watchlist")
+    p.evaluate("document.querySelector('.wstar').click()")
+    p.wait_for_function("sent.length === 2 && !WBUSY")
+    assert p.evaluate("sent") == [{"coin": "ENA", "on": True, "v": 1}, {"coin": "ENA", "on": True, "v": 2}]
+    assert (b.get_attribute("aria-pressed"), b.get_attribute("aria-label")) == ("true", "Remove from watchlist")
