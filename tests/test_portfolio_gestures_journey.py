@@ -49,6 +49,91 @@ def _four(p, stack):
     return line
 
 
+
+def _resting(stack, tpsl):
+    return next(o for o in stack.hl.resting.values() if o.get("tpsl") == tpsl)
+
+
+def _twin(stack, o, oid, **change):
+    stack.hl.resting[oid] = dict(o, c="0x" + str(oid % 10) * 32, **change)
+
+
+def _sizes(p, line, name):
+    return p.locator(f'{line} [data-l="{name}"] .cvr').all_text_contents()
+
+
+def _row(p, name):
+    return " ".join(p.locator(".pfw .pwr", has=p.locator(f'.k:text-is("{name}")')).inner_text().split())
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_two_targets_at_one_price_are_two_orders_and_the_window_says_the_one_that_moves(stack, browser, width, r8):
+    p = _held(stack, browser, width=width)
+    tp = _resting(stack, "tp")
+    tp.update(pos=False, sz="1.5")
+    _twin(stack, tp, 9001, sz="0.5")
+    line = _four(p, stack)
+    assert _sizes(p, line, "Target") == ["1.5 AVAX", "0.5 AVAX"]
+    if width < 900:                                                           # each on its line, over no other row
+        p.click(line + " .pf1")
+        box = lambda s: p.locator(f"{line} {s}").bounding_box()               # noqa: E731
+        cell, rows = box('[data-l="Target"]'), box('[data-l="Target"] .lvs')
+        assert rows["y"] >= cell["y"] and rows["y"] + rows["height"] <= cell["y"] + cell["height"]
+        p.keyboard.press("Escape")
+    _lg(p, line, "move_target")
+    p.wait_for_selector(".pfw .pin")
+    assert _row(p, "Size") == "Size 1.5 of 4 AVAX"
+    now = p.inner_text(".pfw .lv .fg")
+    assert D(now.strip("+$")) == (D("12") - D(p.get_attribute(line, "data-entry"))) * D("1.5")
+    p.fill(".pfw .pin", "13")
+    p.click(".pfw .pgo")
+    _toast(p, "Target updated")
+    (sent,) = _sent(stack)
+    (mod,) = sent["modifies"]
+    assert D(mod["order"]["s"]) == D("1.5")                                   # the size the window said
+    #: BOTH SAID AFTER IT, each its price: never one moved said for two
+    p.wait_for_function(f"(t => t.includes('$13.000') && t.includes('$12.000'))(document.querySelector({json.dumps(line)}).textContent)", timeout=20000)
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_a_stop_of_a_fixed_size_is_read_and_removed_never_offered_to_move(stack, browser, width, r8):
+    p = _held(stack, browser, width=width)
+    _resting(stack, "sl").update(pos=False, sz="1")
+    line = _four(p, stack)
+    assert _sizes(p, line, "Stop") == ["1 AVAX"]
+    _lg(p, line, "move_stop")
+    p.wait_for_selector(".pfw .prm:not([disabled])")
+    assert _row(p, "Size") == "Size 1 of 4 AVAX" and _row(p, "Stop").endswith("$10.000")
+    assert not p.is_visible(".pfw .pgo") and not p.is_visible(".pfw .pin") and not p.is_visible(".pfw .plv")
+    p.keyboard.press("Enter")
+    p.wait_for_timeout(300)
+    assert stack.hl.sent == []
+    if p.query_selector(".pfw") is None:                                      # Enter on « Keep » closed it
+        _lg(p, line, "move_stop")
+        p.wait_for_selector(".pfw .prm:not([disabled])")
+    p.click(".pfw .prm")
+    _toast(p, "Stop removed")
+    assert [x["type"] for x in _sent(stack)] == ["cancel"] and not [o for o in stack.hl.resting.values() if o.get("tpsl") == "sl"]
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_a_fixed_stop_beside_the_position_s_the_window_says_the_one_that_moves(stack, browser, width, r8):
+    p = _held(stack, browser, width=width)
+    #: listed first, its id the lower
+    _twin(stack, _resting(stack, "sl"), 1, pos=False, sz="1", px="9.9")
+    line = _four(p, stack)
+    assert _sizes(p, line, "Stop") == ["4 AVAX", "1 AVAX"]
+    _lg(p, line, "move_stop")
+    p.wait_for_selector(".pfw .pin")
+    assert p.input_value(".pfw .pin") == "10.000" and p.locator('.pfw .k:text-is("Size")').count() == 0
+    p.fill(".pfw .pin", "10.2")
+    p.click(".pfw .pgo")
+    _toast(p, "Stop updated")
+    (sent,) = _sent(stack)
+    (mod,) = sent["modifies"]
+    assert mod["oid"] != 1 and D(mod["order"]["s"]) == 0 and D(stack.hl.resting[1]["px"]) == D("9.9")
+
+
 @pytest.mark.parametrize("width", WIDTHS)
 def test_every_gesture_of_a_position_sends_its_one_order_and_the_line_says_it(stack, browser, width, r8):
     p = _held(stack, browser, width=width)

@@ -898,7 +898,7 @@ html[data-pfm=pnl] .pbal{display:none}html[data-pfm=pnl] .pchg{margin-left:0}htm
 .pfscrim{position:fixed;inset:0;z-index:50;background:var(--oi-scrim)}.pfscrim.calm{background:none}
 .pfrow.open>.pfd{position:fixed;z-index:51;left:0;right:0;bottom:0;display:flex;flex-direction:column;max-height:92vh;overflow-y:auto;padding:0 16px calc(16px + env(safe-area-inset-bottom,0px));
  border-top:1px solid var(--oi-line2);border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0;background:var(--oi-panel);box-shadow:var(--oi-shadow);font-size:var(--oi-fs-ph)}
-.pfd::before{content:"";flex:none;width:36px;height:4px;margin:6px auto 2px;border-radius:2px;background:var(--oi-field)}.pfd h2,.pfw h3,.wz.pf h3{display:flex;align-items:center;gap:5px}.cvr{color:var(--oi-sub)}.pfd h2{flex:none;margin:0;font-size:var(--oi-fs-ph);font-weight:600;line-height:48px}
+.pfd::before{content:"";flex:none;width:36px;height:4px;margin:6px auto 2px;border-radius:2px;background:var(--oi-field)}.pfd h2,.pfw h3,.wz.pf h3{display:flex;align-items:center;gap:5px}.cvr{color:var(--oi-sub)}.pfd>.c:has(.lvs){height:auto;padding-top:4px;padding-bottom:4px}.lvs{display:flex;flex-direction:column;align-items:flex-end}.lvo{display:flex;align-items:center;gap:12px;min-height:36px}.pfw.fix :is(.pfield,.pgo,.plv,.plb){display:none!important}.pfd h2{flex:none;margin:0;font-size:var(--oi-fs-ph);font-weight:600;line-height:48px}
 .pfd>.c{display:flex;flex:none;align-items:center;gap:12px;height:44px;border-bottom:1px solid var(--oi-line)}.pfd>.c::before{content:attr(data-l);margin-right:auto;color:var(--oi-sub)}
 .pfd>.mk,.pfd>.cp,.pfd>.mn{display:none}.pfd>.sn{color:var(--oi-amber)}.pfd>.sn::before{content:none}.pfd>.sn span+span{margin-left:auto}
 .pfd>.o1{order:1;font-size:18px;font-weight:600}.pfd>.o1::before{font-size:var(--oi-fs-ph);font-weight:500}.pfd>.o2{order:2}.pfd>.o3{order:3}.pfd>.o4{order:4}.pfd>.o5{order:5}.pfd>.o6{order:6}.pfd>.o7{order:7}
@@ -937,9 +937,9 @@ html:not([data-period]) .pfht [data-ph~=week],html[data-period=day] .pfht [data-
  .pfrow{height:auto;min-height:36px;color:var(--oi-text);font-size:var(--oi-fs-xs)}.act>:is(.pfth,.pfrow){padding-right:0}.pfrow:hover{background:var(--oi-raise)}
  .pfth .oii{width:16px;height:12px;margin:0 0 0 2px;vertical-align:-2px}
  .pfth>.c,.pfrow>.pfd>.c{display:block;height:auto;padding-left:16px;border:0;text-align:right;order:0;font-size:inherit;font-weight:500}.pfth>.c:first-child,.pfrow>.pfd>.mk{padding-left:0;text-align:left}
- .pfrow>.pfd,.pfrow.open>.pfd{display:contents}.pfd::before,.pfd>.c::before,.pfd h2,.pfd .ph,.pfd .hat,.cvr,.pf1,.pfp .pfb,.pfrow>.pfd>.sn{display:none}
+ .pfrow>.pfd,.pfrow.open>.pfd{display:contents}.pfd::before,.pfd>.c::before,.pfd h2,.pfd .ph,.pfd .hat,.pf1,.pfp .pfb,.pfrow>.pfd>.sn{display:none}
  .pfrow>.pfd>.mk{display:flex;align-items:center;gap:8px}.mk>a{display:inline-flex;align-items:center;gap:8px;color:inherit;text-decoration:none}.mk .logo{width:18px;height:18px;border-radius:50%}.mk .lv,.mk .by{color:var(--oi-sub)}
- .pfrow .o1>span+span{margin-left:12px}.pfrow>.sn{grid-column:1/-1;margin:0;padding:0;height:28px;font-size:var(--oi-fs-xs);line-height:28px}
+ .pfrow .cvr{margin-right:8px}.lvo{gap:0;min-height:32px}.pfrow .o1>span+span{margin-left:12px}.pfrow>.sn{grid-column:1/-1;margin:0;padding:0;height:28px;font-size:var(--oi-fs-xs);line-height:28px}
  .pfrow .pfpk{height:28px;font-size:var(--oi-fs-sm)!important;vertical-align:middle}.pfrow .pfpk:hover,.pfrow .lgm>summary:hover{background:var(--oi-hover)}
  .pfrow .pfpk.set{width:30px;padding:0;justify-content:center}.pfrow .pfpk.set svg{display:block;color:inherit}.pfrow .pfpk.set span{display:none}
  .pfrow>.pfd>.mn,.pfth>.mn{padding:0;text-align:center}.pfrow .lgm{display:inline-block;vertical-align:middle}.pfrow .lgm>summary{position:relative;display:flex;align-items:center;justify-content:center;width:28px;min-width:0;height:28px;min-height:0;border:0;color:var(--oi-sub)}
@@ -1060,7 +1060,9 @@ setInterval(function(){if(SK)SK();},5000);
 var SK=null;
 window.oiPfSkin=function(L,lg,cx){var W=window.oiPriceWindow,k=/stop$/.test(lg)?"stop":"target",sh=L.dataset.dir==="short",has=L.dataset[k]||"",E=W.esc,
     N={stop:["Stop","Set stop","Move stop"],target:["Target","Set Target","Move Target"]}[k],below=(k==="stop")!==sh,liq=+L.dataset.liq||0,
-    other=L.dataset[k==="stop"?"target":"stop"],size=Math.abs(+L.dataset.size),part=has&&+L.dataset[k==="stop"?"coverStop":"coverTarget"]||0,nm=L.dataset.coin.split(":").pop();
+    other=L.dataset[k==="stop"?"target":"stop"],size=Math.abs(+L.dataset.size),part=has&&+L.dataset[k==="stop"?"coverStop":"coverTarget"]||0,nm=L.dataset.coin.split(":").pop(),
+    //: AN ORDER THE RELAY WOULD NOT MOVE (`data-fix`, `account_bar.levels`): read, removed, never moved from here
+    fix=(" "+(L.dataset.fix||"")+" ").indexOf(" "+k+" ")>=0;
   //: THE MARK IS THE LAST KNOWN, the stream's or the one its line carries as last read, WITH ITS OWN AGE: the line read
   //: again without one, or gone, leaves the mark of the opening as old as it is; past LATE ms, it says so
   function read(){var pp=document.querySelector('.posx>[data-ptab="pos"]');return pp&&pp.oiAt||0;}
@@ -1076,11 +1078,11 @@ window.oiPfSkin=function(L,lg,cx){var W=window.oiPriceWindow,k=/stop$/.test(lg)?
   function line(n,b,c){return '<div class="pwr '+(c||"")+'"><span class="k">'+n+"</span>"+b+"</div>";}
   //: BEHIND IT, THE PAGE DIMMED AND OUT OF REACH: a press there closes the window (`price_window`, `outside`), nothing else
   var dim=document.createElement("div");dim.className="pfscrim";cx.closed=function(){dim.remove();oiPfCalm();};
-  return {cls:"pfw",unit:"1d",
+  return {cls:"pfw"+(fix?" fix":""),unit:"1d",
     html:function(o){document.body.appendChild(dim);return '<div class="pmtop"><div class="pmh"><h3>'+L.querySelector("h2").innerHTML+'</h3><button type="button" class="x" aria-label="Close">×</button></div></div>'
       +line("Entry","<span>"+E(W.price(L.dataset.entry))+"</span>")+line("Mark",'<span class="na lt"></span><span class="mkp"></span>')
       +(part?line("Size","<span>"+num(part)+" of "+num(size)+" "+E(nm)+"</span>"):"")
-      +line(N[0],'<span class="fg"></span><label class="pfield"><i>$</i><input class="pin" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Price" aria-label="'+N[0]+' price"></label>',"lv")
+      +line(N[0],'<span class="fg"></span><label class="pfield"><i>$</i><input class="pin" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Price" aria-label="'+N[0]+' price"></label>'+(fix?"<span>"+E(W.price(has))+"</span>":""),"lv")
       +line("From mark",'<i class="tz"></i>')+(other?line("RR",'<span class="fg rr"></span>',"rw"):"")
       +'<div class="pwsay"><div class="psay" aria-live="polite"></div><div class="phold" role="status" hidden><span></span><button type="button" class="pag" hidden>Check again</button></div></div>'
       +'<div class="pmt"><button type="button" class="pgo">'+N[has?2:1]+'</button><button type="button" class="pno">'+(has?"Keep "+E(W.price(has)):"Cancel")+"</button></div>"

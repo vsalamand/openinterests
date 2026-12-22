@@ -183,18 +183,24 @@ def test_an_order_on_xyz_without_a_position_is_read_in_the_bar_s_one_round(s):  
         {"coin": "xyz:GOOGL", "long": True, "kind": "Limit", "px": D("172.5")}]
 
 
-@pytest.mark.parametrize("sz, said, attribute", [("0.0", "", None), ("2", "", None), ("0.5", "0.5 ETH", "0.5")])
-def test_a_stop_s_dollars_are_for_the_size_its_order_covers(sz, said, attribute):
-    """A resting stop of less than the position (placed at Hyperliquid): its dollars for that size, the size said; an order
-    of the position itself, or of its whole size, its dollars alone."""
+@pytest.mark.parametrize("flags, dollars, said, fixed", [
+    ({"sz": "0.0", "isPositionTpsl": True, "oid": 7}, "−$20.00", None, False),
+    ({"sz": "2", "isPositionTpsl": False, "oid": 7}, "−$20.00", "2", True),
+    ({"sz": "0.5", "isPositionTpsl": False, "oid": 7}, "−$5.00", "0.5", True),
+    #: WHICH ONE THE RELAY WOULD MOVE NOT KNOWN (an order without its id): no size said, no « Move »
+    ({"sz": "0.5", "isPositionTpsl": False, "oid": None}, "−$20.00", None, True)])
+def test_a_stop_s_dollars_are_for_the_size_its_order_covers(flags, dollars, said, fixed):
+    """The position's own stop: its dollars alone. A stop of a fixed size: that size and its dollars, never offered to move."""
     eth = {"coin": "ETH", "long": True, "size": D("2"), "value": D("3600"), "entry": D("1800"), "mark": D("1800"), "pnl": D(0),
-           "roe": D(0), "liq": None, "lev": 5, "stop": D("1790"), "target": None}
-    book = [dict(_stop("ETH", "1790"), sz=sz, reduceOnly=True, isTrigger=True)]
+           "roe": D(0), "liq": None, "lev": 5, "stop": D("1790"), "target": None,
+           "may": {k: True for k in ("move_stop", "reduce", "set_target", "managed", "remove_stop", "remove_target")}}
+    book = [dict(_stop("ETH", "1790"), reduceOnly=True, isTrigger=True, **flags)]
     fig = account_bar.figures([eth], {}, "default", SPOT, orders=account_bar.pending(book))
     row = account_bar.payload(fig)["pf"]
-    cell = re.search(r'data-l="Stop">(.*?)</span></span>|data-l="Stop">(.*?)<button', row).group(0)
-    assert ("−$5.00" if said else "−$20.00") in cell and (said in cell) and ('class="cvr"' in cell) == bool(said)
-    assert (re.search(r'data-cover-stop="([^"]+)"', row) or [None, None])[1] == attribute
+    cell = re.search(r'data-l="Stop">(.*?)data-l="Target"', row).group(1)
+    assert dollars in cell and ("ETH</span>" in cell) == bool(said) and (not said or f">{said} ETH<" in cell)
+    assert (re.search(r'data-cover-stop="([^"]+)"', row) or [None, None])[1] == said
+    assert ('data-fix="stop"' in row) == fixed and ("Move stop" in cell) != fixed
 
 
 def test_an_order_on_xyz_found_by_the_discovery_is_one_order_and_a_spot_order_none(s):  # noqa: F811

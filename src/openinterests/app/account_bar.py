@@ -11,7 +11,6 @@ stop » — the banner's, which this line replaced (decision of 2026-11-27) —,
 block's own (`price_window.SCRIPT`), opened in place over the line."""
 from __future__ import annotations
 
-import contextlib
 from decimal import Decimal as D
 
 from . import ui
@@ -28,33 +27,59 @@ def figures(positions: list, states: dict, mode, spot, *, net: str = "test", ord
         for r in (st or {}).get("assetPositions") or ():
             at = r.get("position") or {}
             kinds[at.get("coin")] = (at.get("leverage") or {}).get("type")
-    covers = getattr(orders, "covers", {})
-    positions = [dict(p, cover=got) if (got := covered(p, covers.get(p["coin"]))) else p for p in positions]
     return {"positions": positions, "available": available(states, mode, spot), "net": net, "orders": list(orders),
+            #: AS LISTED, for each stop and Target of Portfolio's rows (`levels`)
+            "book": getattr(orders, "book", []),
             #: EACH POSITION'S MARGIN MODE, as its dex's state says it (Portfolio's row, « 3× cross »); unread, not said
             "modes": {c: k for c, k in kinds.items() if k in ("cross", "isolated")},
             "used": margin_used(states)}
 
 
 class Orders(list):
-    """The open orders' lines (`pending`), with what the protecting ones cover: `{coin: [{px, sz}]}`."""
+    """The open orders' lines (`pending`), with every order as listed (`book`), the protecting ones too."""
 
     def __init__(self, *a):
         super().__init__(*a)
-        self.covers = {}
+        self.book = []
 
 
-def covered(p: dict, orders) -> dict:
-    """THE PART OF A POSITION ITS STOP AND ITS TARGET COVER: `{"stop": size}` for a level whose orders at that price rest for
-    less than the position; nothing for the whole of it — an order of the position itself (its size zero) covers it all."""
-    out = {}
-    for k in ("stop", "target"):
-        if p.get(k) in (None, WAIT) or p.get("size") in (None, WAIT):
+def levels(p: dict, book: list) -> dict:
+    """THE ORDERS A POSITION'S STOP AND ITS TARGET ARE, `{"stop": {"orders": [(price, size)], "move": bool}}`: each its own
+    line, never a sum; `size` None for an order of the position itself, which covers it whole. First the one the relay
+    would move, BY ITS OWN CHOICE ON THE SAME LISTING (`sequences.find`), never a copy of its rule; `move` False where that
+    choice is none of them (a stop of a fixed size) or cannot be known (an order without its id): no size said then."""
+    from openinterests.orders import protections as P, relay, sequences
+    q, coin, out = p["size"] if p["long"] else -p["size"], p["coin"], {}
+    rests = {"stop": P.stops(coin, q, book), "target": [o for o in book if o.get("coin") == coin and relay._tp(o)
+                                                       and P.state(o, q, book) == P.ACTIVE]}
+    for k, xs in rests.items():
+        if p.get(k) in (None, WAIT) or not xs:
             continue
-        at = [o["sz"] for o in orders or () if o["px"] == p[k]]
-        if at and all(at) and sum(at) < p["size"]:
-            out[k] = sum(at)
+        try:
+            at = {int(o["oid"]): (D(str(o["triggerPx"])), None if o.get("isPositionTpsl") else D(str(o["sz"])) or None) for o in xs}
+            got = sequences.find({"listed": relay.Trading._listed(book, coin)}, k)
+        except (TypeError, KeyError, ValueError, ArithmeticError):
+            out[k] = {"orders": [(p[k], None)], "move": False}
+            continue
+        move = got is not None and got[0] in at
+        first = got[0] if move else min(at)
+        out[k] = {"orders": [at[i] for i in [first, *sorted(set(at) - {first})]], "move": move}
     return out
+
+
+def leveled(p: dict, got: dict) -> dict:
+    """`p` with its levels (`levels`), its stop and its Target the first order of each."""
+    return dict(p, levels=got, **{k: x["orders"][0][0] for k, x in got.items()})
+
+
+def _said(p: dict, k: str, i: int = 0) -> "D | None":
+    """THE SIZE SAID BESIDE ORDER `i` OF A LEVEL: a fixed stop's always, a Target's when it covers less than the position,
+    each one's when they are several; None: the position, whole."""
+    xs = ((p.get("levels") or {}).get(k) or {}).get("orders") or [(None, None)]
+    if p.get("size") in (None, WAIT):
+        return None
+    sz = xs[i][1]
+    return sz if sz is not None and (len(xs) > 1 or k == "stop" or sz < p["size"]) else p["size"] if len(xs) > 1 else None
 
 
 def margin_used(states: dict) -> "D | None":
@@ -76,11 +101,8 @@ def pending(book: list) -> list:
     own —, each its market, its side, its kind as Hyperliquid names it and its price (its trigger's for a trigger). A
     spot order (`@…`, `PURR/USDC`, on Hyperliquid's own dex's list) has no asset's page: never a line."""
     out = Orders()
+    out.book = list(book)
     for o in book:
-        if o.get("reduceOnly") and o.get("isTrigger"):
-            #: WHAT EACH STOP AND TARGET COVERS (`covered`), kept beside the lines: the size its order rests for
-            with contextlib.suppress(KeyError, ArithmeticError):
-                out.covers.setdefault(o["coin"], []).append({"px": D(str(o["triggerPx"])), "sz": D(str(o["sz"]))})
         if o.get("reduceOnly") or o["coin"].startswith("@") or "/" in o["coin"]:
             continue
         try:
@@ -409,14 +431,27 @@ def _fig(x, fn, attrs: str = "", tag: str = "span") -> str:
     return f'<{tag} class="na">N/A</{tag}>' if x is None else f"<{tag}{attrs}>{fn(x)}</{tag}>"
 
 
-def _level_at(p: dict, k: str) -> str:
+def _level(p: dict, k: str, acts: bool) -> str:
+    """ITS STOP'S OR ITS TARGET'S CELL: one order, or each of several on its own line, its size and what that size gives."""
+    xs = ((p.get("levels") or {}).get(k) or {}).get("orders") or []
+    if len(xs) < 2:
+        return _level_at(p, k) + _pf_level(p, k, acts)
+    rows = [_level_at(p, k) + _pf_level(p, k, acts)] + [_level_at(p, k, i) + f"<span>{_px(xs[i][0])}</span>" for i in range(1, len(xs))]
+    return '<span class="lvs">' + "".join(f'<span class="lvo">{x}</span>' for x in rows) + "</span>"
+
+
+def _level_at(p: dict, k: str, i: int = 0) -> str:
     """What the stop or the target gives the position, gross, at its average entry: beside its price in a phone's sheet; an
-    order that covers less than the position, what it gives on that size, the size said."""
+    order that covers less than the position, what it gives on that size, the size said (`_said`)."""
     if p[k] in (None, WAIT) or p["entry"] in (None, WAIT) or p["size"] in (None, WAIT):
         return ""
-    part = (p.get("cover") or {}).get(k)
-    x = (D(str(p[k])) - p["entry"]) * (part or p["size"]) * (1 if p["long"] else -1)
+    part, px = _said(p, k, i), p["levels"][k]["orders"][i][0] if i else p[k]
+    x = (D(str(px)) - p["entry"]) * (part or p["size"]) * (1 if p["long"] else -1)
     return (f'<span class="cvr">{ui.h(_size(part))} {ui.h(ui.short(p["coin"]))}</span>' if part else "") + f'<i class="hat {_tone(x)}">{_usd(x, sign=True)}</i>'
+
+
+def _fixed(p: dict) -> list:
+    return [k for k, x in (p.get("levels") or {}).items() if not x["move"]]
 
 
 def _pf_level(p: dict, k: str, acts: bool) -> str:
@@ -430,6 +465,10 @@ def _pf_level(p: dict, k: str, acts: bool) -> str:
             return ""
         return (f'<button type="button" class="pfpk set" data-lg="{k}" title="Set {name}" aria-label="Set {name}">{PLUS}'
                 f'<span>Set {name}</span></button>')
+    #: AN ORDER THE RELAY WOULD NOT MOVE (`levels`): its window without « Move », to read it and remove it; neither, its price
+    if acts and k in _fixed(p):
+        return (f'<button type="button" class="pfpk" data-lg="move_{k}" data-v="{ui.h(p[k])}" aria-label="{name[:1].upper() + name[1:]}">'
+                f'{_px(p[k])}{CHEV}</button>') if (p.get("may") or {}).get(f"remove_{k}") else f"<span>{_px(p[k])}</span>"
     if acts and (k == "target" or _may(p)["move_stop"]):
         return (f'<button type="button" class="pfpk" data-lg="move_{k}" data-v="{ui.h(p[k])}" aria-label="Move {name}">'
                 f'{_px(p[k])}{CHEV}</button>')
@@ -460,7 +499,10 @@ def pf_row(p: dict, *, net: str, acts: bool, by: str = "", seen: str = "") -> st
     #: ITS P&L FOLLOWS THE PRICE even while its orders are not read: no level then, and no gesture made of one
     live = _live({**p, **{k: None for k in ("stop", "target", "liq") if p[k] is WAIT}}, net) if known else ""
     if acts and known:
-        live += _estimates(p) + "".join(f' data-cover-{k}="{ui.h(x)}"' for k, x in (p.get("cover") or {}).items())
+        live += _estimates(p) + "".join(
+            f' data-cover-{k}="{ui.h(_said(p, k))}"' for k in p.get("levels") or {}
+            if _said(p, k) is not None and (_said(p, k) != p["size"] or k in _fixed(p)))
+        live += f' data-fix="{" ".join(_fixed(p))}"' if _fixed(p) else ""
     pnl = _fig(p["pnl"], lambda x: _usd(x, sign=True), f' class="{_tone(p["pnl"]) if p["pnl"] is not WAIT else ""}" data-pnl data-tone')
     roe = "" if p["roe"] is None or p["pnl"] is None else _fig(
         p["roe"], lambda x: ui.h(ui.signed_pct(x * 100)), f' class="{_tone(p["roe"]) if p["roe"] is not WAIT else ""}" data-pct data-tone')
@@ -490,8 +532,8 @@ def pf_row(p: dict, *, net: str, acts: bool, by: str = "", seen: str = "") -> st
             + cell("Value", _fig(p["value"], _usd, " data-val"), "n10 cp") + cell("Entry", _fig(p["entry"], _px), "o2")
             + cell("Mark", _fig(p["mark"], _px, " data-px"), "o3") + cell("P&amp;L", pnl + roe, "o1")
             + cell("Liq. price", _fig(p["liq"], _px), "n10 o7")
-            + cell("Stop", _level_at(p, "stop") + _pf_level(p, "stop", acts), "o4")
-            + cell("Target", _level_at(p, "target") + _pf_level(p, "target", acts), "o5") + menu + foot
+            + cell("Stop", _level(p, "stop", acts), "o4")
+            + cell("Target", _level(p, "target", acts), "o5") + menu + foot
             + f'<a class="pfb op" href="{href}">Open {short}</a></div><div class="sn">{seen}</div></div>')
 
 
@@ -502,8 +544,8 @@ def _size(x) -> str:
 
 def pf_tab(fig: dict) -> str:
     """PORTFOLIO'S POSITIONS FOR AN ACCOUNT THAT TRADES HERE: each with its gestures."""
-    modes = fig.get("modes") or {}
-    return pf_table("".join(pf_row(dict(p, mode=modes.get(p["coin"])), net=fig.get("net", "test"), acts=True)
+    modes, book = fig.get("modes") or {}, fig.get("book") or []
+    return pf_table("".join(pf_row(dict(leveled(p, levels(p, book)), mode=modes.get(p["coin"])), net=fig.get("net", "test"), acts=True)
                             for p in fig.get("positions") or []), True)
 
 

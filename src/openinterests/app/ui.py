@@ -1732,7 +1732,7 @@ function lineCx(b,L,lg,gesture){var sh=L.dataset.dir==="short",W0=window.oiPrice
     //: else the position's side, entry, size, stop and Target as its line says them now
     state:function(){var n=lineNow(coin0,list0);if(n&&n.closest(".oi-view,[inert]"))return "unread";
       var g=n&&n.querySelector('[data-lg="'+lg+'"]:not([disabled])');if(!g)return "gone";
-      return [n.dataset.dir,n.dataset.entry,n.dataset.size,n.dataset.stop,n.dataset.target].join("|");},
+      return [n.dataset.dir,n.dataset.entry,n.dataset.size,n.dataset.stop,n.dataset.target,n.dataset.coverStop,n.dataset.coverTarget].join("|");},
     back:now,again:function(){var g=now();if(!g)return null;g.click();return W0.current();},
     confirm:function(a){if(!a.field||a.go.disabled||busy())return;W0.close();lineGo(b,L,lg,gesture,a.field);},
     //: ITS LEVEL REMOVED WHERE THE RELAY TAKES IT (Vincent, 2026-11-29; the line's `data-rm`, `relay.line_gestures`)
