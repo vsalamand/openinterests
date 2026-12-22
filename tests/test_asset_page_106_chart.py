@@ -246,7 +246,10 @@ def test_a_page_without_the_asset_page_s_tools_has_no_bottom_bar():
 
 
 def test_the_ranges_draw_the_span_back_from_now_once_the_candles_cover_it():
+    #: THE CLOCK FROZEN (full proof 51020811932: a millisecond between the candles' `now` and the function's own
+    #: `Date.now()` put the candle at exactly `now - span` out of the span, `from` 3 for 2)
     js = (_fn(chart_bar.BAR_JS, "oiRangeApply")
+          + "var T0 = Date.now(); Date.now = function () { return T0; };"
           + "var OI_WANT = {tf: '1h', span: 7200, until: Date.now() + 1000}, now = Date.now() / 1000, got = null;"
           + "var document = {querySelector: function () { return {dataset: {tf: '1h'}}; }};"
           + "var d = [0, 1, 2, 3, 4].map(function (i) { return {time: now - (4 - i) * 3600}; });"
