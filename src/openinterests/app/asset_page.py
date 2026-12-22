@@ -814,10 +814,14 @@ def prepare_panel(state: dict) -> str:
 # -- the trade panel, Approve then Confirm --------------------------------------------------------------------------
 
 def _rr_text(entry, stop, target) -> str:
-    if entry is None or stop is None or target is None or entry == stop:
+    """None once the stop is at or past the entry (nothing risked any more), as the price window's `rrw`."""
+    if entry is None or stop is None or target is None:
         return "—"
     from decimal import ROUND_HALF_UP
-    return str((abs(D(str(target)) - D(str(entry))) / abs(D(str(entry)) - D(str(stop)))).quantize(D("0.1"), ROUND_HALF_UP))
+    risk, reward = D(str(entry)) - D(str(stop)), D(str(target)) - D(str(entry))
+    if risk * reward <= 0:
+        return "—"
+    return str((reward / risk).quantize(D("0.1"), ROUND_HALF_UP))
 
 
 def _usd(x, *, sign: bool = False) -> str:

@@ -291,7 +291,11 @@ def test_the_estimated_p_and_l_at_the_price_typed_by_side_and_size_none_on_an_in
         p.wait_for_timeout(200)
         p.locator(".pin").fill(px)
         p.wait_for_timeout(100)
-        got = p.evaluate(ED)["pat"]
+        e = p.evaluate(ED)
+        got = e["pat"]
+        #: AN RR ONLY WHILE THE ENTRY LIES BETWEEN THE STOP AND THE TARGET: a stop that locks a gain risks nothing, and
+        #: « RR 6.6 » beside it was read as the trade's (a position's window, 2026-12-22)
+        assert ("RR" in e["tz"]) is (px not in (".0875", ".08")), (px, e["tz"])
         x = (-1 if short else 1) * size * (float(px) - entry)
         want = f"At the {'Target' if key == 'target' else 'stop'} {'+' if x >= 0 else '−'}${abs(x):,.2f}"
         assert got == want, (px, key, got, want)
