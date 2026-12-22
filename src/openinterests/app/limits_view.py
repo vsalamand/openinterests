@@ -82,7 +82,8 @@ def figures(v: dict, latest_capital=None) -> list:
 
     def said(key, over) -> str:
         """REACHED, EACH LIMIT BY ITS OWN FIGURES: the day's record names the first one alone (`counters.view`), and its
-        hour is that one's, never the other's. Recorded, it stays reached for the day whatever the P&L becomes."""
+        hour is that one's, never the other's. The one recorded stays reached for the day whatever the P&L becomes; the
+        other follows its figures, by the rule that quiets the alerts (`counters.judge`)."""
         return f"Reached {utc(reached['t_ms'])} UTC" if hit == key else "Reached" if over else ""
     #: A READ THAT NO LONGER SERVES SAYS ITS HOUR, whatever the state: once a limit is reached it stays « quiet » all day,
     #: its counters read or not
@@ -111,7 +112,7 @@ def figures(v: dict, latest_capital=None) -> list:
                share=f"{share}%" if loss and share is not None else "",
                limit=_limit_words(capital, pct), ratio=(min(loss / cap_usd, D(1)) if cap_usd else D(1)) if ready else None,
                left=usd(max(D(0), cap_usd - loss)) if ready else "",
-               over=ready and (share >= pct or loss >= cap_usd), parts=parts,
+               over=ready and share >= pct, parts=parts,
                wait=_limit_words(latest_capital if latest_capital is not None else capital, wait["day_loss_pct"])
                if "day_loss_pct" in wait else None)]
     n = limits.get("trades_per_day")

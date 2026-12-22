@@ -600,7 +600,7 @@ R.addEventListener("click",function(e){var c=e.target.closest("[data-fill]");
   function refused(w){lock(false);say.textContent=w;of.querySelector("input").focus({preventScroll:true});}
   lock(true);say.textContent="";fetch(call[0],{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify(call[1])}).then(function(r){return r.json();}).then(function(j){if(!j.ok)return refused(j.say||"Not saved");
-    if(n<3){lock(false);return show(n+1);}
+    lock(false);if(n<3)return show(n+1);
     try{sessionStorage.setItem("oiSaved","1");}catch(x){}location.href=from();})
   .catch(function(){refused("Not saved");});});
 //: BACK WHERE IT WAS OPENED FROM (revue 52, 2026-11-10: from the trade block, the asset and its preparation; from Risk,

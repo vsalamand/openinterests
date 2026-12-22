@@ -124,6 +124,19 @@ def test_the_share_is_on_the_capital_of_the_limit_beside_it(tmp_path, monkeypatc
     assert _bars(html)[0] == "50% of the limit"
 
 
+def test_reached_is_said_by_the_rule_that_quiets_the_alerts(tmp_path, monkeypatch):
+    """A small capital: 10% of $50.33 shows as $5.03, and a $5.03 loss is 9.99%. The alerts go on, so nothing is reached."""
+    folder = _scene(tmp_path, lines=[_read(DAY + 11 * H, "-5.03", "9.99", 1, None, "-5.03", "0.00")])
+    doc = json.loads((folder / "profile.json").read_text())
+    doc["allocated_history"].append({"at_ms": DAY + H, "usd": "50.33"})
+    (folder / "profile.json").write_text(json.dumps(dict(doc, allocated_usd="50.33")))
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    v = lv.view_of(tmp_path, ADDR, DAY + 11 * H + MIN)
+    v["limits"] = dict(v["limits"], day_loss_pct=D("10"))
+    got = lv.figures(v)[0]
+    assert (got["share"], got["reached"], got["left"]) == ("9.99%", "", "$0.00")
+
+
 def test_a_raise_waits_for_00_00_beside_the_limit_in_force(tmp_path, monkeypatch):
     hist = [{"at_ms": DAY - H, "day_loss_pct": "2", "trades_per_day": 5},
             {"at_ms": DAY + 12 * H, "day_loss_pct": "3", "trades_per_day": None}]
