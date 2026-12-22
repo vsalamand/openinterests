@@ -423,7 +423,8 @@ def test_the_local_selection_stays_targeted(path, most):
     chat linking (story 7.4), `spotting/link.py` reaching it through the limits, its one test
     `tests/test_spotting_every_user.py`; 101 with the night's watchlist pass and its month's report (agent watchlist,
     story 8.2), both reaching it through spotting's limits, one test each: `tests/test_watchlist_pass.py` and
-    `tests/test_watchlist_report.py`."""
+    `tests/test_watchlist_report.py` (the latter reads spotting's monthly report too, so story 7.5's
+    `tests/test_spotting_report.py`, the hundredth on main, is no longer that module's only test)."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
 
