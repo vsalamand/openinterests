@@ -1,5 +1,5 @@
 """AN ACCOUNT'S TRADING STATE, ONE FILE — trading plan §3.3, lot L1: the agent approved for it, as Hyperliquid read it
-back after the approval, and the last nonce given to each agent key (`max(now, last + 1)`, kept across restarts: a nonce
+back after the approval, the approvals whose outcome is unknown (`asking`), and the last nonce given to each agent key (`max(now, last + 1)`, kept across restarts: a nonce
 is never given twice). Under the account's folder of the trading network (`account_files.account_root`), replaced
 atomically under one lock of the process (the decisions service is one process of threads). Lot L2: the account's one
 SEQUENCE under way (`orders.sequences`) — its market reserved, its step, the cloids of its orders, an outcome unread —
@@ -48,7 +48,39 @@ class State:
         with _LOCK:
             doc = self._load()
             doc["agent"] = record
+            doc.pop("asking", None)                    # approved one at a time (`relay._approving`): those before are over
             self._save(doc)
+
+    def asking(self) -> list:
+        """THE APPROVALS SENT TO HYPERLIQUID AND NOT KNOWN TO HAVE LANDED, oldest first: `{agent, off, at}` — written
+        before each is sent, so that neither an answer lost nor a restart leaves the agent recorded one Hyperliquid has
+        replaced (`relay._settled`)."""
+        with _LOCK:
+            return self._load().get("asking") or []
+
+    def ask(self, entry: dict) -> None:
+        with _LOCK:
+            doc = self._load()
+            doc["asking"] = (doc.get("asking") or []) + [entry]
+            self._save(doc)
+
+    def unask(self, agents) -> None:
+        """Those of `agents` did not land: no longer asked after."""
+        with _LOCK:
+            doc = self._load()
+            doc["asking"] = [w for w in doc.get("asking") or [] if w["agent"] not in agents]
+            self._save(doc)
+
+    def landed(self, agent: str, record: "dict | None") -> None:
+        """`agent`'s approval read in Hyperliquid's list: `record` is the account's agent, it and those before it over —
+        nothing when it is no longer asked after (another approval recorded since that list was read)."""
+        with _LOCK:
+            doc = self._load()
+            asking = doc.get("asking") or []
+            i = next((i for i, w in enumerate(asking) if w["agent"] == agent), None)
+            if i is not None:
+                doc["agent"], doc["asking"] = record, asking[i + 1:]
+                self._save(doc)
 
     def nonce(self, agent: str, now_ms: int) -> int:
         """The next nonce of `agent`'s key: now, or one past the last given — written before it is returned."""

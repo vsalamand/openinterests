@@ -356,6 +356,80 @@ def test_an_approval_whose_answer_is_lost_is_what_the_listing_says(t, listed):
         assert (status, got.get("unknown")) == (502, True) and ST.State(t.root, A, "testnet").agent() is None
 
 
+KEY_N = "0x" + "d4" * 20                            # the key a renewal makes
+
+
+@pytest.mark.parametrize("off", (False, True))
+def test_an_approval_applied_whose_answer_and_listing_are_lost_is_found_at_the_next_key_check(t, off):
+    """Hyperliquid applied it, its answer lost and its listing unread: the former agent is replaced there. Said unknown,
+    then settled by the listing at the next read of the account's agent — after a restart too —: the page finds the key
+    its signer kept; « Disable trading »'s, no agent."""
+    enable(t)
+    info, t.hl_.lose = t.hl_.info, {"approveAgent"}
+
+    def unread(body):
+        if body["type"] == "extraAgents":
+            raise OSError("down")
+        return info(body)
+    t.hl_.info = unread
+    status, got, _ = (disable(t) if off else enable(t, agent=KEY_N, n=8))[1]
+    assert (status, got["unknown"]) == (502, True)
+    assert call(t, RL.AGENT_PATH, method="GET")[1]["agent"]["address"] == KEY_A           # still unread: as it was
+    t.hl_.info = info
+    again = RL.Trading(t.root, net="testnet", signer=SIGNER, hl=t.hl_, clock=t.clock_)
+    again.cookies, again.store = t.cookies, t.store
+    agent = call(again, RL.AGENT_PATH, method="GET")[1]["agent"]
+    assert agent is None if off else (agent["address"], agent["valid_until"]) == (KEY_N, t.hl_.agents[0]["validUntil"])
+    assert ST.State(t.root, A, "testnet").agent() == agent and ST.State(t.root, A, "testnet").asking() == []
+
+
+def test_an_approval_never_applied_keeps_the_former_agent_and_is_asked_after_for_five_minutes_only(t):
+    enable(t)
+    reads, info = [], t.hl_.info
+    t.hl_.info = lambda body: (reads.append(body["type"]), info(body))[1]
+    t.hl_.drop = {"approveAgent"}
+    assert enable(t, agent=KEY_N, n=8)[1][0] == 502
+    for late, asked in ((0, 1), (301, 1), (0, 0)):
+        reads.clear()
+        t.clock_.t += late
+        assert call(t, RL.AGENT_PATH, method="GET")[1]["agent"]["address"] == KEY_A
+        assert reads.count("extraAgents") == asked, late
+
+
+@pytest.mark.parametrize("case", ("registered", "asked", "refused"))
+def test_the_former_agent_signs_until_the_new_one_is_approved(t, case):
+    """Registered, its approval asked of the wallet, or refused by Hyperliquid: the new agent takes no right away."""
+    enable(t)
+    if case == "refused":
+        t.hl_.refuse_types = {"approveAgent"}
+        assert enable(t, agent=KEY_N, n=8)[1][0] == 409
+    else:
+        register(t, agent=KEY_N)
+        if case == "asked":
+            assert call(t, RL.APPROVAL_PATH, {})[0] == 200
+    assert ST.State(t.root, A, "testnet").asking() == []
+    ident = prepared(t)["id"]
+    assert fetch(t, ident)[1]["agent"] == KEY_A
+    assert call(t, RL.RELAY_PATH, {"id": ident, "signature": sign(t, ident, by=KEY_A)})[0] == 200
+
+
+def test_a_listing_read_before_a_later_approval_never_undoes_it(t):
+    """The listing naming an approval whose answer was lost, read while another one was recorded: the later one stays."""
+    own = ST.State(t.root, A, "testnet")
+    own.ask({"agent": KEY_N, "off": False, "at": 1})
+    own.set_agent({"address": KEY_A, "valid_until": 2})
+    own.landed(KEY_N, {"address": KEY_N, "valid_until": 3})
+    assert own.agent()["address"] == KEY_A
+
+
+@pytest.mark.parametrize("off", (False, True))
+def test_a_state_that_cannot_be_written_never_stops_disable_trading(t, monkeypatch, off):
+    enable(t)
+    monkeypatch.setattr(ST.State, "ask", lambda self, entry: (_ for _ in ()).throw(OSError("disk full")))
+    status = (disable(t) if off else enable(t, agent=KEY_N, n=8))[1][0]
+    assert (status, t.hl_.agents[0]["address"] == KEY_A) == ((200, False) if off else (502, True))
+
+
 def prepared(t, who="A"):
     status, out, _ = call(t, RL.PREPARE_PATH, {"coin": "AVAX"}, who=who)
     assert status == 200, out
