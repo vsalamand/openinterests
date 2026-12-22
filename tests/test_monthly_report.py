@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime, timezone
+from decimal import Decimal as D
 
 from openinterests.account import files as af, history as AH, insights as I, month_ends as ME
 from openinterests.app import portfolio_page as pf, your_trades as Y
@@ -139,6 +140,8 @@ def test_a_flag_among_what_costs_rows_carries_the_pill_in_the_place_of_its_mark_
     assert "vmflag" not in got                                          # no row across the panel
     f = Y.filters(rec, now_ms=NOW, ends=me)[fid]
     assert (f["group"], f["name"]) == ("", Y.plain_name(listed["name"]))       # by its address, in no menu
+    held = [t for t in Y.trades(rec) if pf.trade_href(t) in f["hrefs"]]
+    assert Y.stats(held) == (2, 0, sum(D(str(t["net"])) for t in ts if t["k"] in flagged["trades"]))
     assert sorted(f["hrefs"]) == sorted(pf.trade_href(t) for t in ts if t["k"] in flagged["trades"])
 
 

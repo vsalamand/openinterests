@@ -353,6 +353,9 @@ def test_open_journal_filters_the_account_s_trades_with_it_as_the_counts_take_th
                       _trade("4", ["T5"], h="swing"), _trade("5", ["D4", "D1"], ran=("D4", "D1"))]}
     got = yt.filters(rec, now_ms=_ms(2027, 3, 1), asked=["T5@intraday", "D4@intraday"])
     assert got["q-t5-intraday"]["name"] == "Target past today's range" and len(got["q-t5-intraday"]["hrefs"]) == 2
+    from openinterests.app.portfolio_page import trade_href
+    held = [t for t in yt.trades(rec) if trade_href(t) in got["q-t5-intraday"]["hrefs"]]
+    assert yt.stats(held) == (2, 1, sum(D(str(t["net"])) for t in rec["trades"] if t["k"] in {x["k"] for x in held}))
     #: D4 UNDER D1 IN THE SAME REVIEW (AD-106): in neither group, as the counts
     assert got["q-d4-intraday"]["hrefs"] == [] and got["q-d4-intraday"]["name"] == "Into the other side's flow"
     assert "q-t5-intraday" not in yt.filters(rec, now_ms=_ms(2027, 3, 1))

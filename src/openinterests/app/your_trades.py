@@ -712,9 +712,10 @@ def filters_html(rec, names=None, *, now_ms: int, asked=(), ends: "dict | None" 
     """THE JOURNAL'S KINDS AS ITS SCRIPT READS THEM, only while the record holds trades (the journal is served without its
     query, `scripts/machine/dashboard_server.py`: the browser filters): each trade's address once (`t`), a kind's trades by
     their rank in it (`i`)."""
-    got = filters(rec, names, now_ms=now_ms, asked=asked, ends=ends, hide_logic=hide_logic)
-    if not got:
+    #: THE RECORD READ, ITS KINDS SENT EVEN WHEN THERE IS NONE: without them the page awaits the kind its address asks
+    if not isinstance(trades(rec), list):
         return ""
+    got = filters(rec, names, now_ms=now_ms, asked=asked, ends=ends, hide_logic=hide_logic)
     rank: dict = {}
     doc = {ident: {"g": f["group"], "n": f["name"], "why": f["rule"], "i": [rank.setdefault(x, len(rank)) for x in f["hrefs"]],
                    **({"key": f["key"], "c": f["computed"]} if "key" in f else {})} for ident, f in got.items()}
