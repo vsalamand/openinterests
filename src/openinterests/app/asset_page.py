@@ -1003,7 +1003,10 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     #: EVERY STOP FIGURE FROM THE ENTRY, NO « TO THE STOP » (framing 106, round 3: « One stop, two losses »; Vincent,
     #: 2026-11-10: « le champ To the stop est inutile, il faut le supprimer »): a stop moved or a reduce says the Stop's
     #: P&L before, struck, and after, beside the price proposed — the same figure as the chart's tag
-    if kind in ("stop", "reduce") and stop is not None and new_stop is not None:
+    #: NOT PROTECTED, A REDUCE REVIEWED (review of c66b352d, finding 5): « Set stop » kept, never the plan's stop shown
+    #: as if it rested
+    bare = bool(state.get("signed") and not own)
+    if kind in ("stop", "reduce") and stop is not None and new_stop is not None and not (kind == "reduce" and bare):
         was, now = level_hat(size, entry, stop, short=short), level_hat(new_size, entry, new_stop, short=short)
         out += _ehr("Stop", _eb("stop", new_stop, h(ui.price_text(new_stop))) if kind == "stop" else _eb_("stop", stop, h(ui.price_text(stop))),
                     "chg", hat=f"<s>{was}</s>{now}")
@@ -1930,25 +1933,37 @@ var G=P.querySelector(".go"),K=document.querySelector(".adock"),KB=K&&K.querySel
 //: button, « Position » or « Order », that opens its block as the sheet. The sheet closes on its handle, outside it,
 //: Escape or the system's back (rule 7); nothing is sent by the bar
 function sheetOn(){return document.documentElement.classList.contains("oisheet");}
+//: A DOUBLE TAP NEVER PRESSES THE SHEET (review of c66b352d, finding 1: the sheet opened under the finger, its « Place
+//: order » or « Cancel order » under the bar's band): for 400 ms after it opens, the sheet takes no pointer and a tap
+//: on its backdrop is ignored — the second tap of a double tap lands on nothing
+var PGUARD=0;
 function tsheet(on,popped){var R=document.querySelector(".tri .v6 .dright"),H=document.documentElement;if(!R)return;
   var S=document.querySelector(".pscrim");
-  if(on){if(!S){S=document.createElement("div");S.className="pscrim";S.addEventListener("click",function(){tsheet(false);});
+  if(on){if(!S){S=document.createElement("div");S.className="pscrim";
+      S.addEventListener("click",function(){if(Date.now()<PGUARD)return;tsheet(false);});
       document.body.appendChild(S);}
+    if(!sheetOn()){PGUARD=Date.now()+400;R.classList.add("pguard");
+      setTimeout(function(){R.classList.remove("pguard");},400);}
     if(!R.querySelector(".phandle"))R.insertAdjacentHTML("afterbegin",'<button type="button" class="phandle" aria-label="Close"></button>');
     if(!sheetOn()){H.classList.add("oisheet");try{history.pushState({oisheet:1},"");}catch(x){}}
     R.scrollTop=0;return;}
   if(!sheetOn())return;H.classList.remove("oisheet");if(S)S.remove();
   if(!popped){try{if(history.state&&history.state.oisheet)history.back();}catch(x){}}}
 document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest(".phandle"))tsheet(false);});
-function pbar(){if(!PB)return;var prep=P.classList.contains("prep")&&!P.classList.contains("sumr")&&!P.classList.contains("conf"),
-    k=prep?"ls":P.querySelector('[data-go="close"],[data-wz="reduce"]')?"Position":"Order";
+//: « ORDER » FOR AN ORDER RESTING ONLY (rule 13; review of c66b352d, finding 6): the Confirm step or a send under way
+//: keep Long and Short
+function pbar(){if(!PB)return;
+  var k=P.querySelector('[data-go="close"],[data-wz="reduce"]')?"Position":P.querySelector('[data-go="cancel-order"]')?"Order":"ls";
   if(PB.dataset.k!==k){PB.dataset.k=k;
-    PB.innerHTML=prep?'<button type="button" class="l" data-pb="long">Long</button><button type="button" class="s" data-pb="short">Short</button>'
+    PB.innerHTML=k==="ls"?'<button type="button" class="l" data-pb="long">Long</button><button type="button" class="s" data-pb="short">Short</button>'
       :'<button type="button" class="n" data-pb="open">'+k+'</button>';}
   PB.hidden=false;}
+//: THE SIDE LAST ASKED, NOT THE SIDE DRAWN (review of c66b352d, finding 2: Short then Long before the desk answered left
+//: Short): the ticket's side buttons say the last choice at once (`choose`), the panel only once the desk answers
 if(PB)PB.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-pb]");if(!b)return;
-  var w=b.dataset.pb;if(w!=="open"){var s=P.querySelector('.lsx [data-set="direction"][data-v="'+w+'"]');
-    var on=s&&(w==="short"?P.classList.contains("sh"):!P.classList.contains("sh"));if(s&&!on&&!s.disabled)s.click();}
+  var w=b.dataset.pb;if(w!=="open"){var s=P.querySelector('.lsx [data-set="direction"][data-v="'+w+'"]'),
+      cur=P.querySelector('.lsx [data-set="direction"][data-v="short"].s')?"short":"long";
+    if(s&&cur!==w&&!s.disabled)s.click();}
   tsheet(true);});
 //: THE PREPARATION ANSWERS IN PLACE (Vincent's screen recording, 2026-11-03): the tap busy at once, then the desk's panel
 //: and the chart's prices redrawn — never the page reloaded. ONE CHANGE IN FLIGHT AT A TIME (review of #1185): the taps
@@ -2177,6 +2192,7 @@ function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight
   .catch(function(){
     //: A VIEW NOT READ, ITS ACCOUNT'S LINES NEITHER (framing 74, lot 3, criterion 9): greyed until one is drawn
     if(FILLED&&!NOBODY&&my===gen&&window.oiAccountUnread)window.oiAccountUnread();
+    if(FILLED&&!NOBODY&&my===gen)foot(null);
     //: AND A PRICE'S WINDOW OPEN ON A POSITION OR AN ORDER OF THE BLOCK (`VFAIL`, `stateOf`): its Confirm held until a
     //: view is drawn, its draft kept (Vincent, 2026-12-06: « focus et brouillon stables même si lecture compte échoue »)
     if(FILLED&&!NOBODY&&my===gen){VFAIL=true;if(window.oiPriceWindow)oiPriceWindow.check();}
@@ -2197,7 +2213,8 @@ function live(j){var s=j.state||{};LIVE=!!(s.signed&&(s.panel==="filled"||s.on_b
   if(j.nostop&&window.oiNoStopDraw)window.oiNoStopDraw(j.nostop);
   //: THE ACCOUNT'S POSITIONS AND AVAILABLE, FROM THE SAME READS (framing 74, lot 1): the top bar and the Positions tab
   if(j.account!==undefined&&window.oiAccountDraw)window.oiAccountDraw(j.account);
-  if(j.account!==undefined)foot(j.account);
+  //: ITS ACCOUNT NOT READ, NO FOOT (review of c66b352d, finding 4): never the last figures kept sharp
+  if(j.account_unread)foot(null);else if(j.account!==undefined)foot(j.account);
   if(s.said&&!SAID[s.said.id]){SAID[s.said.id]=1;toast(false,s.said.title,s.said.line);}}
 //: THE ACCOUNT READ NOW ON THIS PAGE IS ITS VIEW (`ui.LIVE_JS`, `oiAccountRead`: the top bar's list opened, and while open)
 window.oiViewRead=function(){return view();};
@@ -2279,6 +2296,8 @@ function szShow(i){var v=P.querySelector(".szv"),u=szq(i),k=szk(i),px=dz(i.datas
   var mr=P.querySelector('[data-row="margin"][data-lev][data-at]'),mg=mr&&mr.querySelector("[data-mg]"),
     lv=mr?+mr.dataset.lev:0,ma=mr?dz(mr.dataset.at):null;
   if(mg&&lv>0&&ma&&uq!==null&&uq>BigInt(0)){var n=uq*ma[0]*BigInt(100),dv=BigInt(lv)*p10(k+ma[1]);mg.textContent=usd([(n+dv/BigInt(2))/dv,2]);}
+  //: NO SIZE, NO MARGIN (review of c66b352d, finding 7): « N/A » again, never the former figure
+  else if(mg&&(uq===null||uq<=BigInt(0)))mg.innerHTML='<span class="dash">N/A</span>';
   sgShow(uq);szGate(i);}
 //: THE SIZE GAUGE (framing 88, C15): its share of the 100 % served (`data-smax`, `web_decide._gauge`), as typed; moved,
 //: it types the size — the 100 %'s exact figure, else that share rounded down to the asset's step, as `floor_size` —;
@@ -3274,6 +3293,10 @@ html:has(.page.tri) body{background:var(--oi-bg)}
  /* THE PHONE'S TICKET WITHOUT MARGIN AND FEES (`ticket-sheet-400`) */
  .tri .v6 .tb.prep [data-row="margin"],.tri .v6 .tb.prep [data-row="fees"]{display:none}
  .pscrim{position:fixed;inset:0;z-index:44;background:rgba(0,0,0,.5)}
+ /* A DOUBLE TAP NEVER PRESSES THE SHEET (review of c66b352d, finding 1): no pointer for 400 ms after it opens */
+ .oisheet .tri .v6 .dright.pguard{pointer-events:none}
+ /* THE LEVERAGE AND RISK SHEETS ABOVE THE TICKET'S SHEET (review of c66b352d, finding 3; `columns.POP_CSS` 40, 39) */
+ .oisheet .cpop{z-index:47}.oisheet .cscrim{z-index:46}
 }
 /* UNDER 760 PX OF HEIGHT, THE STICKY TOP BAR IS COUNTED WHEN THE PRICE WINDOW SCROLLS ITSELF INTO VIEW (BUILD-NOTES,
    « Known limits », #1817) */

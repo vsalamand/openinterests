@@ -107,6 +107,21 @@ def test_a_stop_proposed_says_the_stop_s_p_and_l_from_the_entry_struck_then_new_
     assert ">Move stop<" in html and ">Keep $44,400<" in html
 
 
+def test_a_reduce_reviewed_on_a_position_with_no_stop_resting_keeps_set_stop():
+    """Review of c66b352d, finding 5: a signed position whose planned stop rests nowhere (`stop_sizes` empty) is not
+    protected — a Reduce reviewed keeps « Set stop » in the stop's place, never the plan's stop with its P&L struck as
+    if it rested (its « Move stop » would be refused « No stop resting »)."""
+    state = {"coin": "BTC", "panel": "filled", "trade": {"direction": "long"}, "signed": True,
+             "held": {"held": {"entry": "44907", "size": "0.05", "risk": "25.35", "liq": "40928"},
+                      "rows": [["P&L", "+$11.80", "", "pos", ""]],
+                      "block": {"stop": "44400", "target": "46800", "mark": "45143", "stop_sizes": [],
+                                "sale": True, "leverage": 10}},
+             "pending": {"kind": "reduce", "value": "0.5"}}
+    out = asset_page.side_summary(state)
+    stop = re.search(r'<div class="hr[^"]*"[^>]*><span>Stop</span>.*?</div>', out, re.S).group(0)
+    assert 'data-menu="stop">Set stop<i>' in stop and "<s>" not in stop, stop
+
+
 def test_the_order_s_block_head_says_long_limit_and_never_on_the_book():
     state = {"coin": "BTC", "panel": "prepared", "trade": {"direction": "long", "limit": "44800", "stop": "44400",
                                                            "target": "46800", "rr": "5.0"},

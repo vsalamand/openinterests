@@ -110,3 +110,98 @@ def test_on_a_phone_long_and_short_open_the_ticket_as_a_sheet_then_one_position_
     bar.locator("button").click()
     p.wait_for_function("document.documentElement.classList.contains('oisheet')")
     assert p.locator('#oiprep [data-go="close"]').is_visible()
+
+
+#: EVERY REQUEST THAT COULD SEND OR CANCEL AN ORDER: the page's own routes, and the signer's
+SENDS = ("/api/asset/place", "/api/asset/approve", "/api/asset/cancel", "/api/cancel", "/api/confirm")
+SHEET = "document.documentElement.classList.contains('oisheet')"
+
+
+def _sends(stack, p):
+    got = []
+    p.on("request", lambda r: got.append(r.url) if r.method == "POST" and (
+        any(s in r.url for s in SENDS) or r.url.startswith(stack.signer)) else None)
+    return got
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.parametrize("held", ("ticket", "limit"))
+def test_on_a_phone_a_double_tap_on_the_bar_never_presses_the_sheet(stack, browser, held):
+    """Review of c66b352d, finding 1: the sheet opens under the finger — its « Place order », or a resting limit's
+    « Cancel order », right under the bar's band. The second tap of a double tap never presses anything in it."""
+    stack.hl.withdrawable = "1000.0"
+    p = _trading(stack, browser, 400, DRAFT if held == "ticket" else
+                 {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    _ready(p)
+    if held == "limit":
+        p.click(GO)
+        p.wait_for_selector('#oiprep [data-go="cancel-order"]', state="attached", timeout=45000)
+        p.wait_for_function("(() => { const b = document.querySelectorAll('.pbar button');"
+                            " return b.length === 1 && b[0].textContent === 'Order'; })", timeout=20000)
+        stack.hl.sent.clear()
+    #: A TICKET: THE FOOT HIDDEN (an account not read), « Place order » lower, under the band; A LIMIT: the foot shown,
+    #: « Cancel order » under the band
+    if held == "ticket":
+        p.evaluate("document.getElementById('oiacc').hidden = true")
+    sent = _sends(stack, p)
+    p.dblclick(".pbar button" if held == "limit" else '.pbar [data-pb="long"]')
+    p.wait_for_timeout(1500)
+    assert p.evaluate(SHEET), "the sheet open"
+    assert not sent and not stack.hl.sent, (sent, stack.hl.sent)
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_on_a_phone_a_side_corrected_before_the_desk_answers_is_the_side_kept(stack, browser):
+    """Review of c66b352d, finding 2: Short tapped, the sheet closed, then Long tapped before the desk answers the
+    first change — the ticket ends Long, the side last asked, never the side drawn at the time."""
+    stack.hl.withdrawable = "1000.0"
+    p = _trading(stack, browser, 400, DRAFT)
+    _ready(p)
+    held = []
+    p.route("**/api/asset/prepare", lambda r: held.append(r) if not held else r.continue_())
+    p.click('.pbar [data-pb="short"]')
+    p.wait_for_function(SHEET)
+    for _ in range(50):
+        if held:
+            break
+        p.wait_for_timeout(100)
+    assert held, "the first change in flight"
+    p.keyboard.press("Escape")
+    p.wait_for_function("!" + SHEET)
+    p.wait_for_timeout(500)
+    p.click('.pbar [data-pb="long"]')
+    held[0].continue_()
+    p.wait_for_timeout(3000)
+    p.wait_for_function("!document.querySelector('#oiprep').classList.contains('sh')", timeout=20000)
+    assert p.get_attribute('#oiprep .lsx [data-v="long"]', "class") == "l"
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_on_a_phone_the_leverage_and_risk_sheets_draw_above_the_ticket_sheet(stack, browser):
+    """Review of c66b352d, finding 3: the Leverage and Risk sheets opened from the ticket's sheet are the topmost
+    element where they are drawn, and their Confirm works."""
+    stack.hl.withdrawable = "1000.0"
+    p = _trading(stack, browser, 400, DRAFT)
+    _ready(p)
+    p.click('.pbar [data-pb="long"]')
+    p.wait_for_function(SHEET)
+    p.wait_for_timeout(600)
+    top = ("(() => { const c = document.querySelector('.cpop'); if (!c) return false; const r = c.getBoundingClientRect();"
+           " const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && c.contains(e); })()")
+    p.click('#oiprep [data-sheet="oilev"]')
+    p.wait_for_selector(".cpop #oilv")
+    assert p.evaluate(top), "the Leverage sheet on top"
+    p.fill("#oilv", "5")
+    p.click(".cpop .lvok", timeout=5000)
+    p.wait_for_selector(".cpop", state="detached")
+    _text_is(p, '#oiprep [data-row="lev"] .eb', "5× isolated", timeout=20000)
+    _ready(p)
+    p.click('#oiprep [data-sheet="oirisk"]')
+    p.wait_for_selector(".cpop #oirk")
+    assert p.evaluate(top), "the Risk sheet on top"
+    p.click(".cpop .rkok", timeout=5000)
+    p.wait_for_selector(".cpop", state="detached")
+    assert p.evaluate(SHEET), "the ticket's sheet still open"
