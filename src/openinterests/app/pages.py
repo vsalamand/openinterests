@@ -1199,8 +1199,9 @@ def common_pages(root, *, rendered_ms: int) -> dict:
     with account_files.common():
         cap = capture.latest(root, now_ms=rendered_ms)
         bases, extra = columns.bases(root, cap), _markets_facts(root)
+        extra = dict(extra or {}, curves=_curves(root, cap, bases))
         got = ui.pages([], capture=cap, now_ms=rendered_ms, held={}, bases=bases,
-                       config=columns.default(), extra=dict(extra or {}, curves=_curves(root, cap, bases)), common=True)
+                       config=columns.default(), extra=extra, common=True)
         got[ui.HOME_FILE] = home(root, cap, bases, extra, now_ms=rendered_ms)
     #: THE CHART'S LIBRARY, everybody's (2026-11-18): a visitor's asset page draws its chart with it — refused to a
     #: visitor, the page's script stopped at « oiTimeframes is not defined », no ticket
@@ -1229,16 +1230,17 @@ def home(root, cap, bases, extra, *, now_ms: int) -> str:
     from openinterests.market import home_oi
     late = columns.is_stale(cap, now_ms) or not cap
     table = columns.facts(cap, bases, extra, now_ms=now_ms) if cap else {}
+    win, changes, oi_late = {}, {}, False
     try:
         win = home_oi.window(root, "24H")
+        #: THE STRIP'S OWN AGE: its sums come from a file of their own, which can stop while the capture goes on
+        oi_late = bool(win) and columns.is_stale({"t_ms": win["t"][-1]}, now_ms)
+        changes = home_page.total_changes(cap, bases)
     except Exception:                                   # noqa: BLE001 — unread: « N/A », never a page unrendered
         import logging
         logging.getLogger(__name__).exception("home open interest not read")
-        win = {}
-    #: THE STRIP'S OWN AGE: its sums come from a file of their own, which can stop while the capture goes on
-    oi_late = bool(win) and columns.is_stale({"t_ms": win["t"][-1]}, now_ms)
     return home_page.page(win, table, cats=columns.categories_read(cap), late=late, read=not late, oi_late=oi_late,
-                          changes=home_page.total_changes(cap, bases))
+                          changes=changes)
 
 
 def outlook_doc(root) -> "dict | None":

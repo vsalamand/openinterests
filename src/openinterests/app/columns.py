@@ -306,6 +306,9 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None, *, close
             f["period_high"], f["period_low"] = {}, {}
         unread = tuple(got.get("period_unread") or ())
         f["lvl"] = {g: near_level(f, g, words, unread) for g in LEVEL_GROUPS}
+        #: THE GROUPS WHOSE LEVELS ARE NOT KNOWN: a period of theirs unread, or no level read at all; a period the market was
+        #: not listed in is no level, not an unread one (`markets_facts.period_levels_of`)
+        f["lvl_unread"] = tuple(g for g, ps in LEVEL_GROUPS.items() if not f["period_high"] or any(p in unread for p in ps))
         #: THE PRICE'S CURVE OF EACH PERIOD (`curves`), none beside a price that is not current
         #: nor over a change not said (a split, a base not read): one rule for both (`_price_change`)
         drawn = {} if stale else ((extra or {}).get("curves") or {}).get(coin) or {}
@@ -368,7 +371,13 @@ def place(mark, low, high) -> "float | None":
         x = RANGE_END - (1 - mark / low) * 100 * RANGE_END
     else:
         x = RANGE_END + (mark - low) / (high - low) * (1 - 2 * RANGE_END)
-    return float(x.quantize(D("0.001"))) if 0 <= x <= 1 else None
+    if not 0 <= x <= 1:
+        #: 1 % JUDGED AS SHOWN, as the lists judge it: « 1.0% over » is in them, and drawn at the end
+        edge = high if mark > high else low
+        if abs((mark - edge) / edge * 100).quantize(D("0.1")) > 1:
+            return None
+        x = max(D(0), min(D(1), x))
+    return float(x.quantize(D("0.001")))
 
 
 def late_at(capture) -> "int | None":

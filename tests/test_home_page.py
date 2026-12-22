@@ -76,11 +76,25 @@ def test_the_total_s_change_is_measured_between_two_captures_one_period_apart():
     assert set(home_page.total_changes(None, {}).values()) == {None}
 
 
-def test_a_capture_missing_a_market_of_weight_never_reads_as_a_change():
+def test_the_total_s_change_counts_the_markets_both_captures_hold():
     cap = {"t_ms": 1, "ctx": _ctx(BTC=(10, 100), xyz_A=(100, 5), NEW=(1, 1))}
-    #: XYZ UNREAD AN HOUR AGO: unknown, never +50 %; a small market listed since counts
-    got = home_page.total_changes(cap, {"1h": _ctx(BTC=(10, 100)), "4h": _ctx(BTC=(10, 100), xyz_A=(100, 5))})
-    assert got["1h"] is None and got["4h"] == (D(1501) / D(1500) - 1) * 100
+    #: XYZ UNREAD AN HOUR AGO: unknown, never +50 %; a market of no weight is left out of both sides, never a change's sign
+    got = home_page.total_changes(cap, {"1h": _ctx(BTC=(10, 100)), "4h": _ctx(BTC=(10, 100), xyz_A=(100, 5)),
+                                        "24h": _ctx(BTC=(10, 100), xyz_A=(100, 5), GONE=(4, 1))})
+    assert got["1h"] is None and got["4h"] == 0 and got["24h"] == 0
+    #: LISTED SINCE, NOT TRADED YET: no open interest is a figure, not a hole
+    cap["ctx"].update(_ctx(ZERO=(0, 5)))
+    assert home_page.total_changes(cap, {"1h": _ctx(BTC=(10, 80), xyz_A=(100, 4))})["1h"] == D("25")
+
+
+def test_a_strip_s_figure_that_cannot_be_computed_is_n_a_and_never_stops_the_pages(tmp_path, monkeypatch):
+    from openinterests.app import pages
+    monkeypatch.setattr(home_page, "total_changes", lambda *a: 1 / 0)
+    cap, bases, facts = S.real()
+    with S.history(False):
+        S.write_history(tmp_path, 48, cap["t_ms"])
+        html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
+    assert _text(re.search(r'<em data-w="24h"[^>]*>(.*?)</em>', _strip(html)).group(1)) == "N/A" and 'class="hr" ' in html
 
 
 def test_the_strip_s_change_is_the_captures_own():
@@ -280,14 +294,24 @@ def test_an_empty_list_says_none_right_now_only_once_its_markets_were_read():
 
 def test_a_range_shows_the_price_between_its_low_and_its_high_never_further_than_one_percent():
     from tests.test_markets_levels import market
-    at = lambda px: re.search(r'<b style="left:([\d.]+)%"', home_page.range_drawing(market(px, "100", "80"), "day") or "")  # noqa: E731
+    at = lambda px: re.search(r'<b style="left:([\d.]+)%"', columns.range_drawing(market(px, "100", "80")["lvl"]["day"]) or "")  # noqa: E731
     assert float(at("90").group(1)) == 50 and float(at("100").group(1)) == 76 and float(at("80").group(1)) == 24
     assert float(at("100.5").group(1)) == 88 and at("101.1") is None and at("79") is None
     #: JUDGED AS SHOWN, as the list is: « 1.0% over » is in it, and drawn at the end
     assert float(at("101.04").group(1)) == 100 and float(at("79.18").group(1)) == 0
-    words = lambda px, listed=None: _text(home_page.level_words(market(px, "100", "80"), "day", listed))   # noqa: E731
+    words = lambda px, listed="": _text(home_page.level_words(market(px, "100", "80"), "day", listed))   # noqa: E731
     assert words("99.9") == "0.1% under Prev day High" and words("99.9", "Prev day") == "0.1% under High"
     assert words("80.01") == "At Prev day Low"
+
+
+def test_a_curve_is_given_only_beside_a_change_that_is_said():
+    table = {"A": {"curve": {"1h": "0z", "24h": "z0"}}, "B": {"curve": {}}, "C": {}}
+    assert home_page.curve_map(table) == {"A": ["0z", "", "z0", ""]}
+    row = lambda f, view="movers", m="price_change": re.search(r'<span class="md"([^>]*)>', home_page.card_row(   # noqa: E731
+        "BTC", f, {"metric": m, "order": "highest"}, view=view)).group(1)
+    f = S.rows()["BTC"]
+    assert row(f) == ' data-cv="neg"' and row(f, "positioning", "oi_change") == ' data-cv="neg"'
+    assert row(dict(f, price_change={})) == "" and row(f, "trend", "rsi") == "" and row(f, "flows", "spot_cvd_pct") == ""
 
 
 def test_a_funding_list_on_binance_shows_binance_s_rate():
@@ -329,12 +353,26 @@ def test_a_watched_market_says_its_nearest_level_within_one_percent():
     cell = lambda f: _watched(home_page.watch_block({"A": f}, ["A"], "24h"))["A"]["wlv"]          # noqa: E731
     assert cell(market("99.3", "100", "80")) == "0.7% under Prev day High"
     assert cell({k: v for k, v in market("99.3", "100", "80").items() if k != "lvl"}) == "N/A"
-    #: FAR ONLY ONCE EVERY GROUP WAS READ: one unread could be the near one
-    far = {"x": D("5"), "n": "5.0% over", "l": "Low"}
-    f = market("98", "100", "80")
-    f["lvl"] = dict.fromkeys(columns.LEVEL_GROUPS, far)
-    assert cell(f) == ""
-    assert cell(dict(f, lvl=dict(f["lvl"], month=None))) == "N/A"
+
+
+def test_a_level_that_does_not_exist_is_no_level_unread():
+    """The facts pass keeps them apart (`markets_facts.period_levels_of`): no candle in the period, or `period_unread`."""
+    cap, bases, facts = S.real()
+    now = cap["t_ms"] + 60_000
+    day = str(cap["t_ms"] - cap["t_ms"] % 86_400_000)
+    def cell(**row):
+        row = {"period_of": {"": day}, **row}
+        doc = dict(facts, markets=dict(facts["markets"], BTC={k: v for k, v in dict(facts["markets"]["BTC"], **row).items() if v}))
+        table = columns.facts(cap, bases, doc, now_ms=now)
+        return _watched(home_page.watch_block(table, ["BTC"], "24h"))["BTC"]["wlv"]
+    far = {"day": "90000", "week": "90000", "quarter": "90000", "year": "90000"}
+    low = dict.fromkeys(far, "1")
+    #: LISTED THIS WEEK: no previous month, no former quarter; what exists is read, and far
+    assert cell(period_high=far, period_low=low) == ""
+    assert cell(period_high=far, period_low=low, period_unread={"month": "late"}) == "N/A"
+    #: YESTERDAY'S PERIODS, OR NO DAILY CANDLE READ: nothing known
+    assert cell(period_high=far, period_low=low, period_of={"": "0"}) == "N/A"
+    assert cell(period_high=None, period_low=None) == "N/A"
 
 
 def test_a_late_capture_never_shows_its_price_as_current():

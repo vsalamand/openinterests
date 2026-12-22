@@ -42,40 +42,23 @@ FEWER = 7
 #: A THEME WITHOUT « ALL » OPENS ON ITS FIRST LIST WITH THIS MANY ROWS, else its fullest
 FILL = 5
 NONE = "None right now"
-NA = '<span class="na">N/A</span>'
+NA = cl.NA
+#: THE NAMES OF FIGURES, LISTS AND LEVELS' PERIODS ARE MARKETS' (`columns.FIGURES`, `list_name`, `PERIODS`)
+FIGURES, SHORT, TONED, ALL = cl.FIGURES, cl.SHORT, cl.TONED, cl.ALL_LISTS
 #: A FIGURE NOT READ YET, OR LATE: its place, blurred, never a figure
 WAIT = '<span class="wt" aria-hidden="true">{}</span>'
-#: ONE NAME PER FIGURE (BUILD-NOTES, « Names of figures »); its word on a phone's second line
-FIGURES = {"price_change": "Change", "rsi": "RSI", "adx": "ADX", "volatility": "Volatility", "volume_usd": "Volume",
-           "volume_x": "Rel. volume", "volume_change": "Volume %", "volume_spot": "Volume spot",
-           "spot_volume_change": "Volume spot %", "oi": "Open interest", "oi_change": "OI %", "funding": "Funding APR",
-           "spot_cvd": "CVD spot $", "cvd_perps": "CVD perps $", "spot_cvd_pct": "CVD spot %",
-           "cvd_perps_pct": "CVD perps %"}
-SHORT = {"volume_usd": "Vol", "oi_change": "OI", "funding": "APR", "volume_x": "Rel. vol"}
 #: THE FIGURES A PERIOD CHANGES: their head says it
 DATED = ("price_change", "oi_change", "volume_usd", "volume_x", "volume_change", "volume_spot", "spot_volume_change",
          "spot_cvd", "cvd_perps", "spot_cvd_pct", "cvd_perps_pct")
-#: THE FIGURES WRITTEN IN GREEN AND RED: a change and a flow; the rest is white
-TONED = ("price_change", "oi_change", "spot_volume_change", "spot_cvd", "cvd_perps", "spot_cvd_pct", "cvd_perps_pct")
-#: THE LISTS' NAMES AS SHOWN: the saved name never changes, a name the user typed is his
-SAY = {"Previous day": "Prev day", "Previous week": "Prev week", "Previous month": "Prev month",
-       "Quarter · Year": "Quarter, year", "Uptrend · 1D": "Uptrend 1d", "Downtrend · 1D": "Downtrend 1d",
-       "Overbought · 4H": "Overbought 4h", "Oversold · 4H": "Oversold 4h", "OI rising as price rises": "New longs",
-       "OI rising as price falls": "New shorts", "OI falling as price rises": "Short covering",
-       "OI falling as price falls": "Long liquidation"}
-#: A LEVEL'S PERIOD; a quarter's and a year's is in the level's own name (`columns.period_words`)
-PERIODS = {"day": "Prev day", "week": "Prev week", "month": "Prev month"}
+#: THE FLOWS DRAWN AS A SHARE
+FLOWS_PCT = ("spot_cvd_pct", "cvd_perps_pct")
 #: THE SAME LEVELS AS SPOTTING NAMES THEM (`spotting.texts.mark`)
 EVENT_LEVELS = {"PDH": "Prev day High", "PDL": "Prev day Low", "PWH": "Prev week High", "PWL": "Prev week Low",
                 "PMH": "Prev month High", "PML": "Prev month Low"}
-#: « ALL », A VIEW OF A THEME'S LISTS
-ALL = {"levels": {"metric": "oi_change", "order": "largest"}, "movers": {"metric": "price_change", "order": "largest"}}
-#: TREND'S OWN CANDLES, where the list does not say its
-FIXED_UNITS = {"rsi": "4h", "adx": "1D"}
 
 
 def _icon(path: str, cls: str = "") -> str:
-    return f'<svg class="hi{cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="{path}"/></svg>'
+    return f'<svg class="ic{cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="{path}"/></svg>'
 
 
 CHEV, CHEVR, CHECK, ARROW = (_icon("M7 10l5 5 5-5"), _icon("M10 7l5 5-5 5"), _icon("M5 12.5l4.5 4.5L19 7.5"),
@@ -120,17 +103,6 @@ def _name(coin: str) -> str:
 
 # -- the levels --------------------------------------------------------------------------------------------------------
 
-def level_period(f: dict, group: str) -> "str | None":
-    """THE PERIOD OF A GROUP'S NEAREST LEVEL (`columns.near_level`'s own choice: the longer one on a tie)."""
-    best, mark = None, f.get("mark")
-    for p in reversed(cl.LEVEL_GROUPS[group]):
-        for key in ("period_high", "period_low"):
-            edge = (f.get(key) or {}).get(p)
-            if edge and mark is not None and (best is None or abs(mark - edge) < best[0]):
-                best = (abs(mark - edge), p)
-    return best and best[1]
-
-
 def near(f: dict, groups=cl.LEVEL_GROUPS) -> "str | None":
     """The nearest level within `columns.LEVEL_PCT` among `groups`, the longer period on a tie; None without one."""
     got = [((f.get("lvl") or {})[g]["x"], -i, g) for i, g in enumerate(cl.LEVEL_GROUPS)
@@ -139,51 +111,21 @@ def near(f: dict, groups=cl.LEVEL_GROUPS) -> "str | None":
     return min(got)[2] if got else None
 
 
-def level_words(f: dict, group: "str | None", listed: "str | None" = None) -> str:
-    """« 0.1% under Prev day High »; in the list that carries the period's name, « 0.1% under High »; a distance written
-    0.0 % is « At »."""
-    lv = (f.get("lvl") or {}).get(group)
-    if not lv:
-        return ""
-    said = lv["l"] if group not in PERIODS or listed == PERIODS[group] else f'{PERIODS[group]} {lv["l"]}'
-    return f'<i class="lab">{h("At" if lv["x"] == 0 else lv["n"])}</i> {h(said)}'
+def level_words(f: dict, group: "str | None", listed: str = "") -> str:
+    """A market's level in Markets' words (`columns.level_words`), the period left to the list that carries its name."""
+    return cl.level_words((f.get("lvl") or {}).get(group), group, listed)
 
 
 def _pct(x) -> str:
     return f"{float(x) * 100:.1f}".rstrip("0").rstrip(".") + "%"
 
 
-#: THE RANGE'S DRAWING: the low at 24 % of its width, the high at 76 %; outside, 24 % of the width is 1 % of the price
-END = D("0.24")
-
-
-def range_drawing(f: dict, group: "str | None") -> str:
-    """THE PRICE IN ITS LEVEL'S PERIOD: its low and its high, the level's own marked, the stretch between it and the price;
-    nothing further out than 1 % — the words say it."""
-    lv, p = (f.get("lvl") or {}).get(group), level_period(f, group) if group else None
-    lo, hi, m = (f.get("period_low") or {}).get(p), (f.get("period_high") or {}).get(p), f.get("mark")
-    if not lv or not lo or not hi or not 0 < lo < hi:
-        return ""
-    x = (1 - END + (m / hi - 1) * 100 * END if m > hi else END - (1 - m / lo) * 100 * END if m < lo
-         else END + (m - lo) / (hi - lo) * (1 - 2 * END))
-    #: 1 % JUDGED AS SHOWN, as the lists judge it: « 1.0% over » is drawn, at the end
-    if not 0 <= x <= 1:
-        if lv["x"] > 1:
-            return ""
-        x = max(D(0), min(D(1), x))
-    high = lv["l"].endswith("High")
-    e = 1 - END if high else END
-    return (f'<s style="left:{_pct(min(x, e))};width:{_pct(abs(x - e))}"></s><i{"" if high else " class=on"}></i>'
-            f'<i class="hg{" on" if high else ""}"></i><b style="left:{_pct(x)}"></b>')
-
-
 def _drawing(f: dict, view: str, spec: dict, tf: str) -> str:
     """A PHONE'S DRAWING: Trend, the RSI between 0 and 100 and its two extremes; a CVD in percent, its side of zero."""
     if view == "trend":
         x = cl.value(f, "rsi", "4h")
-        return "" if x is None else (f'<span class="hrg rs"><i{" class=on" if x <= 30 else ""}></i>'
-                                     f'<i class="hg{" on" if x >= 70 else ""}"></i><b style="left:{_pct(x / 100)}"></b></span>')
-    if spec["metric"] not in ("spot_cvd_pct", "cvd_perps_pct"):
+        return cl.gauge(None if x is None else float(x))
+    if spec["metric"] not in FLOWS_PCT:
         return ""
     x = cl.value(f, spec["metric"], tf, spec.get("source"))
     if x is None:
@@ -195,19 +137,25 @@ def _drawing(f: dict, view: str, spec: dict, tf: str) -> str:
 # -- open interest -----------------------------------------------------------------------------------------------------
 
 def total_changes(cap: "dict | None", bases: "dict | None") -> dict:
-    """`{period: percent or None}`: THE TOTAL AGAINST ITSELF ONE PERIOD AGO, contracts times price over every market of
-    two captures — `bases`, the one kept within ten minutes of each period's start (`columns.bases`), each market's own
-    change beside it. None without that capture, or when the markets only one of the two holds weigh `UNPAIRED` of the
-    total: a dex not read is not a fall."""
+    """`{period: percent or None}`: THE TOTAL AGAINST ITSELF ONE PERIOD AGO, contracts times price, on the markets two
+    captures both hold — `bases`, the one kept within ten minutes of each period's start (`columns.bases`), each market's
+    own change beside it. None without that capture, or when the markets only one of the two holds weigh `UNPAIRED` of
+    the total: a dex not read is not a fall."""
     dollars = lambda ctx: {c: D(v[OI]) * D(v[MARK]) for c, v in (ctx or {}).items()}               # noqa: E731
     now, out = dollars((cap or {}).get("ctx")), dict.fromkeys(TIMEFRAMES)
-    total = sum(now.values())
     for w in TIMEFRAMES:
         was = dollars((bases or {}).get(w))
-        alone = sum((now.get(c) or was.get(c) for c in now.keys() ^ was.keys()), D(0))
-        if total and sum(was.values()) and alone < UNPAIRED * total:
-            out[w] = (total / sum(was.values()) - 1) * 100
+        both = now.keys() & was.keys()
+        then, alone = sum(was[c] for c in both), sum(now[c] if c in now else was[c] for c in now.keys() ^ was.keys())
+        if then and alone < UNPAIRED * sum(now.values()):
+            out[w] = (sum(now[c] for c in both) / then - 1) * 100
     return out
+
+
+def curve_map(table: dict) -> dict:
+    """`{coin: [a curve per period]}`: MARKETS' CURVES (`columns.curves`, from the marks this app kept), in the common page
+    once for every list a phone may show — the account's and a visitor's other period come from the desk without them."""
+    return {c: [f["curve"].get(w, "") for w in TIMEFRAMES] for c, f in table.items() if f.get("curve")}
 
 
 def periods(tf: str) -> str:
@@ -291,7 +239,7 @@ def _window(view: str, metric: str, spec: dict, tf: str) -> "str | None":
     """THE WINDOW A FIGURE IS READ ON: Trend's own candles; else the list's at the page's period."""
     if metric == spec["metric"] and spec.get("window"):
         return spec["window"]
-    return FIXED_UNITS[metric] if view == "trend" and metric in FIXED_UNITS else tf
+    return cl.FIXED_UNITS[metric] if view == "trend" and metric in cl.FIXED_UNITS else tf
 
 
 def _second(view: str, metric: str) -> str:
@@ -301,7 +249,7 @@ def _second(view: str, metric: str) -> str:
                 view, "funding" if metric == "oi_change" else "oi_change")
 
 
-def card_row(coin: str, f: dict, spec: dict, *, view: str = "movers", tf: str = "24h", listed: "str | None" = None,
+def card_row(coin: str, f: dict, spec: dict, *, view: str = "movers", tf: str = "24h", listed: str = "",
              group: "str | None" = None) -> str:
     """A LIST'S ROW, one link: its market, its price — its change beside it on a phone —, a Levels row's level in words
     and in its range, the ranked figure; on a phone, a drawing and a second figure, named."""
@@ -312,12 +260,15 @@ def card_row(coin: str, f: dict, spec: dict, *, view: str = "movers", tf: str = 
     lv = f' data-lv="{group}"' if group else ""
     fig = f'<span class="fg {tone}">' if tone else '<span class="fg">'
     if group:
-        mid = f'<span class="lw">{level_words(f, group, listed)}</span><span class="hrg">{range_drawing(f, group)}</span>'
+        mid = f'<span class="lw">{level_words(f, group, listed)}</span><span class="hrg">{cl.range_drawing(f["lvl"].get(group))}</span>'
         end = f'<i class="lab">{h(SHORT.get(m, FIGURES[m]))}</i> {h(text) if text else _na(f, m)}</span>'
     else:
         n = _second(view, m)
         st, so = _figure(f, n, _window(view, n, {"metric": m}, tf))
-        mid = f'<span class="md">{_drawing(f, view, spec, tf)}</span>'
+        drawn = _drawing(f, view, spec, tf)
+        #: ELSE THE PRICE'S CURVE, which the page draws from its own map (`curve_map`), beside a change that is said
+        cv = f' data-cv="{pt}"' if pc and view != "trend" and spec["metric"] not in FLOWS_PCT else ""
+        mid = f'<span class="md"{cv}>{drawn}</span>'
         end = (f'{h(text) if text else _na(f, m)}</span><span class="fs{" " + so if so else ""}"><i class="lab">'
                f'{h(SHORT.get(n, FIGURES[n]))}</i> {h(st) if st else _na(f, n)}</span>')
     return (f'<a class="hr" href="{h(ui.asset_href(coin))}" data-coin="{h(coin)}"{lv}>'
@@ -354,7 +305,7 @@ def _theme(table: dict, config: dict, view: str, title: str, *, cats: bool, read
     #: A THEME WITHOUT A PERIOD SAYS ITS CHANGES ON 24 HOURS (`columns.FIXED_VIEWS`)
     own = "24h" if scope.get("fixed") else tf
     got = [(cl.effective(s, scope), *(list_rows(table, s, scope=scope, cats=cats) if read else ([], False))) for s in kept]
-    lists = [(k, SAY.get(s.get("name"), s.get("name")) or FIGURES[s["metric"]], _slug(cl.title(s)), *g)
+    lists = [(k, cl.list_name(s), _slug(cl.title(s)), *g)
              for k, s, g in zip(_keys(kept), kept, got)]
     if view in ALL:
         lists.insert(0, ("all", "All", "all", ALL[view], *(all_rows(table, view, got, scope=scope, cats=cats) if read
@@ -438,9 +389,9 @@ def watch_row(coin: str, f: "dict | None", tf: str, *, late: bool = False, mark:
         ev = (f'<button type="button" class="hev" data-say="{name}" aria-label="{name}, {h(mark[1])}">'
               f'<span data-emoji-kept>{h(mark[0])}</span>{h(mark[1])}</button>')
     px = WAIT.format("$000.00") if late else h(ui.price_text(f["mark"])) if f and f.get("mark") is not None else NA
-    group, levels = near(f) if f else None, (f or {}).get("lvl") or {}
+    group = near(f) if f else None
     lv = (WAIT.format("0.0% under Prev day") if late else level_words(f, group) if group else
-          "" if all(levels.get(g) for g in cl.LEVEL_GROUPS) else NA)
+          "" if (f or {}).get("lvl") and not f.get("lvl_unread") else NA)
     curve = "" if late else (f'<svg class="hsp" data-t="{_figure(f, "price_change", tf)[1]}" viewBox="0 0 120 22" '
                               f'preserveAspectRatio="none" aria-hidden="true"></svg>')
     return (f'<div class="hwr" role="row" data-coin="{h(coin)}"><span class="st" role="cell"><button type="button" class="hst" '
@@ -510,6 +461,7 @@ def body(win: dict, table: dict, *, config: dict, cats: bool, late: bool, read: 
     tf = ((config or {}).get("scope") or {}).get("tf") or "24h"
     return (CSS + f'<main class="hm{" late" if late else ""}" id="hm" data-tf="{tf}">' + oi_block(win, changes=changes, tf=tf, late=late or oi_late)
             + '<section class="hwl" id="hwl" hidden></section>' + HOLD
+            + f'<template id="hcv">{h(json.dumps(curve_map(table) if read else {}, separators=(",", ":")))}</template>'
             + markets_block(table, config, cats=cats, late=late, read=read) + f"</main><script>{JS}</script>")
 
 
@@ -552,6 +504,7 @@ function theme(r,v){return r.querySelector('.hth[data-view="'+v+'"]');}
 function open(th,key){var d=th.querySelector(".hl"),t=all(th,"template[data-l]").filter(function(x){return x.dataset.l===key;})[0];
   if(!t||!d)return;var o=document.createElement("template");o.dataset.l=d.dataset.l;while(d.firstChild)o.content.appendChild(d.firstChild);
   d.appendChild(t.content);d.dataset.l=key;t.replaceWith(o);
+  if(th.isConnected&&AB)curves();
   all(th.querySelector('template[id^="hl-"]').content,"[data-l]").forEach(function(b){b.setAttribute("aria-checked",b.dataset.l===key?"true":"false");});}
 //: THE MINUTE'S FIGURES UNDER A RESTING POINTER: written in place at once, cell by cell; a market no longer there loses its
 //: figures; what waits for the pointer to leave is the order alone (`HELD`), the rest of the new version with it
@@ -563,29 +516,39 @@ function fresh(os,ns){var by={};ns.forEach(function(n){by[n.dataset.coin]=n;});o
   all(o,".pc,.lw,.hrg,.md,.fg,.fs,.wp,.wc,.wv,.wlv,.wo,.ws,.wi,.wd,.wf").forEach(function(e){e.innerHTML='<span class="wt" aria-hidden="true">00.0%</span>';});});}
 function draw(k,html,put,soft){delete HELD[k];if(!soft||!on(k)||R.classList.contains("late"))return put();HELD[k]=put;
   var t=document.createElement("template");t.innerHTML=html;if(k==="w")return fresh(all(WL,".hwr"),all(t.content,".hwr"));
-  VIEWS.forEach(function(v){var o=theme(L,v),n=theme(t.content,v);if(!o||!n)return;open(n,o.querySelector(".hl").dataset.l);
-    var l=n.querySelector(".hl");fresh(all(o,".hl .hr"),l.dataset.l===o.querySelector(".hl").dataset.l?all(l,".hr"):[]);});}
+  //: A LIST'S HEAD GOES WITH ITS FIGURES; one the new version no longer holds, or no longer open, all drawn whole
+  var ps=VIEWS.map(function(v){var o=theme(L,v),n=theme(t.content,v),k=o&&o.querySelector(".hl").dataset.l;if(n&&k)open(n,k);
+    return !o&&!n?null:!o||!n||n.querySelector(".hl").dataset.l!==k?0:[o.querySelector(".hl"),n.querySelector(".hl")];});
+  if(ps.indexOf(0)>=0)return put();
+  ps.forEach(function(p){if(!p)return;fresh(all(p[0],".hr"),all(p[1],".hr"));[".hct",".fh"].forEach(function(c){p[0].querySelector(c).replaceWith(p[1].querySelector(c));});});curves();}
 function flush(){["w","l"].forEach(function(k){if(HELD[k]&&!on(k))HELD[k]();});}
 document.addEventListener("mouseover",flush);document.documentElement.addEventListener("mouseleave",function(){setTimeout(flush,0);});
 //: NEW LISTS, the ones open staying open (a period's, the minute's); the account's first ones, as chosen
 function lists(html,first,soft){draw("l",html,function(){put(html,first);},soft);}
 function put(html,first){delete HELD.l;var t=document.createElement("template");t.innerHTML=html;VIEWS.forEach(function(v){var n=theme(t.content,v),o=theme(L,v);
     if(n)open(n,CH[v]||(!first&&o?o.querySelector(".hl").dataset.l:""));});
-  keep(function(){L.textContent="";L.appendChild(t.content);});}
+  keep(function(){L.textContent="";L.appendChild(t.content);});curves();}
 VIEWS.forEach(function(v){var n=CH[v]&&theme(L,v);if(n)open(n,CH[v]);});
+//: A PHONE'S CURVES, drawn from the page's own map (`curve_map`): nothing asked, nothing on a computer, which shows none
+var SMALL=window.matchMedia("(max-width:899px)"),AB=@AB@,CV=map(document);
+function map(d){try{return JSON.parse(d.querySelector("#hcv").content.textContent);}catch(e){return {};}}
+function curves(){if(!SMALL.matches)return;var i=TFS.indexOf(R.dataset.tf);all(L,".hl .md[data-cv]").forEach(function(e){
+  var t=(CV[e.closest(".hr").dataset.coin]||[])[i],n=t&&t.length-1;e.innerHTML=n>0?'<svg class="hsp" data-t="'+e.dataset.cv+'" viewBox="0 0 120 22" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+
+    t.split("").map(function(c,k){return (k*120/n).toFixed(1)+","+(20-AB.indexOf(c)*18/61).toFixed(1);}).join(" ")+'"/></svg>':"";});}
+SMALL.addEventListener("change",curves);curves();
 //: A PHONE'S TAB, for the visit
 function tab(v){if(VIEWS.indexOf(v)<0)return;L.dataset.t=v;all(R,".htabs [data-t]").forEach(function(b){b.setAttribute("aria-selected",b.dataset.t===v?"true":"false");});}
 tab(get("sessionStorage",TK));
 //: THE ACCOUNT'S PART: its watchlist and its lists; a visitor's (401), the product's lists, no watchlist
-var ME=null,VIS=false,FIRST=true,SEQ=0,VTF="24h",Q=[],BUSY=false,V=null,PEND=null,TF0=R.dataset.tf;
+var ME=null,VIS=false,FIRST=true,SEQ=0,VTF="24h",Q=[],BUSY=false,V=null,PEND=null,FLY=0,TF0=R.dataset.tf;
 function has(n){R.classList.toggle("w",n>0);}
 function watch(w,soft){if(!w||!w.n){delete HELD.w;WL.hidden=true;WL.textContent="";has(0);store(WK,null);wait(WL,false);return;}
   V=w.v;store(WK,String(w.n));draw("w",w.html,function(){delete HELD.w;keep(function(){WL.innerHTML=w.html;WL.hidden=false;has(w.n);});wait(WL,false);sparks(w.tf);},soft);sparks(w.tf);}
-function own(j,soft){ME=j;VIS=false;late(j.markets.late);watch(j.watch,soft);lists(j.markets.html,FIRST,soft);press(j.markets.tf);wait(L,false);FIRST=false;
+function own(j,soft){FLY=0;ME=j;VIS=false;late(j.markets.late);watch(j.watch,soft);press(j.markets.tf);lists(j.markets.html,FIRST,soft);wait(L,false);FIRST=false;
   if(PEND){var tf=PEND;PEND=null;period(tf);}}
-function visitor(soft){var was=ME,tf=PEND;ME=PEND=null;VIS=true;Q=[];watch(null);if(tf&&tf!==VTF){FIRST=false;return asked(tf,VTF);}if(was)return asked(VTF);wait(L,false);FIRST=false;}
-function failed(){PEND=null;press(ME?ME.markets.tf:VIS?VTF:TF0);if(WL.querySelector(".hsk"))watch(null);wait(WL,false);wait(L,false);FIRST=false;}
-function part(soft){if(BUSY||Q.length)return;var n=++SEQ,over=false,tm=setTimeout(function(){over=true;if(n===SEQ)failed();},5000);
+function visitor(soft){var was=ME,tf=PEND;FLY=0;ME=PEND=null;VIS=true;Q=[];watch(null);if(tf&&tf!==VTF){FIRST=false;return asked(tf,VTF);}if(was)return asked(VTF);wait(L,false);FIRST=false;}
+function failed(){FLY=0;PEND=null;press(ME?ME.markets.tf:VIS?VTF:TF0);if(WL.querySelector(".hsk"))watch(null);wait(WL,false);wait(L,false);FIRST=false;}
+function part(soft){if(BUSY||Q.length)return;var n=++SEQ,over=false;FLY=n;var tm=setTimeout(function(){over=true;if(n===SEQ)failed();},5000);
   fetch("/api/home/part",{cache:"no-store"}).then(function(r){if(over||n!==SEQ)return;clearTimeout(tm);
     if(r.status===401||r.status===403)return visitor();if(!r.ok)throw r.status;
     return r.json().then(function(j){if(n===SEQ)own(j,soft);});}).catch(function(){if(n===SEQ&&!over){clearTimeout(tm);failed();}});}
@@ -594,12 +557,12 @@ function post(u,b){return fetch(u,{method:"POST",headers:{"Content-Type":"applic
 function no(){if(window.oiUI)window.oiUI.toast(false,"Not saved","");}
 //: THE PERIOD: an account's is Markets' own, saved; a visitor's, the visit's
 function period(tf){if(TFS.indexOf(tf)<0||tf===R.dataset.tf)return;var was=R.dataset.tf;press(tf);wait(L,true);if(!WL.hidden)wait(WL,true);
-  //: NOBODY KNOWN YET (the part on its way): the choice held, applied and saved once it says whose page this is
-  if(!ME&&!VIS){PEND=tf;return;}
+  //: NOBODY KNOWN YET (the part on its way): the choice held, applied and saved once it says whose page this is; a part that failed is asked again
+  if(!ME&&!VIS){PEND=tf;if(!FLY)part();return;}
   if(!ME)return asked(tf,was);var sc=ME.markets.scope||{};SEQ++;
   post("/api/markets/scope",{tf:tf,types:sc.types||[],where:sc.where||[],v:ME.markets.scope_v}).then(function(j){if(!j.ok)no();part();});}
 function asked(tf,was,soft){var n=++SEQ;fetch("/api/home/markets?tf="+encodeURIComponent(tf),{cache:"no-store"})
-  .then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){if(n!==SEQ)return;VTF=j.tf;lists(j.html,false,soft);press(j.tf);wait(L,false);})
+  .then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){if(n!==SEQ)return;VTF=j.tf;press(j.tf);lists(j.html,false,soft);wait(L,false);})
   .catch(function(){if(n===SEQ){if(was)press(was);wait(L,false);}});}
 //: A STAR TAKES ITS MARKET OUT AT ONCE, the keyboard on the next one's; saved one after another, each on the version the
 //: last returned; refused, the list as kept comes back and it is said
@@ -651,12 +614,12 @@ WIDE.addEventListener("change",function(){if(ME&&ME.watch.n)sparks(ME.watch.tf);
 window.oiInPlace=function(nw){var o=nw.querySelector("#hoi"),l=nw.querySelector("#hmkc"),tf=R.dataset.tf,s=el("hoi");
   if(o){s.className=o.className;[].slice.call(s.children).forEach(function(x,i){var y=o.querySelector(":scope>:nth-child("+(i+1)+")");
     if(y&&!x.matches(".htf,button,template"))x.innerHTML=y.innerHTML,x.className=y.className;});}
-  late(nw.querySelector("#hm.late"));press(tf);if(!VIS)part(!PEND);else if(VTF==="24h"){if(l)lists(l.innerHTML,false,true);}else asked(VTF,null,true);return true;};
+  CV=map(nw);late(nw.querySelector("#hm.late"));press(tf);if(!VIS)part(!PEND);else if(VTF==="24h"){if(l)lists(l.innerHTML,false,true);}else asked(VTF,null,true);return true;};
 part();
 //: BACK ON THE PAGE FROM THE BROWSER'S CACHE: read again
 window.addEventListener("pageshow",function(e){if(e.persisted&&!VIS)part();});
 })();"""
-JS = JS.replace("@TFS@", json.dumps(TIMEFRAMES)).replace("@VIEWS@", json.dumps(cl.VIEW_IDS))
+JS = JS.replace("@AB@", json.dumps(cl.CURVE_ALPHABET)).replace("@TFS@", json.dumps(TIMEFRAMES)).replace("@VIEWS@", json.dumps(cl.VIEW_IDS))
 
 #: THE VALIDATED MOCK-UPS' STYLE (framing 107, `mockup/css`) on the design system's tokens: hairlines, no card; one
 #: breakpoint, 900 px, and the widths where a column of the watchlist leaves (1 260, 1 100, 960)
@@ -668,7 +631,7 @@ CSS = """<style>
 .hm .lab{color:var(--oi-sub);font-weight:500}.hm .na{color:var(--oi-dim)}
 .hm .wt,.hwait .hr,.hwait .hwr,.hwait .hnone{filter:blur(4px);opacity:.5;user-select:none;pointer-events:none}
 .hm .pos,.cpop .pos{color:var(--oi-up)}.hm .neg{color:var(--oi-down)}
-.hi{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ic{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .hm .hlate{color:var(--oi-amber);white-space:nowrap}
 .wrap:has(.hm.late) .tape .tpx,.wrap:has(.hm.late) .tape em{filter:blur(4px);opacity:.5;color:var(--oi-sub)}
 .hm.late .hoi :is(.tot,em,.lab~span):not(:has(.wt)){filter:blur(4px);opacity:.5}
@@ -690,7 +653,7 @@ CSS = """<style>
 .hwh .hlate,.hwh .htf{display:none}
 .hwr{position:relative;height:36px;border-top:1px solid var(--oi-line)}.hwr:hover{background:var(--oi-raise)}.hwr>*{min-width:0;padding-right:12px;text-align:right}
 .hwr>.st{padding:0 0 0 12px;text-align:left}.hm .hst{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:var(--oi-r-sm);color:var(--oi-sub);vertical-align:middle}
-.hst .hi{width:16px;height:16px;fill:currentColor;stroke:none}.hm .hst:hover,.hwr:hover .hst{color:var(--oi-text)}
+.hst .ic{width:16px;height:16px;fill:currentColor;stroke:none}.hm .hst:hover,.hwr:hover .hst{color:var(--oi-text)}
 .hwr>.mk{display:flex;align-items:center;gap:10px}.lk{display:flex;align-items:center;gap:6px;min-width:0}.lk::after{content:"";position:absolute;inset:0}
 .lk:focus-visible{outline:0}.lk:focus-visible::after,.hr:focus-visible{outline:1px solid var(--oi-text);outline-offset:-1px}
 .hm .logo{flex:none;width:18px;height:18px;margin-right:2px;border-radius:50%;font-size:var(--oi-fs-xxs)}.hm .tk{overflow:hidden;text-overflow:ellipsis}.hm .dex{flex:none}
@@ -704,19 +667,19 @@ CSS = """<style>
 .hper,.htabs{display:none}.hmkc{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:64px 56px;margin-top:64px}
 .hth{grid-column:span 2;min-width:0}.hth[data-view=levels]{grid-column:span 4}
 .hhd{display:flex;align-items:center;gap:2px;height:36px;padding:0 20px}
-.hm .httl{display:inline-flex;align-items:center;gap:4px;min-width:0;height:28px;margin-left:-6px;padding:0 6px;border-radius:var(--oi-r-sm)}.httl h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.httl .hi{color:var(--oi-sub)}
+.hm .httl{display:inline-flex;align-items:center;gap:4px;min-width:0;height:28px;margin-left:-6px;padding:0 6px;border-radius:var(--oi-r-sm)}.httl h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.httl .ic{color:var(--oi-sub)}
 .hm .httl:hover,.hct:hover{background:var(--oi-raise)}.httl .ph,.p24{display:none}
-.hct{display:inline-flex;flex:none;align-items:center;justify-content:center;width:24px;height:28px;border-radius:var(--oi-r-sm);color:var(--oi-sub)}.hct .hi{width:16px;height:16px}.hct:hover{color:var(--oi-text)}
+.hct{display:inline-flex;flex:none;align-items:center;justify-content:center;width:24px;height:28px;border-radius:var(--oi-r-sm);color:var(--oi-sub)}.hct .ic{width:16px;height:16px}.hct:hover{color:var(--oi-text)}
 .fh{margin-left:auto;font-size:var(--oi-fs-xxs);color:var(--oi-sub);white-space:nowrap}.fh .ar{width:11px;height:11px;margin-left:2px;vertical-align:-1px}.ar.asc{transform:rotate(180deg)}
 .hr{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 76px 84px;align-items:center;height:36px;padding:0 20px 0 48px;border-top:1px solid var(--oi-line);text-align:right;white-space:nowrap}
 .hr:hover{background:var(--oi-raise)}.hr .logo{position:absolute;left:48px;top:8px}.nm{display:flex;align-items:center;gap:6px;min-width:0;padding-left:26px}
 .pc em,.hr .fg .lab,.md,.fs{display:none}
 .hth[data-view=levels] .hr:has(.lw){grid-template-columns:calc((100cqw - 48px)*var(--mp) - 92px) 80px 186px minmax(0,1fr) 84px}
 .lw{padding-left:20px;text-align:left}.hrg{position:relative;display:block;width:calc(100% - 20px);max-width:260px;height:12px;margin-left:8px}
-.hrg:has(b)::before{content:"";position:absolute;left:24%;right:24%;top:5px;height:2px;background:var(--oi-field)}
-.hrg s{position:absolute;top:5px;height:2px;background:var(--oi-sub)}.hrg i{position:absolute;left:24%;top:0;width:2px;height:12px;margin-left:-1px;border-radius:1px;background:var(--oi-dim)}.hrg i.hg{left:76%}.hrg i.on{background:var(--oi-text)}
-.hrg b{position:absolute;top:2px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--oi-text);box-shadow:0 0 0 2px var(--oi-bg)}.hr:hover .hrg s{background:var(--oi-text)}.hr:hover .hrg b{box-shadow:0 0 0 2px var(--oi-raise)}
-.hrg.rs::before{left:0;right:0}.hrg.rs i{left:30%}.hrg.rs i.hg{left:70%}
+.rng{position:relative;display:block;height:12px}.rng::before{content:"";position:absolute;left:24%;right:24%;top:5px;height:2px;background:var(--oi-field)}
+.rng s{position:absolute;top:5px;height:2px;background:var(--oi-sub)}.rng i{position:absolute;left:24%;top:0;width:2px;height:12px;margin-left:-1px;border-radius:1px;background:var(--oi-dim)}.rng i.hi{left:76%}.rng i.on{background:var(--oi-text)}
+.rng b{position:absolute;top:2px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--oi-text);box-shadow:0 0 0 2px var(--oi-bg)}.hr:hover .rng s{background:var(--oi-text)}.hr:hover .rng b{box-shadow:0 0 0 2px var(--oi-raise)}
+.rng.rs::before{left:0;right:0}.rng.rs i{left:30%}.rng.rs i.hi{left:70%}
 .hfl{position:relative;display:block;width:60px;height:12px}.hfl::before{content:"";position:absolute;left:50%;top:1px;width:1px;height:10px;background:var(--oi-check)}.hfl i{position:absolute;top:4px;height:4px;border-radius:1px}.hfl i.pos{left:calc(50% + 2px);background:var(--oi-up)}.hfl i.neg{right:calc(50% + 1px);background:var(--oi-down)}
 .hnone{display:flex;align-items:center;height:40px;padding:0 20px;border-top:1px solid var(--oi-line);color:var(--oi-sub)}
 /* a list's rows: eight without a watchlist, five with one and in the lower three */
@@ -729,7 +692,7 @@ CSS = """<style>
 /* the menus */
 .cpop[data-of^=hl-],.cpop[data-of=hoinfo]{min-width:180px;width:max-content;padding:4px 0;border:1px solid var(--oi-line2);border-radius:var(--oi-r-md);background:var(--oi-panel);box-shadow:var(--oi-shadow)}
 .cpop[data-of^=hl-]:not(.sheet) .ph3{display:none}.hm-i{display:flex;align-items:center;gap:6px;width:100%;height:32px;padding:0 12px;border:0;background:none;color:var(--oi-text);font:500 var(--oi-fs-xs) var(--oi-font);white-space:nowrap;cursor:pointer}
-.hm-i:hover,.hm-i:focus-visible{background:var(--oi-hover)}.hm-i .hi{width:16px;height:16px;margin-left:auto;visibility:hidden}.hm-i[aria-checked=true] .hi{visibility:visible}.hm-i em{min-width:16px;font-style:normal;text-align:right;color:var(--oi-sub)}.hm-i span{margin-right:12px}
+.hm-i:hover,.hm-i:focus-visible{background:var(--oi-hover)}.hm-i .ic{width:16px;height:16px;margin-left:auto;visibility:hidden}.hm-i[aria-checked=true] .ic{visibility:visible}.hm-i em{min-width:16px;font-style:normal;text-align:right;color:var(--oi-sub)}.hm-i span{margin-right:12px}
 .cpop[data-of=hoinfo]{width:300px;padding:12px;font-size:var(--oi-fs-xs);line-height:18px}.cpop[data-of=hoinfo] b{font-weight:600}.cpop[data-of=hoinfo] p{margin:4px 0 0}
 @media (max-width:1259px){.hm{--g:176fr 78fr 74fr 142fr 188fr 116fr 98fr 72fr 106fr;--mp:.241905}.hwt .ws{display:none}}
 @media (max-width:1239px){.split .usd{display:none}.split{margin:0 20px 0 28px}}
@@ -759,7 +722,7 @@ CSS = """<style>
 .hr,.hth[data-view=levels] .hr:has(.lw){grid-template-columns:minmax(0,1fr) 60px 108px;grid-template-rows:20px 17px;row-gap:3px;align-content:center;height:60px;padding:0 16px 0 52px}.hl .hr:last-child{border-bottom:1px solid var(--oi-line)}
 .hm:not(.w) .hr:nth-of-type(-n+10){display:grid}
 .nm{grid-area:1/1;padding:0;font-size:var(--oi-fs-ph)}.pc{grid-area:2/1;text-align:left}.pc em{display:inline;margin-left:5px}
-.md{display:block;grid-area:1/2/3/3}.hr .fg{grid-area:1/3;font-size:var(--oi-fs-ph)}.fs{display:block;grid-area:2/3}
+.md .hsp{width:60px}.md{display:block;grid-area:1/2/3/3}.hr .fg{grid-area:1/3;font-size:var(--oi-fs-ph)}.fs{display:block;grid-area:2/3}
 .hth[data-view=levels] .hr:has(.lw){grid-template-columns:auto minmax(0,1fr) 76px 90px}.hth[data-view=levels] .nm{grid-area:1/1/2/3}.lw{grid-area:1/3/2/5;justify-self:end;padding:0}.hth[data-view=levels] .pc{grid-area:2/1/3/3}
 .lw+.hrg{grid-area:2/3;width:76px;margin:0}.lw~.fg{grid-area:2/4;font-size:var(--oi-fs-phsm)}.hr .lw~.fg .lab{display:inline}
 .hnone{height:48px;padding:0 16px}
