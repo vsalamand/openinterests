@@ -1669,7 +1669,7 @@ CSS = """
 .mk button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
 .mi{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .mk .lab,.mpop .lab{color:var(--oi-sub)}.mk .na{color:var(--oi-dim)}.mk .grow{flex:1}
-.mlb.oi-part,.mtop.oi-part,.mcb.oi-part{filter:none}.mlb.oi-part b,.mcb.oi-part b{visibility:hidden}
+.mlb.oi-part,.mtop.oi-part,.mcb.oi-part,.mtw.oi-part{filter:none}.mtw.oi-part tbody,.mtw.oi-part .mfoot{filter:blur(4px)}.mlb.oi-part b,.mcb.oi-part b{visibility:hidden}
 .mtop{height:40px;display:flex;align-items:stretch;padding:0 12px 0 20px;border-bottom:1px solid var(--oi-line)}
 .mtabs{display:flex;gap:20px}
 .mtabs button{position:relative;padding:0;color:var(--oi-sub);white-space:nowrap;font-feature-settings:"tnum" 0,"ss01" 1}
