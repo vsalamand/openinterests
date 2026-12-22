@@ -1229,11 +1229,12 @@ def home(root, cap, bases, extra, *, now_ms: int) -> str:
     from openinterests.app import columns, home_page
     from openinterests.market import home_oi
     late = columns.is_stale(cap, now_ms) or not cap
-    win, changes, oi_late, table = {}, {}, False, {}
+    win, changes, oi_late, table, failed = {}, {}, False, {}, False
     try:
         table = columns.facts(cap, bases, extra, now_ms=now_ms) if cap else {}
-    except Exception:                                   # noqa: BLE001 — unread: the lists' blurred places
+    except Exception:                                   # noqa: BLE001 — the lists say « Data delayed »
         import logging
+        failed = True
         logging.getLogger(__name__).exception("home facts not read")
     try:
         win = home_oi.window(root, "24H")
@@ -1244,7 +1245,7 @@ def home(root, cap, bases, extra, *, now_ms: int) -> str:
         import logging
         logging.getLogger(__name__).exception("home open interest not read")
     return home_page.page(win, table, cats=columns.categories_read(cap), late=late, read=bool(table) and not late, oi_late=oi_late,
-                          changes=changes)
+                          changes=changes, failed=failed)
 
 
 def outlook_doc(root) -> "dict | None":

@@ -345,14 +345,15 @@ def test_the_watchlist_s_rows_say_markets_figures_at_the_page_s_period():
     assert btc["wp"] == ui.price_text(f["mark"]) and btc["wc"] == said("price_change") and btc["wi"] == said("oi")
     assert btc["wo"].replace(" ", "") == said("volume_usd") + said("volume_x")
     #: NO SPOT MARKET: nothing; NOT IN THE CAPTURE: « N/A », never a guess
-    assert got["xyz:NVDA"]["ws"] == "" and {got["GONE"][k] for k in ("wp", "wc", "wi", "wlv")} == {"N/A"}
+    assert got["xyz:NVDA"]["ws"] == "" and {got["GONE"][k] for k in ("wp", "wc", "wi")} == {"N/A"}
+    assert got["GONE"]["wlv"] == "Level N/A"                         # its name is a phone's, its head a computer's
 
 
 def test_a_watched_market_says_its_nearest_level_within_one_percent():
     from tests.test_markets_levels import market
     cell = lambda f: _watched(home_page.watch_block({"A": f}, ["A"], "24h"))["A"]["wlv"]          # noqa: E731
     assert cell(market("99.3", "100", "80")) == "0.7% under Prev day High"
-    assert cell({k: v for k, v in market("99.3", "100", "80").items() if k != "lvl"}) == "N/A"
+    assert cell({k: v for k, v in market("99.3", "100", "80").items() if k != "lvl"}) == "Level N/A"
 
 
 @pytest.mark.parametrize("broken", ("facts", "curve_map", "oi_block", "_theme"))
@@ -372,9 +373,12 @@ def test_a_block_that_fails_is_not_read_and_never_stops_the_pages(tmp_path, monk
         html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
     assert "broken block" in caplog.text
     movers, levels = (html.split(f'id="hth-{v}"')[1].split("</section>")[0] for v in ("movers", "levels"))
-    assert ("$" in _strip(html)) is (broken != "oi_block")
     assert ('data-coin="' in movers) is (broken in ("curve_map", "oi_block"))
     assert ('data-coin="' in levels) is (broken != "facts")
+    #: SAID AS LATE DATA IS, never places blurred for ever
+    said = {"facts": (True, True), "_theme": (True, False)}.get(broken, (False, False))
+    assert tuple("Data delayed" in x for x in (movers, levels)) == said
+    assert ("Data delayed" in html.split('id="hoi"')[1].split("</section>")[0]) is (broken == "oi_block")
 
 
 def test_levels_not_read_are_n_a_never_none_right_now():
@@ -399,10 +403,10 @@ def test_a_level_that_does_not_exist_is_no_level_unread():
     low = dict.fromkeys(far, "1")
     #: LISTED THIS WEEK: no previous month, no former quarter; what exists is read, and far
     assert cell(period_high=far, period_low=low) == ""
-    assert cell(period_high=far, period_low=low, period_unread={"month": "late"}) == "N/A"
+    assert cell(period_high=far, period_low=low, period_unread={"month": "late"}) == "Level N/A"
     #: YESTERDAY'S PERIODS, OR NO DAILY CANDLE READ: nothing known
-    assert cell(period_high=far, period_low=low, period_of={"": "0"}) == "N/A"
-    assert cell(period_high=None, period_low=None) == "N/A"
+    assert cell(period_high=far, period_low=low, period_of={"": "0"}) == "Level N/A"
+    assert cell(period_high=None, period_low=None) == "Level N/A"
 
 
 def test_a_late_capture_never_shows_its_price_as_current():

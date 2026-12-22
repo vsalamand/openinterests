@@ -312,7 +312,8 @@ def _keys(specs: list) -> list:
     return out
 
 
-def _theme(table: dict, config: dict, view: str, title: str, *, cats: bool, read: bool, most: int) -> str:
+def _theme(table: dict, config: dict, view: str, title: str, *, cats: bool, read: bool, most: int,
+           failed: bool = False) -> str:
     conf = dict(config, view=view)
     scope, kept = cl.scope_of(conf), [s for s in cl.saved_columns(conf) if not cl.is_ideas(s)]
     tf, types = scope.get("tf") or "24h", scope.get("types") or []
@@ -333,7 +334,7 @@ def _theme(table: dict, config: dict, view: str, title: str, *, cats: bool, read
     for i, (key, name, col, spec, rows, seen) in enumerate(lists):
         group = (lambda c, f: near_of(c, f, holds)) if view == "levels" and key == "all" else (lambda c, f: None)
         body = ("".join(card_row(c, f, spec, view=view, tf=own, listed=name, group=group(c, f)) for c, f in rows[:most])
-                if rows else _WAIT_ROW * most if not read else f'<div class="hnone">{NONE if seen else NA}</div>')
+                if rows else '<div class="hnone hdl">Data delayed</div>' if failed else _WAIT_ROW * most if not read else f'<div class="hnone">{NONE if seen else NA}</div>')
         named = f'<span class="cp">{h(title)}</span><span class="ph">All</span>' if key == "all" else h(name)
         inner = (f'<div class="hhd"><button type="button" class="httl" data-sheet="hl-{view}" aria-haspopup="dialog"><h2>'
                  f'{named}</h2>{CHEV}</button><a class="hct" href="{h(markets_href(view, col, types, tf))}" aria-label="'
@@ -354,22 +355,24 @@ def near_of(coin: str, f: dict, holds: dict) -> "str | None":
     return min(got)[2] if got else None
 
 
-def cards(table: dict, config: dict, *, cats: bool, read: bool = True, most: int = ROWS) -> str:
+def cards(table: dict, config: dict, *, cats: bool, read: bool = True, most: int = ROWS,
+          failed: bool = False) -> str:
     """THE FIVE THEMES AT A SETTING (`config`: Markets' own, `columns.load` or `default`), a column of ideas set aside as
-    Markets does. `read`: a capture to rank — else each list its blurred places."""
-    return "".join(_block(v, lambda v=v, name=name: _theme(table, config, v, name, cats=cats, read=read, most=most),
-                          lambda v=v, name=name: _theme({}, config, v, name, cats=cats, read=False, most=most))
+    Markets does. `read`: a capture to rank — else each list its blurred places; `failed`, or a theme that could not be
+    drawn: « Data delayed »."""
+    return "".join(_block(v, lambda v=v, name=name: _theme(table, config, v, name, cats=cats, read=read, most=most, failed=failed),
+                          lambda v=v, name=name: _theme({}, config, v, name, cats=cats, read=False, most=most, failed=True))
                    for v, name in cl.VIEWS)
 
 
-def markets_block(table: dict, config: dict, *, cats: bool, late: bool, read: bool) -> str:
+def markets_block(table: dict, config: dict, *, cats: bool, late: bool, read: bool, failed: bool = False) -> str:
     """THE LISTS, blurred until the account's part puts its own in place; a phone's tabs, one theme at a time."""
     tf = ((config or {}).get("scope") or {}).get("tf") or "24h"
     tabs = "".join(f'<button type="button" role="tab" data-t="{v}" aria-controls="hth-{v}" aria-selected="'
                    f'{"true" if i == 0 else "false"}">{h(name)}</button>' for i, (v, name) in enumerate(cl.VIEWS))
     return (f'<div class="hper">{_late(late)}{periods(tf)}</div><section class="hmk" id="hmk"><div class="htabs" role="tablist" '
             f'aria-label="Lists">{tabs}</div><div class="hmkc hwait" id="hmkc" data-t="{cl.VIEWS[0][0]}" aria-busy="true" inert>'
-            f'{cards(table, config, cats=cats, read=read)}</div></section>')
+            f'{cards(table, config, cats=cats, read=read, failed=failed)}</div></section>')
 
 
 # -- the watchlist -----------------------------------------------------------------------------------------------------
@@ -407,7 +410,7 @@ def watch_row(coin: str, f: "dict | None", tf: str, *, late: bool = False, mark:
     px = WAIT.format("$000.00") if late else h(ui.price_text(f["mark"])) if f and f.get("mark") is not None else NA
     group = near(f) if f else None
     lv = (WAIT.format("0.0% under Prev day") if late else level_words(f, group) if group else
-          "" if (f or {}).get("lvl") and not f.get("lvl_unread") else NA)
+          "" if (f or {}).get("lvl") and not f.get("lvl_unread") else f'<i class="lab lvn">Level</i> {NA}')
     curve = "" if late else (f'<svg class="hsp" data-t="{_figure(f, "price_change", tf)[1]}" viewBox="0 0 120 22" '
                               f'preserveAspectRatio="none" aria-hidden="true"></svg>')
     return (f'<div class="hwr" role="row" data-coin="{h(coin)}"><span class="st" role="cell"><button type="button" class="hst" '
@@ -473,22 +476,25 @@ def visitor_markets(table: dict, tf: str, *, cats: bool, read: bool = True) -> d
 # -- the page ----------------------------------------------------------------------------------------------------------
 
 def body(win: dict, table: dict, *, config: dict, cats: bool, late: bool, read: bool, changes: "dict | None" = None,
-         oi_late: bool = False) -> str:
+         oi_late: bool = False, failed: bool = False) -> str:
     tf = ((config or {}).get("scope") or {}).get("tf") or "24h"
     old, lines = late or oi_late, _block("curves", lambda: curve_map(table), dict) if read else {}
     return (CSS + f'<main class="hm{" late" if late else ""}" id="hm" data-tf="{tf}">'
-            + _block("open interest", lambda: oi_block(win, changes=changes, tf=tf, late=old), lambda: oi_block({}, tf=tf, late=old))
+            + _block("open interest", lambda: oi_block(win, changes=changes, tf=tf, late=old), lambda: oi_block({}, tf=tf, late=True))
             + '<section class="hwl" id="hwl" hidden></section>' + HOLD
             + f'<template id="hcv">{h(json.dumps(lines, separators=(",", ":")))}</template>'
-            + markets_block(table, config, cats=cats, late=late, read=read) + f"</main><script>{JS}</script>")
+            + markets_block(table, config, cats=cats, late=late, read=read, failed=failed) + f"</main><script>{JS}</script>")
 
 
 def page(win: dict, table: dict, *, config: "dict | None" = None, cats: bool = True, late: bool = False,
-         read: bool = True, changes: "dict | None" = None, oi_late: bool = False) -> str:
+         read: bool = True, changes: "dict | None" = None, oi_late: bool = False,
+         failed: bool = False) -> str:
     """THE HOME, for everybody (`common`): `win`, the open interest's hours (`home_oi.window`); `table`, Markets' facts of
     the capture (`columns.facts`); `config`, the product's setting; `late`, the capture past its time; `read`, a capture
-    at all; `changes`, the total's (`total_changes`); `oi_late`, the open interest's own sums past their time."""
-    html = body(win, table, config=config or cl.default(), cats=cats, late=late, read=read, changes=changes, oi_late=oi_late)
+    at all; `changes`, the total's (`total_changes`); `oi_late`, the open interest's own sums past their time; `failed`, the
+    facts could not be computed."""
+    html = body(win, table, config=config or cl.default(), cats=cats, late=late, read=read, changes=changes, oi_late=oi_late,
+                failed=failed)
     return ui.shell("Home", "Home", html, wide=True, common=True)
 
 
@@ -651,7 +657,7 @@ CSS = """<style>
 .hm .wt,.hwait .hr,.hwait .hwr,.hwait .hnone{filter:blur(4px);opacity:.5;user-select:none;pointer-events:none}
 .hm .pos,.cpop .pos{color:var(--oi-up)}.hm .neg{color:var(--oi-down)}
 .ic{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.hm .hlate{color:var(--oi-amber);white-space:nowrap}
+.hm .hlate,.hm .hdl{color:var(--oi-amber);white-space:nowrap}
 .wrap:has(.hm.late) .tape .tpx,.wrap:has(.hm.late) .tape em{filter:blur(4px);opacity:.5;color:var(--oi-sub)}
 .hm.late .hoi :is(.tot,em,.lab~span):not(:has(.wt)){filter:blur(4px);opacity:.5}
 .htf{display:inline-flex;gap:2px}.hm .htf button{height:24px;padding:0 7px;border-radius:var(--oi-r-sm);color:var(--oi-sub)}
@@ -678,7 +684,7 @@ CSS = """<style>
 .hm .logo{flex:none;width:18px;height:18px;margin-right:2px;border-radius:50%;font-size:var(--oi-fs-xxs)}.hm .tk{overflow:hidden;text-overflow:ellipsis}.hm .dex{flex:none}
 .hm .hev{position:relative;z-index:1;display:inline-flex;flex:none;align-items:center;gap:5px;height:24px;border-radius:var(--oi-r-tag);color:var(--oi-sub)}.hev span{font-size:var(--oi-fs-sm)}.hm .hev:hover,.hm .hev:focus-visible{color:var(--oi-text)}
 .htip{position:absolute;z-index:60;height:20px;padding:0 7px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-tag);background:var(--oi-panel);color:var(--oi-text);font-size:var(--oi-fs-xxs);line-height:18px;white-space:nowrap}
-.hwt .wlv{padding-left:20px;text-align:left}.hwt .wv{padding-left:12px;text-align:left}.hwr .lab{display:none}.hwr .wlv .lab{display:inline}.hwt>div>.wf{padding-right:20px}
+.hwt .wlv{padding-left:20px;text-align:left}.hwt .wv{padding-left:12px;text-align:left}.hwr .lab{display:none}.hwr .wlv .lab:not(.lvn){display:inline}.hwt>div>.wf{padding-right:20px}
 .hsp{display:block;width:120px;max-width:100%;height:22px;fill:none;stroke:var(--oi-sub);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.hsp[data-t=pos]{stroke:var(--oi-up)}.hsp[data-t=neg]{stroke:var(--oi-down)}.hsp polyline{vector-effect:non-scaling-stroke}
 .hwr u{display:inline-block;width:60px}.hwr .wo u{width:42px}
 .hwr.hsk{display:flex;padding:0 20px}.hwr.hsk .oi-sk{width:100%;padding:0}

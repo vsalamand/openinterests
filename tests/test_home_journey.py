@@ -17,13 +17,14 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 from openinterests.account import files as af
-from openinterests.app import columns, pages, ui, watchlist, web_decide
+from openinterests.app import columns, home_page, pages, ui, watchlist, web_decide
 from openinterests.market import capture, chart
 from tests import home_scene
 from tests.price_scene import priced
 from tests.test_account_routes import A, B, ORIGIN, TableSignIn, _dashboard_module, _sessions
 from tests.test_asset_page import browser, scene  # noqa: F401
 from tests.test_markets_themes import BASES, CAP, FACTS, mk
+from tests.test_trade_journal_page import opened
 from tests.test_wiring_frontier import sdk_types  # noqa: F401
 
 pytestmark = [pytest.mark.journey, pytest.mark.render, pytest.mark.real_account]
@@ -668,3 +669,13 @@ def test_an_account_s_period_is_markets_own_for_the_whole_page(browser, home_sit
     p.wait_for_selector("#hmkc:not(.hwait)")
     assert p.locator('main [aria-pressed="true"][data-tf]:visible').inner_text() == "4h"
     assert " 4h" in p.locator('#hmkc [data-view="movers"] .hl .fh').inner_text()
+
+
+@pytest.mark.parametrize("width, said", ((1280, "N/A"), (400, "Level N/A")))
+def test_a_level_not_read_is_named_where_no_head_names_it(browser, width, said):
+    """On a phone « N/A » stood beside « APR −2.3% » and read as the APR's; a computer's column has its head."""
+    p = opened(browser, home_scene.page("several"), width=width)
+    p.evaluate("b => document.querySelector('.page').insertAdjacentHTML('afterbegin', b)",
+               home_page.watch_block({}, ["GONE"], "24h"))
+    assert p.inner_text('.hwr[data-coin="GONE"] .wlv').strip() == said
+    p.close()
