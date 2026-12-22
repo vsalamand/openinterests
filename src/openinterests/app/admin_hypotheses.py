@@ -423,7 +423,7 @@ def registry_page(hyps: "dict | None", *, now_ms: int, q: "dict | None" = None, 
     key, word, span, said = period_of(q)
     bar = "".join(f'<a class="{"on" if k == key else ""}" href="{h(link(q, period=None if k == PERIODS[0][0] else k, all=None))}">{w}</a>'
                   for k, w, _s, _d in PERIODS)
-    head = f'<div class="phead"><h1>Hypotheses</h1><span class="grow"></span><div class="pbar">{bar}</div></div>'
+    head = f'<div class="phead"><h1>Hypotheses</h1><span class="grow"></span><div class="admper">{bar}</div></div>'
     if hyps is None:
         cards = "".join(card(t, "—", "Not read", "") for t in ("Watching", "Ready", "Ended"))
         return head + f'<div class="kg k3">{cards}</div><div class="cempty">Registry not read</div>'
@@ -729,9 +729,9 @@ body.adm{padding-bottom:0}
 .adm h1{margin:0;font-size:var(--oi-fs-xl);font-weight:600}
 .adm .ptop{display:none}
 .adm .phead{display:flex;align-items:center;gap:16px;margin:0 0 8px;padding:0}
-.adm .pbar{display:inline-flex;padding:3px;border-radius:10px;background:var(--oi-panel);border:1px solid var(--oi-line)}
-.adm .pbar a{padding:6px 12px;border-radius:8px;color:var(--oi-sub);font-size:var(--oi-fs-sm);font-weight:500}
-.adm .pbar a.on{background:var(--oi-chip);color:var(--oi-text)}
+.adm .admper{display:inline-flex;padding:3px;border-radius:10px;background:var(--oi-panel);border:1px solid var(--oi-line)}
+.adm .admper a{padding:6px 12px;border-radius:8px;color:var(--oi-sub);font-size:var(--oi-fs-sm);font-weight:500}
+.adm .admper a.on{background:var(--oi-chip);color:var(--oi-text)}
 .adm .filt{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}
 .adm .flt{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 10px 0 12px;border-radius:10px;border:1px solid var(--oi-line2);background:none;color:var(--oi-text);font-size:var(--oi-fs-sm);cursor:pointer;list-style:none}
 .adm .flt::-webkit-details-marker{display:none}
@@ -822,7 +822,7 @@ body.adm{padding-bottom:0}
  .adm .ptop{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;height:52px;padding:0 16px;background:var(--oi-bg);border-bottom:1px solid rgba(255,255,255,.06)}
  .adm .ptop b{font-size:var(--oi-fs-lg)}
  .adm .content{padding:16px 16px 48px}
- .adm .phead{flex-wrap:wrap}.adm .phead h1{display:none}.adm .pbar{width:100%}.adm .pbar a{flex:1;text-align:center}
+ .adm .phead{flex-wrap:wrap}.adm .phead h1{display:none}.adm .admper{width:100%}.adm .admper a{flex:1;text-align:center}
  .adm .srch{width:100%}
  .adm .fw1 .cscrim{display:block}
  .adm .fw1 .cpop{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;max-height:86vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px}

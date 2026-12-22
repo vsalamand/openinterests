@@ -1764,7 +1764,7 @@ CSS += GAUGE_CSS + scoped("""
 .flw::before{content:"";position:absolute;left:50%;top:1px;width:1px;height:10px;background:var(--oi-check)}
 .flw i{position:absolute;top:4px;height:4px;border-radius:1px}.flw .pos{left:calc(50% + 2px);background:var(--oi-up)}.flw .neg{right:calc(50% + 1px);background:var(--oi-down)}
 .wt{filter:blur(4px);opacity:.5;user-select:none}.mt .no td{height:44px;padding-left:48px;border-top:0;text-align:left;color:var(--oi-sub)}
-.mnone{display:flex;align-items:center;gap:0 28px}.mfoot b{font-weight:500;color:var(--oi-text);margin-right:4px}
+.mnone{display:flex;align-items:center;gap:0 28px}.mnone b,.mfoot b{font-weight:500;color:var(--oi-text);margin-right:4px}
 .oi-markets .mbtn{height:32px;margin-left:-16px;padding:0 14px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);color:var(--oi-text)}
 .oi-markets .mmore{display:block;width:100%;height:44px;border-top:1px solid var(--oi-line)}.oi-markets .mmore:hover{background:var(--oi-raise)}
 .mfoot{display:flex;gap:28px;padding:14px 20px 24px 48px;border-top:1px solid var(--oi-line);color:var(--oi-sub)}
@@ -1802,7 +1802,7 @@ CSS += GAUGE_CSS + scoped("""
  .mt td.m-dr{grid-area:1/4/3/5}.mt.levels td.m-rg:not(.po):not(.mo){grid-area:2/4/3/5;padding-right:14px}
  .mt td.fa{grid-area:1/5/2/6;margin:0;font-size:var(--oi-fs-ph);line-height:20px}.mt td.fb{grid-area:2/5/3/6;margin:0}.mt td.fb::before{content:attr(data-n) " ";color:var(--oi-sub)}
  .mt td.fa,.mt td.fb,.mt td.m-lv{text-align:right}.mt .wait td.m-oc{display:block;grid-area:1/5/2/6;height:auto;border:0;padding:0}
- .mt tr.no{display:block;height:auto;min-height:60px;padding:12px 16px}.mt .no td{display:block;height:auto;padding:0}.mnone{flex-wrap:wrap;gap:6px 12px}.mnone span{width:100%}.mfoot b{display:block}
+ .mt tr.no{display:block;height:auto;min-height:60px;padding:12px 16px}.mt .no td{display:block;height:auto;padding:0}.mnone{flex-wrap:wrap;gap:6px 12px}.mnone span{width:100%}.mnone b,.mfoot b{display:block}
  .oi-markets .mbtn{height:36px;margin:0}.oi-markets .mmore{border-top:0;border-bottom:1px solid var(--oi-line)}.mfoot{flex-direction:column;gap:6px;padding:14px 16px 24px;border-top:0}
 }
 @media(max-width:374px){.mcb{overflow-x:auto;scrollbar-width:none}.mcb .mtf button{padding:0 6px}.mcb .micb{min-width:28px;padding:0 5px}}
