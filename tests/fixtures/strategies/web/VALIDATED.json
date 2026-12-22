@@ -6,7 +6,7 @@
   "rec-trade-page-conditions": "e2e90a2b7aa331a1fad536981056f3a43d101d8f9202c90ba04e147c312466c9",
   "rec-trade-page-thesis-exit": "12099e2fd94ec6945f4e38cef417c1bdabf2ac54529e5a979446e5c630a404e8",
   "rec-trade-page-time-exit": "24273c12b76118aa2bc784f148bcb77c19e120fa077ec16930a7a3f4c40d7350",
-  "rec-trade-page": "772a4647e885cbf432e9cb49982317414e078d193fbbc553d64404fd63408b8f"
+  "rec-trade-page": "18d5ef9e932bcfbc6e25bc6d4417f86f0c19e7551fcffa439c41fa23d53fbbe7"
  },
  "validated": {
   "by": "Vincent",
@@ -795,5 +795,16 @@
   "from": "PR #1816: home-one, home-several, home-watching, screener, screener-0601, rec-markets",
   "head": "21d85cfa37c6f56da23d2e979a98049438ae235b",
   "status": "validated by Vincent, 2026-12-22"
+ },
+ "spotting-s4-every-user-menu": {
+  "at": "2026-12-21",
+  "by": "Vincent",
+  "words": "« oui je valide? Laisse les emojis, je n'ai pas envie de repasser 1h à attendre une petite modification »",
+  "pages": [
+   "rec-trade-page"
+  ],
+  "from": "story 7.4 (framing 95-spotting-notifications, reviews e39426f9, screens menu-account-1280-menu and menu-account-400-menu): Notifications row in the account menu; named again after merging #1816",
+  "head": "34776cb6a51b77e30f2ba02dc25ce3f4c2666f95",
+  "status": "validated by Vincent, 2026-12-21"
  }
 }

@@ -78,7 +78,7 @@ def test_held_says_the_last_read_s_time_and_the_banner_its_cause(tmp_path, monke
     assert "−$12.40 · 0.12% · 11:20 UTC" in html and "1 today · 11:20 UTC" in html
     assert ('<span class="two">No alerts since 11:35 UTC<small>Limits can&#x27;t be checked · retrying</small>' in html
             or "<span class=\"two\">No alerts since 11:35 UTC<small>Limits can't be checked · retrying</small>" in html)
-    assert 'href="portfolio/risk/"' in html     # Mainnet's account has no Notifications page before S4
+    assert 'href="portfolio/risk/"' in html     # `risk_page` called without its Notifications flag
 
 
 def test_no_limit_set_shows_off_and_no_banner(tmp_path, monkeypatch):
@@ -88,11 +88,13 @@ def test_no_limit_set_shows_off_and_no_banner(tmp_path, monkeypatch):
     assert 'class="oiban" role="status"' not in html
 
 
-def test_another_account_sees_no_limits_nor_banner(tmp_path, monkeypatch):
+def test_another_account_sees_its_own_limits_never_the_followed_one_s(tmp_path, monkeypatch):
+    """Story 7.4 (SP-REQ-37, SP-REQ-76): every account its own two cards and banner, from its own counters."""
     monkeypatch.setenv("OI_NETWORK", "mainnet")
     _scene(tmp_path, lines=[_read(DAY + 11 * H, "-215.00", "2.15", 1, ct.DAY_LOSS, "-120.00", "-95.00")])
-    assert lv.view_of(tmp_path, OTHER, DAY + 12 * H) is None
-    assert lv.for_page(tmp_path, OTHER, DAY + 12 * H) == ""
+    v = lv.view_of(tmp_path, OTHER, DAY + 12 * H)
+    assert v["state"] == ct.ACTIVE and v["limits"] == {} and v["reached"] is None
+    assert lv.for_page(tmp_path, OTHER, DAY + 12 * H) == "" and lv.view_of(tmp_path, None, DAY) is None
     assert "No alerts until 00:00 UTC" in lv.for_page(tmp_path, ADDR, DAY + 12 * H)
 
 

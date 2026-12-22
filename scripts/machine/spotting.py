@@ -7,10 +7,12 @@
     python scripts/machine/spotting.py --replay 2026-12-17 [--coin SOL]
     python scripts/machine/spotting.py --ask-now      # the week's questions now (the Testnet trial, AD-108)
 
-Run at :04:30 UTC by `openinterests-spotting.timer`. Detects the three universal events on the operator's watchlist at
+Run at :04:30 UTC by `openinterests-spotting.timer`. Detects the three universal events on the checked accounts'
+watchlists (`spotting.live.checked`: the operator's, every account's while the 1h serving switch is on, story 7.4) at
 the 1h close just past (and the closes a stopped service missed, logged dropped late), reading Hyperliquid as the
 background reader « spotting » within the background readers' one ceiling; computes the event markets' closed-hour
-readings with the asset page's functions; on Mainnet, sends one message per close to the operator's chat. On Testnet it
+readings with the asset page's functions; on Mainnet, sends one message per close to each checked account's own linked
+chat, its alerts on (`spotting.send.chat_of`; the operator's S1 chat until he links one). On Testnet it
 detects and logs, with no Telegram call. `--replay DAY` lists the events the detection finds over that served day's
 kept candles and funding, beside each one's fate in the operator's log — never scored against later prices.
 Exit 0 on a run, 1 when it failed, 2 when refused."""
@@ -199,9 +201,18 @@ def _inputs(root, environ, net: str, *, clock, sleep, call):
             return pmap.build(coin, close_ms, w.series(coin, close_ms))
         #: THE PREDICTED FUNDING AT THE EVENT'S CLOSE, its newest capture at or before it (design 2.5.0, AD-94)
         return typical.review_events(events, map_of, catalogue, now(), live_of=w.live)
-    from openinterests.spotting import limits as lm
-    lm.note_followed(root, sd.operator(root, environ, net))
+    from openinterests.spotting import limits as lm, link, live as lv
+    op = sd.operator(root, environ, net)
+    #: THE S1 CHAT IN USE, WRITTEN FOR THE CARD (story 7.4): never the chat itself
+    lm.note_followed(root, op, s1=sd.uses_s1(root, op, environ, net))
+
+    def alerts(address):
+        """S4 (SP-REQ-51): the account's alerts switch, on by default for the account spotting followed before S4."""
+        doc = lm.profile_doc(account_files.account_root(root, address, net))
+        followed = (address or "").lower() == (sd.operator(root, environ, net) or "")
+        return link.on(doc, followed=followed), link.since(doc)
     return sr.Inputs(
+        every=lambda: lv.every_account(root, environ), alerts=alerts,
         watchlist=watchlist, operator=lambda: sd.operator(root, environ, net),
         accounts=lambda: [p.name for p in account_files.accounts_with_data(root, net)],
         candles=candles, daily=daily, funding=funding, row=row,

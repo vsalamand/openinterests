@@ -229,6 +229,11 @@ class TransportTelegram:
 
     # -- la lecture, pour la boucle seulement ----------------------------
 
+    def get_me(self, jeton) -> dict:
+        """LE BOT LUI-MÊME (`getMe`), lu une fois au démarrage du service : son `username` pour le lien de liaison
+        de la page Notifications (repérage, story 7.4, AD-11)."""
+        return self._appel(jeton, "getMe", {})
+
     def lire_appuis(self, jeton, *, offset=None, attente_s=ATTENTE_S) -> list:
         """Les mises à jour depuis `offset`, en long polling.
 

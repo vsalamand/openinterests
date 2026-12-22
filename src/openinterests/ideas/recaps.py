@@ -68,8 +68,9 @@ def write(root, doc: dict, *, at_ms: int) -> dict:
     with profile.locked(root):                              # under `profile.json`'s one lock, every other key kept
         was = profile.to_write(root)                        # a profile not read refuses, nothing written
         kept = was.get("notifications") if isinstance(was.get("notifications"), dict) else {}
+        #: THE LINKED CHAT (spotting story 7.4, AD-11: `notifications.telegram`, written by the approval service) KEPT
         profile._atomic(profile.profile_path(root),
-                        {**was, "notifications": {**n, **({FORMER: kept[FORMER]} if FORMER in kept else {})}})
+                        {**was, "notifications": {**n, **{k: kept[k] for k in (FORMER, "telegram") if k in kept}}})
     return n
 
 
