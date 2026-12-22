@@ -399,11 +399,13 @@ def test_a_renewal_that_does_not_end_leaves_this_browser_trading_with_its_key(st
     elif case == "refused in the wallet":
         p.evaluate("() => window.__fw.set({refuse: {eth_signTypedData_v4: 'reject'}})")
     else:
-        p.route("**/api/orders/agent/approve", lambda r: None)             # held: the page closed meanwhile
+        #: THE PAGE CLOSED WHILE THE WALLET ASKS, never by a request held by a route: Chromium lets it go when its page
+        #: closes (10 times in 40), the approval lands and the new key signs, rightly (run 51067090264)
+        p.evaluate("() => window.__fw.set({refuse: {eth_signTypedData_v4: 'open'}})")
     with p.context.expect_event("request", lambda r: "/agent/register" in r.url):
         _renew(p, stack)
     if case == "closed before it is sent":
-        p.wait_for_timeout(1000)
+        p.wait_for_function("() => (window.__fwCalls || []).some(c => c.method === 'eth_signTypedData_v4')")
         q = p.context.new_page()
         p.close()
         p = q
