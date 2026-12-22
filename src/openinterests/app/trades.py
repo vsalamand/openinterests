@@ -386,10 +386,6 @@ def _resting_stop(b: dict, coin: str):
     return max(xs, key=lambda x: x["sz"])["px"] if xs else None
 
 
-def _amber(text: str) -> str:
-    return f'<em class="amb">{h(text)}</em>'
-
-
 def _when(at_ms: int, now_ms: "int | None") -> str:
     """« 15:27 » on the day, « Sat 15:27 » before, in Paris."""
     from datetime import datetime, timezone
@@ -410,39 +406,6 @@ def orders_at_stops(orders) -> D:
     return total
 
 
-def orders_section(orders, now_ms: int) -> str:
-    """POSITIONS › ORDERS (M3, lot P4; restitution 35 §3): under the positions, one row per prepared entry authorised
-    and not ended — facts only: its state, its size and price, the margin it holds, its one deadline —, each opening
-    its trade's page; nothing when there is none."""
-    from openinterests.orders import prepared
-    from openinterests.app import trade_view
-    if not orders:
-        return ""
-    q = lambda x: f"{x.normalize():f}"                                              # noqa: E731
-    rows = []
-    for o in orders:
-        f = o["fiche"]
-        coin, w = f["instrument"], f.get("wait") or {}
-        held = f" · {money(o['margin']).lstrip('+')} held" if o.get("margin") is not None else ""
-        #: ITS MODE AND ITS PRICE READABLE (independent review, 2026-10-20): a limit at its price, at once within its cap
-        how = (f"limit {price_text(o['px'])}" if o["fiche"].get("limit_order") or w.get("order")
-               else f"{'≥' if ui.is_short(o['fiche']) else '≤'} {price_text(o['px'])} at once")
-        from openinterests.app.trade_view import trigger_words
-        after = f" · after {trigger_words(w, price_text)}" if w else ""
-        #: WHAT IS AWAITED (the four journeys' review, 2026-10-29): a wait its trigger, a limit from Confirm its placing
-        what = {prepared.PREPARED: f"Waiting · {how}{after}" if w else f"Being placed · {how}",
-                prepared.SENDING: f"Sending · {how}",
-                prepared.RESTING: f"{how} · {q(o['qty'])} {ui.short(coin)}{held}",
-                prepared.PARTLY: f"{how} · {q(o['qty'] - o['filled'])} of {q(o['qty'])} left{held}"}[o["state"]]
-        until = f" · until {trade_view.until_text(o['until_ms'], now_ms)}" if o["until_ms"] else ""
-        href = ui.page_href(f)
-        rows.append(f'<a class="row" href="{h(href)}" data-coin="{h(coin)}">{ui.logo(coin)}<div class="mid">'
-                    f'<div class="name">{h(ui.short(coin))}{ui.side_pill(f)}</div>'
-                    #: its facts on every width — a desktop row has no column for them
-                    f'<div class="sub" style="display:block">{h(what + until)}</div></div></a>')
-    return f'<div class="lh"><span>Orders · {len(orders)}</span><span></span></div>' + "".join(rows)
-
-
 def _qty(x) -> str:
     """« 0.01674 », « 1,000 »: a size as Hyperliquid says it, its thousands separated."""
     q = abs(D(str(x))).normalize()
@@ -452,19 +415,6 @@ def _qty(x) -> str:
 def _usd(x) -> str:
     """$1,694.76: a value, to the cent (the v9 mockups)."""
     return f"${abs(D(str(x))).quantize(D('0.01')):,}"
-
-
-def _cell(main: str, small: str = "", attrs: str = "") -> str:
-    """A desktop column: its figure, and under it its value, its leverage or its SL."""
-    return f'<span class="col"{attrs}>{main}' + (f"<small>{small}</small>" if small else "") + "</span>"
-
-
-def _tone(x) -> str:
-    return "" if x is None or x == 0 else "pos" if x > 0 else "neg"
-
-
-def _side(short: bool) -> str:
-    return '<span class="pill side short">Short</span>' if short else '<span class="pill side">Long</span>'
 
 
 def _px(x) -> str:
@@ -481,24 +431,9 @@ def tp_sl(book, coin, *, read: bool) -> "tuple":
     return pick(book["tps"].get(coin)), pick(book["stops"].get(coin))
 
 
-def _tpsl_line(tp, sl) -> str:
-    """« Stop · Target $97,000 · $106,000 » — the desktop's column and the asset page's words and order (review of the
-    journeys, 2026-11-12: a phone said « TP/SL » Target first); « — » for a side without one; loading while not read."""
-    if tp is ...:
-        return f'<div class="sub">Stop · Target {ui.skeleton("span")}</div>'
-    return f'<div class="sub">Stop · Target {_px(sl)} · {_px(tp)}</div>'
-
-
-def _tpsl_cell(tp, sl) -> str:
-    """« $72,900 · $79,000 »: Stop then Target, as the asset's page orders them; loading while not read."""
-    if tp is ...:
-        return ui.skeleton("span", cls="col")
-    return _cell(f"{_px(sl)} · {_px(tp)}")
-
-
 #: THE PERCENT OF A P&L, ONE MEANING IN THE APP (Vincent, 2026-11-10): Hyperliquid's ROE — the P&L at the mark price
 #: over the position's margin at its entry, the price's move times the leverage
-ROE_WORDS = "Unrealized P&L at the mark price ÷ the position's margin, as Hyperliquid computes it."
+from .account_bar import ROE_WORDS                                                  # noqa: E402,F401
 
 
 def roe(pos, mark, short: bool):
@@ -510,86 +445,44 @@ def roe(pos, mark, short: bool):
     return D(str(pos["roe"])) * 100 if pos and pos.get("roe") is not None else None
 
 
-def _row(coin, *, href, pill, lines, value, fig, cols, data="", by="") -> str:
-    """A ROW OF POSITIONS (the v9 mockups, pump.fun's and Fomo's holdings): logo, name and its tag, its size and its
-    TP/SL under; its value and its P&L on the right; on a desktop its columns instead, a strategy's name under the
-    asset's (`by`). Touched, the asset's page."""
-    return (f'<a class="row hold"{data} href="{h(href)}">{ui.logo(coin)}<div class="mid"><div class="name">'
-            f'{ui.name(coin)}{pill}</div>{lines}{f"<div class=byl>{by}</div>" if by else ""}</div>{cols}'
-            f'<div class="end">{value}{fig}</div></a>')
-
-
-def _value(x) -> str:
-    """The value at the price now, followed by the browser (`data-val`); loading while unknown."""
-    return f'<div class="px" data-val>{_usd(x)}</div>' if x is not None else ui.skeleton("div", cls="px")
-
-
-def _pnl(x, *, cell=False) -> str:
-    """The P&L in $, followed by the browser (`data-pnl`), toned; loading while unknown — never 0."""
-    if x is None:
-        return ui.skeleton("span", cls="col") if cell else ui.skeleton("div", cls="fig")
-    b = f'<b class="{_tone(x)}" data-pnl data-tone>{h(money(x))}</b>'
-    return _cell(b) if cell else f'<div class="fig {_tone(x)}" data-pnl data-tone>{h(money(x))}</div>'
-
-
-#: THE DESKTOP'S COLUMNS (the mockups validated by Vincent, 2026-11-10, § 1): six, the figure that counts in bold
-COLUMNS = ('<div class="lh d"><span class="grow">Asset</span>' + "".join(
-    f'<span class="col">{x}</span>' for x in ("Value", "Entry → Mark", f'<u title="{h(ROE_WORDS)}">P&amp;L (ROE %)</u>',
-                                              "Liq. price", "Stop · Target")) + "</div>")
-#: AN ORDER'S (§ 4): what it rests at, what it protects, what it risks
-ORDER_COLUMNS = ('<div class="lh d"><span class="grow">Asset</span>' + "".join(
-    f'<span class="col">{x}</span>' for x in ("Value", "Entry", "Stop · Target", "Risk", "State")) + "</div>")
-
-
-def _lev(pos) -> str:
-    """« 10× isolated », « 5× cross »; nothing unread."""
-    return f"{pos['leverage']}× {'isolated' if pos.get('isolated') else 'cross'}" if pos and pos.get("leverage") else ""
-
-
 def _position(coin, pos, mark, *, f=None, book=None, read=True, positions_read=True, anomalies=None) -> str:
-    """One position, of the app (`f`) or opened outside it: size, TP/SL, value at the price now, P&L; unread, every
-    figure loading (§1.2) — the name and its tag stay."""
+    """One position, of the app (`f`) or opened outside it, « Not managed » (Vincent, 2026-11-10: « les afficher dans Positions
+    comme les autres, quitte à mettre un petit label »): `account_bar.pf_row` without its gestures, which the account's own
+    read brings (`ui.LIVE_JS`, `pfTab`). Unread, every figure loading (§1.2) — the name and its side stay. A trade from an
+    idea or a strategy names it (Strategy Builder v2 mandate §2.2); its last anomaly, dated (manual trade mandate
+    §0septies.6): what Telegram no longer says."""
+    from . import account_bar as bar
     short = (pos["size"] < 0) if pos else ui.is_short(f)
-    #: OPENED OUTSIDE THE APP, A LABEL ON ITS ROW (Vincent on the real screens, 2026-11-10: « les afficher dans Positions
-    #: comme les autres, quitte à mettre un petit label »), never a section of its own
-    pill = ui.side_pill(f) if f is not None else _side(short) + '<span class="pill tag opill">Not managed</span>'
-    href = ui.page_href(f) if f is not None else ui.asset_href(coin)
+    row = {"coin": coin, "long": not short, "href": ui.page_href(f) if f is not None else ui.asset_href(coin),
+           "may": {"managed": f is not None}}
+    net = "main" if market.net_tag() == "main" else "test"
     if not positions_read or pos is None:
-        sk = ui.skeleton("div", cls="sub")
-        return _row(coin, href=href, pill=pill, lines=sk + sk, value=_value(None), fig=_pnl(None),
-                    cols=ui.skeleton("span", cls="col") * 5)
+        row.update(dict.fromkeys(("size", "value", "entry", "mark", "pnl", "roe", "liq", "stop", "target"), bar.WAIT))
+        return bar.pf_row(row, net=net, acts=False)
     size, entry = pos["size"], pos["entry"]
     tp, sl = tp_sl(book, coin, read=read)
-    value = abs(size) * D(str(mark)) if mark is not None else pos.get("value")
-    pnl = (D(str(mark)) - entry) * size if mark is not None else pos.get("pnl")
-    #: A STRATEGY'S TRADE NAMES ITS STRATEGY (Strategy Builder v2 mandate §2.2), after its size; a manual one nothing
-    #: A TRADE FROM AN IDEA NAMES ITS IDEA (Trade Ideas mandate §7; review of the journeys, 2026-11-12)
-    by = (f' · <span class="by">{h(ui.strategy_name(f))}</span>'
-          if f is not None and (f.get("origin") != "manual" or f.get("idea_name")) else "")
-    lines = f'<div class="sub">{h(_qty(size))} {h(ui.short(coin))}{by}</div>' + _tpsl_line(tp, sl)
-    #: ITS LAST ANOMALY, DATED (manual trade mandate §0septies.6): what Telegram no longer says
-    seen = (anomalies or {}).get(f["approval"]["intention_id"]) if f is not None and f.get("approval") else None
-    if seen:
-        lines += f'<div class="sub">{_amber(f"{ui.paris(seen[-1][0])} · {seen[-1][1]}")}</div>'
     pct = roe(pos, mark, short)
-    lev = _lev(pos)
+    row.update(size=abs(size), entry=entry, liq=pos.get("liq"), stop=sl, target=tp,
+               lev=pos.get("leverage"), mode="isolated" if pos.get("isolated") else "cross",
+               mark=D(str(mark)) if mark is not None else bar.WAIT, roe=pct / 100 if pct is not None else None,
+               #: A FIGURE NOT YET READ LOADS (§1.2)
+               value=abs(size) * D(str(mark)) if mark is not None else pos.get("value") if pos.get("value") is not None else bar.WAIT,
+               pnl=(D(str(mark)) - entry) * size if mark is not None else pos.get("pnl") if pos.get("pnl") is not None else bar.WAIT)
+    by = h(ui.strategy_name(f)) if f is not None and (f.get("origin") != "manual" or f.get("idea_name")) else ""
+    seen = (anomalies or {}).get(f["approval"]["intention_id"]) if f is not None and f.get("approval") else None
+    return bar.pf_row(row, net=net, acts=False, by=by, seen=(
+        f"<span>{_day(seen[-1][0])} {h(ui.paris(seen[-1][0]))}</span> <span>{h(seen[-1][1])}</span>") if seen else "")
 
-    #: A FIGURE NOT YET READ LOADS (§1.2) — never « — », which says none
-    cols = ((_cell(f'<span data-val>{_usd(value)}</span>') if value is not None else ui.skeleton("span", cls="col"))
-            + _cell(f'{_px(entry)} → ' + (f'<span data-px>{_px(mark)}</span>' if mark is not None
-                                          else ui.skeleton("span", attrs=" data-px")))
-            + (_cell(f'<b class="{_tone(pnl)}" data-pnl data-tone>{h(money(pnl))}</b>',
-                     f'<span class="{_tone(pct)}" data-pct data-tone>{h(ui.signed_pct(pct))}</span>'
-                     if pct is not None else "")
-               if pnl is not None else ui.skeleton("span", cls="col"))
-            + _cell(_px(pos.get("liq")) if book is not None else "—")
-            + _tpsl_cell(tp, sl))
-    data = (f' data-net="{market.net_tag()}" data-coin="{h(coin)}" data-kind="held" data-entry="{entry}"'
-            f' data-size="{size}"' + (f' data-lev="{pos["leverage"]}"' if pos.get("leverage") else ""))
-    #: ON A DESKTOP, UNDER THE NAME: its size and leverage, a strategy's name after (the mockups, § 1)
-    under = h(" · ".join(x for x in (f"{_qty(size)} {ui.short(coin)}", lev) if x)) + by
-    return _row(coin, href=href, pill=pill, lines=lines, value=_value(value), fig=_pnl(pnl), cols=cols, data=data,
-                by=under)
+
+def _day(ms_: int) -> str:
+    from .portfolio_page import _day as day
+    return day(ms_)
+
+
+#: AN ORDER'S HEADS (framing 107): what it rests at, what it protects, what it risks
+ORDER_COLUMNS = ('<div class="jnh pfo8" role="row">' + "".join(f'<span role="columnheader" class="{c}">{x}</span>' for x, c in (
+    ("Market", "mk"), ("Size", ""), ("Value", "n10"), ("Entry", ""), ("Stop", ""), ("Target", ""), ("Risk", ""), ("State", "")))
+    + "</div>")
 
 
 def held_section(held, book, marks, anomalies) -> str:
@@ -610,71 +503,52 @@ def held_section(held, book, marks, anomalies) -> str:
     return "".join(rows)
 
 
-def orders_section(orders, marks=None) -> str:
-    """« N PENDING ORDER(S) » (§1.3; M3, lot P4): each prepared entry authorised and not ended — its size and « Limit
-    $142.00 », its value at that price and its state; on a desktop Size, the limit price and its kind, the price now,
-    TP / SL. Nothing without."""
+def _order(coin, href, short: bool, kind: str, size, px, *, stop=None, target=None, risk=None, state="", managed=True) -> str:
+    """ONE ORDER (framing 107): a line of a computer's table, two lines of a phone; whole, a link to its market."""
+    cell = lambda cls, x: f'<span role="cell" class="{cls}">{x}</span>'                          # noqa: E731
+    dex = f' <span class="dex">{h(coin.split(":")[0])}</span>' if ":" in coin else ""
+    return (f'<div class="jnr pfo8" role="row"><span role="cell" class="mk"><a class="jna" href="{h(href)}">{ui.logo(coin)}'
+            f'<span class="jnk">{h(ui.short(coin))}</span>{dex}</a> <span class="{"neg" if short else "pos"}">{"Short" if short else "Long"}</span>'
+            f'<span class="kd">{h(kind)}</span>' + ("" if managed else '<span class="pftag">Not managed</span>') + "</span>"
+            + cell("sz", h(_qty(size))) + cell("va n10", _usd(size * px)) + cell("en", f'<i>{h(kind)}</i> {_px(px)}')
+            + cell("sl neg", _px(stop) if stop is not None else "") + cell("tg pos", _px(target) if target is not None else "")
+            + cell("rk", _usd(risk) if risk is not None else "") + cell("sa", h(state)) + "</div>")
+
+
+def orders_section(orders) -> str:
+    """THE OPEN ORDERS (§1.3; M3, lot P4; framing 107): each prepared entry authorised and not ended — its size left, its
+    value at its price, its levels, what it risks —, then every other order resting there; an order resting says no state
+    (Vincent, 2026-11-21: « on s'en fout de on the book »). The orders not read: loading, uncounted; none, said."""
     from openinterests.orders import prepared
-    if not orders:
-        return ""
-    rows = []
+    rows = ""
     for o in orders:
         if o["state"] is None:
-            continue
-        if o.get("elsewhere"):
-            rows.append(_elsewhere(o["elsewhere"]))
-            continue
-        f = o["fiche"]
-        coin, w = f["instrument"], f.get("wait") or {}
-        side = "sell" if ui.is_short(f) else "buy"
-        limit = bool(f.get("limit_order") or w.get("order"))
-        state = {prepared.PREPARED: "Waiting" if w else "Being placed", prepared.SENDING: "Sending",
-                 prepared.RESTING: "", prepared.PARTLY: "Partly filled"}[o["state"]]
-        left = o["qty"] - o["filled"]
-        how = f"{'Limit' if limit else 'Market'} {price_text(o['px'])}"
-        #: EACH LEVEL THE ORDER CARRIES, « — » WITHOUT (framing 74, lot 4): no Target, or no stop and so no risk
-        tp = D(str(f["target"]["price"])) if (f.get("target") or {}).get("price") else None
-        sl = D(str(f["initial_stop"])) if f.get("initial_stop") else None
-        mark = (marks or {}).get(coin)
-        cols = (_cell(_usd(left * o["px"]))
-                + _cell(_px(o["px"]), h(f"{'limit' if limit else 'market'} {side}".capitalize()))
-                + _tpsl_cell(tp, sl) + _cell(_usd(left * abs(o["px"] - sl)) if sl is not None else "—")
-                + _cell(h(state)))
-        #: ITS SIDE AND ITS STATE'S ONE WORD (Vincent, 2026-11-10: « Long ou Short + Pending »; the word « On the book »
-        #: since decision 6, 2026-11-21), as a position's — the word Markets' tag says
-        #: « ON THE BOOK » ONLY FOR AN ORDER RESTING — its part filled keeps its rest there (Codex review of 4b78bbff: an
-        #: entry waiting for its trigger, being placed or sent rests on no book): else its state's word
-        #: NONE FOR AN ORDER RESTING (Vincent, 2026-11-21: « on s'en fout de on the book »): its side alone
-        word = state
-        rows.append(_row(coin, href=ui.page_href(f), pill=ui.side_pill(f) + (f'<span class="pill tag opill">{h(word)}</span>' if word else ""),
-                         lines=f'<div class="sub">{h(_qty(left))} {h(ui.short(coin))} · {h(how)}</div>',
-                         value=f'<div class="px">{_usd(left * o["px"])}</div>', fig=f'<div class="fig osz">{h(state)}</div>',
-                         cols=cols, data=f' data-net="{market.net_tag()}" data-coin="{h(coin)}"',
-                         by=h(f"{_qty(left)} {ui.short(coin)}")))
-    #: THE ORDERS NOT READ (a session's account, Testnet switch lot P2): loading, uncounted — as an unread DEX's positions
-    unread = "".join(f'<div class="row hold">{ui.skeleton("div", cls="sub blk")}</div>'
-                     for o in orders if o["state"] is None)
-    n = len(rows)
-    return (f'<div class="plh"><span>{n} pending order{"s" if n != 1 else ""}</span></div>' + ORDER_COLUMNS
-            + "".join(rows) if rows else "") + unread
+            rows += f'<div class="jnr pfo8" role="row"><span role="cell" class="mk">{ui.skeleton("b")}</span></div>'
+        elif o.get("elsewhere"):
+            rows += _elsewhere(o["elsewhere"])
+        else:
+            f = o["fiche"]
+            w = f.get("wait") or {}
+            state = {prepared.PREPARED: "Waiting" if w else "Being placed", prepared.SENDING: "Sending",
+                     prepared.RESTING: "", prepared.PARTLY: "Partly filled"}[o["state"]]
+            left = o["qty"] - o["filled"]
+            #: EACH LEVEL THE ORDER CARRIES (framing 74, lot 4): no Target, or no stop and so no risk
+            tp = D(str(f["target"]["price"])) if (f.get("target") or {}).get("price") else None
+            sl = D(str(f["initial_stop"])) if f.get("initial_stop") else None
+            rows += _order(f["instrument"], ui.page_href(f), ui.is_short(f), "Limit" if f.get("limit_order") or w.get("order") else "Market",
+                           left, o["px"], stop=sl, target=tp, risk=left * abs(o["px"] - sl) if sl is not None else None, state=state)
+    return (f'<div class="jnt" role="table" aria-label="Open orders">{ORDER_COLUMNS}{rows}</div>' if rows else
+            f'<div class="jnt">{ORDER_COLUMNS}</div><div class="pfnone">No open orders</div>')
 
 
 def _elsewhere(o: dict) -> str:
     """AN ORDER THE APP DID NOT PLACE (Vincent, 2026-11-19: « tous les ordres ouverts du compte, y compris ceux passés sur
-    Hyperliquid »), as Hyperliquid states it: its side and « Not managed », the label of a position opened elsewhere
-    (Vincent, 2026-11-10); its size, kind and price, its value; no stop, Target nor risk of ours; « On the book », or
-    « Partly filled » once part of it filled. Touched, the asset's page — no gesture of ours on it."""
-    coin, buy = o["coin"], o.get("side") == "B"
+    Hyperliquid »), as Hyperliquid states it: its side and « Not managed », its size, kind, price and value; no stop,
+    Target nor risk of ours; « Partly filled » once part of it filled."""
     px = D(str(o["triggerPx"] if o.get("isTrigger") else o["limitPx"]))
-    left, kind = D(str(o["sz"])), str(o.get("orderType") or "Limit")
-    state = "Partly filled" if left < D(str(o.get("origSz") or left)) else ""
-    cols = (_cell(_usd(left * px)) + _cell(_px(px), h(f"{kind} {'buy' if buy else 'sell'}".capitalize()))
-            + _cell("—") + _cell("—") + _cell(h(state)))
-    return _row(coin, href=ui.asset_href(coin), pill=_side(not buy) + '<span class="pill tag opill">Not managed</span>',
-                lines=f'<div class="sub">{h(_qty(left))} {h(ui.short(coin))} · {h(kind)} {h(price_text(px))}</div>',
-                value=f'<div class="px">{_usd(left * px)}</div>', fig=f'<div class="fig osz">{h(state)}</div>',
-                cols=cols, data=f' data-net="{market.net_tag()}" data-coin="{h(coin)}"',
-                by=h(f"{_qty(left)} {ui.short(coin)}"))
+    left = D(str(o["sz"]))
+    return _order(o["coin"], ui.asset_href(o["coin"]), o.get("side") != "B", str(o.get("orderType") or "Limit"), left, px,
+                  state="Partly filled" if left < D(str(o.get("origSz") or left)) else "", managed=False)
 
 
 def outside_section(held, book, marks) -> str:
@@ -689,31 +563,25 @@ def outside_section(held, book, marks) -> str:
             for coin, pos in sorted(book["positions"].items()) if coin not in mine and pos["size"]]
     unread = any(not x.get("positions") for x in book["dexes"].values())
     if unread:
-        rows.append(f'<div class="row hold">{ui.skeleton("div", cls="sub blk")}</div>')
-    if not rows:
-        return ""
+        rows.append(f'<div class="pfnone">{ui.skeleton("b")}</div>')
     return "".join(rows)
 
 
 def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None, anomalies=None, more=()) -> str:
-    """PORTFOLIO › POSITIONS (Portfolio mandate rev. 3 §1.3, the v9 mockups): « Positions », every position — the app's,
-    then those opened outside it, labelled (Vincent, 2026-11-10) —, then the pending orders; « No position » when none.
-    `book` (`book()`), Hyperliquid's read; without, the app's records and the marks alone."""
+    """PORTFOLIO'S ONE TABLE (Portfolio mandate rev. 3 §1.3; framing 107), four tabs at every width: every position — the
+    app's, then those opened outside it, labelled (Vincent, 2026-11-10) —, the open orders, then `more`
+    (`portfolio_page.history_tabs`). `book` (`book()`), Hyperliquid's read; without, the app's records and the marks alone."""
+    from .account_bar import pf_table
     held = sorted((f for f in fiches if ui.is_open(f)), key=lambda x: x["execution"]["declared"]["at"])
-    outside, listed = outside_section(held, book, marks), orders_section(orders, marks)
-    mine = held_section(held, book, marks, anomalies)
-    empty = "" if mine or listed or outside else '<div class="empty">No position</div>'
-    n_pos = sum(1 for f in held) + sum(1 for c, x in ((book or {}).get("positions") or {}).items()
-                                       if x["size"] and c not in {f["instrument"] for f in held})
-    #: `more`, a desktop's other tabs `(key, label, html)` — Trade history and Funding (the mockups, § 5 and § 6)
+    rows = held_section(held, book, marks, anomalies) + outside_section(held, book, marks)
+    n_pos = len(held) + sum(1 for c, x in ((book or {}).get("positions") or {}).items()
+                            if x["size"] and c not in {f["instrument"] for f in held})
     tabs = ui.tabs("ptab", (("pos", "Positions", n_pos),
                             ("ord", "Open orders", sum(1 for o in orders if o["state"] is not None)))
                    + tuple((k, label, 0) for k, label, _x in more))
-    none = '<div class="empty dt">No position</div>' if not (mine or outside) else ""
-    return (f'<div class="posx"><div class="posh"><b>Positions</b></div>{tabs}'
-            f'<div data-ptab="pos" class="on">{COLUMNS if mine or outside else ""}{mine}{outside}{none}</div>'
-            f'<div data-ptab="ord">{listed or """<div class="empty dt">No open order</div>"""}</div>'
-            + "".join(f'<div data-ptab="{k}" class="dto">{x}</div>' for k, _l, x in more) + f'{empty}</div>')
+    return (f'<section class="posx">{tabs}<div data-ptab="pos" class="on">{pf_table(rows, False)}</div>'
+            f'<div data-ptab="ord">{orders_section(orders)}</div>'
+            + "".join(f'<div data-ptab="{k}">{x}</div>' for k, _l, x in more) + "</section>")
 
 
 # -- Journal -----------------------------------------------------------------------------

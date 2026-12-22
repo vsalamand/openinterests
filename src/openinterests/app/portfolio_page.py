@@ -41,16 +41,13 @@ def frame(name: str, body: str, numbers=(), *, book=None) -> str:
     « Portfolio » lit and the bottom bar kept): this module builds no page, the order path's digest unchanged
     (`campaign.RENDERERS`)."""
     if name == "Portfolio":
-        rows, when = balances(book, _s("SPOT")), read_at(book, _s("SPOT"))
-        latest = max((x for x in ((book or {}).get("now_ms"), (_s("SPOT") or {}).get("at_ms")) if x is not None), default=None)
-        #: WHERE THE MONEY IS (framing 61): a desktop's card beside the positions; a phone's one folded row UNDER them
-        #: (Vincent, 2026-11-13: « je préférerais voir les positions »), its platforms in a sheet
-        #: « YOUR TRADES » AFTER POSITIONS, ON A PHONE AFTER BALANCES (history report S3, HR-REQ-109): after the phone's
-        #: Balances row, which a desktop hides
-        return (f'{nav("Portfolio")}<div class="pfo pgrid"><div class="pmain">{_s("HEAD")}{body}{balances_row(rows)}'
-                f'{_s("YOURS")}</div>'
-                f'{side_cards(numbers, rows, when, latest)}</div>'
-                + ui.sheet("oistats", "", _s("STATS")) + ui.sheet("oibals", "Balances", balances_list(rows, when, latest)))
+        rows = balances(book, _s("SPOT"))
+        #: ONE COLUMN, IN READING ORDER (framing 107): the value and its curve, the table, a phone's Balances and Stats — a
+        #: computer's beside the curve —, « Your trades »
+        return (SHEET_CSS + JOURNAL_CSS + PF_CSS + alert_line() + nav("Portfolio")
+                + f'<div class="pfo pfp" data-now="{_s("NOW_MS") or ""}">{_s("HEAD")}{body}{phone_rows(rows)}{_s("YOURS")}'
+                f'<aside class="pfs">{balances_list(rows)}<h2 class="pfsh">Stats</h2>{_s("STATS")}</aside></div>'
+                + ui.sheet("oistats", "Stats", _s("STATS")) + ui.sheet("oibals", "Balances", balances_list(rows)) + PF_JS)
     #: THE ACCOUNT'S PAGES ON THE PAGE'S WIDTH (framing 61, N2): Risk and Settings under the tabs, on the grid's edge
     #: THE TAB SAYS THE PAGE: no title of its own under it (« une chose, un seul endroit »)
     over = SHEET_CSS + JOURNAL_CSS + alert_line() if name == "Trade journal" else ""
@@ -74,12 +71,11 @@ from decimal import Decimal                                                     
 D = Decimal
 #: ITS MONEY, READ AS THE TOP BAR READS IT (`balances`, framing 74): one place
 from .balances import balances, free_to_trade, usd as _usd                       # noqa: E402,F401
+from .your_trades import BLOCK_CSS                                                          # noqa: E402
 #: A READ OLDER THAN THIS IS NOT NOW'S (§1.2): every figure loads, blurred — never a former value that looks current
 STALE_MS = 3 * 60_000
-#: THE PERIODS (§1.2): their chip, Hyperliquid's period, the word after the change
-PERIODS = (("24H", "day", "24h"), ("7D", "week", "7d"), ("30D", "month", "30d"), ("ALL", "allTime", "all"))
-#: THE MENU OF PORTFOLIO, A PHONE'S (§1.1): ⋯ on the value's line; Stats is a sheet of this page (lot B)
-MENU = (("Risk", "portfolio/risk/"), ("Stats", "#oistats"), ("Trade journal", "portfolio/journal/"))
+#: THE PERIODS (§1.2): their chip, Hyperliquid's period, the Trade journal's word (its address's `per`)
+PERIODS = (("24h", "day", "24h"), ("7d", "week", "7d"), ("30d", "month", "30d"), ("All", "allTime", ""))
 #: SET MY RISK'S FIRST QUESTION (§1.5, lot C)
 SET_MY_RISK = "portfolio/risk/set/"
 
@@ -95,21 +91,6 @@ def _stamp(ms: int) -> str:
     return f"{t.day} {t.strftime('%b %H:%M')}"
 
 
-def curve(history, period: str) -> str:
-    """THE ACCOUNT'S VALUE OVER THE PERIOD (§1.2): `accountValueHistory`, perps + spot, an inline SVG — green when the
-    last value is at or above the first, red under it, flat when it does not move. Fewer than two points: none."""
-    pts = _points(history)
-    if len(pts) < 2:
-        return f'<div class="pcurve" data-per="{period}"></div>'
-    t0, t1 = pts[0][0], pts[-1][0]
-    lo, hi = min(v for _, v in pts), max(v for _, v in pts)
-    xy = " ".join(f"{(t - t0) / (t1 - t0) * 300 if t1 > t0 else 0:.1f},"
-                  f"{116 - (v - lo) / (hi - lo) * 112 if hi > lo else 60:.1f}" for t, v in pts)
-    tone = "pos" if pts[-1][1] > pts[0][1] else "neg" if pts[-1][1] < pts[0][1] else "flat"
-    return (f'<svg class="pcurve" data-per="{period}" viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true">'
-            f'<polyline class="{tone}" points="{xy}"></polyline></svg>')
-
-
 def _r8() -> bool:
     from openinterests.orders.revision import stop_optional
     return stop_optional()
@@ -121,52 +102,58 @@ def paused(state) -> bool:
     return state is None or state.get("open") is not True
 
 
-def menu() -> str:
-    """STATS, ON A PHONE (§1.1; review of the journeys, 2026-11-12): Portfolio's tabs reach Risk, the Trade journal, the
-    Playbook and Settings — ⋯ repeated them; what it alone opened, the Stats, is its button. Hidden on a desktop, where
-    the Stats are a card beside the curve."""
-    return '<button type="button" class="pfmenu pfstats" data-sheet="oistats">Stats</button>'
-
-
-def head(pf, state, *, now_ms: int) -> str:
-    """THE HEAD OF PORTFOLIO (§1.2): the account's value — the last point of `accountValueHistory`, perps + spot — and
-    ⋯ on its line; each period's change (its last `pnlHistory`) with a ⓘ giving its bounds; the pill while new orders
-    are paused; the risk profile's card while it is not complete; the periods; each period's curve. Unread, or read
-    more than 3 minutes ago: every figure loading, blurred, and the pill — never 0, never a former value."""
+def head(pf, *, now_ms: int) -> str:
+    """THE HEAD OF PORTFOLIO (§1.2; framing 107): the account's value — the last point of `accountValueHistory`, perps + spot —
+    or its P&L, as Hyperliquid's switch; each period's change (its last `pnlHistory`) with a ⓘ giving its bounds; the
+    periods; then the points of their curves, drawn by the page (`PF_JS`). Unread, or read more than 3 minutes ago (« Data
+    delayed »): every figure loading — never 0, never a former value. What stops the account is the amber line's (`account_line`)."""
+    import json
     periods = (pf or {}).get("periods") or {}
     week = _points((periods.get("week") or {}).get("accountValueHistory"))
-    known = bool(week) and now_ms - int(pf.get("at_ms") or 0) <= STALE_MS
-    value = (f'<div class="pbal">{ui.h(_usd(week[-1][1]))}</div>' if known
-             else ui.skeleton("div", cls="pbal"))
-    out = f'<div class="pval">{value}{menu()}</div>'
-    if known:
-        for _chip, p, word in PERIODS:
-            pnl = _points((periods.get(p) or {}).get("pnlHistory"))
-            if not pnl:
-                out += f'<div class="pchg" data-per="{p}">— {word}</div>'
-                continue
-            x = pnl[-1][1]
-            tone = "pos" if x > 0 else "neg" if x < 0 else ""
-            out += (f'<div class="pchg" data-per="{p}"><b class="{tone}">{ui.h(_usd(x, sign=True))}</b> {word}'
-                    f'{ui.info(f"from {_stamp(pnl[0][0])} to {_stamp(pnl[-1][0])}")}</div>')
-    else:
-        out += ui.skeleton("div", cls="pchg")
-    #: UNDER R8, WHICH HAS NO PAUSE, AN UNREAD HISTORY IS NO PAUSE EITHER (the second adversarial pass on R8's
-    #: correction 2) — the trader's own state unread still is (`paused`)
-    if said := account_line(state, known=known):
-        out += f'<div class="ppill"><i></i>{said}</div>'
-    if ui.risk_incomplete():
-        out += (f'<div class="prisk"><div><b>Risk profile</b><span>{ui.RISK_STEPS} of 3</span></div>'
-                f'<a class="btn go" href="{SET_MY_RISK}">Set my risk</a></div>')
-    out += ('<div class="pper" role="group" aria-label="Period">'
-            + "".join(f'<button type="button" data-c="{p}">{chip}</button>' for chip, p, _w in PERIODS) + "</div>")
-    if known:
-        out += "".join(curve((periods.get(p) or {}).get("accountValueHistory"), p) for _c, p, _w in PERIODS)
-    else:
-        out += ui.skeleton("div", cls="pcurve blk")
-    return f'<div class="phead">{out}</div>'
+    known = _known(pf, now_ms)
+    figs, points = "", {}
+    for _chip, p, _word in PERIODS if known else ():
+        got = periods.get(p) or {}
+        pnl = _points(got.get("pnlHistory"))
+        #: TO THE CENT, WHAT THE CURVE'S SCALE AND ITS TAG SAY
+        points[p] = {k: [[t, float(v.quantize(D("0.01")))] for t, v in _points(got.get(h))]
+                     for k, h in (("value", "accountValueHistory"), ("pnl", "pnlHistory"))}
+        if not pnl:
+            figs += f'<span class="pchg" data-per="{p}"><b class="na">N/A</b></span>'
+            continue
+        x = pnl[-1][1]
+        figs += (f'<span class="pchg" data-per="{p}"><b class="{_tone(x.quantize(D("0.01")))}">{ui.h(_usd(x, sign=True))}</b>'
+                 + ui.info(f"P&L of the period\n{_stamp(pnl[0][0])} to {_stamp(pnl[-1][0])}") + "</span>")
+    value = f'<b class="pbal">{ui.h(_usd(week[-1][1]))}</b>' if known else ui.skeleton("b", cls="pbal")
+    return _shape(f'{value}{figs or ui.skeleton("b", cls="pchg")}', late=bool(week) and not known, curve=(
+        f'<div class="pfc" role="img" aria-label="Account value"></div><script type="application/json" id="oipfc">'
+        f'{json.dumps(points, separators=(",", ":"))}</script>' if known else '<div class="pfc wt"></div>'))
 
 
+def _shape(figures: str, *, late: bool = False, curve: str) -> str:
+    """The head's own shape: the switch, the figures, the periods, the curve."""
+    return ('<div class="pfh"><div class="pfseg" role="group" aria-label="Curve"><button type="button" data-pfm="value" aria-pressed="true">'
+            'Account value</button><button type="button" data-pfm="pnl" aria-pressed="false">P&amp;L</button></div>'
+            f'<div class="pfv">{figures}</div>'
+            + ('<span class="pflate" role="status">Data delayed</span>' if late else "")
+            + '<div class="pper" role="group" aria-label="Period">'
+            + "".join(f'<button type="button" data-c="{p}">{chip}</button>' for chip, p, _w in PERIODS) + "</div></div>" + curve)
+
+
+def zero() -> str:
+    """PORTFOLIO WITHOUT AN ACCOUNT (framing 107): the page itself, every figure at zero, under the bar's Connect. Shown by
+    the page only once nobody is signed in (`ui.connect_page`, `LIVE_JS`): never in the place of a figure not read."""
+    none = D(0)
+    figs = '<b class="pbal">$0.00</b><span class="pchg"><b>$0.00</b></span>'
+    curve = '<div class="pfc" role="img" aria-label="Account value"></div><script type="application/json" id="oipfc" data-zero>{}</script>'
+    rows = "".join(f'<div class="pfkv"><span>{ui.h(label)}</span><b>$0.00</b></div>' for label, _k, _s in PARTS)
+    from openinterests.app import trades
+    book = {"mode": "default", "dexes": {"": {"positions": True, "value": none, "usable": none}}}
+    with given(**{**_EMPTY, "HEAD": _shape(figs, curve=curve), "STATS": f'<div class="pstat">{rows}</div>', "NOW_MS": 1, "TRADES": [],
+                  "FUNDING": [], "SPOT": {"balances": [{"coin": "USDC", "total": "0"}]}}):
+        #: A PHONE'S BALANCES AND STATS ROWS have nothing to open
+        return frame("Portfolio", trades.positions_body([], marks={}, capture=None, more=history_tabs()), book=book).replace(
+            phone_rows(balances(book, _s("SPOT"))), "", 1)
 
 
 #: THE TRADER'S STATE, READ (`reads`): the minute's account's — a session's account gives its own (`account_page`)
@@ -198,7 +185,7 @@ def reads(root, address, *, now_ms: int, read=None, state=TRADER_STATE) -> dict:
 
 def head_of(root, address, *, now_ms: int, read=None) -> str:
     r = reads(root, address, now_ms=now_ms, read=read)
-    return head(r["portfolio"], r["state"], now_ms=now_ms)
+    return head(r["portfolio"], now_ms=now_ms)
 
 
 #: WHAT THE RENDER READ FOR PORTFOLIO (`scope`): its head, its Stats, its closed trades, its funding, its spot
@@ -342,7 +329,7 @@ def scope(root, address, *, now_ms: int, read=None, state=TRADER_STATE, history:
         known = _known(r["portfolio"], now_ms)
         from openinterests.app import history_figures
         values.update(
-            HEAD=head(r["portfolio"], r["state"], now_ms=now_ms), LINE=account_line(r["state"], known=known),
+            HEAD=head(r["portfolio"], now_ms=now_ms), LINE=account_line(r["state"], known=known),
             STATS=stats(r["portfolio"] if known else None, r["fills"], r["funding"]),
             VALUE=_points(r["portfolio"]["periods"]["week"]["accountValueHistory"])[-1][1] if known else None,
             #: EACH TRADE'S NET AFTER FEES AND FUNDING (history report S4): the funding unread, the trades unread
@@ -369,23 +356,25 @@ PARTS = (("Trades", "trades", 1), ("Fees", "fees", -1), ("Funding", "funding", 1
 
 def stats(pf, fills, funding) -> str:
     """STATS, EACH PERIOD'S (§1.4): Trades · Fees · Funding · Open P&L change, the parts shown adding up to the result
-    shown (`history_figures.shown`); a part not read « — », never 0. The portfolio unread or stale: loading."""
+    shown (`history_figures.shown`); a part not read « N/A », never 0. The portfolio unread or stale: loading."""
     from openinterests.app import history_figures as hf
     out = ""
-    for chip, p, _w in PERIODS:
+    for _chip, p, _w in PERIODS:
         figs = hf.period_figures(pf, p, fills, funding, None) if pf else None
         shown = hf.shown(figs) if figs else None
-        tiles = ""
+        rows = ""
         for label, key, sign in PARTS:
             if shown is None:
                 v = ui.skeleton("b")
             elif shown[key] is None:
-                v = "<b>—</b>"
+                v = '<b class="na">N/A</b>'
             else:
                 x = shown[key] * sign
-                v = f'<b class="{"pos" if x > 0 else "neg" if x < 0 else ""}">{ui.h(_usd(x, sign=True))}</b>'
-            tiles += f'<div class="ptile"><i>{ui.h(label)}</i>{v}</div>'
-        out += f'<div class="pstat" data-per="{p}"><h5>Stats · {chip}</h5><div class="ptiles">{tiles}</div></div>'
+                #: A RESULT IS TONED, A COST IS NOT (framing 107)
+                tone = _tone(D(str(x)).quantize(D("0.01"))) if key in ("trades", "open_change") else ""
+                v = f'<b class="{tone}">{ui.h(_usd(x, sign=True))}</b>'
+            rows += f'<div class="pfkv"><span>{ui.h(label)}</span>{v}</div>'
+        out += f'<div class="pstat" data-per="{p}">{rows}</div>'
     return out
 
 
@@ -730,7 +719,7 @@ SRC=plain(document.querySelector(".page"));load();read();draw();
 
 
 #: WHAT PORTFOLIO'S PAGES SHARE (framing 107: SYSTEM.md's tokens, portfolio.css's measures): the tabs as drawn, the amber line,
-#: the ⓘ, one dialog — a sheet on a phone. Portfolio's own page keeps its former sheet until its lot
+#: the ⓘ, one dialog — a sheet on a phone
 SHEET_CSS = """<style>
 .btabs.pnav{height:40px;margin:0;padding:0 16px;gap:20px;border-bottom:1px solid var(--oi-line);align-items:stretch}
 .btabs.pnav a{position:relative;display:flex;align-items:center;padding:0;border:0;font-size:var(--oi-fs-phsm)}
@@ -748,7 +737,7 @@ SHEET_CSS = """<style>
 .rkdlg .rkscrim{position:fixed;inset:0;z-index:50;background:var(--oi-scrim)}
 .rkbox{position:fixed;z-index:51;left:0;right:0;bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));
  border:1px solid var(--oi-line2);border-width:1px 0 0;border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0;background:var(--oi-panel);box-shadow:var(--oi-shadow)}
-.rkbox::before{content:"";display:block;width:36px;height:4px;margin:8px auto 4px;border-radius:2px;background:var(--oi-field)}
+.rkbox::before{content:"";display:block;width:36px;height:4px;margin:6px auto 2px;border-radius:2px;background:var(--oi-field)}
 .rkbh{display:flex;align-items:center;height:48px;padding:0 16px}.rkbh h2{flex:1;margin:0;font-size:var(--oi-fs-ph);font-weight:600}.rkbh button{display:none}
 .rkbh svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .rkbb{padding:4px 16px 12px}.rkbf{position:relative;display:flex;gap:8px;padding:0 16px}
@@ -818,7 +807,7 @@ JOURNAL_CSS = """<style>
 .jnm i{display:inline-flex;align-items:center;gap:6px;margin-left:auto;padding-left:16px;font-style:normal;color:var(--oi-sub);font-variant-numeric:tabular-nums}.jnm .up svg{transform:rotate(180deg)}
 .jnmh{padding:8px 12px 6px;color:var(--oi-sub);font-size:var(--oi-fs-xxs)}
 .cpop.sheet[data-of^=jm-]{max-height:92vh;padding:0 0 calc(12px + env(safe-area-inset-bottom,0px));border-width:1px 0 0;border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0}
-.cpop.sheet[data-of^=jm-]::before{content:"";display:block;width:36px;height:4px;margin:8px auto 4px;border-radius:2px;background:var(--oi-field)}
+.cpop.sheet[data-of^=jm-]::before{content:"";display:block;width:36px;height:4px;margin:6px auto 2px;border-radius:2px;background:var(--oi-field)}
 .cpop.sheet[data-of^=jm-] .ph3{margin:0;padding:0 16px;border:0;font-size:var(--oi-fs-ph);line-height:48px}
 .cpop.sheet[data-of^=jm-] hr{display:none}.sheet .jnm{height:48px;padding:0 16px;font-size:var(--oi-fs-ph)}.sheet .jnm .logo{width:24px;height:24px}.sheet .jnmh{padding:14px 16px 6px;font-size:var(--oi-fs-sm)}
 @media(min-width:900px){.page:has(>.pfj){padding:16px 12px 80px}
@@ -850,70 +839,285 @@ JOURNAL_CSS = """<style>
 </style>"""
 
 
-def side_cards(numbers=(), rows=None, when=None, latest=None) -> str:
-    """A DESKTOP'S RIGHT COLUMN (framing 61, N1 mockup): Balances — where the money is —, then Stats of the period; the
-    trades are the Trade history tab, the risk settings Risk's, one place each."""
-    return (f'<div class="pcards"><section class="pcard2 pbals"><div class="pch"><h5>Balances</h5></div>'
-            f'{balances_list(rows, when, latest)}</section><section class="pcard2">{_s("STATS")}</section></div>')
+#: PORTFOLIO'S OWN (framing 107, portfolio.css): the head, the curve, the figures beside it, the table; a phone first
+PF_CSS = """<style>
+.page:has(>.pfp){max-width:1440px;margin:0 auto;padding:0 0 32px}
+.pfp{font-size:var(--oi-fs-phsm);font-variant-numeric:tabular-nums}.pfp [hidden]{display:none!important}.pfp button{font:500 var(--oi-fs-phsm) var(--oi-font);color:inherit}
+.pfp svg,.pfscrim svg{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.pfp .pos{color:var(--oi-up)}.pfp .neg{color:var(--oi-down)}.pfp .na{color:var(--oi-dim)}.pfp b{font-weight:500}.pfp i{font-style:normal}
+.pfp .oii{width:20px;height:20px;margin:0;color:var(--oi-dim)}.pfp .oii svg{width:12px;height:12px;stroke-width:1.8}.pfp .oii:hover{color:var(--oi-text)}
+.pfh{display:flex;flex-wrap:wrap;align-items:center;margin-top:20px;padding:0 16px}
+.pfseg{display:flex;width:100%;padding:2px;border-radius:var(--oi-r-sm);background:var(--oi-raise)}
+.pfseg button{flex:1;height:36px;padding:0 14px;border:0;border-radius:4px;background:none;color:var(--oi-sub);cursor:pointer}
+.pfseg [aria-pressed=true]{background:var(--oi-chip);color:var(--oi-text)}
+.pfv{display:flex;align-items:baseline;width:100%;min-height:35px;margin-top:16px;line-height:27px}.pfp .pbal{font-size:22px;font-weight:600;letter-spacing:0;line-height:27px}
+.pchg{margin:0 0 0 10px;color:var(--oi-text);font-size:var(--oi-fs-phsm)}.pchg b{font-weight:500}.pfv .oi-sk{min-height:20px}
+html[data-pfm=pnl] .pbal{display:none}html[data-pfm=pnl] .pchg{margin-left:0}html[data-pfm=pnl] .pchg b{font-size:22px;font-weight:600}
+.pflate{color:var(--oi-amber)}.pper{margin:-3px -8px 0 auto;gap:2px}
+.pfp .pper button{position:relative;z-index:0;height:44px;padding:0 10px;border:0;border-radius:var(--oi-r-sm);background:none!important;color:var(--oi-sub);cursor:pointer}
+.pfp .pper [aria-pressed=true]{color:var(--oi-text)}.pfp .pper [aria-pressed=true]::before{content:"";position:absolute;z-index:-1;inset:6px 0;border-radius:var(--oi-r-sm);background:var(--oi-chip)}
+.pfc{height:168px;margin:4px 8px 0 16px;min-width:0;overflow:hidden}.pfc.wt{border-radius:var(--oi-r-sm)}
+.pfc text{fill:var(--oi-sub);stroke:none;font:500 11px var(--oi-font)}.pfc .gr{stroke:rgba(255,255,255,.04)}.pfc .up{stroke:var(--oi-up)}.pfc .down{stroke:var(--oi-down)}
+.pfc .flat{stroke:var(--oi-sub)}.pfc rect{stroke:none;fill:var(--oi-sub)}.pfc rect.up{fill:var(--oi-up)}.pfc rect.down{fill:var(--oi-down)}.pfc text.tg{fill:var(--oi-bg)}
+.pfc.wt{display:flex;align-items:center;filter:blur(4px);opacity:.5}.pfc.wt::before{content:"";width:100%;height:2px;background:var(--oi-sub)}
+/* the figures beside the curve, a phone's sheets */
+.pfs{display:none}.pfbr{display:grid;grid-template-columns:minmax(0,1fr) 96px 96px;align-items:center;height:44px;padding:0 16px;font-size:var(--oi-fs-md);white-space:nowrap}
+.pfbr>*{text-align:right;font-weight:500}.pfbr>:first-child{overflow:hidden;text-overflow:ellipsis;text-align:left;color:var(--oi-sub)}
+.pfbr.h{height:28px;color:var(--oi-sub);font-size:var(--oi-fs-xs)}.pfbr.h h2{margin:0;font-size:var(--oi-fs-xs);font-weight:600;color:var(--oi-text)}.cpop .pfbr.h h2{visibility:hidden}
+.pfkv{display:flex;align-items:center;justify-content:space-between;height:40px;padding:0 16px;font-size:var(--oi-fs-ph)}.pfkv span{color:var(--oi-sub)}.pfkv b{font-weight:500}
+.pfbr .oi-sk,.pfkv .oi-sk{justify-self:end;min-width:4em;height:12px;min-height:0}
+.cpop .pos{color:var(--oi-up)}.cpop .neg{color:var(--oi-down)}.cpop .na{color:var(--oi-dim)}
+.cpop.sheet:is([data-of=oibals],[data-of=oistats]){padding:0 0 calc(12px + env(safe-area-inset-bottom,0px));border:1px solid var(--oi-line2);border-width:1px 0 0;border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0;
+ background:var(--oi-panel);box-shadow:var(--oi-shadow);font-variant-numeric:tabular-nums}
+.cpop.sheet:is([data-of=oibals],[data-of=oistats])::before{content:"";display:block;width:36px;height:4px;margin:6px auto 2px;border-radius:2px;background:var(--oi-field)}
+.cpop.sheet:is([data-of=oibals],[data-of=oistats]) .ph3{margin:0;padding:0 16px;border:0;font-size:var(--oi-fs-ph);line-height:48px}
+.pfm{margin-top:40px}.pfp .pbrow{display:flex;align-items:center;gap:6px;width:100%;height:52px;margin:0;padding:0 16px;border:0;border-bottom:1px solid var(--oi-line);border-radius:0;background:none;color:var(--oi-text)}
+.pbrow span{flex:1;font-size:var(--oi-fs-ph);color:var(--oi-text);text-align:left}.pbrow i{color:var(--oi-sub)}.pbrow b{font-weight:500}.pbrow svg{width:14px;height:14px;flex:none;color:var(--oi-sub)}
+/* the table */
+.posx{margin-top:40px}.posx>.otabs{display:flex;gap:24px;height:40px;margin:0;padding:0 16px;border-bottom:1px solid var(--oi-line);overflow-x:auto;scrollbar-width:none}
+.posx>.otabs::-webkit-scrollbar{display:none}.posx>.otabs button{display:flex;flex:none;align-items:center;gap:5px;padding:0;font-size:var(--oi-fs-phsm);white-space:nowrap;color:var(--oi-sub)}
+.posx>.otabs button[aria-selected=true]{color:var(--oi-text)}.posx>.otabs button[aria-selected=true]::after{bottom:0;background:var(--oi-text)}
+.posx>.otabs em{margin:0;padding:0;border-radius:0;background:none;color:var(--oi-sub);font-size:inherit}.posx>[data-ptab]{display:none}.posx>[data-ptab].on{display:block}
+.pfnone{display:flex;align-items:center;min-height:48px;padding:0 16px;color:var(--oi-sub)}.pftag{padding:1px 5px;border-radius:var(--oi-r-tag);background:var(--oi-chip);color:var(--oi-sub);font-size:var(--oi-fs-xs);white-space:nowrap}
+.pfmore{display:flex;align-items:center;justify-content:center;width:100%;height:44px;border:0;border-bottom:1px solid var(--oi-line);background:none;color:var(--oi-text);font-weight:500;text-decoration:none;cursor:pointer}
+.pfmore:hover{background:var(--oi-raise)}.pfmore .co{display:none}
+.pfth,.pfr>.pfd,.pfr .lgm{display:none}.pfr>.sn{padding:0 16px 10px 52px;margin-top:-6px;color:var(--oi-amber);font-size:var(--oi-fs-sm)}.pfr .sn:empty{display:none}.pfr .sn span+span{margin-left:12px}
+.pfr{border-bottom:1px solid var(--oi-line)}
+.pf1{display:flex;align-items:center;gap:12px;width:100%;height:60px;padding:0 16px;border:0;background:none;text-align:left;cursor:pointer}.pf1 .logo{width:24px;height:24px;flex:none;border-radius:50%}
+.pf1 .l{flex:1;min-width:0;overflow:hidden}.pf1 .a,.pf1 .b{display:flex;align-items:center;gap:6px;white-space:nowrap}.pf1 .a{font-size:var(--oi-fs-phsm);line-height:20px}.pf1 .a b{font-size:var(--oi-fs-ph)}
+.pf1 .b{gap:10px;margin-top:3px;line-height:17px;color:var(--oi-sub)}.pf1 .r{display:flex;flex-direction:column;gap:3px;text-align:right;line-height:17px}.pf1 .r [data-pnl]{font-size:var(--oi-fs-ph);line-height:20px}
+.pf1 .by,.mk .by{overflow:hidden;text-overflow:ellipsis}.pf1 .by:empty,.mk .by:empty{display:none}
+.pfscrim{position:fixed;inset:0;z-index:50;background:var(--oi-scrim)}.pfscrim.calm{background:none}
+.pfr.open>.pfd{position:fixed;z-index:51;left:0;right:0;bottom:0;display:flex;flex-direction:column;max-height:92vh;overflow-y:auto;padding:0 16px calc(16px + env(safe-area-inset-bottom,0px));
+ border-top:1px solid var(--oi-line2);border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0;background:var(--oi-panel);box-shadow:var(--oi-shadow);font-size:var(--oi-fs-ph)}
+.pfd::before{content:"";flex:none;width:36px;height:4px;margin:6px auto 2px;border-radius:2px;background:var(--oi-field)}.pfd h2{flex:none;margin:0;font-size:var(--oi-fs-ph);font-weight:600;line-height:48px}
+.pfd>.c{display:flex;flex:none;align-items:center;gap:12px;height:44px;border-bottom:1px solid var(--oi-line)}.pfd>.c::before{content:attr(data-l);margin-right:auto;color:var(--oi-sub)}
+.pfd>.mk,.pfd>.cp,.pfd>.mn{display:none}.pfd>.sn{color:var(--oi-amber)}.pfd>.sn::before{content:none}.pfd>.sn span+span{margin-left:auto}
+.pfd>.o1{order:1;font-size:18px;font-weight:600}.pfd>.o1::before{font-size:var(--oi-fs-ph);font-weight:500}.pfd>.o2{order:2}.pfd>.o3{order:3}.pfd>.o4{order:4}.pfd>.o5{order:5}.pfd>.o6{order:6}.pfd>.o7{order:7}
+.hat{font-size:var(--oi-fs-phsm)}.pfpk{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 10px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;font-size:var(--oi-fs-ph)!important;cursor:pointer}
+.pfp .pfpk svg{width:14px;height:14px;color:var(--oi-sub)}.pfp .pfpk.set{padding:0 10px;border-color:var(--oi-amber);color:var(--oi-amber)}.pfpk.set svg{display:none}
+.pfp .pfb{display:flex;flex:none;order:8;align-items:center;justify-content:center;height:44px;margin-top:12px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-md);background:none;color:var(--oi-text);
+ font-size:var(--oi-fs-ph);font-weight:500;text-decoration:none;cursor:pointer}.pfp .pfb:disabled{color:var(--oi-dim);cursor:default}.pfp .pfb.cl{order:9;height:48px;margin-top:8px;border:0;background:var(--oi-chip);font-weight:600}
+.pfp .pfb.op{order:10;margin-top:4px;border:0}.pfpt:not(.act) .pfb.op{margin-top:12px;border:1px solid var(--oi-line2)}
+/* a gesture under way: its row says it, whatever hides its button */
+.pfr:has(.oiwait) .pf1 .r{position:relative}.pfr:has(.oiwait) .pf1 .r>*{visibility:hidden}
+.pfr:has(.oiwait) .pf1 .r::after,.pfr:has(.lgmn .oiwait,.pfb.oiwait) .lgm>summary::after{content:"";position:absolute;right:0;top:50%;width:14px;height:14px;margin-top:-9px;border:2px solid var(--oi-text);
+ border-right-color:transparent;border-radius:50%;animation:oirot .8s linear infinite}
+/* the orders, the last trades, the funding: the Trade journal's lines */
+.pfht [data-in],[data-fd]:not(.on){display:none!important}
+html:not([data-period]) .pfht [data-ph~=week],html[data-period=day] .pfht [data-ph~=day],html[data-period=week] .pfht [data-ph~=week],html[data-period=month] .pfht [data-ph~=month],html[data-period=allTime] .pfht [data-ph~=allTime]{display:grid!important}
+.kd{color:var(--oi-sub)}.jnr.pfo8>.kd{display:none}.pfo8 .mk .kd{display:none}.pfo8>.sz{grid-area:1/4;text-align:right;font-size:var(--oi-fs-ph);line-height:20px}.pfo8>.va{display:block;grid-area:2/4;text-align:right;color:var(--oi-sub)}
+.jnr.pfo8>.en{margin:0}.pfo8>.sa{grid-row:2;margin-left:10px;color:var(--oi-sub)}.jnr.pfo8>:is(.sl,.tg,.rk){display:none}
+.pff>.sz{display:none}.jnr.pff>.net{color:var(--oi-text)}.jnsum.pff{display:flex;align-items:center;justify-content:space-between;height:44px}.jnsum.pff b{font-weight:600;font-size:var(--oi-fs-phsm)}
+@media(max-width:899px){.pfp .jnh{display:none}}
+@media(min-width:900px){
+ .page:has(>.pfp){padding:16px 12px 80px}.page:has(>.pfp)>.jnal{margin:-16px -12px 16px}
+ .pfp{display:grid;grid-template-columns:minmax(0,1fr) 381px;column-gap:56px;font-size:var(--oi-fs-xs)}.pfp>*{grid-column:1/-1;min-width:0}.pfp button{font-size:var(--oi-fs-xs)}
+ .pfh{flex-wrap:nowrap;margin-top:36px;padding:0 12px 0 20px}.pfseg{width:auto;margin-right:20px}.pfseg button{flex:none;height:26px}
+ .pfv{width:auto;min-height:0;margin:0}.pfp .pbal,html[data-pfm=pnl] .pchg b{font-size:var(--oi-fs-xl)}.pchg{font-size:var(--oi-fs-xs)}
+ .pfh .pper{margin:0 0 0 auto}.pflate{margin:0 12px 0 auto}.pflate+.pper{margin:0}.pfp .pper button{height:24px;padding:0 7px}.pfp .pper [aria-pressed=true]::before{inset:0}
+ .pfp .pper button:hover:not([aria-pressed=true]){background:var(--oi-raise)!important;color:var(--oi-text)}
+ .pfp>.pfc{grid-column:1;grid-row:2;height:296px;margin:28px 0 0 20px}
+ .pfp>.pfs{display:block;grid-column:2;grid-row:2;margin-top:28px}.pfbr{grid-template-columns:minmax(0,1fr) 84px 84px;height:28px;padding:0 20px;font-size:var(--oi-fs-xs)}
+ .pfbr.h{border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-xxs)}.pfsh{height:28px;margin:24px 0 0;padding:0 20px;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-xs);font-weight:600;line-height:28px}
+ .pfkv{height:28px;padding:0 20px;font-size:var(--oi-fs-xs)}.pfm{display:none}
+ .posx{margin-top:64px}.posx>.otabs{gap:20px;height:36px;padding:0 20px}.posx>.otabs button{font-size:var(--oi-fs-xs)}
+ .pfnone{grid-column:1/-1;min-height:40px;padding:0 20px}.pftag{font-size:var(--oi-fs-xxs)}.pfmore .co{display:inline}.pfmore .ph{display:none}
+ .pfpt{display:grid;grid-template-columns:minmax(max-content,1.6fr) repeat(4,minmax(max-content,1fr)) minmax(max-content,1.7fr) repeat(3,minmax(max-content,1.1fr))}
+ .pfpt.act{grid-template-columns:minmax(max-content,1.6fr) repeat(4,minmax(max-content,1fr)) minmax(max-content,1.7fr) repeat(3,minmax(max-content,1.1fr)) 44px}
+ .pfth,.pfr{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center;height:28px;padding:0 20px;border-bottom:1px solid var(--oi-line);color:var(--oi-sub);font-size:var(--oi-fs-xxs);white-space:nowrap}
+ .pfr{height:auto;min-height:36px;color:var(--oi-text);font-size:var(--oi-fs-xs)}.act>:is(.pfth,.pfr){padding-right:0}.pfr:hover{background:var(--oi-raise)}
+ .pfth .oii{width:16px;height:12px;margin:0 0 0 2px;vertical-align:-2px}
+ .pfth>.c,.pfr>.pfd>.c{display:block;height:auto;padding-left:16px;border:0;text-align:right;order:0;font-size:inherit;font-weight:500}.pfth>.c:first-child,.pfr>.pfd>.mk{padding-left:0;text-align:left}
+ .pfr>.pfd,.pfr.open>.pfd{display:contents}.pfd::before,.pfd>.c::before,.pfd h2,.pfd .ph,.pfd .hat,.pf1,.pfp .pfb,.pfr>.pfd>.sn{display:none}
+ .pfr>.pfd>.mk{display:flex;align-items:center;gap:8px}.mk>a{display:inline-flex;align-items:center;gap:8px;color:inherit;text-decoration:none}.mk .logo{width:18px;height:18px;border-radius:50%}.mk .lv,.mk .by{color:var(--oi-sub)}
+ .pfr .o1>span+span{margin-left:12px}.pfr>.sn{grid-column:1/-1;margin:0;padding:0;height:28px;font-size:var(--oi-fs-xs);line-height:28px}
+ .pfr .pfpk{height:28px;font-size:var(--oi-fs-sm)!important;vertical-align:middle}.pfr .pfpk:hover,.pfr .lgm>summary:hover{background:var(--oi-hover)}
+ .pfr .pfpk.set{width:30px;padding:0;justify-content:center}.pfr .pfpk.set svg{display:block;color:inherit}.pfr .pfpk.set span{display:none}
+ .pfr>.pfd>.mn,.pfth>.mn{padding:0;text-align:center}.pfr .lgm{display:inline-block;vertical-align:middle}.pfr .lgm>summary{position:relative;display:flex;align-items:center;justify-content:center;width:28px;min-width:0;height:28px;min-height:0;border:0;color:var(--oi-sub)}
+ .pfr .lgm>summary svg{width:16px;height:16px;stroke-width:3}.pfr .lgm[open]>summary{background:var(--oi-chip);color:var(--oi-text)}.pfr .lgm:has(.oiwait)>summary svg{visibility:hidden}.pfr .lgm>summary::after{right:7px!important}
+ .lgmn:has(>button:not(.lgb)){gap:0;min-width:180px;padding:4px 0;border-radius:var(--oi-r-md);background:var(--oi-panel);box-shadow:var(--oi-shadow)}
+ .pfr .lgmn button{height:32px;padding:0 12px;border:0;background:none;color:var(--oi-text);text-align:left;cursor:pointer}.pfr .lgmn button:hover:enabled{background:var(--oi-hover)}.pfr .lgmn button:disabled{color:var(--oi-dim)}
+ html:not([data-period]) .pfht [data-in~=week],html[data-period=day] .pfht [data-in~=day],html[data-period=week] .pfht [data-in~=week],html[data-period=month] .pfht [data-in~=month],html[data-period=allTime] .pfht [data-in~=allTime]{display:grid!important}
+ .pfp .jnh{position:static}.pfht .jnl .oii{display:none}
+ .pfp :is(.jnh,.jnr).pfo8{grid-template-columns:minmax(230px,2.6fr) repeat(7,1fr)}.pfp .jnr.pfo8>*{display:block;grid-area:auto;margin:0;font-size:inherit;line-height:inherit;color:var(--oi-text);text-align:right}
+ .pfp .jnr.pfo8>.mk{display:flex;gap:8px}.pfo8 .mk .kd{display:inline}.pfo8 .en i{display:none}.pfp .jnr.pfo8>.sl{color:var(--oi-down)}.pfp .jnr.pfo8>.tg{color:var(--oi-up)}.pfp .jnr.pfo8>.sa{color:var(--oi-sub)}
+ .pfp :is(.jnh,.jnr).pff{grid-template-columns:140px minmax(0,2.2fr) 1.7fr 1fr 1.1fr}.pfp .jnr.pff>*{color:var(--oi-text)}.pfp .jnr.pff>.dy{color:var(--oi-sub)}.pfp .jnr.pff>.sz{display:block}.pfp .jnr.pff .mk{gap:8px}.jnsum.pff{height:36px}.jnsum.pff b{font-size:inherit}
+}
+@media(min-width:900px) and (max-width:1199px){.pfp{grid-template-columns:minmax(0,1fr) 300px;column-gap:40px}.pfbr{grid-template-columns:minmax(0,1fr) 76px 76px}}
+@media(min-width:900px) and (max-width:1023px){.pfp .n10{display:none!important}.pfp .pfpt{grid-template-columns:minmax(max-content,1.6fr) repeat(3,minmax(max-content,1fr)) minmax(max-content,1.4fr) repeat(2,minmax(max-content,1fr))}
+ .pfp .pfpt.act{grid-template-columns:minmax(max-content,1.6fr) repeat(3,minmax(max-content,1fr)) minmax(max-content,1.4fr) repeat(2,minmax(max-content,1fr)) 40px}.pfp :is(.jnh,.jnr).pfo8{grid-template-columns:minmax(210px,2.6fr) repeat(6,1fr)}}
+/* the price window, Reduce and Close, a dialog on a computer, a sheet on a phone */
+.em.pm.pfw,.wz.pf .wzbox{position:fixed;inset:auto 0 0;z-index:60;box-sizing:border-box;width:auto;min-width:0;max-width:none;max-height:92vh;margin:0;padding:0 16px calc(12px + env(safe-area-inset-bottom,0px));overflow-y:auto;transform:none;
+ border:1px solid var(--oi-line2);border-width:1px 0 0;border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0;background:var(--oi-panel);box-shadow:var(--oi-shadow);font:500 var(--oi-fs-ph) var(--oi-font);font-variant-numeric:tabular-nums;color:var(--oi-text)}
+.pfw :is(i,s),.wz.pf i{font-style:normal}.pfw :is(.pos,.hat.pos),.wz.pf .pos{color:var(--oi-up)}.pfw :is(.neg,.hat.neg),.wz.pf .neg{color:var(--oi-down)}.pfw .na,.pfw s,.pfw s .hat{color:var(--oi-dim)!important}
+.pfw::before,.wz.pf .wzbox::before{content:"";display:block;width:36px;height:4px;margin:8px auto 0;border-radius:2px;background:var(--oi-field)}.pfw .x,.wz.pf .wzh .x{display:none}.pfd:focus{outline:0}.pfw .pmtop{position:sticky;top:0;z-index:2;background:var(--oi-panel)}.pfw .pmh,.wz.pf .wzh{display:flex;align-items:center;justify-content:space-between;height:52px;margin:0;padding:0;border:0}
+.pfw .pmh h3,.wz.pf .wzh h3{margin:0;font-size:var(--oi-fs-ph);font-weight:600}.pfw .pmh .x,.wz.pf .wzh .x{width:44px;height:44px;margin-right:-12px;padding:0;border:0;background:none;color:var(--oi-sub);font-size:20px;cursor:pointer}
+.pwr,.wz.pf .wzc .hr{display:flex;align-items:center;gap:8px;height:52px;padding:0;border:0;border-bottom:1px solid var(--oi-line);font-size:inherit}.pwr .k,.wz.pf .hr>span{margin-right:auto;color:var(--oi-sub)}.pwr .fg{display:flex;gap:8px}
+.pfw .hat{font-size:var(--oi-fs-phsm)}.pfw .pfield{display:block}.pfw .pin{box-sizing:border-box;width:142px;height:36px;min-height:0;margin:0;padding:0 10px;border:1px solid var(--oi-text);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);font:500 var(--oi-fs-ph) var(--oi-font);text-align:right;outline:0}
+.pwsay{display:flex;align-items:center;min-height:40px}.pfw .psay{margin:0;color:var(--oi-down);font-size:var(--oi-fs-phsm)}.pfw .psay:empty{display:none}.pfw .phold{display:flex;flex:1;align-items:center;justify-content:space-between;color:var(--oi-text);font-size:inherit}.pfw .phold[hidden]{display:none}
+.pfw .pag{height:32px;padding:0 14px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);font:500 var(--oi-fs-phsm) var(--oi-font);cursor:pointer}
+.pfw .pmt{display:flex;flex-direction:column;gap:6px;margin:0}.pfw :is(.pgo,.pno,.prm){width:100%;height:44px;min-height:0;margin:0;padding:0;border:0;border-radius:var(--oi-r-md);background:none;color:var(--oi-text);font:500 var(--oi-fs-ph) var(--oi-font);cursor:pointer}
+.pfw .pgo{height:48px;background:var(--oi-up);color:var(--oi-bg);font-weight:600}.pfw .pgo:disabled{background:var(--oi-chip);color:var(--oi-sub);opacity:1;cursor:default}.pfw .prm{display:block;text-decoration:none;color:var(--oi-sub);text-align:center}
+.pfw .plv{display:flex;align-items:center;justify-content:space-between;width:100%;height:48px;margin-top:8px;padding:0;border:0;border-top:1px solid var(--oi-line);background:none;color:var(--oi-text);font:500 var(--oi-fs-ph) var(--oi-font);cursor:pointer}.pfw :is(.plv,.os) i{color:var(--oi-sub)}
+.pfw .plb[hidden]{display:none}.pfw .seg.lvu,.wz.pf .seg{display:flex;gap:0;margin:0 0 4px;padding:2px;border:0;border-radius:var(--oi-r-sm);background:var(--oi-raise)}.pfw .seg.lvu button,.wz.pf .seg button{flex:1;height:36px;min-height:0;padding:0;border:0;border-radius:4px;background:none;color:var(--oi-sub);font:500 var(--oi-fs-ph) var(--oi-font);cursor:pointer}
+.pfw .seg.lvu .on,.wz.pf .seg .on{background:var(--oi-chip);color:var(--oi-text)}.em.pm.pfw :is(.o,.os){display:flex;align-items:center;gap:10px;height:44px;margin:0;padding:0;border-top:1px solid var(--oi-line);border-radius:0;background:none!important;box-shadow:none!important;color:var(--oi-text);font-size:var(--oi-fs-md);white-space:nowrap;cursor:pointer}
+.em.pm.pfw .o span{display:block;flex:1;min-width:0;overflow:hidden;color:inherit!important;text-overflow:ellipsis}.pfw .o.on span{font-weight:600}.em.pm.pfw .o b{margin:0;color:inherit;font-weight:500}.pfw .o .dz{flex:none;width:80px;color:var(--oi-sub);text-align:right}.pfw .o .hat{display:none}
+.pfw .o.off,.pfw .o.off .dz{color:var(--oi-dim);cursor:default}.pfw .os i:last-child{margin-left:auto}.pfw .g{height:120px;margin:6px 0;padding:0}
+.wz.pf .wzc{margin:0;padding:0}.wz.pf .wzc .hr{height:44px}.wz.pf .hr b{display:flex;gap:12px;font-weight:500;color:var(--oi-text)}.wz.pf .hr .sub{color:var(--oi-sub);font-size:inherit}.wz.pf .wzf{display:flex;flex-direction:row;gap:8px;margin:12px 0 0;padding:0;border:0}
+.wz.pf .wzf button{flex:1;height:48px;min-height:0;margin:0;padding:0 12px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);font:500 var(--oi-fs-ph) var(--oi-font);white-space:nowrap;cursor:pointer}.wz.pf .wzf :is(.go,.cl){border-color:var(--oi-text);background:var(--oi-text);color:var(--oi-bg)}
+@media(min-width:900px){
+ .em.pm.pfw{inset:9vh auto auto 50%;width:440px;max-height:calc(91vh - 24px);margin-left:-220px}.wz.pf .wzbox{inset:22vh auto auto 50%;width:400px;margin-left:-200px}.em.pm.pfw,.wz.pf .wzbox{padding:0 20px 12px;border-width:1px;border-radius:var(--oi-r-lg);font-size:var(--oi-fs-sm)}
+ .pfw::before,.wz.pf .wzbox::before{display:none}.pfw .pmh .x,.wz.pf .wzh .x{display:block}.pwr{height:44px}.pfw .pmh h3,.wz.pf .wzh h3{font-size:var(--oi-fs-phsm)}.pfw .hat{font-size:var(--oi-fs-xs)}.pfw .pin{width:118px;height:28px;font-size:var(--oi-fs-sm)}.pwsay{min-height:32px}.pfw .psay{font-size:inherit}.pfw .pag{font-size:var(--oi-fs-xs)}
+ .pfw .pgo{height:44px;font-size:var(--oi-fs-md)}.pfw :is(.pno,.prm){height:40px;font-size:inherit}.pfw .plv{height:44px;font-size:inherit}.pfw .seg.lvu button,.wz.pf .seg button{height:26px;font-size:var(--oi-fs-xs)}.em.pm.pfw :is(.o,.os){height:36px;font-size:inherit}.pfw .o:not(.off):hover{background:var(--oi-raise)!important}
+ .em.pm.pfw .o b{flex:none;width:76px;text-align:right}.pfw .o .hat{display:block;flex:none;width:70px;text-align:right}.pfw .o .dz{width:68px}.wz.pf .wzc .hr{height:40px;font-size:var(--oi-fs-xs)}.wz.pf .wzf{justify-content:flex-end;margin:12px -20px -12px;padding:14px 20px;border-top:1px solid var(--oi-line)}
+ .wz.pf .wzf button{flex:none;height:32px;padding:0 14px;font-size:var(--oi-fs-xs)}.wz.pf .seg button{height:32px;font-size:var(--oi-fs-sm)}
+}
+@media(prefers-reduced-motion:no-preference){@media(max-width:899px){.pfr.open:not(.again)>.pfd{animation:oislide .12s ease-out}}}
+""" + BLOCK_CSS + "</style>"
+
+#: PORTFOLIO'S SCRIPT (framing 107). THE PERIOD AND THE CURVE SHOWN ARE THE ADDRESS'S (`per`, `curve`), written at each choice.
+#: THE CURVE: the points the page was served, no read; an account that did not move, a grey line and its value, no scale.
+#: A PHONE'S POSITION OPENS ITS OWN CELLS AS A SHEET, open again on its line drawn again (`oiPfRows`, `ui.LIVE_JS`), closed
+#: by the window of a gesture. THE MINUTE'S REFRESH (`oiInPlace`): the new page in place under the same choices
+PF_JS = r"""<script>(function(){var HT=document.documentElement,PER={"24h":"day","7d":"week","30d":"month",all:"allTime"},FUND=10,ALL={},SRC,OPEN=null,SC=null,
+MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],DAY=864e5;
+function all(q,r){return [].slice.call((r||document).querySelectorAll(q));}
+function usd(v,d){return (v<0?"−":"")+"$"+Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
+function days(t0,t1,W,H,pw){var n=Math.max(1,Math.ceil((t1-t0)/DAY/(W>600?8:4))),s="",t,x,d;for(t=Math.ceil(t0/DAY)*DAY;t<t1;t+=n*DAY){x=(t-t0)/(t1-t0)*pw;d=new Date(t);
+  if(x>14&&x<pw-14)s+='<text x="'+x.toFixed(1)+'" y="'+(H-9)+'" text-anchor="middle">'+d.getUTCDate()+" "+MON[d.getUTCMonth()]+"</text>";}return s;}
+function tag(pw,y,v,c){return '<rect class="'+c+'" x="'+pw+'" y="'+(y-9)+'" width="64" height="18" rx="2"></rect><text class="tg" x="'+(pw+4)+'" y="'+(y+4)+'">'+usd(v,2)+"</text>";}
+function curve(pts,W,H){var pw=W-64,ph=H-36,vs=pts.map(function(p){return p[1];}),lo=Math.min.apply(null,vs),hi=Math.max.apply(null,vs),t0=pts[0][0],t1=pts[pts.length-1][0],v1=vs[vs.length-1];
+  if(t1<=t0){t0=t1-DAY;pts=[[t0,v1],[t1,v1]];}
+  if(lo===hi){var m=Math.round(8+ph/2);return '<path class="flat" d="M0 '+(m+.5)+"H"+pw+'"></path>'+days(t0,t1,W,H,pw)+tag(pw,m,v1,"");}
+  var pad=(hi-lo)*.08,c=v1>=vs[0]?"up":"down",raw,mag,step,s="",v,y,ly,line;lo-=pad;hi+=pad;
+  function X(t){return (t-t0)/(t1-t0)*pw;}function Y(v){return 8+(hi-v)/(hi-lo)*ph;}
+  raw=(hi-lo)/4;mag=Math.pow(10,Math.floor(Math.log10(raw)));step=[1,2,2.5,5,10].map(function(k){return k*mag;}).filter(function(x){return x>=raw*.8;})[0];
+  for(v=Math.ceil(lo/step)*step;v<hi;v+=step){y=Math.round(Y(v))+.5;s+='<path class="gr" d="M0 '+y+"H"+pw+'"></path>';
+    if(Math.abs(Y(v)-Y(v1))>18)s+='<text x="'+(pw+10)+'" y="'+(y+3.5)+'">'+usd(v,step<1?2:0)+"</text>";}
+  line=pts.map(function(p,i){return (i?"L":"M")+X(p[0]).toFixed(1)+" "+Y(p[1]).toFixed(1);}).join("");ly=Math.round(Y(v1));
+  return '<defs><linearGradient id="oipfg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--oi-'+c+')" stop-opacity=".16"></stop><stop offset="1" stop-color="var(--oi-'+c+')" stop-opacity="0"></stop></linearGradient></defs>'
+    +s+'<path d="'+line+"L"+pw+" "+(8+ph)+"L0 "+(8+ph)+'Z" fill="url(#oipfg)" stroke="none"></path><path class="'+c+'" d="'+line+'"></path>'+days(t0,t1,W,H,pw)+tag(pw,ly,v1,c);}
+function chart(){var e=document.querySelector(".pfc"),d=document.getElementById("oipfc"),W,H,p,k=HT.dataset.pfm==="pnl"?"pnl":"value";if(!e||!d)return;
+  //: NOBODY SIGNED IN (`zero`): a line at zero over the period
+  var z=Date.now(),n={day:1,week:7}[HT.dataset.period]||30;p=d.hasAttribute("data-zero")?[[z-n*DAY,0],[z,0]]:(JSON.parse(d.textContent)[HT.dataset.period]||{})[k]||[];W=e.clientWidth;H=e.clientHeight;e.setAttribute("aria-label",k==="pnl"?"P&L":"Account value");
+  e.innerHTML=p.length&&W?'<svg width="'+W+'" height="'+H+'" aria-hidden="true">'+curve(p,W,H)+"</svg>":"";}
+function fund(){var l=all('[data-fd~="'+HT.dataset.period+'"]'),b=document.querySelector("[data-fund]"),left=l.length-FUND;all("[data-fd].on").forEach(function(x){x.classList.remove("on");});
+  l.slice(0,FUND).forEach(function(x){x.classList.add("on");});if(b){b.hidden=left<=0;b.textContent="Show "+Math.min(50,left)+" more";}}
+function lists(){all("[data-all]").forEach(function(b){var on=!!ALL[b.dataset.all],s=b.closest("section");s.classList.toggle("all",on);b.setAttribute("aria-expanded",on);b.textContent=on?"Show 5":"Show all "+b.dataset.n;});}
+function draw(){all(".pper [data-c]").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.c===HT.dataset.period);});
+  all("[data-pfm]",document.querySelector(".pfseg")||document).forEach(function(b){b.setAttribute("aria-pressed",b.dataset.pfm===(HT.dataset.pfm||"value"));});chart();fund();lists();}
+function write(){var q=new URLSearchParams(location.search),k=Object.keys(PER).filter(function(x){return PER[x]===HT.dataset.period;})[0];
+  if(k&&k!=="7d")q.set("per",k);else q.delete("per");if(HT.dataset.pfm==="pnl")q.set("curve","pnl");else q.delete("curve");q=q.toString();
+  if(location.search!==(q?"?"+q:""))history.replaceState(history.state,"",location.pathname+(q?"?"+q:"")+location.hash);}
+function sheet(L,again){OPEN=L.dataset.coin;L.classList.add("open");L.classList.toggle("again",!!again);var d=L.querySelector(".pfd");d.setAttribute("role","dialog");d.setAttribute("aria-modal","true");d.setAttribute("aria-label",d.querySelector("h2").textContent);
+  if(!SC){SC=document.createElement("div");SC.className="pfscrim";SC.setAttribute("data-still","");document.body.appendChild(SC);
+    //: A TAP ON THE SHEET WHILE ITS GESTURES ARE HELD (`inert`) falls through to this: it closes nothing
+    SC.oiAt=Date.now();SC.addEventListener("click",function(e){if(Date.now()-this.oiAt<350)return;var o=document.querySelector(".pfr.open>.pfd");if(!o||e.clientY<o.getBoundingClientRect().top)shut(true);});}
+  //: THE SHEET RISES UNDER THE PRESS THAT OPENED IT: its gestures take none before 350 ms
+  if(!again){d.style.pointerEvents="none";setTimeout(function(){d.style.pointerEvents="";},350);}
+  if(!again){d.tabIndex=-1;d.focus({preventScroll:true});}}
+function shut(back){var L=document.querySelector(".pfr.open");OPEN=null;if(SC){SC.remove();SC=null;}if(!L)return;L.classList.remove("open","again");
+  var d=L.querySelector(".pfd"),b=L.querySelector(".pf1");["role","aria-modal","aria-label","tabindex"].forEach(function(k){d.removeAttribute(k);});if(back&&b)b.focus({preventScroll:true});}
+//: A WINDOW GONE UNDER THE FINGER: what lay under it (the bottom bar, a row) takes no second press of it before 450 ms
+window.oiPfCalm=function(){var c=document.createElement("div");c.className="pfscrim calm";document.body.appendChild(c);setTimeout(function(){c.remove();},450);};
+//: THE LINES DRAWN AGAIN (`pfTab`): the open one open again, its focus kept; gone, its sheet with it
+window.oiPfRows=function(){if(OPEN===null)return;var L=all(".pfr[data-coin]").filter(function(x){return x.dataset.coin===OPEN;})[0];if(L)sheet(L,true);else shut();};
+document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("[data-pfm],.pper [data-c],[data-fund],[data-all],.pf1");if(!t||!t.closest(".pfp"))return;
+  if(t.classList.contains("pf1")){if(innerWidth<900&&!HT.hasAttribute("data-oi-gesture"))sheet(t.closest(".pfr"));return;}
+  if("fund" in t.dataset)FUND+=50;else if(t.dataset.all){ALL[t.dataset.all]=!ALL[t.dataset.all];}
+  else{if(t.dataset.pfm){if(t.dataset.pfm==="pnl")HT.dataset.pfm="pnl";else delete HT.dataset.pfm;}else{HT.dataset.period=t.dataset.c;FUND=10;}write();}
+  draw();});
+//: A GESTURE'S WINDOW TAKES THE SHEET'S PLACE, once its own click is handled (`ui.SIGNED_JS`)
+document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest(".pfr.open [data-lg]:not([disabled])"))setTimeout(shut,0);},true);
+document.addEventListener("keydown",function(e){if(OPEN===null)return;if(e.key==="Escape")return shut(true);if(e.key!=="Tab")return;
+  var d=document.querySelector(".pfr.open>.pfd"),l=d?all("button,a[href]",d).filter(function(x){return !x.disabled&&x.offsetParent;}):[],a=l[0],z=l[l.length-1],on=document.activeElement;if(!a)return;
+  if(e.shiftKey?on===a||on===d:on===z){e.preventDefault();(e.shiftKey?z:a).focus();}});
+//: THE PRICE AS IT STREAMS (`ui.LIVE_JS`), else the one the line was read at
+var MID={};document.addEventListener("oi-mid",function(e){Object.assign(MID[e.detail.net]=MID[e.detail.net]||{},e.detail.mids);if(SK)SK();});
+//: THE PRICE WINDOW'S DRAWING (`price_window`, `skin`): the position's prices, what the price typed gives it beside what its
+//: stop or its target gives now, how far it lies from the mark, the RR; a price its order would refuse says why at a place
+//: kept for it, and is not sent. Every word sent, every wait and every hold are the window's
+var SK=null;
+window.oiPfSkin=function(L,lg,cx){var W=window.oiPriceWindow,k=/stop$/.test(lg)?"stop":"target",sh=L.dataset.dir==="short",has=L.dataset[k]||"",E=W.esc,
+    N={stop:["Stop","Set stop","Move stop"],target:["Target","Set Target","Move Target"]}[k],below=(k==="stop")!==sh,liq=+L.dataset.liq||0,
+    other=L.dataset[k==="stop"?"target":"stop"];
+  function mark(){return +((MID[L.dataset.net]||{})[L.dataset.coin]||L.dataset.mark)||null;}
+  function hat(v){var x=cx.pnl(+v,k);return x===null?"":'<i class="hat '+(x>0?"pos":x<0?"neg":"")+'">'+E(W.money(x))+"</i>";}
+  function rr(v){return k==="stop"?W.rr(L.dataset.entry,v,other):W.rr(L.dataset.entry,other,v);}
+  function line(n,b,c){return '<div class="pwr '+(c||"")+'"><span class="k">'+n+"</span>"+b+"</div>";}
+  //: BEHIND IT, THE PAGE DIMMED AND OUT OF REACH: a press there closes the window (`price_window`, `outside`), nothing else
+  var dim=document.createElement("div");dim.className="pfscrim";cx.closed=function(){dim.remove();oiPfCalm();};
+  return {cls:"pfw",
+    html:function(o){document.body.appendChild(dim);return '<div class="pmtop"><div class="pmh"><h3>'+E(L.querySelector("h2").textContent)+'</h3><button type="button" class="x" aria-label="Close">×</button></div></div>'
+      +line("Entry","<span>"+E(W.price(L.dataset.entry))+"</span>")+line("Mark",'<span class="mkp"></span>')
+      +line(N[0],'<span class="fg"></span><span class="pfield"><input class="pin" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Price" aria-label="'+N[0]+' price"></span>',"lv")
+      +line("From mark",'<i class="tz"></i>')+(other?line("RR",'<span class="fg rr"></span>'):"")
+      +'<div class="pwsay"><div class="psay" aria-live="polite"></div><div class="phold" role="status" hidden><span></span><button type="button" class="pag" hidden>Check again</button></div></div>'
+      +'<div class="pmt"><button type="button" class="pgo">'+N[has?2:1]+'</button><button type="button" class="pno">'+(has?"Keep "+E(W.price(has)):"Cancel")+"</button></div>"
+      +(cx.remove?'<button type="button" class="prm">'+E(cx.remove.word)+"</button>":"")
+      +'<button type="button" class="plv" aria-expanded="false"><span>Levels</span><i>Show</i></button><div class="plb" hidden>'+o.chips+'<div class="lvl"></div></div>';},
+    tag:function(o){var me=o.win,m=mark(),v=+o.v,same=!!has&&!me.oiDraft(),bad=!o.ok||same?"":m&&(below?v>=m:v<=m)?N[0]+(below?" above":" under")+" the mark"
+        :k==="stop"&&liq&&(sh?v>=liq:v<=liq)?"Stop past the liq. price":"",on=o.ok&&!same&&!bad,a=has&&rr(has),b=o.ok&&!same?rr(o.v):a,r=me.querySelector(".rr");
+      me.querySelector(".mkp").textContent=m?W.price(m):"N/A";me.querySelector(".psay").textContent=o.held?"":bad;
+      me.querySelector(".lv .fg").innerHTML=bad?"":(has?(on?"<s>"+hat(has)+"</s> ":hat(has)):"")+(on?hat(v):"");
+      me.querySelector(".tz").textContent=o.ok&&m?W.pct(v,m):"";
+      if(r)r.innerHTML=bad||!has&&!on?"":(on&&a&&a!==b?"<s>"+a+"</s> ":"")+(b||'<span class="na">N/A</span>');
+      me.querySelector(".pgo").disabled=!on||o.held;SK=function(){if(me.isConnected)me.oiTag();else SK=null;};},
+    rows:function(st,o){var m=mark(),why=(st.j.unknown||{})["*"],s=why?'<div class="o off"><span>'+E(why)+"</span></div>":"",whys=[];
+      function far(x){return k==="stop"&&liq&&(sh?+x.o.price>=liq:+x.o.price<=liq);}
+      function row(x){return '<div class="o lv'+(x.o.why?" off":"")+(o.chosen(x)?" on":"")+'" role="option" data-i="'+st.rows.indexOf(x)+'"><span>'+E(x.names.join(", "))+"</span>"
+        +(x.o.why?"":hat(x.o.price))+"<b>"+E(W.price(x.o.price))+'</b><i class="dz">'+(m?E(W.pct(x.o.price,m)):"")+"</i></div>";}
+      //: NO STOP PAST THE LIQUIDATION PRICE IS PROPOSED
+      o.ok.filter(function(x){return !far(x);}).forEach(function(x){s+=row(x);});var off=o.off.filter(function(x){return !far(x);});
+      off.forEach(function(x){if(whys.indexOf(x.o.why)<0)whys.push(x.o.why);});
+      whys.forEach(function(w){var l=off.filter(function(x){return x.o.why===w;}),open=!!st.folds[w];
+        s+='<div class="os" data-why="'+E(w)+'"><span>'+E(w.charAt(0).toUpperCase()+w.slice(1))+"</span><i>"+l.length+"</i><i>"+(open?"Hide":"Show")+"</i></div>"+(open?l.map(row).join(""):"");});
+      return s;}};};
+var RZ=null;addEventListener("resize",function(){if(innerWidth>=900&&OPEN!==null)shut();cancelAnimationFrame(RZ);RZ=requestAnimationFrame(chart);});
+function plain(p){return p.innerHTML.replace(/ data-now="\d*"/g,"");}
+function code(p){return all("script:not([type]),style",p).map(function(x){return x.textContent;}).join();}
+//: ANOTHER ACCOUNT'S PAGE (a session changed in another tab) IS NEVER DRAWN IN PLACE: the page reloads whole
+function owner(d){var t=d.getElementById("oiacct"),o=t&&t.content&&t.content.querySelector("[data-copy]");return o?o.getAttribute("data-copy").toLowerCase():"";}
+window.oiInPlace=function(n){var page=document.querySelector(".page"),t=plain(n);if(owner(n.ownerDocument)!==owner(document)||!n.querySelector(".pfp")||code(n)!==code(page))return false;
+  if(t!==SRC){SRC=t;page.innerHTML=n.innerHTML;draw();}return true;};
+var Q=new URLSearchParams(location.search);SRC=plain(document.querySelector(".page"));HT.dataset.period=Object.prototype.hasOwnProperty.call(PER,Q.get("per"))?PER[Q.get("per")]:"week";
+if(Q.get("curve")==="pnl")HT.dataset.pfm="pnl";draw();
+})();</script>"""
 
 
 # -- Balances (framing 61, « Où est l'argent ») ----------------------------------------------------------------------
-
-
-
-
-#: TWO READS THIS FAR APART ARE NOT ONE INSTANT: the card says when it was read
-APART_MS = 60_000
-
-
-def read_at(book, spot) -> "int | None":
-    """THE INSTANT THE BALANCES WERE READ, said when their reads' ages differ (independent review of lot 3) — the oldest
-    of the book's and the spot's; None when they are one instant or a read is missing."""
-    times = [x for x in ((book or {}).get("now_ms"), (spot or {}).get("at_ms")) if x is not None]
-    return min(times) if len(times) == 2 and max(times) - min(times) >= APART_MS else None
-
-
-def when_words(at_ms: int, now_ms: "int | None" = None) -> str:
-    """« 09:40 » for a read of today, « Fri 23:58 » for one of another day (the product's `ui.at`, hm or dhm)."""
-    from datetime import datetime, timezone
-    day = lambda ms: datetime.fromtimestamp(ms / 1000, timezone.utc).astimezone(ui.PARIS).date()   # noqa: E731
-    return ui.at(at_ms, "hm" if now_ms is None or day(at_ms) == day(now_ms) else "dhm")
-
-
-
-
-def balances_list(rows, at_ms=None, now_ms=None) -> str:
-    """Each platform's line: its value, the free margin after it when some is used; not read, « — »; loading
-    without a book; « Updated HH:MM » first when the reads' ages differ (`read_at`)."""
+def balances_list(rows) -> str:
+    """WHERE THE MONEY IS: each platform's free margin and value, a line each; not read, « N/A »; a platform without a
+    margin of its own says none available; loading without a book."""
+    out = ('<div class="pfbr h"><h2>Balances</h2><span>Available</span><span>Value</span></div>')
     if rows is None:
-        return ui.skeleton("div", cls="blk") * 3
-    #: NO « UPDATED » TIME (framing 88, C12, Vincent 2026-12-08: « supprimer toutes les mentions qui mettent quand c'est
-    #: été updaté »)
-    out = ""
+        return out + f'<div class="pfbr"><span>{ui.skeleton("i")}</span>{ui.skeleton("b")}{ui.skeleton("b")}</div>' * 2
+    na = '<b class="na">N/A</b>'
     for label, value, free in rows:
-        if value is None:
-            fig = "<b>—</b>"
-        else:
-            more = (f'<small> · {ui.h(_usd(free))} available</small>' if free is not None and value and free != value else "")
-            fig = f'<b>{ui.h(_usd(value))}{more}</b>'
-        out += f'<div class="srow bal"><span>{ui.h(label)}</span>{fig}</div>'
-    return f'<div class="bals">{out}</div>'
+        #: SPOT HAS NO MARGIN OF ITS OWN, but a unified account's one balance
+        avail = f"<b>{ui.h(_usd(free))}</b>" if free is not None else na if label.endswith(" perps") else "<b></b>"
+        out += (f'<div class="pfbr"><span>{ui.h(label)}</span>{avail}'
+                f'{na if value is None else f"<b>{ui.h(_usd(value))}</b>"}</div>')
+    return out
 
 
-def balances_row(rows) -> str:
-    """A PHONE'S ONE ROW UNDER THE POSITIONS: « Balances · $54.39 available to trade › » (Risk's name, scene S-A 2026-11-19), the platforms in its sheet."""
+def phone_rows(rows) -> str:
+    """A PHONE'S TWO ROWS UNDER THE TABLE: Balances, what is free to trade, and Stats, each its sheet."""
     free = free_to_trade(rows)
-    fig = (ui.skeleton("b") if rows is None else "<b>—</b>" if free is None
-           else f"<b>{ui.h(_usd(free))} available to trade</b>")
-    return (f'<button type="button" class="pbrow" data-sheet="oibals"><span>Balances</span>{fig}'
-            f'<i aria-hidden="true">›</i></button>')
+    fig = ui.skeleton("b") if rows is None else '<b class="na">N/A</b>' if free is None else f"<b>{ui.h(_usd(free))}</b>"
+    go = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7l5 5-5 5"></path></svg>'
+    return (f'<div class="pfm"><button type="button" class="pbrow" data-sheet="oibals"><span>Balances</span><i>Available</i>{fig}{go}</button>'
+            f'<button type="button" class="pbrow" data-sheet="oistats"><span>Stats</span>{go}</button></div>')
 
 
-# -- a desktop's Trade history and Funding (the mockups validated by Vincent, 2026-11-10, § 5 and § 6) --------------
+# -- Trade history and Funding, the table's last two tabs (framing 107) ---------------------------------------------------
 #: A PERIOD'S START, its chip's (`PERIODS`): 24 hours, 7 days, 30 days, all
 SPANS = (("day", 86_400_000), ("week", 7 * 86_400_000), ("month", 30 * 86_400_000), ("allTime", None))
-#: THE FUNDING ROWS LISTED, the newest; each period's total counts them all
+#: THE FUNDING ROWS SENT, the newest; each period's total counts them all
 FUNDING_ROWS = 200
+#: THE TRADES LISTED, a period's newest: a computer's, a phone's; the Trade journal has them all
+HISTORY_ROWS, HISTORY_PHONE = 8, 5
 
 
 def _periods(ms: int, now_ms: int) -> str:
@@ -921,51 +1125,66 @@ def _periods(ms: int, now_ms: int) -> str:
     return " ".join(p for p, span in SPANS if span is None or ms >= now_ms - span)
 
 
-def _total(rows, now_ms, fn) -> str:
-    """Each period's total line (`data-per`, the chip's): `fn(rows of the period)`."""
-    return "".join(f'<div class="jtot" data-per="{p}">{fn([r for r in rows if p in _periods(r[0], now_ms).split()])}</div>'
-                   for p, _s in SPANS)
-
-
 def history_tabs(numbers=()) -> tuple:
-    """A desktop's Trade history and Funding tabs `(key, label, html)`, each period's total first; unread, loading —
-    never « none »."""
-    return (("hist", "Trade history", trade_table(_s("TRADES"), numbers, _s("NOW_MS"))), ("fund", "Funding", funding_table(_s("FUNDING"), _s("NOW_MS"))))
+    """Trade history and Funding `(key, label, html)`, each period's total first; unread, loading — never « none »."""
+    return (("hist", "Trade history", trade_table(_s("TRADES"), numbers, _s("NOW_MS"))),
+            ("fund", "Funding", funding_table(_s("FUNDING"), _s("NOW_MS"))))
+
+
+def _heads(names, cls="") -> str:
+    return (f'<div class="jnh{cls}" role="row">' + "".join(f'<span role="columnheader" class="{c}">{n}</span>' for n, c in names) + "</div>")
 
 
 def trade_table(trades, numbers, now_ms) -> str:
-    """ONE LINE PER TRADE CLOSED, newest first: Closed · Asset · Size · Entry → Exit · Fees · P&L; the period's count,
-    won, flat and lost, its fees and its net first."""
+    """THE PERIOD'S LAST TRADES CLOSED, the Trade journal's rows and total (`journal_row`), then the way to them all. `data-in`,
+    `data-ph`: the periods a computer and a phone list it in; a trade in no list is not sent."""
+    strategies = any(origin_of(t, numbers) for t in trades or ())
+    head = _heads([(n + {"net": ui.info(f"Net\n{NET_TIP}."), "r": ui.info(R_TIP)}.get(k, ""), c) for k, n, c in COLUMNS
+                   if strategies or n != "Strategy"])
+    wide = " jnw" if strategies else ""
     if trades is None or now_ms is None:
-        return ui.skeleton("div", cls="blk") * 3
+        row = "".join(f'<span role="cell" class="{c}"><b class="oi-sk"></b></span>' for _k, n, c in COLUMNS if n != "Strategy")
+        return f'<div class="pfht"><div class="jnt">{head}<div class="jnr" role="row" aria-busy="true">{row}</div></div></div>'
     if not trades:
-        return '<div class="empty">No trade closed</div>'
-    rows = [(int(t["closed_ms"]), t) for t in trades]
+        return f'<div class="pfht"><div class="jnt">{head}</div><div class="jnone">No trades yet</div></div>'
+    rows = sorted(trades, key=lambda t: -int(t["closed_ms"]))
+    sums, foot, wide_in, phone_in = "", "", {}, {}
+    for _chip, p, word in PERIODS:
+        mine = [(i, t) for i, t in enumerate(rows) if p in _periods(int(t["closed_ms"]), now_ms).split()]
+        for listed, n in ((wide_in, HISTORY_ROWS), (phone_in, HISTORY_PHONE)):
+            for i, _t in mine[:n]:
+                listed.setdefault(i, []).append(p)
+        if not mine:
+            sums += f'<div data-per="{p}"><div class="jnone">No trades</div></div>'
+            continue
+        sums += f'<div data-per="{p}">{_trades_sum([t for _i, t in mine], numbers)}</div>'
+        say = lambda n: f"All {len(mine)} trades" if len(mine) > n else "Trade journal"        # noqa: E731
+        foot += (f'<div data-per="{p}"><a class="pfmore" href="{HREFS["Trade journal"][1:]}{f"?per={word}" if word else ""}">'
+                 f'<span class="co">{say(HISTORY_ROWS)}</span><span class="ph">{say(HISTORY_PHONE)}</span></a></div>')
+    body = "".join(journal_row(rows[i], numbers, strategies=strategies).replace(
+        ' role="row"', f' role="row" data-in="{" ".join(wide_in[i])}" data-ph="{" ".join(phone_in.get(i, ()))}"', 1) for i in sorted(wide_in))
+    return (f'<div class="pfht{wide}"><div class="jnt" role="table" aria-label="Trade history">{head}{sums}{body}</div>{foot}</div>')
 
-    def total(xs):
-        nets = [D(str(t["net"])).quantize(D("0.01")) for _ms, t in xs]
-        won, lost = sum(1 for x in nets if x > 0), sum(1 for x in nets if x < 0)
-        #: THE SUM OF THE EXACT NETS, ROUNDED ONCE (Testnet, 2026-11-10: the rounded nets summed said −$26.22 where
-        #: Stats said −$24.60 − $1.61 = −$26.21) — each line's own cent is its display only
-        net, fees = sum((D(str(t["net"])) for _ms, t in xs), D(0)), sum((D(str(t["fees"])) for _ms, t in xs), D(0))
-        tone = "pos" if net > 0 else "neg" if net < 0 else ""
-        return (f'<div class="jtl"><span>{len(xs)} trade{"s" if len(xs) != 1 else ""}</span><span class="sec">{won} won · '
-                f'{len(xs) - won - lost} flat · {lost} lost</span><span class="grow"></span><span class="sec">Fees '
-                f'{ui.h(_usd(fees))}</span><b class="{tone}">{ui.h(_usd(net, sign=True))}</b></div>')
-    head = ('<div class="jh"><span>Closed</span><span>Asset</span><span>Size</span><span>Entry → Exit</span>'
-            f'<span>Fees</span><span class="rinfo">P&amp;L{NET_INFO}</span></div>')
-    out = ""
-    for ms, t in rows:
-        net = D(str(t["net"])).quantize(D("0.01"))
-        tone = "pos" if net > 0 else "neg" if net < 0 else ""
-        pill = f'<span class="pill side{" short" if t["side"] == "Short" else ""}">{t["side"]}</span>'
-        out += (f'<a class="jr" data-in="{_periods(ms, now_ms)}" href="{ui.h(trade_href(t, numbers))}"><span class="sec">'
-                f'{_day(ms)}</span><span class="nm">{ui.name(t["coin"])}{pill}'
-                + (f'<small class="by">{ui.h(origin_of(t, numbers))}</small>' if origin_of(t, numbers) else "")
-                + f'</span><span>{ui.h(_qty(t["size"]))} '
-                f'{ui.h(ui.short(t["coin"]))}</span><span>{_px(t["entry"])} → {_px(t["exit"])}</span><span class="sec">'
-                f'{ui.h(_usd(t["fees"]))}</span><b class="{tone}">{ui.h(_usd(t["net"], sign=True))}</b></a>')
-    return f'<div class="jt">{_total(rows, now_ms, total)}{head}{out}</div>'
+
+def _trades_sum(ts, numbers) -> str:
+    """THE PERIOD'S TOTAL, as the journal's: THE SUM OF THE EXACT NETS, ROUNDED ONCE (Testnet, 2026-11-10: the rounded nets
+    summed said −$26.22 where Stats said −$26.21); a win is a net shown above zero; a net or a fee not read, its total
+    « N/A »; an R not known, left out and its count said."""
+    nets, fees = [t.get("net") for t in ts], [t.get("fees") for t in ts]
+    rs = [D(str(r)) for r in (r_of(t, numbers) for t in ts) if r is not None]
+    n = len(ts)
+
+    def fig(cls, xs, fn, toned=True):
+        if any(x is None for x in xs):
+            return NOT_READ.format(cls)
+        x = sum((D(str(v)) for v in xs), D(0))
+        return f'<span role="cell" class="{f"{cls} {_tone(x.quantize(D("0.01"))) if toned else ""}".strip()}">{ui.h(fn(x))}</span>'
+    wins = sum(1 for x in nets if x is not None and D(str(x)).quantize(D("0.01")) > 0)
+    said = ("" if any(x is None for x in nets) else f'<i>{wins} win{"" if wins == 1 else "s"}</i> ') + (
+        f"<i>{len(rs)} with stop</i>{ui.info(R_TIP)}" if rs else "")
+    return (f'<div class="jnsum" role="row"><span role="cell" class="jnl"><b>{n:,} trade{"" if n == 1 else "s"}</b> <span class="jnls">{said}</span></span>'
+            + fig("fe", fees, _usd, False) + fig("net", nets, lambda x: _usd(x, sign=True))
+            + (fig("rr", rs, _r_text) if rs else '<span role="cell" class="rr"></span>') + "</div>")
 
 
 def _pay(x) -> str:
@@ -976,31 +1195,31 @@ def _pay(x) -> str:
 
 
 def funding_table(rows, now_ms) -> str:
-    """EACH FUNDING PAYMENT (`userFunding`), newest first: Time · Asset · Position · Rate · Payment; the period's count
-    and sum first, every payment counted, the newest `FUNDING_ROWS` listed."""
+    """EACH FUNDING PAYMENT (`userFunding`), newest first: Time, Market, Position, Rate, Payment; the period's count and sum
+    first, every payment counted, the newest `FUNDING_ROWS` sent, ten shown until more are asked (`PF_JS`)."""
+    head = _heads((("Time", "dy"), ("Market", "mk"), ("Position", ""), ("Rate", ""), ("Payment", "")), " pff")
     if rows is None or now_ms is None:
-        return ui.skeleton("div", cls="blk") * 3
-    if not rows:
-        return '<div class="empty">No funding</div>'
+        cells = "".join(f'<span role="cell" class="{c}"><b class="oi-sk"></b></span>' for c in ("dy", "mk", "sz", "rr", "net"))
+        return f'<div class="jnt">{head}<div class="jnr pff on" role="row" aria-busy="true">{cells}</div></div>'
     xs = sorted(((int(r["time"]), r["delta"]) for r in rows), key=lambda x: -x[0])
-
-    def total(ys):
-        paid = sum((D(str(d["usdc"])) for _t, d in ys), D(0))
-        tone = "pos" if paid > 0 else "neg" if paid < 0 else ""
-        return (f'<div class="jtl"><span>{len(ys)} payment{"s" if len(ys) != 1 else ""}</span><span class="grow"></span>'
-                f'<b class="{tone}">{ui.h(_usd(paid, sign=True))}</b></div>')
-    head = '<div class="jh fh"><span>Time</span><span>Asset</span><span>Position</span><span>Rate</span><span>Payment</span></div>'
-    out = ""
+    sums = out = ""
+    for _chip, p, _w in PERIODS:
+        mine = [D(str(d["usdc"])) for t, d in xs if p in _periods(t, now_ms).split()]
+        sums += f'<div data-per="{p}">' + (
+            f'<div class="jnsum pff" role="row"><b>{len(mine):,} payment{"" if len(mine) == 1 else "s"}</b>'
+            f'<b class="net">{ui.h(_usd(sum(mine, D(0)), sign=True))}</b></div>' if mine else '<div class="jnone">No funding</div>') + "</div>"
     for t, d in xs[:FUNDING_ROWS]:
-        szi, paid = D(str(d.get("szi") or 0)), D(str(d["usdc"]))
-        side = '<span class="pill side short">Short</span>' if szi < 0 else '<span class="pill side">Long</span>'
-        rate = d.get("fundingRate")
-        tone = "pos" if paid > 0 else "neg" if paid < 0 else ""
-        out += (f'<div class="jr fh" data-in="{_periods(t, now_ms)}"><span class="sec">{_day(t)} {ui.h(ui.paris(t))}</span>'
-                f'<span class="nm">{ui.name(d["coin"])}{side}</span><span>{ui.h(_qty(szi))} {ui.h(ui.short(d["coin"]))}</span>'
-                f'<span>{ui.h(ui.signed_pct(D(str(rate)) * 100, "0.0001")) if rate is not None else "—"}</span>'
-                f'<b class="{tone}">{ui.h(_pay(paid))}</b></div>')
-    return f'<div class="jt">{_total(xs, now_ms, total)}{head}{out}</div>'
+        szi, rate = D(str(d.get("szi") or 0)), d.get("fundingRate")
+        dex = f' <span class="dex">{ui.h(d["coin"].split(":")[0])}</span>' if ":" in d["coin"] else ""
+        out += (f'<div class="jnr pff" role="row" data-fd="{_periods(t, now_ms)}"><span role="cell" class="dy">{_day(t)} {ui.h(ui.paris(t))}</span>'
+                f'<span role="cell" class="mk">{ui.logo(d["coin"])}<span class="jnk">{ui.h(ui.short(d["coin"]))}</span>{dex}'
+                f'<span class="{"neg" if szi < 0 else "pos"}">{"Short" if szi < 0 else "Long"}</span></span>'
+                f'<span role="cell" class="sz">{ui.h(_qty(abs(szi)))}</span>'
+                + (f'<span role="cell" class="rr">{"−" if D(str(rate)) < 0 else ""}{abs(D(str(rate)) * 100):.4f}%</span>' if rate is not None
+                   else NOT_READ.format("rr"))
+                + f'<span role="cell" class="net">{ui.h(_pay(d["usdc"]))}</span></div>')
+    return (f'<div class="jnt" role="table" aria-label="Funding">{head}{sums}{out}</div>'
+            '<button type="button" class="pfmore" data-fund hidden></button>')
 
 
 # -- a session's account's Portfolio and Journal: their records (Testnet switch, lot P2; `pages.account_page`) -----

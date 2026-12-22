@@ -22,7 +22,14 @@ def figures(positions: list, states: dict, mode, spot, *, net: str = "test", ord
     it), `states` each dex's `clearinghouseState` by its name ("" Hyperliquid's own), `mode` its `userAbstraction`,
     `spot` its `spotClearinghouseState` — Available Portfolio's figure on the same reads, None while one is not read
     (never a part said as the whole); `orders` its open orders (`pending`)."""
-    return {"positions": positions, "available": available(states, mode, spot), "net": net, "orders": list(orders)}
+    kinds = {}
+    for st in states.values():
+        for r in (st or {}).get("assetPositions") or ():
+            at = r.get("position") or {}
+            kinds[at.get("coin")] = (at.get("leverage") or {}).get("type")
+    return {"positions": positions, "available": available(states, mode, spot), "net": net, "orders": list(orders),
+            #: EACH POSITION'S MARGIN MODE, as its dex's state says it (Portfolio's row, « 3× cross »); unread, not said
+            "modes": {c: k for c, k in kinds.items() if k in ("cross", "isolated")}}
 
 
 def pending(book: list) -> list:
@@ -327,8 +334,137 @@ def bar(fig: dict) -> str:
     return out + f'<span class="avl"><i>Available</i><b>{_usd(free) if free is not None else "N/A"}</b></span>'
 
 
+# -- Portfolio's own table (framing 107) -------------------------------------------------------------------------------
+#: A FIGURE STILL LOADING, never « N/A » nor zero
+WAIT = ...
+#: THE PERCENT OF A P&L, ONE MEANING IN THE APP (Vincent, 2026-11-10): Hyperliquid's ROE
+ROE_WORDS = "Unrealized P&L at the mark price ÷ the position's margin, as Hyperliquid computes it."
+
+
+def pf_head(acts: bool) -> str:
+    """The heads of Portfolio's positions, a computer's; the last one, of the row's menu, only where it has one."""
+    heads = (("Market", ""), ("Size", ""), ("Value", " n10"), ("Entry", ""), ("Mark", ""),
+             ("P&amp;L (ROE %)" + ui.info(f"ROE\n{ROE_WORDS}"), ""), ("Liq. price", " n10"), ("Stop", ""), ("Target", ""))
+    return ('<div class="pfth" role="row">' + "".join(f'<span role="columnheader" class="c{c}">{t}</span>' for t, c in heads)
+            + ('<span class="c mn"></span>' if acts else "") + "</div>")
+
+
+def pf_table(rows: str, acts: bool) -> str:
+    """Portfolio's positions, `rows` (`pf_row`) under their heads; none, said."""
+    return (f'<div class="pfpt{" act" if acts else ""}" role="table" aria-label="Positions">{pf_head(acts)}'
+            f'{rows or NO_POSITIONS}</div>')
+
+
+NO_POSITIONS = '<div class="pfnone">No open positions</div>'
+CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>'
+PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>'
+
+
+def _fig(x, fn, attrs: str = "", tag: str = "span") -> str:
+    """A figure of the row: loading while its read is not here, « N/A » when the read did not give it."""
+    if x is WAIT:
+        return ui.skeleton(tag)
+    return f'<{tag} class="na">N/A</{tag}>' if x is None else f"<{tag}{attrs}>{fn(x)}</{tag}>"
+
+
+def _level_at(p: dict, k: str) -> str:
+    """What the stop or the target gives the position, gross, at its average entry: beside its price in a phone's sheet."""
+    if p[k] in (None, WAIT) or p["entry"] in (None, WAIT) or p["size"] in (None, WAIT):
+        return ""
+    x = (D(str(p[k])) - p["entry"]) * p["size"] * (1 if p["long"] else -1)
+    return f'<i class="hat {_tone(x)}">{_usd(x, sign=True)}</i>'
+
+
+def _pf_level(p: dict, k: str, acts: bool) -> str:
+    """ITS STOP OR ITS TARGET, by the rules of the table's cells (`_stop`, `_target`): its price, a button where its gesture is
+    permitted; none, the amber button that sets it — a « + » on a computer, its words on a phone — where it is."""
+    name = {"stop": "stop", "target": "Target"}[k]
+    if p[k] is WAIT:
+        return ui.skeleton("span")
+    if p[k] is None:
+        if not acts or k == "target" and not _may(p)["set_target"]:
+            return ""
+        return (f'<button type="button" class="pfpk set" data-lg="{k}" title="Set {name}" aria-label="Set {name}">{PLUS}'
+                f'<span>Set {name}</span></button>')
+    if acts and (k == "target" or _may(p)["move_stop"]):
+        return (f'<button type="button" class="pfpk" data-lg="move_{k}" data-v="{ui.h(p[k])}" aria-label="Move {name}">'
+                f'{_px(p[k])}{CHEV}</button>')
+    return f'<span class="{"" if acts else "neg" if k == "stop" else "pos"}">{_px(p[k])}</span>'
+
+
+def _estimates(p: dict) -> str:
+    """`data-est`: what each part of « Reduce » would give, the close's own estimate (`balances.close_estimates`)."""
+    import json
+    from .balances import close_estimates
+    facts = {"qty": p["size"] if p["long"] else -p["size"], "coin": p["coin"], "short": not p["long"],
+             "mark": p["mark"], "entry": p["entry"]}
+    return f' data-est="{ui.h(json.dumps({x: close_estimates(facts, D(x))[0] for x in ("0.25", "0.5", "0.75")}))}"'
+
+
+def pf_row(p: dict, *, net: str, acts: bool, by: str = "", seen: str = "") -> str:
+    """ONE POSITION OF PORTFOLIO (framing 107): a line of a computer's table; on a phone two lines, a button that opens the
+    same figures as a sheet — its cells, never written twice but its P&L. `acts`: its gestures, for an account that trades
+    here (`payload`) — each the served one, by its `data-lg`. `by`: the idea's or the strategy's name; `seen`: its last
+    anomaly, dated. A figure `WAIT` loads, None is « N/A »."""
+    coin, short = p["coin"], ui.h(ui.short(p["coin"]))
+    side = f'<span class="{"pos" if p["long"] else "neg"}">{"Long" if p["long"] else "Short"}</span>'
+    tag = "" if _may(p)["managed"] else '<span class="pftag">Not managed</span>'
+    lev = f'<span class="lv">{ui.h(p["lev"])}× {p["mode"]}</span>' if p.get("lev") and p.get("mode") else (
+        f'<span class="lv">{ui.h(p["lev"])}×</span>' if p.get("lev") else "")
+    dex = f'<span class="dex">{ui.h(coin.split(":")[0])}</span>' if ":" in coin else ""
+    known = all(p[k] is not WAIT for k in ("size", "entry", "mark"))
+    #: ITS P&L FOLLOWS THE PRICE even while its orders are not read: no level then, and no gesture made of one
+    live = _live({**p, **{k: None for k in ("stop", "target", "liq") if p[k] is WAIT}}, net) if known else ""
+    if acts and known:
+        live += _estimates(p)
+    pnl = _fig(p["pnl"], lambda x: _usd(x, sign=True), f' class="{_tone(p["pnl"]) if p["pnl"] is not WAIT else ""}" data-pnl data-tone')
+    roe = "" if p["roe"] is None or p["pnl"] is None else _fig(
+        p["roe"], lambda x: ui.h(ui.signed_pct(x * 100)), f' class="{_tone(p["roe"]) if p["roe"] is not WAIT else ""}" data-pct data-tone')
+    size = _fig(p["size"], lambda x: ui.h(_size(x)))
+    cell = lambda name, body, cls="": f'<span role="cell" class="c {cls}" data-l="{name}">{body}</span>'     # noqa: E731
+    menu = foot = ""
+    if acts:
+        off = "" if _may(p)["reduce"] else " disabled"
+        menu = ('<span role="cell" class="c mn"><details class="lgm"><summary aria-label="Reduce or close" title="Reduce or close">'
+                f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{ICON["exit"]}"></path></svg></summary><div class="lgmn">'
+                f'<button type="button" data-lg="reduce"{off}>Reduce</button><button type="button" data-lg="close">Close</button>'
+                "</div></details></span>")
+        foot = (f'<button type="button" class="pfb" data-lg="reduce"{off}>Reduce</button>'
+                '<button type="button" class="pfb cl" data-lg="close">Close position</button>')
+    href = ui.h(p.get("href") or ui.asset_href(coin))
+    word = "Long" if p["long"] else "Short"
+    return (f'<div class="apr pfr" role="row" data-coin="{ui.h(coin)}"'
+            + (f' data-mark="{ui.h(p["mark"])}"' if p["mark"] not in (None, WAIT) else "")
+            + (f' data-liq="{ui.h(p["liq"])}"' if p["liq"] not in (None, WAIT) else "") + f'{live}>'
+            f'<button type="button" class="pf1" data-pos aria-haspopup="dialog">{ui.logo(coin)}<span class="l"><span class="a"><b>{short}</b>{dex}'
+            f'{side}{tag}</span><span class="b">{size}{lev}<span class="by">{by}</span></span></span>'
+            f'<span class="r">{pnl}{roe}</span></button>'
+            f'<div class="pfd"><h2>{short} {word}</h2>'
+            f'<span role="cell" class="c mk"><a href="{href}">{ui.logo(coin)}<b>{short}</b>{dex}</a>{side}{lev}{tag}<span class="by">{by}</span></span>'
+            f'<span class="c sn" data-l="">{seen}</span>'
+            + cell("Size", size + f'<i class="ph">{_fig(p["value"], _usd, " data-val")}</i>', "o6")
+            + cell("Value", _fig(p["value"], _usd, " data-val"), "n10 cp") + cell("Entry", _fig(p["entry"], _px), "o2")
+            + cell("Mark", _fig(p["mark"], _px, " data-px"), "o3") + cell("P&amp;L", pnl + roe, "o1")
+            + cell("Liq. price", _fig(p["liq"], _px), "n10 o7")
+            + cell("Stop", _level_at(p, "stop") + _pf_level(p, "stop", acts), "o4")
+            + cell("Target", _level_at(p, "target") + _pf_level(p, "target", acts), "o5") + menu + foot
+            + f'<a class="pfb op" href="{href}">Open {short}</a></div><div class="sn">{seen}</div></div>')
+
+
+def _size(x) -> str:
+    q = abs(D(str(x))).normalize()
+    return f"{q:,f}" if q >= 1000 else format(q, "f")
+
+
+def pf_tab(fig: dict) -> str:
+    """PORTFOLIO'S POSITIONS FOR AN ACCOUNT THAT TRADES HERE: each with its gestures."""
+    modes = fig.get("modes") or {}
+    return pf_table("".join(pf_row(dict(p, mode=modes.get(p["coin"])), net=fig.get("net", "test"), acts=True)
+                            for p in fig.get("positions") or []), True)
+
+
 def payload(fig: dict) -> dict:
     """WHAT THE PAGE PUTS IN PLACE (`ui.LIVE_JS`, `oiAccountDraw`): the bar's part, the button's list and its lines'
-    count (`k`), the tab and its count (`n`)."""
+    count (`k`), the tab and its count (`n`), Portfolio's own table (`pf`)."""
     return {"n": len(fig.get("positions") or []), "k": len(fig.get("positions") or []) + len(fig.get("orders") or []),
-            "bar": bar(fig), "list": listing(fig), "tab": tab(fig)}
+            "bar": bar(fig), "list": listing(fig), "tab": tab(fig), "pf": pf_tab(fig)}

@@ -4,7 +4,7 @@ reviews commit 8383bacc; Vincent, 2026-12-16: « ok je valide les cinq recommand
 
 - PORTFOLIO'S BLOCK (`block`), after Positions — after Balances on a phone (HR-REQ-109) —: the account's tiles (« Last
   month » from 10 trades, « All trades »), What costs, What pays, the trades under 10, Stops and exits, the period line
-  (HR-REQ-63); its loading (HR-REQ-90); one trade, its row and « 1 trade · <date> » (HR-REQ-92).
+  (HR-REQ-63); its loading (HR-REQ-90); one trade, its row and « 1 trade  <date> » (HR-REQ-92); drawn as framing 107.
 - THE ASSET PAGE'S TILE (`asset_tile`), « Your <coin> trades », first of Market data (HR-REQ-95).
 - THE TRADE JOURNAL'S KINDS (`filters`, `filters_html`; framing 107): a row or a tile opens the journal on its trades
   (`?f=<id>`), each kind with its rule and, for a profile, its Rename (HR-REQ-56, HR-REQ-59).
@@ -12,13 +12,12 @@ reviews commit 8383bacc; Vincent, 2026-12-16: « ok je valide les cinq recommand
 Every figure is the record's — its trades, each with its net, its stop status and its R, its profiles, its 1 % read —,
 summed at most, never recomputed from fills; the record « not read » or without a trade, nothing (HR-REQ-78,
 HR-REQ-80). Fixed labels, the profiles' short names, figures and the user's names only (INV-2, HR-REQ-58); every dollar
-result with its sample (INV-5). Market data's tile (`market_data._card`) and the journal's rows only: no new component,
-no script on Portfolio (its minute's refresh swaps the page in place) — « Show all » a `<details>`."""
+result with its sample (INV-5). « Show all » is the page's (`portfolio_page.PF_JS`)."""
 from __future__ import annotations
 
 import hashlib
 import json
-import re
+
 from datetime import datetime, timezone
 from decimal import Decimal as D
 
@@ -206,13 +205,6 @@ def tile(ident: str, name: str, net, ts, *, href: "str | None", foot: str, r: st
     return market_data._card(ident, name_html or h(name), "", figs, curve(ts, tone(net)), h(foot), "itile", href=href)
 
 
-def skeleton(name: str) -> str:
-    """A TILE LOADING AT ITS FINAL HEIGHT (HR-REQ-90): its name, its figure, curve and foot blurred."""
-    return market_data._card("loading", h(name) or "&nbsp;", "", '<b class="oi-sk" aria-busy="true"></b>',
-                             '<span class="mds oi-sk" aria-busy="true"></span>',
-                             '<span class="oi-sk" aria-busy="true"></span>', "itile")
-
-
 def stats(ts) -> tuple:
     return len(ts), sum(1 for t in ts if t["won"]), sum((t["net"] for t in ts), D(0))
 
@@ -229,89 +221,125 @@ def _all(rec, ts, on: bool, with_stop: bool = False) -> tuple:
     return (*stats(ts), r_line(ts, on, with_stop))
 
 
+def _spans(parts) -> str:
+    """A LINE'S PARTS, a span each, a space between them for who reads or copies it; 12 px apart by the sheet."""
+    return " ".join(f"<span>{h(x)}</span>" for x in parts if x)
+
+
+def _fig(x, cls: str = "net", fn=None) -> str:
+    """A FIGURE TONED BY WHAT IT SHOWS: $0.00 is neither a gain nor a loss."""
+    x = D(str(x))
+    return f'<span class="{f"{cls} {tone(x.quantize(D("0.01")))}".strip()}">{h(fn(x) if fn else usd(x, sign=True))}</span>'
+
+
+def _wins(n: int) -> str:
+    return f'{n:,} {"win" if n == 1 else "wins"}'
+
+
+def account_tile(ident: str, name: str, net, ts, *, href: str, n: int, won: int, r: str = "") -> str:
+    """A FIGURE OF « YOUR TRADES » (framing 107), a link: its name, its net, its R and the trades it covers, its sample;
+    its curve from 1280 px."""
+    rr = ""
+    if r:
+        text, count = r.split(" · ")
+        rr = f' <span class="rl"><i class="{"neg" if text.startswith("−") else "pos" if text.startswith("+") else ""}">{h(text)}</i> <i>{h(count)}</i></span>'
+    return (f'<a class="ytc" href="{h(href)}" data-t="{ident}"><span class="nm">{h(name)}</span>'
+            f'<span class="fg"><b class="{tone(D(str(net)).quantize(D("0.01")))}">{h(usd(net, sign=True))}</b>{rr}</span>'
+            f'<span class="ft">{_spans([_n(n), _wins(won)])}</span>{curve(ts, tone(net))}</a>')
+
+
 def trade_row(t, two=()) -> str:
-    """A TRADE'S ROW (HR-REQ-91, HR-REQ-114): its market and side, its first two short names, its net and its close;
-    it opens the Trade journal (HR-REQ-115)."""
-    pill = f'<span class="pill side{" short" if t["side"] == "Short" else ""}">{h(t["side"])}</span>'
-    sub = f'<div class="sub">{h(" · ".join(two))}</div>' if two else ""
-    return (f'<a class="row hold jrow irow" href="{JOURNAL}">{ui.logo(t["coin"])}<div class="mid"><div class="name">'
-            f'{ui.name(t["coin"])}{pill}</div>{sub}</div><div class="end"><div class="fig {tone(t["net"])}">'
-            f'{h(usd(t["net"], sign=True))}</div><div class="sub">{h(_date(t["closed_ms"], False))}</div></div></a>')
+    """A TRADE'S ROW (HR-REQ-91, HR-REQ-114): its market and side, its first two short names, its close and its net; it
+    opens the Trade journal (HR-REQ-115)."""
+    dex = f'<span class="dex">{h(t["coin"].split(":")[0])}</span>' if ":" in t["coin"] else ""
+    side = f'<i class="{"neg" if t["side"] == "Short" else "pos"}">{h(t["side"])}</i>'
+    names = plain_name(SEP.join(two)) if two else ""
+    return (f'<a class="yr tr" href="{JOURNAL}"><span class="nm">{ui.logo(t["coin"])}<b>{h(ui.short(t["coin"]))}</b>{dex} {side}</span> '
+            f'<span class="l2">{_spans([names])}</span> <span class="dy">{h(_date(t["closed_ms"], False))}</span> {_fig(t["net"])}</a>')
 
 
 def _two(rec, t) -> list:
     return list((((_profiles(rec) or {}).get("per_trade") or {}).get(t["k"]) or {}).get("two") or [])
 
 
-def row(p: dict, names: dict, by_key: dict, flag: "str | None" = None, mark: bool = True) -> str:
-    """A LIST'S ROW (the journal's `.jrow`): the user's name or the short name, its foot — the computed name first when
-    the user named it (HR-REQ-60), the sample, wins and mark —, its curve, its dollars and, while stops are known, its R
-    and the trades it covers. `flag`: the profile turned losing at the month end (value measure, VM-REQ-34), its pill
-    after the name, the row opening the journal on the flag's own trades (`flag` its filter id, VM-REQ-24); `mark`
-    False, no mark (a What costs row with the pill: « steady » read as the opposite verdict, framing 100, departure 7)."""
-    mine = names.get(I.definition(p))
-    sub = (f'{p["name"]} · ' if mine else "") + evidence(int(p["n"]), int(p["won"]), p.get("mark") if mark else None)
-    dollars = D(str(p["dollars"]))
+def _by_dollars(ps) -> list:
+    """A LIST'S ORDER, ITS DOLLARS' (framing 107): the largest first, whatever its number of trades."""
+    return sorted(ps or [], key=lambda p: -abs(D(str(p["dollars"]))))
+
+
+def row(p: dict, names: dict, by_key: dict, flag: "str | None" = None, across: bool = False, more: bool = False) -> str:
+    """A KIND OF TRADE (framing 107): its name — the user's, then the computed one (HR-REQ-60) —, its trades, its wins, its
+    curve from 1440 px, its R and the trades with a stop it covers while stops are known, its net; two lines on a phone.
+    `flag`: turned losing at the month end (value measure, VM-REQ-34), said in the place of its mark, the row opening the
+    journal on the flag's own trades (VM-REQ-24); `across`, the row under the panel; `more`, behind « Show all »."""
+    mine, short = names.get(I.definition(p)), plain_name(p["name"])
+    n, won, dollars = int(p["n"]), int(p["won"]), D(str(p["dollars"]))
     ts = [by_key[k] for k in p.get("trades") or () if k in by_key]
-    r = f'{_r_text(p["r"])} · {_n(int(p["r_trades"]))}' if p.get("r") is not None and p.get("r_trades") else ""
-    pill = TURNED if flag else ""
-    return (f'<a class="row hold jrow irow" href="{h(_href(flag or profile_id(p)))}"><div class="mid"><div class="name">'
-            f'<span class="rn">{h(mine or p["name"])}</span>{pill}</div><div class="sub">{h(sub)}</div></div>'
-            f'{curve(ts, tone(dollars))}<div class="end"><div class="fig {tone(dollars)}">{h(usd(dollars, sign=True))}'
-            f'</div>' + (f'<div class="sub">{h(r)}</div>' if r else "") + "</div></a>")
+    mark = TURNED if flag else f'<i>{h(p["mark"])}</i>' if p.get("mark") else ""
+    r = p.get("r") is not None and p.get("r_trades")
+    word = lambda x, w: f'<span class="{w[0]}">{x:,}<em> {w if x != 1 else w[:-1]}</em></span>'        # noqa: E731
+    return (f'<a class="yr{" fl" if across else ""}{" x" if more else ""}" href="{h(_href(flag or profile_id(p)))}">'
+            f'<span class="nm"><b class="rn">{h(mine or short)}</b>{f" <i>{h(short)}</i>" if mine else ""} <span class="mk">{mark}</span></span> '
+            f'<span class="l2">{f"<span class=own>{h(short)}</span> " if mine else ""}{word(n, "trades")} {word(won, "wins")} <span class="mk">{mark}</span></span> '
+            f'<span class="cv">{curve(ts, tone(dollars))}</span>'
+            f'<span class="r2">{_fig(p["r"], "r", _r_text) if r else "<span class=\"r\"></span>"} '
+            f'<span class="s">{f"{int(p["r_trades"]):,}<em> with stop</em>" if r else ""}</span></span> {_fig(dollars)}</a>')
 
 
-def listing(title: str, ps: list, names: dict, by_key: dict, tried: int, flagged: "dict | None" = None) -> str:
-    """WHAT COSTS, WHAT PAYS (HR-REQ-48, HR-REQ-49): five rows, the rest behind « Show all » (HR-REQ-55), « None » when
-    empty (HR-REQ-116); behind the title's ⓘ, how many listed of the groupings tried, by dollars (HR-REQ-53).
-    `flagged`: `{definition: the flag's filter id}`, a flagged profile among the five rows carrying the pill in the
-    place of its mark (VM-REQ-34)."""
+def listing(kind: str, title: str, ps: list, names: dict, by_key: dict, tip: str, flagged: "dict | None" = None) -> str:
+    """WHAT COSTS, WHAT PAYS (HR-REQ-48, HR-REQ-49): five rows by dollars, the rest behind « Show all N » (HR-REQ-55),
+    « None » when empty (HR-REQ-116). `flagged`: `{definition: the flag's filter id}`, a flagged profile among the five
+    rows said in the place of its mark (VM-REQ-34)."""
     flagged = flagged or {}
-    rows = []
-    for i, p in enumerate(ps):
-        fid = flagged.get(I.definition(p)) if i < SHOW else None
-        rows.append(row(p, names, by_key, flag=fid, mark=not fid))
-    more = (f'<details class="rmore"><summary class="btn rall">Show all</summary>{"".join(rows[SHOW:])}</details>'
-            if len(rows) > SHOW else "")
-    body = "".join(rows[:SHOW]) + more or '<div class="empty">None</div>'
-    tip = ui.info(f"{len(ps):,} listed · {tried:,} tried · by dollars") if tried else ""
-    return f'<section class="rsec ilist"><div class="rh"><h5 class="rinfo">{h(title)}{tip}</h5></div>{body}</section>'
+    rows = "".join(row(p, names, by_key, flag=flagged.get(I.definition(p)) if i < SHOW else None, more=i >= SHOW)
+                   for i, p in enumerate(_by_dollars(ps)))
+    more = (f'<button type="button" class="pfmore" data-all="{kind}" data-n="{len(ps)}" aria-expanded="false">Show all {len(ps):,}</button>'
+            if len(ps) > SHOW else "")
+    heads = " ".join(f'<span class="{c}">{t}</span>' for t, c in (
+        ("Trades", "t"), ("Wins", "w"), ("", "cv"), ("R", "r"), ("With stop", "s"), ("Net", "net")))
+    return (f'<section class="yl" data-l="{kind}"><div class="yh"><h2>{h(title)}{tip}</h2> {heads}</div>'
+            f'{rows or """<div class="pfnone">None</div>"""}{more}</section>')
+
+
+def _small(title: str, about: str, rows, cls: str) -> str:
+    """A SHORT TABLE (framing 107): each row its name, its parts and its net; a link only when trades are behind it."""
+    out = ""
+    for name, parts, net, href, tip in rows:
+        tag, attr = ("a", f' href="{h(href)}"') if href else ("div", "")
+        out += (f'<{tag} class="yr sm"{attr}><span class="nm"><b>{h(name)}</b>{tip}</span> <span class="l2">{_spans(parts)}</span> '
+                f'{_fig(net)}</{tag}>')
+    return f'<section class="yl {cls}"><div class="yh sm"><h2>{h(title)}</h2> {about} <span class="net">Net</span></div>{out}</section>'
 
 
 def apart(rec, ts) -> str:
-    """STOPS AND EXITS (HR-REQ-64, HR-REQ-66): the trades without a stop, the losing trades that had gone 1 % their way
-    — dollars and number, no curve (HR-REQ-111) —; from 10 trades a tile of fewer than 10 left out (HR-REQ-93); the
-    title after what it holds, none when empty (HR-REQ-94)."""
+    """STOPS AND EXITS (HR-REQ-64, HR-REQ-66): the trades without a stop, the losing trades that had gone 1 % their way;
+    from 10 trades a row of fewer than 10 left out (HR-REQ-93); the title after what it holds, none when empty
+    (HR-REQ-94)."""
     without = [t for t in ts if t.get("stop") == I.WITHOUT_STOP]
     one = (_profiles(rec) or {}).get("one_percent") or {}
     gone = list(one.get("trades") or [])
     out = []
     if without and not (len(ts) >= FROM and len(without) < FROM):
-        out.append(tile("nostop", NO_STOP, stats(without)[2], [], href=_href("nostop"), foot=_n(len(without))))
+        out.append((NO_STOP, [_n(len(without))], stats(without)[2], _href("nostop"), ""))
     if gone and not (len(ts) >= FROM and len(gone) < FROM):
-        tip = ui.info("Price 1 % past the entry their way on an hourly candle, then closed at a loss · "
-                      f"{int(one.get('covered') or 0):,} losing trades read")
-        out.append(tile("gone", GONE, D(str(one.get("dollars") or 0)), [], href=_href("gone"),
-                        foot=f"{len(gone):,} losing trade{'' if len(gone) == 1 else 's'}",
-                        name_html=f'<span class="rinfo">{h(GONE)}{tip}</span>'))
+        tip = ui.info(f"{GONE}\n{GONE_RULE}\n{int(one.get('covered') or 0):,} losing trades read.")
+        out.append((GONE, [f"{len(gone):,} losing trade{'' if len(gone) == 1 else 's'}"], D(str(one.get("dollars") or 0)), _href("gone"), tip))
     if not out:
         return ""
-    title = "Stops and exits" if len(out) == 2 else "Stops" if 'data-t="nostop"' in out[0] else "Exits"
-    return (f'<section class="rsec iapart"><div class="rh"><h5>{title}</h5></div>'
-            f'<div class="igrid i{len(out)}">{"".join(out)}</div></section>')
+    title = "Stops and exits" if len(out) == 2 else "Stops" if out[0][0] == NO_STOP else "Exits"
+    return _small(title, "", out, "yap")
 
 
 def read_line(ts) -> str:
-    """THE PERIOD LINE (HR-REQ-70): the first and last closes and the markets; one trade, « 1 trade · <date> »
+    """THE PERIOD LINE (HR-REQ-70): the first and last closes and the markets; one trade, « 1 trade  <date> »
     (HR-REQ-92). The date from which a cut history is complete stays in the record (HR-REQ-71)."""
     if len(ts) == 1:
-        return f'<div class="iread"><span>1 trade · {h(_date(ts[0]["closed_ms"]))}</span></div>'
+        return f'<div class="yspan">{_spans(["1 trade", _date(ts[0]["closed_ms"])])}</div>'
     markets = len({t["coin"] for t in ts})
-    return (f'<div class="iread"><span>{h(_date(ts[0]["closed_ms"]))} to {h(_date(ts[-1]["closed_ms"]))} · '
-            f'{markets:,} market{"" if markets == 1 else "s"}</span></div>')
+    return (f'<div class="yspan">{_spans([f"{_date(ts[0]["closed_ms"])} to {_date(ts[-1]["closed_ms"])}", f"{markets:,} market{"" if markets == 1 else "s"}"])}</div>')
 
 
-HEAD = '<div class="rh"><h5>Your trades</h5></div>'
+HEAD = '<h2 class="yt">Your trades</h2>'
 
 
 # -- the month's review (pre-order review S3.6; mock-ups 98-pre-order-review-s3, team review's synchro point 1) -------
@@ -339,46 +367,35 @@ def review_of(root, net: str, address: str, now_ms: int) -> "dict | None":
     return measure.sums(lines, address, start, end).get(measure.TOTAL)
 
 
-def _jrow(name: str, sub: str, fig, href: "str | None") -> str:
-    """What costs' row (`row`) with no curve: its name, its foot, its dollars; a link only when trades are behind it."""
-    tag, attr = ("a", f' href="{h(href)}"') if href else ("div", "")
-    return (f'<{tag} class="row hold jrow irow"{attr}><div class="mid"><div class="name"><span class="rn">{h(name)}'
-            f'</span></div><div class="sub">{h(sub)}</div></div><div class="end"><div class="fig {tone(fig)}">'
-            f'{h(usd(fig, sign=True))}</div></div></{tag}>')
-
-
 def review_section(m: "dict | None", alerts: list, ym) -> str:
-    """« REVIEW · NOVEMBER » UNDER THE TWO TILES: « Avoided » (« Missed » when the month's net is below zero) with what
+    """« REVIEW », NOVEMBER'S, UNDER THE TWO FIGURES: « Avoided » (« Missed » when the month's net is below zero) with what
     was dropped and changed, the net of the replays and the changes as if sent — no trade list behind it —; « From
     alerts » with its trades and wins, opening the Trade journal on them; behind the title's ⓘ the window and what each
     counts. Neither: no block."""
-    rows = ""
+    rows = []
     #: ONLY WHAT HAS A FIGURE (review of ea5ed3a4): « changed then added » has none in the net (`measure.sums`), so it
     #: is neither counted in « changed » nor makes a row of $0.00 on its own
     if m and (int(m.get("dropped") or 0) or int(m.get("changed") or 0)):
         net = D(str(m.get("net_usd") or 0))
-        changed = int(m.get("changed") or 0)
-        parts = [f'{int(m["dropped"]):,} dropped'] if int(m.get("dropped") or 0) else []
-        parts += [f"{changed:,} changed"] if changed else []
-        rows += _jrow("Avoided" if net >= 0 else "Missed", " · ".join(parts), net, None)
+        rows.append(("Avoided" if net >= 0 else "Missed", [f"{int(m[k]):,} {k}" for k in ("dropped", "changed") if int(m.get(k) or 0)],
+                     net, None, ""))
     if alerts:
         n, won, net = stats(alerts)
-        rows += _jrow(FROM_ALERTS, evidence(n, won), net, _href(ALERTS))
+        rows.append((FROM_ALERTS, [_n(n), _wins(won)], net, _href(ALERTS), ""))
     if not rows:
         return ""
     name = month_title(ym)
-    tip = ui.info(f"Closed in {name} · Dropped or changed after a flag, as if sent · Trades opened from an alert · "
-                  "not in your balance")
-    return (f'<section class="rsec ilist irv"><div class="rh"><h5 class="rinfo">Review · {h(name)}{tip}</h5></div>'
-            f'{rows}</section>')
+    tip = ui.info(f"Review\nClosed in {name}.\nDropped or changed after a flag, as if sent.\nTrades opened from an alert.\n"
+                  "Not in your balance.")
+    return _small("Review", f'<span class="mo">{h(name)}</span>{tip}', rows, "yrv")
 
 
 # -- the monthly report (epic value measure, story 2.2; framing 96-value-measure, drawn on the served page in framing
 # 100-monthly-report, Vincent 2026-12-21: « Ok pour les mquattes du rapportmensuel ») -----------------------------------
-#: THE PILL OF A PROFILE TURNED LOSING (VM-REQ-34): the served red pill
-TURNED = '<span class="pill short vmturn">Turned losing</span>'
+#: THE PILL OF A PROFILE TURNED LOSING (VM-REQ-34), in the place of its mark
+TURNED = '<i class="neg vmturn">Turned losing</i>'
 #: THE R COLUMN'S ⓘ (VM-REQ-26, VM-REQ-40): fixed words, no sentence (framing 100, departure 3)
-R_TIP = "Sum of R, last 30 trades with a stop, at each month end, ±1 standard error"
+R_TIP = "Sum of R, last 30 trades with a stop, at each month end, ±1 standard error."
 #: THE HISTOGRAM (VM-REQ-33, framing 100, departure 1): bars 14 px wide, 26 px apart, over 30 px; the last ten month
 #: ends at most, the widest that fits the R column at 1280
 PITCH, BAR, AREA, LAST = 26, 14, 30, 10
@@ -416,48 +433,50 @@ def trend(ends, upto: str, hide_logic: "dict | None" = None) -> list:
 
 
 def day(end_ms: int) -> str:
-    """THE MONTH END'S LAST DAY, « Dec 31 » (framing 100, departure 3)."""
+    """THE MONTH END'S LAST DAY, « 31 Dec »."""
     d = datetime.fromtimestamp(end_ms / 1000 - 86400, timezone.utc)
-    return f"{d.strftime('%b')} {d.day}"
+    return f"{d.day} {d.strftime('%b')}"
 
 
 def bars(ends: list) -> str:
     """THE MONTH ENDS' R AS A HISTOGRAM (VM-REQ-33): one solid bar per month end on one scale, a zero line, green above,
-    red below, the month in three letters under it; its day and R said on a tap or a click (the ⓘ's tip), and in its
-    name; none under two month ends."""
+    red below, the month in three letters under it; its day and R said on a tap or a click of its column (the ⓘ's tip),
+    and in its name; none under two month ends."""
     if len(ends) < 2:
         return ""
     vals = [float(m["r"]) for m in ends]
     top, bot = max(max(vals), 0.0), min(min(vals), 0.0)
     px = AREA / ((top - bot) or 1.0)
     zero = top * px
-    out, said = [], []
+    out = []
     for i, (m, x) in enumerate(zip(ends, vals)):
         hgt = max(abs(x) * px, 1.5)
-        y = zero - hgt if x > 0 else zero
-        say = f'{day(m["end_ms"])}: {_r_text(m["r"])}'
-        said.append(say)
-        name = datetime.strptime(m["month"], "%Y-%m").strftime("%b")
-        out.append(f'<button type="button" class="vb oii {tone(m["r"])}" data-tip="{h(say)}" aria-label="{h(say)}" '
-                   f'style="left:{i * PITCH + (PITCH - BAR) // 2}px;top:{y:.1f}px;height:{hgt:.1f}px"></button>'
-                   f'<span class="vl" style="left:{i * PITCH}px">{h(name)}</span>')
-    return (f'<span class="vbars" role="img" aria-label="{h("; ".join(said))}" style="width:{len(vals) * PITCH}px">'
-            f'<i class="vz" style="top:{zero:.1f}px"></i>{"".join(out)}</span>')
+        on, r = day(m["end_ms"]), _r_text(m["r"])
+        out.append(f'<button type="button" class="vb oii {tone(m["r"])}" data-tip="{h(on)}\n{h(r)}" aria-label="{h(on)} {h(r)}" '
+                   f'style="left:{i * PITCH}px"><i style="top:{zero - hgt if x > 0 else zero:.1f}px;height:{hgt:.1f}px"></i>'
+                   f'<span>{datetime.strptime(m["month"], "%Y-%m").strftime("%b")}</span></button>')
+    return f'<div class="vbars" style="width:{len(vals) * PITCH}px"><i class="vz" style="top:{zero:.1f}px"></i>{"".join(out)}</div>'
 
 
 def r_part(cur: dict, end_ms: int, ends: list) -> str:
-    """THE MONTH END'S R COLUMN (VM-REQ-29, VM-REQ-30, VM-REQ-33): « Last N with stop ⓘ », the recorded R and its
-    « ± », the histogram, the month end's day; it opens the Trade journal."""
-    n = int(cur["r"]["trades"])
+    """THE MONTH END'S R (VM-REQ-29, VM-REQ-30, VM-REQ-33): « Last N with stop ⓘ », the recorded R and its « ± », the
+    month end's day, then each month end's bar."""
+    name = f'Last {int(cur["r"]["trades"]):,} with stop'
     r = D(str(cur["r"]["r"]))
-    fig = f'<b class="{tone(r)}">{h(_r_text(r))}</b>' + (f'<em>±{h(str(cur["se"]))}R</em>' if cur.get("se") else "")
-    name = f'<span class="mdn rinfo">Last {n:,} with stop{ui.info(R_TIP)}</span>'
-    return (f'<a class="vmp vmrp" href="{JOURNAL}"><div class="mdr">{name}</div><div class="mdb"><div class="mdf">'
-            f'{fig}</div>{bars(ends[-LAST:])}</div><div class="mdl">{h(day(end_ms))}</div></a>')
+    se = f' <i>±{h(str(cur["se"]))}R</i>' if cur.get("se") else ""
+    tip = ui.info(f"{name}\n{R_TIP}")
+    return (f'<div class="ytc rc"><span class="nm">{name}{tip}</span><span class="fg">'
+            f'<b class="{tone(r)}">{h(_r_text(r))}</b>{se}</span><span class="ft"><span>{h(day(end_ms))}</span></span>{bars(ends[-LAST:])}</div>')
 
 
-R_LOADING = ('<div class="vmp vmrp" aria-busy="true"><div class="mdr"><span class="mdn">&nbsp;</span></div><div class="mdb">'
-             '<div class="mdf"><b class="oi-sk"></b></div></div><div class="mdl"><span class="oi-sk"></span></div></div>')
+def _loading(cls: str = "") -> str:
+    """A FIGURE LOADING AT ITS FINAL HEIGHT (HR-REQ-90)."""
+    sk = lambda w: f'<b class="oi-sk" style="min-width:{w}px"></b>'        # noqa: E731
+    return (f'<div class="ytc{cls}" aria-busy="true"><span class="nm">{sk(56)}</span><span class="fg">{sk(96)}</span>'
+            f'<span class="ft">{sk(120)}</span></div>')
+
+
+R_LOADING = _loading(" rc")
 
 
 def flags_of(cur: "dict | None") -> list:
@@ -474,14 +493,6 @@ def flag_id(month: str, f: dict) -> str:
 
 
 SEP = " · "
-_WON = re.compile(r"\b(\d[\d,]*) won\b")
-_ATTR = re.compile(r'\b((?:data-tip|title|aria-label|alt)=")([^"]*)"')
-_NAME = re.compile(r'(<span class="rn">)([^<]*)')
-#: THE 12 PX SPACE BETWEEN A LINE'S PARTS: a space within, kept (`white-space:pre`) inside its fixed width, so that the
-#: line's text reads « 4 trades 2 wins », never « 4 trades2 wins »
-GAP = '<span class="vgap"> </span>'
-
-
 def plain_name(text: str) -> str:
     """A SHORT NAME WITHOUT « · » (round 9): « Shorts · ZEC » is « Shorts, ZEC », « Under 1h · With 4h trend » « Under
     1h, with 4h trend »."""
@@ -489,38 +500,17 @@ def plain_name(text: str) -> str:
     return ", ".join([parts[0]] + [p[0].lower() + p[1:] if len(p) > 1 and p[1].islower() else p for p in parts[1:]])
 
 
-def wins(text: str) -> str:
-    return _WON.sub(lambda m: f'{m.group(1)} {"win" if m.group(1) == "1" else "wins"}', text)
-
-
-def standard(html: str) -> str:
-    """ROUND 9 (Vincent, 2026-12-17), « YOUR TRADES » ONLY: no « · » — a line's parts apart by the 12 px space
-    (`.vgap`), a tip's by commas, a short name's by a comma —, « N wins » for « N won »."""
-    html = _NAME.sub(lambda m: m.group(1) + plain_name(m.group(2)), html)
-    parts = re.split(r"(<[^>]*>)", html)
-    for i, p in enumerate(parts):
-        if p.startswith("<"):
-            parts[i] = _ATTR.sub(lambda m: m.group(1) + wins(m.group(2)).replace(SEP, ", ") + '"', p)
-        else:
-            parts[i] = wins(p).replace(SEP, GAP)
-    return "".join(parts)
-
-
-def panel(tiles: list, cur: "dict | None", ends, month: str, *, loading: bool, flag_rows: str,
+def panel(tiles: list, cur: "dict | None", ends, month: str, *, loading: bool, across: str,
           hide_logic: "dict | None" = None) -> str:
-    """« YOUR TRADES » AS ONE PANEL (VM-REQ-27 to VM-REQ-32): the month tile, the month end's R column while the record
-    shows R (VM-REQ-31; dollars only, none), « All trades »; the R column only with the month's tile (VM-REQ-28),
-    loading while this view's pass records the month ends (AD-27); the flags across the panel."""
-    has_month = bool(tiles) and 'data-t="month"' in tiles[0]
+    """« YOUR TRADES », FIGURES SIDE BY SIDE (VM-REQ-27 to VM-REQ-32; framing 107: no card): the month, the month end's R
+    while the record shows R (VM-REQ-31), all trades; the R only with the month's (VM-REQ-28), loading while this view's
+    pass records the month ends (AD-27); the flags across, under them."""
     col = ""
-    if has_month and loading:
+    if len(tiles) > 1 and loading:
         col = R_LOADING
-    elif has_month and cur and cur.get("shows_r") and (cur.get("r") or {}).get("r") is not None:
+    elif len(tiles) > 1 and cur and cur.get("shows_r") and (cur.get("r") or {}).get("r") is not None:
         col = r_part(cur, int(ends["months"][month]["end_ms"]), trend(ends, month, hide_logic))
-    cells = (tiles[0] + col + "".join(tiles[1:])) if has_month else "".join(tiles)
-    n = 3 if col else 2 if has_month else 1
-    flags = f'<div class="vmflag">{flag_rows}</div>' if flag_rows else ""
-    return f'<div class="vmrow vmr{n}">{cells}{flags}</div>'
+    return f'<div class="ytp{" y3" if col else ""}">{tiles[0]}{col}{"".join(tiles[1:])}</div>{across}'
 
 
 def block(rec, names=None, *, now_ms: int, review: "dict | None" = None, ends: "dict | None" = None,
@@ -534,11 +524,11 @@ def block(rec, names=None, *, now_ms: int, review: "dict | None" = None, ends: "
     if ts is None:
         return ""
     if ts == LOADING:
-        return (f'<section class="iyou ipf" id="iyou">{HEAD}<div class="igrid i2">{skeleton("")}{skeleton("All trades")}'
-                f'</div></section>')
+        return f'<section class="yours" id="iyou">{HEAD}<div class="ytp">{_loading()}{_loading()}</div></section>'
+    trades_list = lambda: ('<section class="yl"><div class="yh tr"><h2>Trades</h2> <span class="dy">Closed</span> <span class="net">Net</span></div>'        # noqa: E731
+                           + "".join(trade_row(t, _two(rec, t)) for t in sorted(ts, key=lambda t: -t["closed_ms"])) + "</section>")
     if len(ts) == 1:
-        return standard(f'<section class="iyou ipf" id="iyou">{HEAD}<div class="ilist ione">'
-                        f'{trade_row(ts[0], _two(rec, ts[0]))}</div>{read_line(ts)}</section>')
+        return f'<section class="yours" id="iyou">{HEAD}{trade_row(ts[0], _two(rec, ts[0]))}{read_line(ts)}</section>'
     on = _r_on(ts)
     tiles = []
     ym = month_of(now_ms)
@@ -547,36 +537,38 @@ def block(rec, names=None, *, now_ms: int, review: "dict | None" = None, ends: "
         n, won, net = stats(month)
         #: SAID BY WHAT IT IS (pre-order review PRD, revision 4, slice 0): the trades closed in that UTC month, never
         #: « Last month » beside the month end's « last 30 trades at 1 Dec »
-        tiles.append(tile("month", month_title(ym), net, month, href=_href(month_id(ym)), foot=evidence(n, won),
-                          r=r_line(month, on, with_stop=True)))
+        tiles.append(account_tile("month", month_title(ym), net, month, href=_href(month_id(ym)), n=n, won=won,
+                                  r=r_line(month, on, with_stop=True)))
     n, won, net, r = _all(rec, ts, on, with_stop=True)
-    tiles.append(tile("all", "All trades", net, ts, href=JOURNAL, foot=evidence(n, won), r=r))
+    tiles.append(account_tile("all", "All trades", net, ts, href=JOURNAL, n=n, won=won, r=r))
     key = month_key(ym)
-    cur = shown(ends, key, hide_logic) if tiles and 'data-t="month"' in tiles[0] else None
+    cur = shown(ends, key, hide_logic) if len(tiles) > 1 else None
     prof = _profiles(rec)
     by_key = {t["k"]: t for t in ts}
-    #: A PROFILE TURNED LOSING (VM-REQ-34): among What costs' five rows, the pill on its row; else its row across the
-    #: panel, as What costs names it; either opens the journal on the flag's recorded trades (VM-REQ-24)
-    shown_costs = {I.definition(p) for p in ((prof or {}).get("costs") or [])[:SHOW]}
+    #: A PROFILE TURNED LOSING (VM-REQ-34): among What costs' five rows, said on its row; else its row across, under the
+    #: figures; either opens the journal on the flag's recorded trades (VM-REQ-24)
+    shown_costs = {I.definition(p) for p in _by_dollars((prof or {}).get("costs"))[:SHOW]}
     flagged, across = {}, ""
     for f in [] if ends_loading else flags_of(cur):
         fid = flag_id(key, f)
         if I.definition(f) in shown_costs:
             flagged[I.definition(f)] = fid
         else:
-            across += row(f, names, by_key, flag=fid)
-    out = (f'<section class="iyou ipf" id="iyou">{HEAD}'
-           f'{panel(tiles, cur, ends, key, loading=ends_loading, flag_rows=across, hide_logic=hide_logic)}'
-           f'{review_section(review, from_alerts(ts, ym), ym)}</section>')
-    lists = ""
+            across += row(f, names, by_key, flag=fid, across=True)
+    under = review_section(review, from_alerts(ts, ym), ym) + (apart(rec, ts) if len(ts) >= FROM else "")
+    out = (f'<section class="yours" id="iyou">{HEAD}'
+           f'{panel(tiles, cur, ends, key, loading=ends_loading, across=across, hide_logic=hide_logic)}</section>'
+           + (f'<div class="ytwo sub">{under}</div>' if under else ""))
     if prof is not None:
-        tried = int(prof.get("tried") or 0)
-        lists = (f'<div class="itwo">{listing("What costs", prof.get("costs") or [], names, by_key, tried, flagged)}'
-                 f'{listing("What pays", prof.get("pays") or [], names, by_key, tried)}</div>')
+        tried, costs, pays = int(prof.get("tried") or 0), prof.get("costs") or [], prof.get("pays") or []
+        tip = ui.info(f"Profiles\n{len(costs):,} and {len(pays):,} listed, {tried:,} tried, by dollars.") if tried else ""
+        #: UNDER TEN TRADES AND NO KIND YET: the trades alone (framing 107)
+        out += "" if len(ts) < FROM and not costs and not pays else (
+                f'<div class="ytwo">{listing("costs", "What costs", costs, names, by_key, tip, flagged)}'
+                f'{listing("pays", "What pays", pays, names, by_key, tip)}</div>')
         if len(ts) < FROM:
-            rows = "".join(trade_row(t, _two(rec, t)) for t in sorted(ts, key=lambda t: -t["closed_ms"]))
-            lists += f'<section class="rsec ilist"><div class="rh"><h5>Trades</h5></div>{rows}</section>'
-    return standard(out + f'<div class="irep">{lists}{apart(rec, ts)}{read_line(ts)}</div>')
+            out += f'<div class="ytwo">{trades_list()}{apart(rec, ts)}</div>'
+    return out + read_line(ts)
 
 
 def asset_tile(rec, coin: str) -> str:
@@ -727,96 +719,48 @@ def filters_html(rec, names=None, *, now_ms: int, asked=(), ends: "dict | None" 
 #: THE ASSEMBLY (the mock-ups' `report.css`, round 12): where the design system's components sit — tokens only, every
 #: rule under this block's own classes (the asset page's left pane has its own `.irow`, `.ilist`)
 CSS = """
-/* YOUR TRADES (epic history report, S3; the validated mock-ups, round 12) */
-.ipf{margin:16px 0 8px}
-.ipf .rh,.irep .rh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0 4px}
-.ipf .rh{padding:0 0 8px}
-.ipf .rh h5,.irep .rh h5{margin:0;font-size:var(--oi-fs-lg);font-weight:600;color:var(--oi-text)}
-.ipf .rinfo .oii,.irep .rinfo .oii{width:20px;height:20px;min-height:0;flex:none}
-.igrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+/* YOUR TRADES' FIGURE ON AN ASSET'S PAGE (epic history report, S3): Market data's tile as a link */
 .mdc.itile{display:block;margin:0;padding:12px 14px;background:var(--oi-panel);color:inherit;text-decoration:none}
 .mdc.itile .mdf b{font-size:var(--oi-fs-lg);white-space:nowrap}
 .mdc.itile .mdf .ir{display:block;margin-top:2px;color:var(--oi-sub);font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums}
-.mdc.itile .mdf b.oi-sk{display:inline-block;min-width:120px;min-height:24px}
-.mdc.itile .mdl .oi-sk{display:inline-block;min-width:120px;min-height:14px}
-.mdc.itile .mds.oi-sk{display:block}
 .mdin>.mdc.itile{margin-bottom:8px}
 .icv{color:var(--oi-sub)}.icv.pos{color:var(--oi-up)}.icv.neg{color:var(--oi-down)}
-.irep{padding:0 0 24px}
-/* THE MONTH'S REVIEW UNDER THE TWO TILES (pre-order review S3.6, mock-ups 98): the block's own list rows, What costs'
-   card on a computer, no hairline under its last row */
-.ipf .irv{margin-top:16px}
-.ipf .irv .jrow:last-child{border-bottom:0}
-.irep .rsec{margin-top:16px}
-.ipf .irow,.irep .irow{display:flex;align-items:center;gap:12px}
-.ipf .irow .mid,.irep .irow .mid{flex:1;min-width:0}
-.ipf .irow .icv,.irep .irow .icv{flex:none}
-.ipf .irow .end,.irep .irow .end{min-width:104px;text-align:right}
-.ipf .irow .end .sub,.irep .irow .end .sub{color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.ipf .irow .sub,.irep .irow .sub{white-space:normal;overflow:visible}
-.ipf .ilist .jrow,.irep .ilist .jrow{padding-left:0;padding-right:0;min-height:48px}
-.irep .rsec .empty{padding-left:0;padding-right:0}
-.itwo{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
-.rmore>summary{list-style:none;cursor:pointer}.rmore>summary::-webkit-details-marker{display:none}.rmore[open]>summary{display:none}
-.rall{display:flex;width:100%;margin-top:12px}
-.iread{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.iapart .igrid.i1{grid-template-columns:minmax(0,1fr)}
-@media (max-width:899px){
- .ipf{padding:0 16px}
- .irep{padding:0 16px 24px}
- .irep .rsec .rh{padding-top:12px}
- .igrid{grid-template-columns:minmax(0,1fr);gap:8px}
- .iyou .igrid{grid-template-columns:repeat(2,minmax(0,1fr))}
- .iyou .mdc.itile{padding:10px 12px}
- .iyou .mdr{flex-direction:column;align-items:flex-start}
- .iyou .mdn{white-space:normal}
- .iyou .mdb{flex-wrap:wrap;row-gap:4px}
- .iyou .mds{width:100%}
- .ipf .irow .icv,.irep .irow .icv{display:none}
+"""
+
+#: PORTFOLIO'S BLOCK (framing 107, portfolio.css): figures side by side, one-line tables; a phone two lines a row
+BLOCK_CSS = """
+.yours{margin-top:40px}.yours h2,.yl h2{margin:0;font-size:var(--oi-fs-phsm);font-weight:600}.yt{height:44px;padding:0 16px;border-bottom:1px solid var(--oi-line);line-height:44px}
+.ytp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.ytc{position:relative;display:block;min-height:92px;padding:14px 16px 12px;border-bottom:1px solid var(--oi-line);color:inherit;text-decoration:none;font-size:var(--oi-fs-sm)}
+.ytc>span{display:flex;gap:12px;white-space:nowrap}.ytc .nm{align-items:center;gap:2px;height:14px;color:var(--oi-sub);line-height:14px}.ytc .fg{align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-top:4px;font-size:var(--oi-fs-phsm)}
+.ytc .fg b{font-size:var(--oi-fs-lg);font-weight:600;line-height:22px}.ytc .rl{display:flex;gap:12px;width:100%;font-size:var(--oi-fs-sm);line-height:15px}.ytc .rl i+i,.ytc .fg>i{color:var(--oi-sub)}
+.ytc .ft{margin-top:4px;color:var(--oi-sub);line-height:15px}.ytc>.icv,.yr .cv,.yh .cv{display:none}.ytc .oi-sk{height:11px;min-height:0}.ytc.rc{grid-column:1/-1;order:3}
+.vbars{position:relative;height:46px;margin-top:10px}.vbars .vz{position:absolute;left:0;right:0;height:1px;background:var(--oi-line)}.pfp .vbars .vb{position:absolute;top:0;width:26px;height:46px;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:none;cursor:pointer}
+.vb.pos{color:var(--oi-up)}.vb.neg{color:var(--oi-down)}.vb i{position:absolute;left:6px;width:14px;border-radius:1px;background:currentColor}
+.vb span{position:absolute;left:0;right:0;top:34px;color:var(--oi-sub);font-size:10px;line-height:12px;text-align:center}.vb:hover span{color:var(--oi-text)}
+.yl{margin-top:40px}.yh{display:flex;align-items:center;height:44px;padding:0 16px;border-bottom:1px solid var(--oi-line);color:var(--oi-sub);font-size:var(--oi-fs-sm)}.yh h2{display:flex;flex:1;align-items:center;justify-content:space-between;color:var(--oi-text)}
+.yh>span:not(.mo){display:none}.yh .oii{margin-left:4px}
+.yr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:3px 12px;height:60px;padding:0 16px;border-bottom:1px solid var(--oi-line);color:var(--oi-text);text-decoration:none;white-space:nowrap}
+.yr.x{display:none}.yl.all .yr.x{display:grid}.yr .nm{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;font-size:var(--oi-fs-ph);line-height:20px}.yr .nm b{overflow:hidden;text-overflow:ellipsis}
+.yr .nm .logo{width:20px;height:20px;flex:none;margin-right:2px;border-radius:50%}.yr .nm>i:not([class]),.yr .nm>.mk{display:none}.yr .l2{display:flex;grid-row:2;gap:10px;color:var(--oi-sub);font-size:var(--oi-fs-phsm);line-height:17px}
+.yr em{font-style:normal}.yr>.net{grid-area:1/2;font-size:var(--oi-fs-ph);line-height:20px;text-align:right}.yr .r2{display:flex;grid-area:2/2;justify-content:flex-end;gap:8px;margin-left:-96px;font-size:var(--oi-fs-phsm);line-height:17px}
+.yr .s,.yr .dy{color:var(--oi-sub)}.yr .dy{grid-area:2/2;text-align:right;line-height:17px}.yr.sm>.net{grid-row:1/3;align-self:center}.yspan{display:flex;gap:12px;padding:20px 16px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
+@media(min-width:900px){
+ .yours{margin-top:64px}.yours h2,.yl h2{font-size:var(--oi-fs-xs)}.yt{height:36px;padding:0 20px;line-height:36px}
+ .ytp{column-gap:56px}.ytp.y3{grid-template-columns:repeat(3,minmax(0,1fr))}.ytc{min-height:84px;padding:14px 20px 12px;font-size:var(--oi-fs-xs)}a.ytc:hover,a.yr:hover{background:var(--oi-raise)}
+ .ytc .nm{font-size:var(--oi-fs-xxs)}.ytc .fg{flex-wrap:nowrap;font-size:var(--oi-fs-xs)}.ytc .rl{width:auto;font-size:inherit}.ytc .ft{margin-top:3px}.ytc.rc{grid-column:auto;order:0}
+ .ytwo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;column-gap:56px;margin-top:64px}.ytwo.sub{margin-top:32px}.yl{margin:0;min-width:0}
+ .yl .yh,.yl .yr,.yr.fl{display:grid;grid-template-columns:minmax(0,1fr) 40px 44px 68px 72px 76px;align-items:center;column-gap:0;height:36px;padding:0 20px;font-size:var(--oi-fs-xs)}
+ .yl .yh{font-size:var(--oi-fs-xxs)}.yl .yh h2{justify-content:flex-start}.yl .yh>span{display:block;text-align:right}.yl .yh .cv{display:none}.yl .yr.x{display:none}.yl.all .yr.x{display:grid}
+ .yl .yr>:is(.l2,.r2){display:contents}.yl .yr .l2>:is(.mk,.own),.yr em{display:none}.yr .nm{gap:12px;font-size:inherit}.yr .nm>i:not([class]){display:inline;color:var(--oi-sub)}.yr .nm>.mk{display:inline;color:var(--oi-sub)}
+ .yl .yr span:is(.t,.w,.r,.s){text-align:right;font-size:var(--oi-fs-xs)}.yl .yr span:is(.t,.w){color:var(--oi-text)}.yl .yr>.net,.yr.fl>.net{grid-area:auto;font-size:inherit;line-height:inherit}
+ .yl :is(.yh,.yr).sm{grid-template-columns:minmax(0,1fr) 210px 76px}.yl .yh.sm{display:flex}.yh.sm h2{flex:none}.yh.sm .mo{margin-left:12px!important;font-size:var(--oi-fs-xs)}.yh.sm>.net{margin-left:auto}
+ .yl .yr.sm>.l2{display:flex;grid-row:auto;gap:12px;justify-content:flex-end;font-size:inherit}.yr.sm .nm{gap:2px}
+ .yl :is(.yh,.yr).tr{grid-template-columns:minmax(0,1fr) 96px 96px}.yours>.yr.tr{display:flex;height:36px;padding:0 20px}.yours>.yr.tr>.dy{margin-left:auto}.yr.tr .nm{gap:8px}.yr.tr .nm .logo{width:18px;height:18px;margin:0}
+ .yl .yr.tr{grid-template-columns:auto minmax(0,1fr) 96px 96px}.yl .yr.tr>.l2{display:block;grid-row:auto;margin-left:12px;font-size:inherit}.yr .dy{grid-area:auto;line-height:inherit}.yours .yr.tr>.l2{font-size:inherit}
+ .yr.fl{display:flex;gap:12px}.yr.fl>.l2{display:flex;font-size:inherit;gap:12px}.yr.fl>.l2 em,.yr.fl em{display:inline}.yr.fl .l2>.mk{display:none}.yr.fl>.r2{gap:12px;margin:0 0 0 auto;font-size:inherit}.yr.fl>.net{min-width:76px}
+ .yspan{padding:24px 20px 0;font-size:var(--oi-fs-xs)}
 }
-@media (min-width:900px){
- .irep{display:flex;flex-direction:column;gap:16px;padding-top:16px}
- .irep .rsec{margin:0;padding:16px;border-radius:16px;border:1px solid var(--oi-line);background:var(--oi-panel)}
- .irep .rh{padding:0 0 8px}
- .ipf .irv{padding:16px;border-radius:16px;border:1px solid var(--oi-line);background:var(--oi-panel)}
- .iapart .igrid .mdc.itile{background:var(--oi-bg)}
- .iread{padding:0 4px}
- .ipf .mds{flex:0 1 90px;min-width:48px}
- .rall{display:inline-flex;width:auto;min-height:36px;font-size:var(--oi-fs-sm)}
-}
-/* THE MONTHLY REPORT (epic value measure, story 2.2; the validated mock-ups `vm.css`, rounds 8 and 9, drawn on the
-   served page in framing 100-monthly-report): « Your trades » one panel, the tiles' content unchanged in its columns,
-   their frame shared; the month end's R between them, its histogram under the figure (departure 1); on a phone the R
-   column across the panel under the two tiles (departure 2); a flag across the panel; no « · » (`.vgap`, 12 px) */
-.vmrow{display:grid;gap:0;padding:12px 0;border:1px solid var(--oi-line);border-radius:12px;background:var(--oi-panel)}
-.iyou .vmrow>a.mdc.itile,.vmrow>.vmp{display:flex;flex-direction:column;margin:0;padding:0 14px;border:0;border-radius:0;
-  background:transparent;color:inherit;text-decoration:none}
-.vmrow>.mdc.itile .mdl,.vmrow>.vmp .mdl{margin-top:auto}
-.iyou .vmrow>*+a.mdc.itile,.vmrow>*+.vmp{border-left:1px solid var(--oi-line)}
-.vmr1{grid-template-columns:minmax(0,1fr)}
-.vmr2{grid-template-columns:repeat(2,minmax(0,1fr))}
-.vmr3{grid-template-columns:repeat(3,minmax(0,1fr))}
-.vmrp .mdf em{margin-left:6px}
-.vmrp .mdn.rinfo{display:inline-flex;align-items:center;gap:4px}
-.vmrp .mdb{flex-direction:column;align-items:flex-start}
-.vmrp .mdf b.oi-sk{display:inline-block;min-width:120px;min-height:24px}
-.vmrp .mdl .oi-sk{display:inline-block;min-width:60px;min-height:14px}
-.vbars{position:relative;display:inline-block;flex:none;height:48px;margin:8px 0 6px}
-.vbars .vb{position:absolute;display:block;width:14px;margin:0;padding:0;border:0;border-radius:2px;background:var(--oi-sub);cursor:pointer}
-.vbars .vb.pos{background:var(--oi-up)}.vbars .vb.neg{background:var(--oi-down)}
-.vbars .vz{position:absolute;left:0;right:0;height:1px;background:var(--oi-sub)}
-.vbars .vl{position:absolute;bottom:0;width:26px;text-align:center;font-size:var(--oi-fs-xs);line-height:14px;color:var(--oi-dim);font-style:normal}
-.vgap{display:inline-block;width:12px;white-space:pre}
-.vmflag{grid-column:1/-1;margin:12px 0 -12px;padding:0 14px;border-top:1px solid var(--oi-line)}
-.vmflag .jrow{border-bottom:0}
-.vmflag .name{display:flex;align-items:center;gap:8px}
-.vmflag .row.jrow .name .pill.vmturn{display:inline-block;margin-left:0}
-.irep .row.jrow .name .pill.vmturn{display:inline-block;margin-left:8px;vertical-align:1px}
-@media (max-width:899px){
- .vmr3{grid-template-columns:repeat(2,minmax(0,1fr))}
- .iyou .vmrow>a.mdc.itile,.vmrow>.vmp{padding:0 12px}
- .vmrow .mdb{flex-direction:column;align-items:flex-start}
- .vmr3>.vmp{grid-column:1/-1;order:3;border-left:0!important;border-top:1px solid var(--oi-line);margin-top:12px;padding-top:12px}
- .vmflag{padding:0 12px;order:4}
-}
+@media(min-width:900px) and (max-width:1199px){.ytp{column-gap:24px}.ytc{padding-right:12px}.ytwo{grid-template-columns:minmax(0,1fr);row-gap:64px}.ytwo.sub{row-gap:32px}}
+@media(min-width:1280px){.ytc>.icv{position:absolute;display:block;right:20px;top:28px;width:96px}}
+@media(min-width:1440px){.yl :is(.yh,.yr):not(.sm,.tr){grid-template-columns:minmax(0,1fr) 40px 44px 84px 68px 72px 76px}.yl :is(.yh,.yr) .cv{display:block}.yr .cv svg{display:block;width:72px;height:22px;margin-left:auto}}
 """

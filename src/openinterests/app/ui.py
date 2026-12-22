@@ -426,63 +426,47 @@ kbd{display:inline-flex;align-items:center;justify-content:center;padding:1px 5p
 nav.desk a[href="portfolio/"],nav.tabs a[href="portfolio/"]{position:relative}
 nav.desk .odot,nav.tabs .odot{width:6px;height:6px}nav.desk a[href="portfolio/"] .odot{top:0;right:-9px}
 nav.tabs a[href="portfolio/"] .odot{top:12px;right:auto;left:calc(50% + 12px)}
-.mdn.idot{display:inline-flex;align-items:center;gap:6px}.mdn.idot .odot{position:static}
+.nm.idot .odot{position:static;margin-left:4px}
 /* PORTFOLIO'S HEAD (Portfolio mandate rev. 3 §1.2, the v9 mockups): the value and ⋯, the change of the period, the pill,
    the risk profile's card, the periods, the curve; a period shows only what is of it (`data-per`), here or in a sheet */
 .phead{padding:12px 16px 4px}
-.pval{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .pbal{font-size:var(--oi-fs-xl);font-weight:600;letter-spacing:-.015em;line-height:1.15;font-variant-numeric:tabular-nums}
 .pbal.oi-sk{min-width:6em;min-height:36px}
-.pfmenu{position:relative;flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--oi-line);color:var(--oi-text);
- font-size:var(--oi-fs-lg);letter-spacing:1px;line-height:1;cursor:pointer}
 /* Stats, a phone's (review of the journeys): the button of a chip, its word, never ⋯ */
-.pfmenu.pfstats{width:auto;height:32px;padding:0 14px;border-radius:999px;font:500 var(--oi-fs-sm) var(--oi-font);cursor:pointer}
 .btabs.pnav a .odot{margin-left:4px}
 .pchg{margin-top:2px;font-size:var(--oi-fs-md);color:var(--oi-sub);font-variant-numeric:tabular-nums}.pchg b{font-weight:600}
 .pchg.oi-sk{min-width:8em}
 [data-per]{display:none}
-html:not([data-period]) [data-per=day],html[data-period=day] [data-per=day],html[data-period=week] [data-per=week],
+html[data-period=day] [data-per=day],html:not([data-period]) [data-per=week],html[data-period=week] [data-per=week],
 html[data-period=month] [data-per=month],html[data-period=allTime] [data-per=allTime]{display:block}
 .ppill{display:flex;width:max-content;align-items:center;gap:7px;margin-top:10px;padding:4px 11px;border-radius:999px;
  background:var(--oi-chip);border:1px solid var(--oi-line2);font-size:var(--oi-fs-sm);color:var(--oi-soft)}
 .ppill i{width:7px;height:7px;border-radius:50%;background:var(--oi-dim)}
-.prisk{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;padding:12px 14px;
- border-radius:14px;background:var(--oi-raise);border:1px solid var(--oi-line)}
-.prisk b{display:block;font-weight:600;font-size:var(--oi-fs-md)}.prisk span{font-size:var(--oi-fs-sm);color:var(--oi-sub)}
-.prisk .btn{flex:none;width:auto;margin:0;padding:9px 14px;font-size:var(--oi-fs-sm);min-height:0}
 .pper{display:flex;gap:4px;margin:14px 0 4px}
 .pper button{border:0;background:none;color:var(--oi-sub);font:inherit;font-size:var(--oi-fs-sm);font-weight:600;padding:6px 10px;
  border-radius:8px;cursor:pointer}
 html:not([data-period]) .pper [data-c=day],html[data-period=day] .pper [data-c=day],
 html[data-period=week] .pper [data-c=week],html[data-period=month] .pper [data-c=month],
 html[data-period=allTime] .pper [data-c=allTime]{background:var(--oi-line);color:var(--oi-text)}
-.pcurve{width:100%;height:120px;margin:4px 0 6px}svg.pcurve polyline{fill:none;stroke-width:1.6;
- vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
-.pcurve .pos{stroke:var(--oi-up)}.pcurve .neg{stroke:var(--oi-down)}.pcurve .flat{stroke:var(--oi-dim)}
 @media (min-width:900px){
- .pfmenu{display:none}
  .phead{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"val . chips" "chg . chips" "pill pill pill"
   "risk risk risk" "curve curve curve";align-items:start;padding:18px 12px 8px}
- .pval{grid-area:val}.pchg{grid-area:chg}.ppill{grid-area:pill}.prisk{grid-area:risk;max-width:520px}
- .pper{grid-area:chips;margin:6px 0 0}.pcurve{grid-area:curve;height:150px}
+ .pchg{grid-area:chg}.ppill{grid-area:pill}
+ .pper{grid-area:chips;margin:6px 0 0}
  html:not([data-period]) [data-per=day]{display:none}html:not([data-period]) [data-per=week]{display:block}
  html:not([data-period]) .pper [data-c=day]{background:none;color:var(--oi-sub)}
  html:not([data-period]) .pper [data-c=week]{background:var(--oi-line);color:var(--oi-text)}
 }
 /* PORTFOLIO'S POSITIONS (Portfolio mandate rev. 3 §1.3, the v9 mockups): « Positions », the groups' lines, a row's size and
    TP/SL under its name, its value and P&L at its end; on a desktop the columns, a figure and a smaller one under it */
-.posh{padding:18px 16px 4px;font-size:var(--oi-fs-lg)}.posh b{font-weight:600}
-.plh{display:flex;justify-content:space-between;gap:12px;padding:14px 16px 6px;font-size:var(--oi-fs-sm);color:var(--oi-sub);
- border-bottom:1px solid rgba(255,255,255,.06);font-variant-numeric:tabular-nums}
 .hold .sub{display:block;font-size:var(--oi-fs-sm);color:var(--oi-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hold .sub.oi-sk{display:block;width:7em;margin-top:4px}
 .hold .end .px.oi-sk,.hold .end .fig.oi-sk{display:block;margin:2px 0 0 auto;width:5em}
-.hold .byl{display:none}.hold .by{color:var(--oi-sub)}
-@media (min-width:900px){.hold .byl{display:block;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+.hold .by{color:var(--oi-sub)}
+@media (min-width:900px){
  /* THE DESKTOP'S TABLE (the mockups, § 1): Asset (logo, name, size) then five columns; tabs, Hyperliquid's */
- .posx>.otabs{display:flex}.posx>.posh,.posx>.empty,.posx .plh{display:none}.posx>[data-ptab]:not(.on){display:none}
+ .posx>.otabs{display:flex}.posx>.empty{display:none}.posx>[data-ptab]:not(.on){display:none}
  .posx .empty.dt{display:block}
- .posx>.dto.on{display:block}
  .posx .lh.d{text-transform:none;letter-spacing:0;font-size:var(--oi-fs-sm)}
  .posx .col .oi-sk:not(.col){display:inline-block;width:3.5em;vertical-align:middle}
  .page .posx .hold,.page .posx .lh.d{display:grid;grid-template-columns:32px minmax(170px,1.4fr) minmax(0,.9fr) minmax(0,1.5fr) minmax(0,1fr) minmax(0,.9fr) minmax(0,1.3fr);
@@ -500,42 +484,17 @@ html[data-period=allTime] .pper [data-c=allTime]{background:var(--oi-line);color
 .otabs em{font-style:normal;font-size:var(--oi-fs-xs);background:var(--oi-chip);color:var(--oi-sub);border-radius:6px;
  padding:1px 6px;margin-left:6px}
 .empty.dt{display:none}
-.posx>.dto{display:none}.prk .psets{padding:0}
+.prk .psets{padding:0}
 /* A DESKTOP'S TRADE HISTORY AND FUNDING (the mockups, § 5 and § 6): one line each, the period's total first; a row
    shows in the periods it is of (`data-in`), the chip's (`html[data-period]`, a week by default on a desktop) */
-.jt .jh,.jt .jr{display:grid;grid-template-columns:76px minmax(140px,1.2fr) minmax(0,1fr) minmax(0,1.7fr) minmax(0,.7fr)
- minmax(0,.9fr);gap:0 12px;align-items:center;padding:12px}
-.jt .jh.fh,.jt .jr.fh{grid-template-columns:130px minmax(140px,1.2fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,.8fr)}
-.jt .jh{padding-bottom:8px;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
-.jt .jh>:nth-child(n+3),.jt .jr>:nth-child(n+3){text-align:right}
-.jt .jr{border-top:1px solid var(--oi-line);color:var(--oi-text);font-variant-numeric:tabular-nums;white-space:nowrap}
-.jt .jr .nm{display:flex;align-items:center;gap:8px;font-weight:600}.jt .jr .nm .pill{margin-left:0}
-.jt .jr b{font-weight:600}.jt .sec{color:var(--oi-sub)}
-.jt .jtl{display:flex;gap:14px;align-items:baseline;padding:14px 12px;background:var(--oi-raise);border-radius:10px;
- margin-top:12px;font-weight:600;font-variant-numeric:tabular-nums}.jt .jtl .grow{flex:1}.jt .jtl .sec{font-weight:400}
+.jt .sec{color:var(--oi-sub)}
 .jt [data-in]{display:none}
 html[data-period=day] .jt [data-in~=day],html[data-period=week] .jt [data-in~=week],html[data-period=month] .jt [data-in~=month],
 html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [data-in~=week]{display:grid}
 .lh.d u{text-decoration:underline dotted var(--oi-dim);text-underline-offset:4px;cursor:help}
 /* PORTFOLIO'S STATS AND TRADE JOURNAL (§1.4): four tiles a period; a desktop's right column of two cards */
-.pstat h5{margin:0 0 10px;font-size:var(--oi-fs-md);font-weight:600}.ptiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.ptile{padding:10px 12px;border-radius:12px;border:1px solid var(--oi-line);background:var(--oi-panel)}
-.ptile i{display:block;font-style:normal;font-size:var(--oi-fs-xs);color:var(--oi-sub)}.ptile b{display:block;margin-top:4px;font-size:var(--oi-fs-lg);
- font-weight:600;font-variant-numeric:tabular-nums}
-.jrow .end .sub{display:block;font-size:var(--oi-fs-xs);color:var(--oi-sub);text-align:right}
+.pstat h5{margin:0 0 10px;font-size:var(--oi-fs-md);font-weight:600}
 /* THE TRADE JOURNAL'S LINES KEEP THEIR FIGURES ON A DESKTOP (independent review of UX-P2), as the Journal's ledger */
-@media (min-width:900px){.page .jrow .sub,.page .jrow .end{display:block}}
-.pcards{display:none}
-@media (min-width:900px){
- .pgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;align-items:start}
- .pcards{display:flex;flex-direction:column;gap:14px;padding-top:18px}
- .pcard2{padding:14px;border-radius:14px;border:1px solid var(--oi-line);background:var(--oi-panel)}
- .pcard2 .ptile{background:var(--oi-bg)}
- .pch{display:flex;justify-content:space-between;align-items:center}.pch h5{margin:0;font-size:var(--oi-fs-md);font-weight:600}
- .pch a{font-size:var(--oi-fs-sm);color:var(--oi-sub)}
- .pcard2 .jrow{padding-left:0;padding-right:0}.pcard2 .jrow .logo{display:none}
- .pcard2 .jrow .sub,.pcard2 .jrow .end{display:block}
-}
 .pfo>.back{display:inline-block;margin:8px 16px 0}.pfo>.ptitle{padding:0 16px}
 /* PORTFOLIO › RISK AND SET MY RISK (§1.5): three lines reopening their question; three full screens, one figure each */
 .pset.rk a{display:flex;flex-direction:column;align-items:flex-end;color:var(--oi-text);text-align:right}
@@ -568,7 +527,6 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
  .page:has(>.pnav) .pf{padding-left:0;padding-right:0}
  .pfo .phead{padding-left:0;padding-right:0}.pfo .posx>.otabs{margin-left:0;margin-right:0}
  .pfo .posx .row,.pfo .posx .lh,.pfo .posx .empty{padding-left:0;padding-right:0}
- .pfo .jt .jh,.pfo .jt .jr{padding-left:0;padding-right:0}
  /* Markets' columns: their first words on the same edge, their own 16 px inside */
  .page.wide:has(>.rhead,>.board){padding:0 8px}}
 @media(max-width:899px){.btabs.pnav{gap:14px}}
@@ -578,15 +536,13 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
 .pbrow{display:flex;align-items:center;gap:10px;width:calc(100% - 32px);margin:14px 16px 0;padding:14px 16px;border-radius:14px;
  border:1px solid var(--oi-line);background:var(--oi-panel);color:var(--oi-text);font:inherit;font-size:var(--oi-fs-md);cursor:pointer;text-align:left}
 .pbrow span{flex:1;color:var(--oi-soft)}.pbrow b{font-weight:600;font-variant-numeric:tabular-nums}.pbrow i{font-style:normal;color:var(--oi-sub)}
-.bals .bal small{font-weight:400;color:var(--oi-sub)}.pbals .bals .srow{display:flex;justify-content:space-between;align-items:center;gap:10px;
- min-height:44px;border-top:1px solid var(--oi-line);font-size:var(--oi-fs-md)}.pbals .bals .srow:first-child{border-top:0}
-.pbals .bals .srow span{color:var(--oi-soft)}.bwhen{font-size:var(--oi-fs-sm);color:var(--oi-sub);padding:2px 0 4px}.pbals .bals b{font-weight:600;font-variant-numeric:tabular-nums}.pbals .pch{margin-bottom:6px}
+.bwhen{font-size:var(--oi-fs-sm);color:var(--oi-sub);padding:2px 0 4px}
 @media(min-width:900px){.pbrow{display:none}}
 /* a task's page (Set my risk, no bottom bar): its tabs where every other Portfolio page has them */
 body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail .page>.btabs.pnav{margin-top:-4px}}
 /* PORTFOLIO › SETTINGS (§1.8): one line each, its value at its end */
 .psets{padding:0 16px}.pset{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;
- border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-md);color:var(--oi-text)}.pset b{font-weight:500;color:var(--oi-sub)}.fig.osz{font-size:var(--oi-fs-sm);font-weight:400;color:var(--oi-sub)}
+ border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-md);color:var(--oi-text)}.pset b{font-weight:500;color:var(--oi-sub)}
 .col small{display:block;margin-top:2px;font-size:var(--oi-fs-sm);color:var(--oi-sub)}.col b{font-weight:500}
 .cpop .mrow{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;padding:0 10px;
  border:0;border-radius:8px;background:none;font:inherit;font-size:var(--oi-fs-md);color:var(--oi-text);cursor:pointer;text-align:left}.cpop .mrow .odot{position:static}
@@ -601,7 +557,7 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
  /* THE TOP BAR STAYS (Vincent, 2026-11-10: « la navbar devrait être sticky, même quand je scrolle ») */
  .top{gap:24px;padding:0 16px 0 20px;position:sticky;top:0;z-index:40}.oilogo{margin-right:-4px}
  body.detail :not(.brow)>.backbtn{position:static;margin-top:12px;margin-bottom:0}
- .page{max-width:976px;margin:0;padding:0 12px}.page:has(.pgrid){max-width:none}
+ .page{max-width:976px;margin:0;padding:0 12px}
  /* THE ACCOUNT'S PAGES ON A DESKTOP (Vincent, 2026-11-10): one centred column, Notifications' width; Set my risk's
     Continue under its field, never at the screen's foot (a phone's thumb) */
  .page:has(.oacct,.pf){max-width:none}.oacct{max-width:640px;margin:0 auto}
@@ -788,9 +744,12 @@ LIVE_JS = r"""
 (function(){var H=document.documentElement,K=["oi.ideas","oi.ideas.at","oi.visit","oi.home.w"];
 //: ARRIVED BY A LINK FROM ANOTHER SITE (I6): the session's cookie (SameSite=Strict) was not sent with the arrival, it is
 //: with this page's own request — a session there: the same address loaded again, once within ten seconds; none: the
-//: Connect window open over the page's frame (`connect_page`, mockup UX-B1 22)
+//: Connect window open over the page's frame (`connect_page`, mockup UX-B1 22) — Portfolio itself at zero under the bar's
+//: Connect (framing 107), only once the server says nobody is signed in: a session not answered is never a zero
 if(H.hasAttribute("data-oi-arrive")){var t=0;try{t=+sessionStorage.getItem("oi.arrive")||0;}catch(x){}
-  if(Date.now()-t>10000)fetch("/api/account/me",{cache:"no-store"}).then(function(r){return r.ok?r.json():{};}).then(function(j){
+  if(Date.now()-t>10000)fetch("/api/account/me",{cache:"no-store"}).then(function(r){return r.ok?r.json():{no:r.status!==401};}).then(function(j){
+    var z=!j.address&&!j.no&&location.pathname==="/portfolio/"&&document.getElementById("oizero");
+    if(z){H.removeAttribute("data-oi-arrive");document.querySelector(".page").replaceChildren(z.content.cloneNode(true));return;}
     if(!j.address)return window.oiWalletLoad(function(){window.oiWallet.open();});
     try{sessionStorage.setItem("oi.arrive",String(Date.now()));}catch(x){}location.replace(location.href);})
     .catch(function(){});}
@@ -1015,9 +974,9 @@ function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="
     {minimumFractionDigits:2,maximumFractionDigits:2});});
   if(r&&k>0){var x=pnl/k;r.textContent=(x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"R";}
   //: THE PERCENT IS HYPERLIQUID'S ROE (Vincent, 2026-11-10): the price's move times the leverage; none without it
-  var g=b.querySelector("[data-pct]"),lv=+b.dataset.lev;if(g&&lv){var c=(+v/b.dataset.entry-1)*100*(b.dataset.size<0?-1:1)*lv;
+  var lv=+b.dataset.lev;if(lv)b.querySelectorAll("[data-pct]").forEach(function(g){var c=(+v/b.dataset.entry-1)*100*(b.dataset.size<0?-1:1)*lv;
     g.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(1)+"%";
-    if(g.hasAttribute("data-tone")){g.classList.toggle("pos",c>0);g.classList.toggle("neg",c<0);}}
+    if(g.hasAttribute("data-tone")){g.classList.toggle("pos",c>0);g.classList.toggle("neg",c<0);}});
   b.classList.toggle("loss",ct<0);});}
 //: THE ASSET IN VIEW, ITS OWN TICKS (Vincent, 2026-11-15: « le prix immédiat et vivant »): beside `allMids` (a frame every
 //: 5 s or so), its own context (`activeAssetCtx`, about one a second) on each network the page shows it on — its
@@ -1126,13 +1085,13 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
   try{sessionStorage.setItem("oi."+b.parentNode.dataset.tabs,b.dataset.t);}catch(x){}tabs(b.dataset.t);});
 tabs();
 //: THE RISK PROFILE'S DOTS ONLY: the history's « New » dots (`DOT_JS`, `[data-oi-new]`) keep their own logic
-function steps(){var c=document.querySelector(".prisk"),R=".odot:not([data-oi-new])",ds=[].slice.call(document.querySelectorAll(R));
+function steps(){var c=document.querySelector("a.rkal.jnal"),R=".odot:not([data-oi-new])",ds=[].slice.call(document.querySelectorAll(R));
   [].forEach.call(document.querySelectorAll("template"),function(t){ds=ds.concat([].slice.call(t.content.querySelectorAll(R)));});
   if(!c&&!ds.length)return;
   fetch("/api/profile/steps",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){
     var n=j&&j.steps;if(typeof n!=="number")return;
     if(n>=3){if(c)c.remove();ds.forEach(function(d){d.remove();});return;}
-    var s=c&&c.querySelector("span");if(s)s.textContent=n+" of 3";}).catch(function(){});}
+    var s=c&&c.querySelector("i");if(s)s.textContent=n+" of 3";}).catch(function(){});}
 steps();
 //: A MENU OPEN HOLDS IT TOO (Vincent's test, 2026-11-03: a column being made, lost to the minute's reload): Markets'
 //: menus and sheets (`.cpop`), whatever page holds them
@@ -1144,7 +1103,8 @@ function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip,.k
     var nw=new DOMParser().parseFromString(t,"text/html").querySelector(".page");
     if(!nw||!pg||nw.innerHTML===served)return;
     //: A PAGE THAT DRAWS ITS OWN NEW VERSION (Strategies › Ideas, mandate §3.4): it takes it, its filters and scroll kept
-    try{if(window.oiInPlace&&window.oiInPlace(nw)){served=nw.innerHTML;["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});return;}}catch(e){}
+    try{if(window.oiInPlace&&window.oiInPlace(nw)){served=nw.innerHTML;tabs();if(window.oiPfDraw)window.oiPfDraw();if(window.oiNewDraw)window.oiNewDraw();
+      ["main","test"].forEach(function(k){if(last[k]){upd(k,last[k]);held(k,last[k]);}});return;}}catch(e){}
     //: MARKETS' NEW FIGURES DRAWN IN PLACE (Vincent's test, 2026-11-03): its columns' rows loaded and the scroll kept
     var od=nw.querySelector("#oidata");
     //: the capture's line only — the global filters are the page's own, drawn from the setting it holds (lot L3)
@@ -1290,21 +1250,20 @@ window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0,fresh=
 //: pressed keeps its wait
 var LIST_MS=window.oiListEvery||15000,HT=document.documentElement,
   SURF='.cpop[data-of="oipos"],.bpanel[data-panel="Positions"],.posx>[data-ptab="pos"].oipf',LASTA;
-//: PORTFOLIO'S POSITIONS, THE SAME LINE WITH ITS GESTURES (framing 74, §4.3, « Où cette ligne apparaît »: « Portfolio ·
-//: une liste qui renvoie à la page de l'asset → la même ligne, avec ses gestes »): for an account trading here, its tab
-//: is the account's lines as read (`a.tab`, the asset's Positions tab's) — its count with them; an account not trading
-//: here, Portfolio's own list as served
-//: (the review of these parts: its own « No position » a phone's too, Portfolio's outer one hidden meanwhile; its count
-//: Portfolio's own again when the account no longer trades here; drawn again over each of Portfolio's minute's swaps,
-//: `oiPfDraw`)
+//: PORTFOLIO'S POSITIONS, WITH THEIR GESTURES (framing 74, §4.3; framing 107): for an account trading here, its lines as
+//: read (`a.pf`), their count with them; an account not trading here, Portfolio's own as served — its count too. WHAT
+//: THE READ DOES NOT SAY is kept from the line served: the idea's name, the last anomaly. Drawn again over each of the
+//: minute's swaps (`oiPfDraw`)
 function pfTab(a){var pp=document.querySelector('.posx>[data-ptab="pos"]');if(!pp)return;LASTA=a;
-  var b=document.querySelector('.posx .otabs [data-t="pos"]'),c=b&&b.querySelector("em"),out=document.querySelector(".posx>.empty");
+  var b=document.querySelector('.posx .otabs [data-t="pos"]'),c=b&&b.querySelector("em"),n=a?a.n||null:null;
   if(pp.oiSrv===undefined){pp.oiSrv=pp.innerHTML;pp.oiSrvN=c?c.textContent:null;}
-  if(a===null){pp.innerHTML=pp.oiSrv;pp.classList.remove("oipf");if(out)out.hidden=false;
-    if(b){if(pp.oiSrvN===null){if(c)c.remove();}else{if(!c){c=document.createElement("em");b.appendChild(c);}c.textContent=pp.oiSrvN;}}
-    return;}
-  pp.innerHTML=a.tab||'<div class="empty">No position</div>';pp.classList.add("oipf");if(out)out.hidden=true;
-  if(b){if(a.n){if(!c){c=document.createElement("em");b.appendChild(c);}c.textContent=a.n;}else if(c)c.remove();}}
+  pp.innerHTML=a?a.pf||"":pp.oiSrv;pp.classList.toggle("oipf",!!a);
+  if(a){var was=document.createElement("template");was.innerHTML=pp.oiSrv;[].forEach.call(pp.querySelectorAll(".apr[data-coin]"),function(L){
+    var o=[].filter.call(was.content.querySelectorAll(".apr[data-coin]"),function(x){return x.dataset.coin===L.dataset.coin;})[0];if(!o)return;
+    [".by",".sn"].forEach(function(q){var f=o.querySelectorAll(q);[].forEach.call(L.querySelectorAll(q),function(e,i){if(f[i])e.innerHTML=f[i].innerHTML;});});});}
+  else n=pp.oiSrvN;
+  if(b){if(n===null){if(c)c.remove();}else{if(!c){c=document.createElement("em");b.appendChild(c);}c.textContent=n;}}
+  if(window.oiPfRows)window.oiPfRows();}
 window.oiPfDraw=function(){if(LASTA!==undefined)pfTab(LASTA);if(UNREAD)grey(true);};
 //: NOTHING DARKENED NOR BLURRED (framing 88, C18, Vincent 2026-12-08: « c'est pas OK de rendre toute la page black ou
 //: floutée. Ça doit rester tel quel. Quand le trading revient, ça sera actif tout seul »): the lines as last drawn,
@@ -1368,7 +1327,7 @@ window.oiAccountDraw=function(a){if(FROZEN)return;var s=document.querySelector("
 //: THE LIST OPENED: read at once — greyed meanwhile if its last read failed —, then every LIST_MS while it stays open
 document.addEventListener("click",function(e){if(!(e.target.closest&&e.target.closest('[data-sheet="oipos"]')))return;
   setTimeout(function(){if(!document.querySelector('.cpop[data-of="oipos"]'))return;if(UNREAD)grey(true);window.oiAccountRead();},0);});
-setInterval(function(){if(document.visibilityState==="visible"&&document.querySelector('.cpop[data-of="oipos"]')&&!FROZEN
+setInterval(function(){if(document.visibilityState==="visible"&&document.querySelector('.cpop[data-of="oipos"],.pfr.open')&&!FROZEN
   &&!HT.hasAttribute("data-oi-gesture"))window.oiAccountRead();},LIST_MS);
 //: A PAGE OF AN ACCOUNT THAT IS NOT A COMMON ONE (Portfolio, its pages): its account read at once, then each minute —
 //: never while a menu or a sheet is open
@@ -1678,18 +1637,23 @@ function lineVis(xs){return xs.filter(function(x){return x.offsetParent;}).conca
 //: ITS BUTTON AS SHOWN NOW (the block's `shown`): its list drawn again while its window was open, the like of the one
 //: pressed, on the same surface
 function lineShown(b,coin,lg,list){if(b.isConnected)return b;
-  var L=lineVis([].filter.call(document.querySelectorAll(list?'.cpop[data-of="oipos"] .apc[data-coin]':'.apos .apr[data-coin],.pcmp .cpl[data-coin]'),
-    function(x){return x.dataset.coin===coin;}))[0];return L&&L.querySelector('[data-lg="'+lg+'"]')||b;}
+  var L=lineVis([].filter.call(document.querySelectorAll(list?'.cpop[data-of="oipos"] .apc[data-coin]':'.apos .apr[data-coin],.pcmp .cpl[data-coin],.posx .apr[data-coin]'),
+    function(x){return x.dataset.coin===coin;}))[0];return L&&lineVis([].slice.call(L.querySelectorAll('[data-lg="'+lg+'"]')))[0]||b;}
 function lineEl(tag,cls,text){var x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x;}
-function lineRow(k,v,cls){var r=lineEl("div","hr");r.append(lineEl("span","",k),lineEl("b",cls||"",v));return r;}
+//: PORTFOLIO'S (`.wz.pf`, framing 107): a value's parts apart, never by « · », its side and its estimate in their tone
+function lineRow(k,v,cls,pf){var r=lineEl("div","hr"),b=lineEl("b",pf?"":cls||"",pf?undefined:v);
+  if(pf)v.replace(/^\d{4,}(?=[. ])/,function(n){return (+n).toLocaleString("en-US");}).split(" \u00b7 ").forEach(function(x,i){b.append(i?" ":"",lineEl("span",x==="Long"?"pos":x==="Short"?"neg":x==="excl. funding"?"sub":i?"":cls||"",x));});
+  r.append(lineEl("span","",k),b);return r;}
+//: A BUTTON THAT SENDS IS NOT READY UNDER THE PRESS THAT DREW IT: Portfolio's windows take the place of what was pressed
+function lineArm(b){b.disabled=true;setTimeout(function(){b.disabled=false;},450);}
 //: ITS REVIEW, TODAY'S SHEET (`review`), OVER THE LINE — NEVER CLOSING ITS LIST (the top bar's sheet closes at a tap
 //: outside it); every value as text, never as markup (security review of 509f0bde)
-function lineSheet(title,L,lg){var W=document.createElement("div");W.className="wz";W.setAttribute("data-line",L.dataset.coin);
+function lineSheet(title,L,lg){var W=document.createElement("div");W.className=L.closest(".posx")?"wz pf":"wz";W.setAttribute("data-line",L.dataset.coin);
   W.setAttribute("data-lg",lg);
   W.innerHTML='<div class="scrim"></div><div class="wzbox" role="dialog"><div class="wzh"><h3></h3><button type="button" '+
     'class="x" aria-label="Close">×</button></div><div class="wzc"></div><div class="wzf"></div></div>';
   W.querySelector("h3").textContent=title;document.body.appendChild(W);
-  function shut(){W.remove();}
+  function shut(){W.remove();if(W.classList.contains("pf")&&window.oiPfCalm)oiPfCalm();}
   W.querySelector(".scrim").onclick=W.querySelector(".x").onclick=shut;W.addEventListener("click",function(e){e.stopPropagation();});
   return {c:W.querySelector(".wzc"),f:W.querySelector(".wzf"),shut:shut};}
 function lineGo(b,L,lg,gesture,price,extra){var coin=L.dataset.coin,list=b.oiList;
@@ -1705,12 +1669,15 @@ function lineGo(b,L,lg,gesture,price,extra){var coin=L.dataset.coin,list=b.oiLis
     if(busy())return say("Not done");run(h,gesture,price,extra,true,coin);})();}
 //: « CLOSE »: ITS REVIEW (the block's rows, `data-review`; never `data-close`, which closes a sheet), then Confirm
 function lineClose(b,L){var rows=[];try{rows=JSON.parse(L.dataset.review||"[]");}catch(x){}
-  var S=lineSheet("Close position",L,"close");rows.forEach(function(r){S.c.appendChild(lineRow(r[0],r[1],r[2]));});
+  var S=lineSheet("Close position",L,"close"),pf=!!L.closest(".posx");
+  rows.forEach(function(r){var m=pf&&/^(.*) \u00b7 limit (.*)$/.exec(r[1]);
+    S.c.appendChild(lineRow(r[0],m?m[1]:r[1],r[2],pf));if(m)S.c.appendChild(lineRow("Limit",m[2],"",pf));});
   var no=lineEl("button","no","Cancel"),go=lineEl("button","cl","Confirm");no.type=go.type="button";
-  no.onclick=S.shut;go.onclick=function(){S.shut();lineGo(b,L,"close","close");};S.f.append(no,go);}
+  no.onclick=S.shut;go.onclick=function(){S.shut();lineGo(b,L,"close","close");};S.f.append(no,go);if(pf)lineArm(go);}
 //: « REDUCE »: ITS PART, TODAY'S (25, 50 or 75 %, `asset_page`, `part`), its Next the review in the trader's words — the
 //: position, the part, « Reduce N% » and « Keep the position » —; only « Reduce N% » sends it, of the position shown
-function lineReduce(b,L){var v="0.5",S=lineSheet("Reduce",L,"reduce"),size=String(L.dataset.size).replace("-","");
+function lineReduce(b,L){var v="0.5",S=lineSheet("Reduce",L,"reduce"),size=String(L.dataset.size).replace("-",""),pf=!!L.closest(".posx"),EST={};
+  try{EST=JSON.parse(L.dataset.est||"{}");}catch(x){}
   var seg=lineEl("div","seg wzp");[["0.25","25%"],["0.5","50%"],["0.75","75%"]].forEach(function(x){
     var p=lineEl("button",x[0]===v?"on":"",x[1]);p.type="button";p.dataset.v=x[0];p.onclick=function(){v=x[0];
       [].forEach.call(seg.children,function(y){y.classList.toggle("on",y===p);});};seg.appendChild(p);});
@@ -1719,8 +1686,10 @@ function lineReduce(b,L){var v="0.5",S=lineSheet("Reduce",L,"reduce"),size=Strin
   next.onclick=function(){var pct=Math.round(+v*100)+"%",keep=lineEl("button","no","Keep the position"),go=lineEl("button","go","Reduce "+pct);
     keep.type=go.type="button";keep.onclick=S.shut;go.setAttribute("data-oi-reduce","");
     go.onclick=function(){S.shut();lineGo(b,L,"reduce","reduce",null,{part:v,shown:size});};
-    S.c.replaceChildren(lineRow("Position",size+" "+L.dataset.coin+" · "+(L.dataset.dir==="short"?"Short":"Long")),lineRow("Reduce",pct));
-    S.f.replaceChildren(keep,go);};
+    var e=pf&&EST[v];
+    S.c.replaceChildren(lineRow("Position",size+" "+L.dataset.coin+" · "+(L.dataset.dir==="short"?"Short":"Long"),"",pf),lineRow("Reduce",pct,"",pf));
+    if(e)S.c.appendChild(lineRow(e[0],e[1],e[2],true));
+    S.f.replaceChildren(keep,go);if(pf)lineArm(go);};
   S.f.append(no,next);}
 //: « SET STOP », « MOVE STOP », « MOVE TARGET »: TODAY'S WINDOW, ITS CONTEXT THE LINE'S — its side, its levels from the
 //: price now, its RR on the position's own prices, what each level gives it —; CONFIRM AS THE BLOCK'S (above): the field
@@ -1794,9 +1763,11 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
   //: THE CHART'S PREVIEW ON A COMPUTER ONLY (review of the integration, finding 3; criterion 8): on a phone the page's
   //: window puts the page on its chart, the line pressed off the screen — a line's is the sheet any other line opens
   //: — ON THE ASSET'S OWN PAGE AT EVERY WIDTH, WHICH OPENS ITS TICKET'S EDITOR FOR THE POSITION IT HOLDS (`oiAssetWindow`)
+  //: PORTFOLIO DRAWS ITS OWN (`portfolio_page.PF_JS`), the same context
+  if(window.oiPfSkin&&L.closest(".posx"))cx.skin=window.oiPfSkin(L,lg,cx);
   var m=window.oiAssetWindow&&window.oiAssetCoin===L.dataset.coin?window.oiAssetWindow(b,key,cx)
     :W0.open(b,key,cx);
-  if(m)m.setAttribute("data-lg",lg);});})();
+  if(m){m.setAttribute("data-lg",lg);if(cx.skin)[].forEach.call(m.querySelectorAll(".prm"),lineArm);}});})();
 """
 
 
@@ -2127,8 +2098,10 @@ def connect_page() -> str:
     """A PERSONAL PAGE ASKED WITHOUT A SESSION (plan A5 §5, I6; mockup UX-B1 22): its frame, empty — never an empty
     portfolio —, the chip's place a visitor's « Connect » once the part says so, the Connect window opened once the
     session is asked (`LIVE_JS`, `data-oi-arrive`): arrived by a link from another site, a session there, the same
-    address loaded again. Sent with its 401 by the dashboard (`CONNECT_FILE`) and by the desk."""
-    return shell("Portfolio", "Portfolio", "", common=True).replace(
+    address loaded again. PORTFOLIO'S OWN ADDRESS draws the page at zero instead (`portfolio_page.zero`, inert in its
+    template until nobody is known to be signed in). Sent with its 401 by the dashboard (`CONNECT_FILE`) and by the desk."""
+    from .portfolio_page import zero
+    return shell("Portfolio", "Portfolio", f'<template id="oizero">{zero()}</template>', common=True).replace(
         '<html lang="en" data-oi-part="wait">', '<html lang="en" data-oi-part="wait" data-oi-arrive>', 1)
 
 
@@ -2391,14 +2364,14 @@ DOT_JS = r"""(function(){var H=document.documentElement,S=null,U="/api/history/d
 function links(){return document.querySelectorAll('nav.desk a[href="portfolio/"],nav.tabs a[href="portfolio/"]');}
 function mark(el,on){var d=el.querySelector("[data-oi-new]");if(on&&!d)el.insertAdjacentHTML("beforeend",NEW);else if(!on&&d)d.remove();}
 function draw(){if(!S)return;[].forEach.call(links(),function(a){mark(a,S.portfolio);});
-  var m=document.querySelector('#iyou .mdc[data-t="month"] .mdn');if(m){m.classList.toggle("idot",S.month);mark(m,S.month);}}
+  var m=document.querySelector('#iyou [data-t="month"] .nm');if(m){m.classList.toggle("idot",S.month);mark(m,S.month);}}
 function post(seen,keep){return fetch(U,{method:"POST",cache:"no-store",keepalive:!!keep,
   headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({seen:seen})});}
 function ask(){if(!links().length||H.classList.contains("oi-visitor")||document.hidden||!window.fetch)return;
   var o=PF;(o?post("portfolio"):fetch(U,{cache:"no-store"})).then(function(r){if(!r.ok)throw r.status;if(o)PF=false;return r.json();})
   .then(function(j){S={portfolio:!!(j&&j.portfolio),month:!!(j&&j.month)};draw();}).catch(function(){});}
 window.oiNewDraw=draw;
-document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest('#iyou .mdc[data-t="month"]');
+document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest('#iyou [data-t="month"]');
   if(!t||!S||!S.month)return;S.month=false;draw();try{post("month",true).catch(function(){});}catch(x){}},true);
 document.addEventListener("visibilitychange",function(){if(!document.hidden)ask();});
 function first(){setTimeout(function(){ask();setInterval(ask,60000);},AFTER);}
