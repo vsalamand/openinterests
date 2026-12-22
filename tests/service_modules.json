@@ -3338,6 +3338,8 @@
    "app/usage.py",
    "app/wallet.py",
    "app/watchlist.py",
+   "app/watchlist_pass.py",
+   "app/watchlist_report.py",
    "app/web.py",
    "app/web_decide.py",
    "app/your_trades.py",
