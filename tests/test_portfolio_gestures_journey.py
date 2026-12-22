@@ -348,6 +348,8 @@ def test_another_account_s_lines_are_never_drawn_in_this_page_nor_acted_on_from_
     p.wait_for_selector(".wz .cl:not([disabled])")
     asked = []
     p.on("response", lambda r: asked.append((r.url.rsplit("/", 1)[-1], r.status)) if "/api/orders/" in r.url else None)
+    p.add_init_script("""(() => { const t = setInterval(() => { const a = window.oiDrawnFor && window.oiDrawnFor();
+      if (a && window === window.top) { sessionStorage.setItem('readFor', a.toLowerCase()); clearInterval(t); } }, 5); })()""")
     p.evaluate("window.firstDocument = true")
     assert p.evaluate(SIGN_IN, OTHER) == 200
     _forget(stack)
@@ -363,7 +365,10 @@ def test_another_account_s_lines_are_never_drawn_in_this_page_nor_acted_on_from_
     assert stack.hl.sent == [] and stack.hl.position == 4
     assert not p.query_selector(".wz,.pm,.pfscrim,.pfrow.open")
     assert [s for u, s in asked if u in ("prepare", "relay")] in ([], [409])
-    assert p.evaluate("window.oiDrawnFor().toLowerCase()") == OTHER
+    #: WHOSE IT WAS READ ANEW, kept as soon as it says it: this browser's wallet still on the first account, its watch closes
+    #: the session a second later, as it should (`app.wallet.watch`), and the page says no account any more
+    p.wait_for_function("sessionStorage.getItem('readFor')", timeout=20000)
+    assert p.evaluate("sessionStorage.getItem('readFor')") == OTHER
 
 
 def test_a_sheet_open_while_another_account_signs_in_closes_and_the_page_is_read_anew(stack, browser):
