@@ -88,6 +88,11 @@ def _top(p, sel):
     return p.evaluate("s => document.querySelector(s).getBoundingClientRect().top", sel)
 
 
+def _height(p, sel):
+    """Measured in one step too: never a node the ticket's next view replaced."""
+    return p.evaluate("s => document.querySelector(s).getBoundingClientRect().height", sel)
+
+
 @pytest.mark.render
 @pytest.mark.journey
 @pytest.mark.real_account
@@ -149,13 +154,13 @@ def test_the_event_s_button_fills_the_ticket_says_a_passed_stop_and_an_end(stack
     _open_ticket(p, width)
     with af.account(B):
         before = manual.draft(root, "AVAX")
-    height, under = p.locator(BUTTON).bounding_box()["height"], _top(p, "#oiprep .lsx")
+    height, under = _height(p, BUTTON), _top(p, "#oiprep .lsx")
     toasts = p.locator(".oitoast").count()
     _tap(p, BUTTON)
     p.wait_for_selector("#oiprep .spc .spb.gap", state="attached", timeout=15000)
     assert p.inner_text("#oiprep .spc .spt") == f"Ended {sf.end_text(close + H, int(time.time() * 1000))}"
     assert p.locator(BUTTON).count() == 0
-    assert p.locator("#oiprep .spc .spb.gap").bounding_box()["height"] == height
+    assert _height(p, "#oiprep .spc .spb.gap") == height
     assert _top(p, "#oiprep .lsx") == under and p.locator(".oitoast").count() == toasts
     _shot(p, "spot-ended-at-press", width)
     with af.account(B):
