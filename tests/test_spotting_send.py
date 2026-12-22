@@ -89,6 +89,39 @@ def test_a_run_past_15_minutes_drops_every_line_late_without_a_call(tmp_path):
     assert tg.calls == [] and {(f, r) for _, f, r in _fates(out)} == {("dropped", "late")}
 
 
+def _logged(folder, e, fate, reason=None):
+    store.log(folder, {"t_ms": CLOSE + MIN, "event_id": e["id"], "fate": fate, "reason": reason, "coin": e["coin"],
+                       "kind": e["kind"]})
+
+
+def test_a_ticket_filled_from_the_event_before_its_message_never_stops_the_message(tmp_path):
+    """Adversarial review of 9034205d, D1 (story 7.3): the account pressed « Set … stop & target » at :04, its `filled`
+    logged before the send — the message still leaves, once; what the account did (`opened`, `filled`, `traded`) is no
+    fate of the send."""
+    e = _lines(1)[0]["event"]
+    _logged(tmp_path, e, sd.FILLED)
+    tg = Telegram({"message_id": 9})
+    out, _ = _go(tmp_path, tg, lines=_lines(1))
+    assert len(tg.calls) == 1 and _fates(out) == [("C0", "sending", None), ("C0", "sent", None)]
+    assert _go(tmp_path, Telegram(), lines=_lines(1))[0] == []
+    assert not sd.decided(tmp_path / "other", e["id"], CLOSE)
+    for fate in sd.ACTED:
+        _logged(tmp_path / fate, e, fate)
+        assert not sd.decided(tmp_path / fate, e["id"], CLOSE), fate
+
+
+@pytest.mark.parametrize("fate,reason", (("quieted", "quiet_trades"), ("refused", "403"), ("a-future-fate", None)))
+def test_a_send_decided_then_a_ticket_filled_is_never_sent_again(tmp_path, fate, reason):
+    """At most once stays the rule: any fate but the account's own decides the send — quieted, refused, one not known
+    yet — and a `filled` after it changes nothing on a rerun within the window."""
+    e = _lines(1)[0]["event"]
+    _logged(tmp_path, e, fate, reason)
+    _logged(tmp_path, e, sd.FILLED)
+    tg = Telegram()
+    out, _ = _go(tmp_path, tg, at=CLOSE + 7 * MIN, lines=_lines(1))
+    assert tg.calls == [] and out == []
+
+
 def test_a_line_already_sending_is_never_sent_again(tmp_path):
     e = _lines(1)[0]["event"]
     store.log(tmp_path, {"t_ms": CLOSE, "event_id": e["id"], "fate": "sending", "coin": e["coin"], "kind": e["kind"]})

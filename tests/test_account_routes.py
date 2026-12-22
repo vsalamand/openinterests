@@ -72,6 +72,8 @@ DESK = {
     (POST, W.TOOL_PATH): R.OWN,
     #: THE PRE-ORDER REVIEW OF THE ACCOUNT'S OWN TICKET (epic-pre-order-review, S1.4)
     (POST, W.REVIEW_PATH): R.OWN,
+    #: THE TICKET FILLED FROM A LIVE EVENT, THE ACCOUNT'S OWN TICKET (epic-spotting-notifications, story 7.3, AD-16)
+    (POST, W.SPOTTING_FILL_PATH): R.OWN,
     **{(POST, "/api/" + g): R.TRADER for g in ("approve", "confirm", "reject", "again", "close", "close_confirm",
                                                "close_keep", "move_stop", "move_target", "reduce", "move_confirm",
                                                "move_keep", "cancel", "dismiss", "entry_price", "entry_use",

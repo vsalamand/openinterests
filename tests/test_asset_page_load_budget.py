@@ -23,7 +23,7 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid sea
 #: AN INVENTORY TEST: every byte the page sends counts, whatever file a change touches, so every local control plays it
 #: (framing 91, lot 3)
 PLAYED_BY_EVERY_CONTROL = True
-#: THE WEIGHT'S MARGIN ABOVE THE FIGURE WRITTEN (framing 91, lot 3): 1 %, 6,809 bytes on 680,837. Held byte for byte, the
+#: THE WEIGHT'S MARGIN ABOVE THE FIGURE WRITTEN (framing 91, lot 3): 1 %, 6,881 bytes on 688,040. Held byte for byte, the
 #: budget made three of the twelve red full proofs since 2026-12-06 (+285, +12 and +1,287 over it: runs 48086996113,
 #: 48357072833, 48419345860). Of the nineteen raises written below, fourteen are of 12 to 2,479 bytes, which the margin
 #: lets through two or three at a time; the five others, 7.3 k to 23.6 k (three features, two batches of fixes), and any
@@ -106,7 +106,10 @@ BUDGET = {
     #: Hollow and Heikin Ashi, camera, fullscreen, the bottom range bar, the countdown, the versioned store, +19.4 k),
     #: `oi.js` 137,462 and `oi.css` (the new tokens and the bar's style); less the RSI and order-book tiles; no request
     #: added (10)
-    "bytes": 680_837,
+    #: RAISED BY FRAMING 106, LOT 6 (#1826; full proof 51074844935: 688,040): 688,040 (+7.2 k) — the page's ticket and
+    #: its script (the figures group, the five-stop gauge, the position and order blocks' heads, the account foot, the
+    #: phone bar and its sheet with the double-tap guard, the side kept for a queued change); no request added (10)
+    "bytes": 688_040,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the
@@ -178,7 +181,7 @@ def test_the_margin_lets_a_fix_through_and_stops_a_feature_sized_addition():
     """No browser: the rule alone. The largest small raise written below (+2,479) and the price scale's +1,287 pass
     together; the smallest of the five large ones (the mock-ups v8c, +7,257) fails."""
     figure = BUDGET["bytes"]
-    assert ceiling(figure) - figure == 6_809
+    assert ceiling(figure) - figure == 6_881
     assert figure + 2_479 + 1_287 <= ceiling(figure) < figure + 7_257
 
 

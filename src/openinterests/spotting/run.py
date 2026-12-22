@@ -364,7 +364,7 @@ def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) ->
             if folder is not None and qt.watched(folder, x.now()):
                 #: A READ ONLY FOR A CLOSE WITH A LINE STILL TO SEND (review of S3, finding 4): the closes of the last
                 #: 24 hours already decided ask nothing of Hyperliquid
-                due = any(not store.fates(folder, y["event"]["id"], c) for y in lines)
+                due = any(not sd.decided(folder, y["event"]["id"], c) for y in lines)
                 if x.counters is not None and due:
                     with ct.reading(folder):
                         x.counters(address, folder)

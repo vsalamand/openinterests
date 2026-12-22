@@ -53,7 +53,8 @@ def test_a_signed_account_prepares_over_the_trader_s_record_left_open(desk_scene
     assert st.get("signed") is True and st.get("panel") == "prepare" and not st.get("plan_id"), st
     assert (st.get("draft") or {}).get("kind") == kind
     if kind == "limit":
-        assert "Entry" in out["panel"], out["panel"][:600]
+        #: A LIMIT'S PRICE ROW « PRICE » (framing 106, lot 6)
+        assert "<span>Price</span>" in out["panel"], out["panel"][:600]
     #: THE VISIT'S RESET NEVER TOUCHES THE TRADER'S RECORD: nothing revoked, nothing pressed
     status, text = _call(s.port, POST, W.LEAVE_PATH, cookie=s.cookies["A"], body={"coin": COIN, "base": st["rev"]})
     assert status == 200 and json.loads(text)["ok"] is True, text
