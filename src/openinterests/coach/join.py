@@ -239,13 +239,15 @@ def attach(rows: list, trades: list, joined: dict, previous: "list | None", key,
 
 def carried(rows: list, previous: "list | None") -> list:
     """THE ROWS AS THE PREVIOUS PASS JOINED THEM, before this pass's join (S1's record written first: its tiles never wait
-    on the records' reads): each row its previous items and state; a new row « not read » until joined."""
+    on the records' reads): each row its previous items and state; a new row « not read » until joined. ITS « TARGET
+    UNDER A DAY'S MOVE » TOO, when the previous row had one (adversarial review of #1825: a night stopped between S1's
+    write and the context's left rows without it, and the next pass, its context pending, emptied G1's set)."""
     before = {r.get("k"): r for r in previous or () if isinstance(r, dict)}
     out = []
     for r in rows:
         b = before.get(r["k"]) or {}
         out.append(dict(r, reviews=b.get("reviews") or [], review=b.get("review") or NOT_READ,
-                        entries=b.get("entries")))
+                        entries=b.get("entries"), **({"target_near": b["target_near"]} if "target_near" in b else {})))
     return out
 
 

@@ -351,12 +351,17 @@ def read(account_dir, address: str, *, now_ms: int, info, mark_00, kept: "dict |
 
 
 READER = "spotting-counters"
+#: THE MOST A RUN WAITS FOR ITS ROOM, FROM ITS FIRST READ (review of #1825): short of its unit's stop at 240 s
+#: (TimeoutStartSec, its kill counted a success): behind the night's slice of the background, a read gives up
+#: (`candles.Deferred`) and its line says it, never a run killed in silence
+WAIT_UNTIL_S = 180
 
 
 def hyperliquid(root, net: str, *, clock, sleep):
     """`(info, mark_00, measures)` FOR A READ (AD-12): Hyperliquid's public `info` of the network within the background's
-    one ceiling, as « spotting-counters », waiting for its room — the seconds waited counted for the digest (AD-19);
-    the close of a coin's 23:00 1h candle, from the series kept when it holds it (Mainnet's), else one read."""
+    one ceiling, as « spotting-counters », waiting for its room until WAIT_UNTIL_S at most — the seconds waited counted
+    for the digest (AD-19); the close of a coin's 23:00 1h candle, from the series kept when it holds it (Mainnet's),
+    else one read."""
     from openinterests.execution import network
     from openinterests.market import candles as cd
     from openinterests.market.kept_candles import stored
@@ -367,8 +372,15 @@ def hyperliquid(root, net: str, *, clock, sleep):
         sleep(s)
     pacer = cd.pacer_for(root, READER, clock=clock, sleep=counted_sleep)
     ask = network.reader(net)
+    end = []
+
+    def bound():
+        if not end:                                     # from its first read (spotting's run makes it long before)
+            end.append(clock() + WAIT_UNTIL_S)
+        pacer.within = max(end[0] - clock(), 0.0)
 
     def info(body, weight):
+        bound()
         pacer.spend(weight)
         return ask(body)
 
@@ -379,6 +391,7 @@ def hyperliquid(root, net: str, *, clock, sleep):
             if int(row["t"]) == at:
                 return row["c"]
         try:
+            bound()
             rows = cd.read(coin, "1h", at, start_ms, pacer=pacer, post=ask)
         except Exception:                               # noqa: BLE001 — unread: the read fails, never a mark guessed
             return None

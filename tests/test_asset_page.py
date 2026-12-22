@@ -857,3 +857,17 @@ def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
     page = s.desk.asset_page("avax")
     assert '<button type="button" data-tab="Positions" class="on">' in page
     assert text(page.split('data-panel="Positions"')[1].split('data-panel="Orders"')[0]).strip()
+
+
+@pytest.mark.parametrize("entry,stop,target,want", [
+    ("10.2", "10", "12", "9.0"), ("10.2", "10.4", "9.2", "5.0"),       # a long, a short
+    ("10.2", "10.2", "12", "—"), ("10.2", "10.5", "12", "—"),          # a long's stop at its entry, then past it
+    ("10.2", "9.9", "9.2", "—"), (None, "10", "12", "—")])             # a short's past it; nothing to measure from
+def test_an_rr_only_while_the_entry_lies_between_the_stop_and_the_target(entry, stop, target, want):
+    """A stop at or past the entry risks nothing any more: a ratio there read « RR 6.6 » on a locked gain (2026-12-22).
+    One rule: the position's block, the proposed levels, the price window (its own test in a browser)."""
+    from openinterests.app import asset_page
+    from openinterests.ideas.strategies import entry_options
+    assert asset_page._rr_text(entry, stop, target) == want
+    levels = [None if x is None else D(x) for x in (entry, stop, target)]
+    assert entry_options._rr(*levels) == (None if want == "—" else want)

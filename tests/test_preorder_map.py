@@ -376,6 +376,84 @@ def test_the_days_range_is_its_closed_hours():
                         "range": str(max(k["h"] for k in today) - min(k["l"] for k in today))}
 
 
+# -- S8: the RSI divergence per unit, the states' DI (design 2.9.0, AD-123) --------------------------------------------
+
+def _facts_pass(s: dict) -> tuple:
+    """Markets' facts pass on the map's own candles, read 5 minutes after the close (`markets_facts.facts_of`)."""
+    from openinterests.ideas.strategies import evaluate as ev
+    from openinterests.market import markets_facts as mf
+    at = CLOSE + 5 * 60_000
+    r = ev.Reading(coin="ZZZ", signal_candle_ms=at // H4 * H4 - H4, at_ms=at, daily=s["1d"], four_hours=s["4h"],
+                   candles={"1h": s["1h"]}, closed_at_ms=at // H * H)
+    return mf.facts_of(r)
+
+
+SIDE = {"bullish": 1, "bearish": -1}
+
+
+def test_at63_the_facts_pass_s_rsi_div_on_1h_4h_and_1d_is_the_map_s_momentum_side_on_the_same_closed_candles():
+    """PO-REQ-114 (AT-63): the alerts read the facts pass's `rsi_div`, the review the map's `momentum`; on the same
+    closed candles (200 or more) both are the one detection's side, 0 for none or ended."""
+    said = set()
+    for seed in range(1, 13):
+        s = series(**{"1h": walk(721, H, CLOSE, seed=seed), "4h": walk(340, H4, CLOSE // H4 * H4, seed=seed + 50),
+                      "1d": walk(800, DAY, CLOSE // DAY * DAY, seed=seed + 100)})
+        m = pm.build("ZZZ", CLOSE, s)
+        got, _why = _facts_pass(s)
+        for unit, word in (("1h", "1h"), ("4h", "4h"), ("1d", "1D")):
+            st = m["momentum"][unit]
+            want = 0 if st is None or st["side"] is None or st["ended"] else SIDE[st["side"]]
+            assert D(got["rsi_div"][word]) == want, (seed, unit, st)
+            said.add(want)
+    #: THE FIXTURES HOLD STANDING DIVERGENCES, not only silence
+    assert said - {0}
+
+
+def test_at63_the_daily_not_read_has_its_reason_in_the_facts_pass_and_no_momentum_in_the_map():
+    s = series(**{"1d": "candleSnapshot: down"})
+    got, why = _facts_pass(s)
+    assert "1D" not in got.get("rsi_div", {}) and why["rsi_div|1D"]
+    m = pm.build("ZZZ", CLOSE, s)
+    assert m["momentum"]["1d"] is None and m["inputs"]["Daily candles"]["state"] == pm.NOT_READ
+
+
+def test_a_unit_with_under_50_closed_candles_is_not_applicable_never_not_read():
+    m = pm.build("ZZZ", CLOSE, series(**{"1d": walk(30, DAY, CLOSE // DAY * DAY, seed=3)}))
+    assert m["momentum"]["1d"] == pm.NOT_APPLICABLE == "not applicable"
+    assert m["momentum"]["4h"] != pm.NOT_APPLICABLE
+
+
+def test_one_young_unit_threshold_45_daily_candles_not_applicable_in_the_map_no_rsi_div_in_the_facts_pass():
+    """Review of #1822 (PO-REQ-114 « same side »): the map's floor is the facts pass's own (`indicators.MIN_CANDLES`), so
+    at 45 closed Daily candles the review says « not applicable » and the alerts' `rsi_div` has no value, its reason
+    said — never a divergence on one side only."""
+    assert pm.MOMENTUM_MIN_CANDLES is indicators.MIN_CANDLES
+    s = series(**{"1d": walk(45, DAY, CLOSE // DAY * DAY, seed=3)})
+    assert pm.build("ZZZ", CLOSE, s)["momentum"]["1d"] == pm.NOT_APPLICABLE
+    got, why = _facts_pass(s)
+    assert "1D" not in got.get("rsi_div", {}) and why["rsi_div|1D"]
+
+
+def test_the_map_s_momentum_is_the_detection_on_its_last_200_closed_candles_and_its_cache_s_strings():
+    from openinterests.ideas.strategies import divergence
+    s = series()
+    m = pm.build("ZZZ", CLOSE, s)
+    four = [k for k in s["4h"] if k["t"] + H4 <= CLOSE]
+    want = divergence.standing(four[-200:])
+    assert m["momentum"]["4h"] == pm._plain(want)
+    assert m["v"] == pm.VERSION == 8
+
+
+def test_each_state_keeps_its_plus_and_minus_di_beside_its_adx():
+    """AD-123: the strong-trend silence reads D7's own state's direction."""
+    m = pm.build("SOL", CLOSE, series())
+    for unit in ("4h", "1d"):
+        st = m["state"][unit]
+        if st["name"] is not None:
+            assert len(st["di"]) == 2 and all(D(x) >= 0 for x in st["di"])
+    assert pm.states("SOL", "down", "down", CLOSE, None)["4h"]["di"] is None
+
+
 # -- isolation ---------------------------------------------------------------------------------------------------------
 
 def _imports(path: Path) -> set:
