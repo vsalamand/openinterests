@@ -224,7 +224,7 @@ def _site(cap=None):
 @pytest.mark.journey
 def test_search_never_shows_figures_no_longer_current_as_current():
     """GPT'S REVIEW OF bb356467: first read fine, reopened after 61 s, the read refused — the old prices stayed as
-    current. The markets stay and open; their figures say `N/A` (framing 107)."""
+    current. The markets stay and open; their figures blurred, « Data delayed » in the field (framing 107)."""
     from playwright.sync_api import sync_playwright
     from tests.test_portfolio_head import _page
     with sync_playwright() as pw:
@@ -236,9 +236,10 @@ def test_search_never_shows_figures_no_longer_current_as_current():
         p.evaluate("window.oiSearchAt = Date.now() - 61000")
         p.route("**/search.json", lambda r: r.abort())
         p.keyboard.press("Control+k"); p.wait_for_selector(".kpal .krow")
-        p.wait_for_function("document.querySelector('.krow .kp').textContent === 'N/A'", timeout=5000)
+        p.wait_for_selector("text=Data delayed", timeout=5000)
         assert p.locator(".krow .kn").first.inner_text().startswith("BTC")          # the market still there
-        assert {c.inner_text() for c in p.locator(".krow .kp, .krow .kd").all()} == {"N/A"}
+        for c in p.locator(".krow .kp, .krow .kd").all():
+            assert "blur" in c.evaluate("e => getComputedStyle(e).filter") and c.get_attribute("aria-hidden") == "true"
         with p.expect_request(re.compile(r"/asset/btc/")):
             p.keyboard.press("Enter")
         b.close()
@@ -248,12 +249,12 @@ def test_search_never_shows_figures_no_longer_current_as_current():
 
 def test_settings_keeps_only_what_lives_nowhere_else_its_card_sized_to_it():
     """« Une chose, un seul endroit » (Vincent): the address and the network are the account menu's (N3); Settings keeps
-    Notifications, one card on the grid's edge, a content's width on a desktop — never three rows stretched across."""
+    Notifications, one column of 480 — never three rows stretched across."""
     with ui.account(ADDR, 3):
         page = profile_page.settings_page(address=ADDR)
-    body = page.split('<div class="pfo pfs">', 1)[1].split("</div></div>", 1)[0]
+    body = page.split('<div class="acol">', 1)[1].split("</div></div>", 1)[0]
     assert "Notifications" in body and "Account" not in body and "Network" not in body and "0x2e50" not in body
-    assert ".pfs .psets.pcard{margin:18px 0 0;max-width:480px}" in page
+    assert ".acol{width:480px;max-width:100%" in ui.CSS
     assert page.count("0x2e50…6ba7") == 2                         # the chip and its menu, nowhere else
 
 

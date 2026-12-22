@@ -121,11 +121,11 @@ def test_settings_notifications_never_the_risk_nor_the_account_menu_s_address_an
     monkeypatch.setenv("OI_NETWORK", "testnet")
     files = profile_page.render(tmp_path, address="0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", strategy_dexes=(), now_ms=0)
     page = files["portfolio/settings/index.html"]
-    rows = re.findall(r'class="pset"[^>]*><span>([^<]+)</span><b>([^<]+)</b>', page)
-    assert rows == [("Notifications", "›")]
+    rows = re.findall(r'class="arow[^>]*><span class="k">([^<]+)</span>', page)
+    assert rows == ["Notifications"]
     assert 'href="profile/notifications/"' in page and 'class="btabs pnav"' not in page   # the account menu's page
     for gone in ("Risk", "Trading capital", "Usable", "Max loss"):
-        assert gone not in page.split('<div class="pfo')[1]                            # the body
+        assert gone not in page.split('<div class="acol')[1]                            # the body
 
 
 # -- signed out (framing 107) --------------------------------------------------------------------------------------------

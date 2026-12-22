@@ -91,39 +91,29 @@ SETTINGS = "/portfolio/settings"
 WITHDRAW = {"testnet": "https://app.hyperliquid-testnet.xyz/portfolio", "mainnet": "https://app.hyperliquid.xyz/portfolio"}
 
 
-def session_rows(s: dict, address) -> str:
-    """A SESSION'S ROWS (UX-B1 mockup 12; mandate §5, three gestures never confused): its trading — the agent's end as
-    Hyperliquid listed it at its approval, « Renew » (« Enable trading » again), « Disable trading » (the agent replaced
-    by the main wallet, this browser's key erased, the session closed) — while it lasts; « Revoke on Hyperliquid ↗ » in
-    every state; this browser's session and « Sign out »; « Withdraw on Hyperliquid ↗ »."""
-    out, agent = "", s.get("agent")
-    if agent and agent["valid_until"] > s["now_ms"]:
-        until = datetime.fromtimestamp(agent["valid_until"] / 1000, timezone.utc).astimezone(ui.PARIS)
-        out += (f'<div class="pset"><span>Trading · Enabled until {until.day} {until:%b %Y}</span>'
-                '<button type="button" class="btn" data-oi-renew>Renew</button></div>'
-                '<a class="pset" href="#" role="button" data-oi-disable><span>Disable trading</span><b>›</b></a>')
-    link = '<a class="pset" href="{}" target="_blank" rel="noopener noreferrer"><span>{} on Hyperliquid ↗</span></a>'
+def session_rows(s: dict) -> str:
+    """A SESSION'S ROWS (mandate §5, gestures never confused; drawn by framing 107, group 3): its trading, in this service
+    and never the trader's own account (`revoke`): enabled until the agent's end as Hyperliquid listed it at its approval,
+    « Renew », and « Disable trading » (the agent replaced by the main wallet, this browser's key erased, the session
+    closed); never enabled or over, « Enable », the ticket's own window. « Revoke » and « Withdraw » on Hyperliquid."""
+    out, agent, button = "", s.get("agent"), '<span class="e"><button type="button" class="abt" {}>{}</button></span>'
     if s.get("revoke"):
-        out += link.format(ui.h(s["revoke"]), "Revoke")
-    return (out + '<div class="pset"><span>This browser · Signed in</span><button type="button" class="btn" '
-            f'data-oi-signout data-account="{ui.h(address)}">Sign out</button></div>' + link.format(WITHDRAW[s["net"]], "Withdraw"))
+        if agent and agent["valid_until"] > s["now_ms"]:
+            until = datetime.fromtimestamp(agent["valid_until"] / 1000, timezone.utc).astimezone(ui.PARIS)
+            out += (ui.account_row("Trading", button.format('data-oi-renew="Trading renewed"', "Renew"),
+                                   second=f"Enabled until {until.day} {until:%b %Y}")
+                    + ui.account_row("Disable trading", button.format("data-oi-disable", "Disable"), second="Signs you out"))
+        else:
+            out += ui.account_row("Trading", button.format('data-oi-renew="Trading enabled"', "Enable"), second="Not enabled")
+        out += ui.account_row("Revoke on Hyperliquid", href=s["revoke"], out=True)
+    return out + ui.account_row("Withdraw on Hyperliquid", href=WITHDRAW[s["net"]], out=True)
 
 
 def settings_page(*, address, notifications: bool = True, session: "dict | None" = None) -> str:
-    """Settings: « Notifications › » (its page) — for the account whose Telegram the recaps leave to only
-    (`notifications`, `telegram_s`); a session's own rows (`session_rows`). THE ADDRESS AND THE NETWORK ARE THE ACCOUNT
-    MENU'S (framing 61, N3; Vincent: « une chose, un seul endroit »): Settings keeps what lives nowhere else."""
-    rows = '<a class="pset" href="profile/notifications/"><span>Notifications</span><b>›</b></a>' if notifications else ""
-    rows += session_rows(session, address) if session else ""
-    #: THE ACCOUNT MENU'S PAGE (Vincent, 2026-11-20), NO TAB OF PORTFOLIO: its title, then one card sized to its content
-    #: on the page's width (framing 61, N2) — none without a row
-    #: ITS TITLE ON ITS CARD'S EDGE, a phone's 16 px and a desktop's grid edge
-    return ui.shell("Settings", "Settings", RISK_CSS + SETTINGS_CSS + '<div class="pfo pfs"><div class="ptitle">Settings</div>'
-                    + (f'<div class="psets pcard">{rows}</div>' if rows else "") + "</div>")
-
-
-SETTINGS_CSS = ("<style>.pfo.pfs>.ptitle{padding:14px 16px 0}"
-                "@media(min-width:900px){.pfo.pfs>.ptitle{padding:18px 0 0}}</style>")
+    """Settings: « Notifications » (its page), then a session's own rows (`session_rows`). THE ADDRESS, THE NETWORK AND
+    « SIGN OUT » ARE THE ACCOUNT MENU'S (framings 61 and 107; Vincent: « une chose, un seul endroit »)."""
+    rows = ui.account_row("Notifications", href="profile/notifications/") if notifications else ""
+    return ui.shell("Settings", "Settings", ui.account_page("Settings", rows + (session_rows(session) if session else "")))
 
 
 def telegram_s(root, address) -> bool:
@@ -399,25 +389,6 @@ PAGE_CSS = """<style>
 @media(min-width:1024px){.rkrow{grid-template-columns:190px 110px minmax(0,1fr) auto}}
 @media(min-width:1200px){.rkduo,.rkside{display:grid;grid-template-columns:minmax(0,1fr) 381px;column-gap:56px;align-items:start}.rkex{margin-top:0}}
 @media(min-width:900px) and (max-width:1439px){.rkrow .n14{display:none}}
-</style>"""
-
-
-#: SETTINGS' CARD (and the former Risk's: its bytes kept, Settings' validated reference unmoved, until Settings' own lot)
-RISK_CSS = """<style>
-.rkd{display:none}.pfr .psets.pcard,.pfs .psets.pcard{margin:12px 16px 0;padding:0 16px;border-radius:14px;
- background:var(--oi-panel);border:1px solid var(--oi-line)}
-.pfr .psets.pcard .pset:last-child,.pfs .psets.pcard .pset:last-child{border-bottom:0}.pfr .pset .neg{color:var(--oi-down)}.pfr .pset.amb span,.pfr .pset.amb b{color:var(--oi-amber)}
-@media(min-width:900px){.rkd{display:block;padding-top:18px}.rkp{display:none}.pfs .psets.pcard{margin:18px 0 0;max-width:480px}
- .rkgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
- .rkc,.rksz{margin:0;padding:14px 18px 6px}.rksz{margin-top:16px}
- .rkh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
- .rked{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:9px;border:1px solid var(--oi-line2);
-  color:var(--oi-text);font-size:var(--oi-fs-sm)}
- .rkc .pbig{margin:6px 0 10px;font-size:var(--oi-fs-xl)}.rkc .pbig small{font-size:var(--oi-fs-md);font-weight:500;color:var(--oi-sub)}
- .rkc .prow,.rksz .prow{border-top:1px solid var(--oi-line);border-bottom:0}.rkc .prow .pv{font-weight:600}
- .rkc .pk.amb,.rkc .pv.amb{color:var(--oi-amber)}.rksz h5{margin:2px 0 10px;font-size:var(--oi-fs-md);font-weight:600}
- .rksz .prow .pv{font-weight:500}.rksz .prow.tot .pk,.rksz .prow.tot .pv{font-weight:600;color:var(--oi-text)}
- .rkset{padding:0;margin-top:16px;max-width:320px}}
 </style>"""
 
 

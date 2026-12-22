@@ -30,6 +30,7 @@ CSS = """<style>
 .nsave{margin-top:22px}.nsave button{width:100%;min-height:48px;border-radius:12px;border:0;background:var(--oi-text);color:var(--oi-bg);
  font-size:var(--oi-fs-md);font-weight:600;font-family:inherit;cursor:pointer}.nsave button[disabled]{background:var(--oi-chip);color:var(--oi-sub)}
 .nsave .neg{min-height:20px;margin-top:8px;font-size:var(--oi-fs-sm);color:var(--oi-down)}
+.pf.nrec{padding-top:24px}
 </style>"""
 
 JS = r"""<script>(function(){
@@ -91,21 +92,18 @@ def page(*, prefs: "dict | None", immediate: bool = True, card: str = "") -> str
     """The page, from the saved preference — the first paint server-side (`recaps.summary`), the edits in the page;
     « Orders and alerts » unless `immediate` is False. `card`: the account's Telegram card first (story 7.4); without
     `prefs`, the card alone (no recaps: every account but the operator's)."""
-    #: REACHED FROM PORTFOLIO › SETTINGS (Portfolio mandate rev. 3 §1.8): its way back there
-    #: SETTINGS' FRAME (overall review 52, an ordinary correction authorised by Vincent on 2026-11-10): « ‹ Back » and
-    #: the title, as Settings', Risk's and Set my risk's
-    head = (profile_page.CSS + CSS + (CARD_CSS if card else "") + '<div class="pf"><a class="back" '
-            'href="portfolio/settings/">‹ Settings</a><div class="ptitle">Notifications</div>')
+    back = "portfolio/settings/"
     if prefs is None:
-        return ui.shell("Notifications", "Settings", head + card + "</div>" + CARD_JS)
+        return ui.shell("Notifications", "Settings", ui.account_page("Notifications", card, back=back) + FIRST + CARD_JS)
     state = {k: prefs[k] for k in ("mode", "times", "days")}
-    data = f'<div id="nfstate" hidden data-prefs="{ui.h(json.dumps(state))}"></div>'
-    body = (head + f'{data}{card}'
-            '<div class="pgh"><span>Opportunity recaps</span></div>'
-            f'<section class="pcard" id="nfrec"><div class="nsum">{ui.h(recaps.summary(prefs))}</div></section>'
-            + (IMMEDIATE_BLOCK if immediate else "") +
-            '<div class="nsave"><button id="nfsave" disabled>Saved</button><div class="neg" id="nfsaysave"></div></div>'
-            '</div><div id="nflayer"></div>' + JS + (CARD_JS if card else ""))
+    #: THE OPERATOR'S RECAPS UNDER IT, as served (not drawn by framing 107: nobody has them on Mainnet)
+    after = (f'<div class="pf nrec"><div id="nfstate" hidden data-prefs="{ui.h(json.dumps(state))}"></div>'
+             '<div class="pgh"><span>Opportunity recaps</span></div>'
+             f'<section class="pcard" id="nfrec"><div class="nsum">{ui.h(recaps.summary(prefs))}</div></section>'
+             + (IMMEDIATE_BLOCK if immediate else "") +
+             '<div class="nsave"><button id="nfsave" disabled>Saved</button><div class="neg" id="nfsaysave"></div></div></div>')
+    body = (profile_page.CSS + CSS + ui.account_page("Notifications", card, back=back, after=after)
+            + '<div id="nflayer"></div>' + JS + (FIRST + CARD_JS if card else ""))
     #: A PAGE OF SETTINGS, THE ACCOUNT MENU'S (Vincent, 2026-11-20): its way back to Settings, no Portfolio tab
     return ui.shell("Notifications", "Settings", body)
 
@@ -113,85 +111,72 @@ def page(*, prefs: "dict | None", immediate: bool = True, card: str = "") -> str
 # -- the Telegram card (epic-spotting-notifications, story 7.4; mock-ups of framing 95, `notif-*`; COPY.md §3) ----------
 TELEGRAM, CONNECT, CONNECTED, RECONNECT = "Telegram", "Connect Telegram", "Connected", "Reconnect"
 ALERTS, LAST, REFUSED = "Watchlist alerts", "Last alert", "Refused {time} UTC"
-#: `notif.alerts.info`: its title, then the five sort keys (round 5)
-ALERTS_I = ("Order\n1. Event types you traded most\n2. Your most profitable markets\n3. Markets you open most\n"
-            "4. Spot moving with the event\n5. Highest open interest")
+#: WHICH ALERTS ARE SENT FIRST (`notif.alerts.info`): its title, then the five sort keys
+FIRST_TITLE, FIRST_WHAT = "Sent first", "Which alerts are sent first"
+FIRST_LINES = ("1. Event types you traded most", "2. Your most profitable markets", "3. Markets you open most",
+               "4. Spot moving with the event", "5. Highest open interest")
+FIRST = ui.sheet("nfirst", FIRST_TITLE, "".join(f"<p>{ui.h(x)}</p>" for x in FIRST_LINES))
 #: THE ALERTS' SWITCH, WRITTEN BY THE DESK (`web_decide.ALERTS_PATH`)
 ALERTS_PATH = "/api/profile/alerts"
 TG_ICON = ('<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#2AA1F2"/><path d="M6.2 11.7l9.6-3.8'
            'c.5-.2.9.1.8.8l-1.6 7.6c-.1.5-.5.7-.9.4l-2.5-1.8-1.2 1.2c-.1.1-.3.2-.5.2l.2-2.6 4.6-4.2c.2-.2 0-.3-.3-.1l-5.7 3.6'
            '-2.4-.8c-.5-.2-.5-.5.1-.7z" fill="#fff"/></svg>')
 
-CARD_CSS = """<style>
-.ncard{margin-top:16px}
-.nlink{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:8px 0;
- border-bottom:1px solid var(--oi-line)}.nlink:last-child{border-bottom:0}
-.nlink .nk{font-size:var(--oi-fs-md);color:var(--oi-text);display:flex;flex-direction:column;gap:2px}
-.nlink .nk>span{display:inline-flex;align-items:center}
-.nlink .btn{min-height:40px;padding:0 16px;border-radius:10px;font-size:var(--oi-fs-md);text-decoration:none;cursor:pointer}
-.nlink .btn.go{background:var(--oi-up);color:var(--oi-bg);border:0;font-weight:600}
-.nlink .btn[disabled]{opacity:.35;cursor:default}
-.nlink .nv{font-size:var(--oi-fs-md);font-weight:600;color:var(--oi-text);font-variant-numeric:tabular-nums}
-.nlink .nseg{margin:0;width:148px;flex:none}.nlink .nseg button{min-height:34px}
-.nlink .nseg button[disabled]{opacity:.35;cursor:default}
-.nlink.off .nk{color:var(--oi-dim)}
-.nlink .nv2{display:flex;align-items:center;gap:12px;font-size:var(--oi-fs-md);color:var(--oi-soft)}
-.nlink .nv2r{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}
-.nlink .nv2r .neg{color:var(--oi-down);font-weight:600}.nlink .nv2r small{font-size:var(--oi-fs-sm);color:var(--oi-sub);font-weight:600}
-.ntg{display:inline-flex;align-items:center;gap:8px}.ntg svg{width:20px;height:20px;flex:none}
-</style>"""
-
-#: ONE TAP (SP-REQ-51): On or Off written at once, the switch as the answer says; refused, as it was
+#: ONE TAP (SP-REQ-51): the switch written at once, as the answer says; refused, as it was. A switch counts the last alert
+#: from now: its line goes, a refusal's stays. BACK FROM TELEGRAM, its rows are read again as the page is seen (framing 107:
+#: linked there, the page offered « Connect Telegram » for up to a minute), never over a tap still being written
 CARD_JS = r"""<script>(function(){
-var g=document.getElementById("nfal");if(!g)return;
-g.addEventListener("click",function(e){var b=e.target.closest("button[data-on]");if(!b||b.disabled||b.getAttribute("aria-pressed")==="true")return;
-  var on=b.dataset.on==="1",bs=g.querySelectorAll("button[data-on]");
-  function show(v){bs.forEach(function(x){x.setAttribute("aria-pressed",String((x.dataset.on==="1")===v));});}
+var R=document.querySelector(".acol>.arows"),taps=0,busy=0,asked=false;if(!R)return;
+R.addEventListener("click",function(e){var g=e.target.closest("#nfal");if(!g||g.disabled||busy)return;
+  var on=g.getAttribute("aria-checked")!=="true",l=R.querySelector("[data-last]");taps++;busy++;
+  function show(v){g.setAttribute("aria-checked",String(v));if(l)l.hidden=v===on;}
   show(on);
   fetch("/api/profile/alerts",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({on:on})})
-    .then(function(r){return r.json();}).then(function(j){if(!j.ok)show(!on);}).catch(function(){show(!on);});});
+    .then(function(r){return r.json();}).then(function(j){if(!j.ok)show(!on);}).catch(function(){show(!on);}).then(function(){busy--;});});
+document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible"||asked)return;asked=true;var n=taps;
+  fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
+    var w=new DOMParser().parseFromString(t,"text/html").querySelector(".acol>.arows");
+    if(!w||n!==taps||busy||document.querySelector(".cpop")||w.innerHTML===R.innerHTML)return;
+    var f=R.contains(document.activeElement);R.innerHTML=w.innerHTML;
+    if(f){var b=R.querySelector("a.abt,.asw:enabled");if(b)b.focus({preventScroll:true});}
+  }).catch(function(){}).then(function(){asked=false;});});
 })();</script>"""
 
 
 def _when(t_ms: int, now_ms: int) -> str:
-    """`notif.last`: « 15:02 UTC », the date before it on another day: « Dec 15, 15:02 UTC »."""
+    """`notif.last`: « 15:02 », the date before it on another day: « 15 Dec, 15:02 »."""
     from datetime import datetime, timezone
     at = datetime.fromtimestamp(t_ms / 1000, timezone.utc)
-    day = "" if at.date() == datetime.fromtimestamp(now_ms / 1000, timezone.utc).date() else f"{at:%b} {at.day}, "
+    day = "" if at.date() == datetime.fromtimestamp(now_ms / 1000, timezone.utc).date() else f"{at.day} {at:%b}, "
     return f"{day}{at:%H:%M}"
 
 
 def card(*, linked: "dict | None", on: bool, last: "dict | None", href: "str | None", now_ms: int) -> str:
-    """THE TELEGRAM CARD (SP-REQ-49 to SP-REQ-52, SP-REQ-17): not linked, « Connect Telegram », the deep link
-    (`href`; None: no bot name known, the button disabled, never a guessed name); linked, « Connected · @name »
-    (« Connected » alone without a Telegram username); the last alert refused, « Reconnect », a new link, in its place;
-    Watchlist alerts On / Off, disabled while no chat is linked; Last alert, the latest since the link, sent or refused,
-    none before the first."""
-    name = f'<span class="ntg">{TG_ICON}{ui.h(TELEGRAM)}</span>'
-    refused = bool(last) and last["fate"] == "refused"
+    """TELEGRAM'S ROWS (SP-REQ-49 to SP-REQ-52, SP-REQ-17; drawn by framing 107, group 3): not linked, « Connect
+    Telegram », the deep link (`href`; None: no bot name known, the button disabled, never a guessed name); linked,
+    « Connected »; the last alert refused, « Reconnect », a new link, in its place; Watchlist alerts, one switch, off and
+    dimmed while no chat is linked; Last alert, sent or refused, none before the first nor while alerts are off."""
+    refused = linked is not None and bool(last) and last["fate"] == "refused"
     if linked is None or refused:
-        label, cls = (CONNECT, "btn go") if linked is None else (RECONNECT, "btn")
+        label, cls = (CONNECT, "abt go") if linked is None else (RECONNECT, "abt")
         act = (f'<a class="{cls}" href="{ui.h(href)}" target="_blank" rel="noopener noreferrer">{ui.h(label)}</a>' if href
                else f'<button type="button" class="{cls}" disabled>{ui.h(label)}</button>')
+        act = f'<span class="e">{act}</span>'
     else:
-        who = linked.get("username")
-        act = f'<span class="nv2">{ui.h(CONNECTED + (f" · @{who}" if who else ""))}</span>'
-    rows = f'<div class="nlink"><span class="nk">{name}</span>{act}</div>'
-    dis = "" if linked is not None else " disabled"
+        act = f'<span class="e q">{ui.h(CONNECTED)}</span>'
     on = bool(on) and linked is not None
-    seg = (f'<div class="nseg" role="group" id="nfal" aria-label="{ui.h(ALERTS)}">'
-           f'<button type="button" data-on="1"{dis} aria-pressed="{str(on).lower()}">On</button>'
-           f'<button type="button" data-on="0"{dis} aria-pressed="{str(not on).lower()}">Off</button></div>')
-    rows += (f'<div class="nlink{"" if linked is not None else " off"}"><span class="nk"><span>{ui.h(ALERTS)}'
-             f'{ui.info(ALERTS_I)}</span></span>{seg}</div>')
-    if linked is not None and refused:
-        rows += (f'<div class="nlink"><span class="nk">{ui.h(LAST)}</span><span class="nv nv2r"><b class="neg">'
-                 f'{ui.h(REFUSED.format(time=_when(last["t_ms"], now_ms)))}</b>'
-                 f'<small>{ui.h("Telegram: " + last["words"])}</small></span></div>')
-    elif linked is not None and last:
-        rows += (f'<div class="nlink"><span class="nk">{ui.h(LAST)}</span>'
-                 f'<span class="nv">{ui.h(_when(last["t_ms"], now_ms))} UTC</span></div>')
-    return f'<section class="pcard ncard">{rows}</section>'
+    info = (f'<button type="button" class="oii" data-sheet="nfirst" data-left aria-label="{ui.h(FIRST_WHAT)}">{ui.ICON_INFO}</button>')
+    rows = (ui.account_row(f'<span class="tgn">{TG_ICON}{ui.h(TELEGRAM)}</span>', act)
+            + ui.account_row(ui.h(ALERTS) + info, f'<span class="e"><button type="button" class="asw" id="nfal" role="switch" '
+                             f'aria-label="{ui.h(ALERTS)}" aria-checked="{str(on).lower()}"{"" if linked is not None else " disabled"}>'
+                             '</button></span>', cls="" if linked is not None else "off"))
+    if refused:
+        rows += ui.account_row(ui.h(LAST), f'<span class="e"><b class="neg">{ui.h(REFUSED.format(time=_when(last["t_ms"], now_ms)))}</b>'
+                                           f'<small>{ui.h("Telegram: " + last["words"])}</small></span>')
+    elif on and last:
+        rows += ui.account_row(ui.h(LAST), f'<span class="e">{ui.h(_when(last["t_ms"], now_ms))} UTC</span>').replace(
+            '<div class="arow"', '<div class="arow" data-last', 1)
+    return rows
 
 
 def card_of(root, address, now_ms: int) -> str:
@@ -202,7 +187,7 @@ def card_of(root, address, now_ms: int) -> str:
     folder = account_files.account_root(root, address)
     doc = lm.profile_doc(folder)
     linked = link.linked(root, address, doc)
-    last = link.last_alert(folder, link.since(doc), now_ms) if linked is not None else None
+    last = link.last_of(folder, doc, now_ms) if linked is not None else None
     href = None
     if linked is None or (last and last["fate"] == "refused"):
         bot = link.bot(root)
@@ -235,6 +220,5 @@ def for_session(root, *, now_ms: "int | None" = None) -> "str | None":
     with ui.account(who, lambda: profile.risk_steps(root)):
         mine = card_of(root, who, now_ms)
         prefs = recaps.read(root) if profile_page.telegram_s(root, who) else None
-        #: QUIET OR HELD (epic-spotting-notifications, S3): the alert banner under the navigation bar
-        return limits_view.with_banner(page(prefs=prefs, immediate=False, card=mine),
-                                       limits_view.for_page(root, who, now_ms, notifications=True))
+        #: QUIET OR HELD (epic-spotting-notifications, S3): the alert line under the market banner
+        return limits_view.with_notice(page(prefs=prefs, immediate=False, card=mine), root, who, now_ms)

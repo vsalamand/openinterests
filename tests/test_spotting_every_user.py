@@ -101,7 +101,7 @@ def test_an_unknown_token_creates_no_file_in_any_account_folder(tmp_path):
 def test_without_bot_json_the_page_offers_no_link(tmp_path):
     _folder(tmp_path, A)
     html = npage.card_of(tmp_path, A, T0)
-    assert "t.me" not in html and '<button type="button" class="btn go" disabled>Connect Telegram</button>' in html
+    assert "t.me" not in html and '<button type="button" class="abt go" disabled>Connect Telegram</button>' in html
     #: A NAME TELEGRAM NEVER GIVES IS NEVER WRITTEN, NOR READ
     assert not link.note_bot(tmp_path, "x y") and link.bot(tmp_path) is None
 
@@ -369,7 +369,7 @@ def test_a_refusal_keeps_telegram_s_reason_and_the_page_shows_it_with_reconnect(
     html = npage.card_of(tmp_path, B, refused["t_ms"] + MIN)
     t = datetime.fromtimestamp(refused["t_ms"] / 1000, timezone.utc).strftime("%H:%M")
     assert f'<b class="neg">Refused {t} UTC</b><small>Telegram: bot blocked</small>' in html
-    assert re.search(r'<a class="btn" href="https://t\.me/OpenInterestsBot\?start=[A-Za-z0-9_-]{43}"[^>]*>Reconnect</a>',
+    assert re.search(r'<a class="abt" href="https://t\.me/OpenInterestsBot\?start=[A-Za-z0-9_-]{43}"[^>]*>Reconnect</a>',
                      html)
     assert link.reason_words("Bad Request: chat not found") == "chat not found"
     assert link.reason_words("Bad Request: something") == "refused"
@@ -392,8 +392,8 @@ def test_the_operator_whose_alerts_reach_the_s1_chat_is_connected_never_asked_to
     lm.note_followed(tmp_path, A, s1=True)
     assert "4242" not in (tmp_path / lm.FOLLOWED).read_text()
     html = npage.card_of(tmp_path, A, T0)
-    assert '<span class="nv2">Connected</span>' in html and "Connect Telegram" not in html and "t.me" not in html
-    assert " disabled" not in html and '<button type="button" data-on="1" aria-pressed="true">On</button>' in html
+    assert '<span class="e q">Connected</span>' in html and "Connect Telegram" not in html and "t.me" not in html
+    assert " disabled" not in html and 'aria-checked="true">' in html
     assert not (_folder(tmp_path, A) / "spotting" / "link-token.json").exists()
     assert "Connect Telegram" in npage.card_of(tmp_path, B, T0)
     #: THE RUN AND THE COUNTERS JOB KEEP THE FLAG; THE RUN'S `every` KEEPS IT TOO
@@ -444,22 +444,45 @@ def test_the_card_s_states_as_drawn(tmp_path):
     link.note_bot(tmp_path, "OpenInterestsBot")
     d = _folder(tmp_path, B)
     html = npage.card_of(tmp_path, B, T0)
-    assert re.search(r'<a class="btn go" href="https://t\.me/OpenInterestsBot\?start=[A-Za-z0-9_-]{43}"', html)
-    assert html.count(" disabled") == 2 and "Last alert" not in html and 'class="nlink off"' in html
+    assert re.search(r'<a class="abt go" href="https://t\.me/OpenInterestsBot\?start=[A-Za-z0-9_-]{43}"', html)
+    assert html.count(" disabled") == 1 and "Last alert" not in html and 'class="arow off"' in html and 'aria-checked="false"' in html
     _profile(tmp_path, B, {"notifications": {"telegram": {"chat_id": 22, "linked_at_ms": T0, "username": "vincent"}},
                            "spotting": {"on": True, "on_at_ms": T0}})
     html = npage.card_of(tmp_path, B, T0 + MIN)
-    assert "Connected · @vincent" in html and "t.me" not in html and " disabled" not in html
-    assert '<button type="button" data-on="1" aria-pressed="true">On</button>' in html and "Last alert" not in html
+    assert ">Connected</span>" in html and "@" not in html and "t.me" not in html and " disabled" not in html
+    assert 'aria-checked="true">' in html and "Last alert" not in html
     store.log(d, {"t_ms": T0 + 48 * MIN, "event_id": "e", "fate": "sent", "coin": "SOL", "kind": "reclaim"})
     html = npage.card_of(tmp_path, B, T0 + 60 * MIN)
-    assert '<span class="nv">11:02 UTC</span>' in html
-    assert '<span class="nv">Dec 21, 11:02 UTC</span>' in npage.card_of(tmp_path, B, T0 + 24 * 60 * MIN)
+    assert '<span class="e">11:02 UTC</span>' in html
+    assert '<span class="e">21 Dec, 11:02 UTC</span>' in npage.card_of(tmp_path, B, T0 + 24 * 60 * MIN)
     _profile(tmp_path, B, {"notifications": {"telegram": {"chat_id": 22, "linked_at_ms": T0}},
                            "spotting": {"on": False}})
     html = npage.card_of(tmp_path, B, T0 + 60 * MIN)
-    assert ">Connected</span>" in html and '<button type="button" data-on="0" aria-pressed="true">Off</button>' in html
-    assert 'data-tip="Order\n1. Event types you traded most' in html
+    assert ">Connected</span>" in html and 'aria-checked="false">' in html
+    assert "Last alert" not in html and 'data-sheet="nfirst"' in html
+
+
+def test_alerts_off_then_on_never_hide_a_refusal_nor_its_reconnect(tmp_path):
+    """The last alert counted since the last switch: off then on hid « Refused » and « Reconnect » while the bot was still
+    blocked. A refusal stands until an alert leaves or the chat is linked again; one sent still counts since the switch."""
+    link.note_bot(tmp_path, "OpenInterestsBot")
+    d = _folder(tmp_path, B)
+    chat = {"notifications": {"telegram": {"chat_id": 22, "linked_at_ms": T0}}}
+    said = lambda on, at, now: (_profile(tmp_path, B, {**chat, "spotting": {"on": on, "on_at_ms": at}}),       # noqa: E731
+                                npage.card_of(tmp_path, B, now))[1]
+    store.log(d, {"t_ms": T0 + MIN, "event_id": "e", "fate": "sent", "coin": "SOL", "kind": "reclaim"})
+    assert "Last alert" not in said(True, T0 + 2 * MIN, T0 + 3 * MIN)
+    store.log(d, {"t_ms": T0 + 4 * MIN, "event_id": "f", "fate": "refused", "coin": "SOL", "kind": "reclaim",
+                  "description": "Forbidden: bot was blocked by the user"})
+    for on in (False, True):
+        html = said(on, T0 + 5 * MIN, T0 + 6 * MIN)
+        assert ">Reconnect</a>" in html and "Telegram: bot blocked" in html, on
+    #: ONE SENT SINCE: nothing refused any more; LINKED AGAIN: the former chat's refusal is over
+    store.log(d, {"t_ms": T0 + 7 * MIN, "event_id": "g", "fate": "sent", "coin": "SOL", "kind": "reclaim"})
+    assert "Reconnect" not in said(True, T0 + 8 * MIN, T0 + 9 * MIN)
+    store.log(d, {"t_ms": T0 + 10 * MIN, "event_id": "h", "fate": "refused", "coin": "SOL", "kind": "reclaim"})
+    chat["notifications"]["telegram"]["linked_at_ms"] = T0 + 11 * MIN
+    assert "Reconnect" not in said(True, T0 + 11 * MIN, T0 + 12 * MIN)
 
 
 def test_every_account_s_page_its_card_alone_the_operator_s_with_its_recaps(tmp_path, monkeypatch):
@@ -473,9 +496,10 @@ def test_every_account_s_page_its_card_alone_the_operator_s_with_its_recaps(tmp_
         mine = npage.for_session(tmp_path, now_ms=T0)
     with af.serving(None):
         assert npage.for_session(tmp_path, now_ms=T0) is None
-    assert 'class="pcard ncard"' in other and "Opportunity recaps" not in other and 'id="nfstate"' not in other
-    assert mine.index('class="pcard ncard"') < mine.index("Opportunity recaps")
-    assert "‹ Settings" in other and "Orders and alerts" not in mine
+    assert 'id="nfal"' in other and "Opportunity recaps" not in other and 'id="nfstate"' not in other
+    assert mine.index('id="nfal"') < mine.index("Opportunity recaps")
+    assert 'aria-label="Back to Settings"' in other and 'data-title="Sent first"><p>1. Event types you traded most</p>' in other
+    assert "Orders and alerts" not in other and "Orders and alerts" not in mine
 
 
 def test_the_account_menu_shows_notifications_above_settings_for_every_account():
@@ -489,7 +513,7 @@ def test_the_account_menu_shows_notifications_above_settings_for_every_account()
 def test_settings_shows_its_notifications_row_to_every_account(tmp_path):
     from openinterests.app import profile_page
     html = profile_page.account_settings(tmp_path, address=B)
-    assert '<a class="pset" href="profile/notifications/"><span>Notifications</span>' in html
+    assert '<a class="arow" href="profile/notifications/"><span class="k">Notifications</span>' in html
 
 
 def test_the_switch_writes_the_request_s_own_account_and_refuses_without_a_chat(tmp_path):
