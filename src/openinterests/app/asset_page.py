@@ -2478,7 +2478,12 @@ function rowOf(me,btn){var b=btn&&btn.isConnected&&P.contains(btn)?btn:null;
 function place(me,phone,btn){var r0=rowOf(me,btn);
   if(r0){if(!me.oiInl){var sc=r0.closest(".dright");me.oiY=window.scrollY;me.oiCol=sc?[sc,sc.scrollTop]:null;}
     if(r0.nextElementSibling!==me)r0.after(me);me.classList.add("inl");
-    if(!me.oiInl){me.oiInl=true;try{me.scrollIntoView({block:phone?"center":"nearest"});}catch(x){}}return;}
+    if(!me.oiInl){me.oiInl=true;try{me.scrollIntoView({block:phone?"center":"nearest"});}catch(x){}
+      //: GROWN BY THE FIGURES ITS PRICE BRINGS (its distance, its RR, « At the Target »), BROUGHT BACK INTO VIEW: Confirm
+      //: never under the bottom of the window (full proof 50927296012, 1 280 × 680), the page back where it was at closing
+      if(window.ResizeObserver&&!me.oiRO){me.oiRO=new ResizeObserver(function(){if(!me.oiInl||!me.isConnected)return;
+        var r=me.getBoundingClientRect();if(r.bottom>window.innerHeight||r.top<0)try{me.scrollIntoView({block:"nearest"});}catch(x){}});
+        me.oiRO.observe(me);}}return;}
   if(me.oiInl){if(me.parentNode!==P)P.appendChild(me);return;}
   var col=!phone&&document.querySelector(".dside");
   if(col){var r=col.getBoundingClientRect(),row=btn&&btn.isConnected&&col.contains(btn)?btn.closest(".hr")||btn:null;
