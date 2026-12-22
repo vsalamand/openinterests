@@ -25,6 +25,7 @@ import pytest
 
 from openinterests.app import columns, home_page, ui
 from tests import home_scene as S
+from tests import markets_table
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -98,12 +99,16 @@ ACCOUNT = dict(columns.default(), view="positioning", scope={"tf": "4h", "types"
 
 
 def _markets_first_three(cap, bases, facts, config, now_ms):
-    """{theme: [[coin, …] per column]}: the first three rows of each column of Markets' own page at `config`."""
+    """{theme: [[coin, …] per list]}: the first three rows of each list of Markets' own page at `config`."""
     out = {}
     for view, _ in columns.VIEWS:
-        html = columns.board(cap, bases=bases, config=dict(config, view=view), now_ms=now_ms, extra=facts)
-        cols = re.findall(r'<section class="rd(?! ideas)[^"]*" data-col="\d+">(.*?)</section>', html, re.S)
-        out[view] = [re.findall(r'class="row cr[^"]*"[^>]* data-coin="([^"]+)"', c)[:3] for c in cols]
+        cfg = dict(config, view=view)
+        out[view] = [markets_table.coins(columns.board(
+            cap, bases=bases, now_ms=now_ms, extra=facts,
+            #: the list alone in a theme without « All », its own period kept
+            config=dict(cfg, view="trend" if view == "trend" else "positioning",
+                        custom={"trend" if view == "trend" else "positioning": {"columns": [s]}})))[:3]
+            for s in columns.view_columns(cfg) if not columns.is_ideas(s)]
     return out
 
 
