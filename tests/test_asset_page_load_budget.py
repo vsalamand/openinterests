@@ -23,7 +23,7 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid sea
 #: AN INVENTORY TEST: every byte the page sends counts, whatever file a change touches, so every local control plays it
 #: (framing 91, lot 3)
 PLAYED_BY_EVERY_CONTROL = True
-#: THE WEIGHT'S MARGIN ABOVE THE FIGURE WRITTEN (framing 91, lot 3): 1 %, 6,473 bytes on 647,249. Held byte for byte, the
+#: THE WEIGHT'S MARGIN ABOVE THE FIGURE WRITTEN (framing 91, lot 3): 1 %, 6,809 bytes on 680,837. Held byte for byte, the
 #: budget made three of the twelve red full proofs since 2026-12-06 (+285, +12 and +1,287 over it: runs 48086996113,
 #: 48357072833, 48419345860). Of the nineteen raises written below, fourteen are of 12 to 2,479 bytes, which the margin
 #: lets through two or three at a time; the five others, 7.3 k to 23.6 k (three features, two batches of fixes), and any
@@ -178,7 +178,7 @@ def test_the_margin_lets_a_fix_through_and_stops_a_feature_sized_addition():
     """No browser: the rule alone. The largest small raise written below (+2,479) and the price scale's +1,287 pass
     together; the smallest of the five large ones (the mock-ups v8c, +7,257) fails."""
     figure = BUDGET["bytes"]
-    assert ceiling(figure) - figure == 6_473
+    assert ceiling(figure) - figure == 6_809
     assert figure + 2_479 + 1_287 <= ceiling(figure) < figure + 7_257
 
 
