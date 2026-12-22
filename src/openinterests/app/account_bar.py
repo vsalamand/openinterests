@@ -11,6 +11,7 @@ stop » — the banner's, which this line replaced (decision of 2026-11-27) —,
 block's own (`price_window.SCRIPT`), opened in place over the line."""
 from __future__ import annotations
 
+import contextlib
 from decimal import Decimal as D
 
 from . import ui
@@ -27,9 +28,32 @@ def figures(positions: list, states: dict, mode, spot, *, net: str = "test", ord
         for r in (st or {}).get("assetPositions") or ():
             at = r.get("position") or {}
             kinds[at.get("coin")] = (at.get("leverage") or {}).get("type")
+    covers = getattr(orders, "covers", {})
+    positions = [dict(p, cover=got) if (got := covered(p, covers.get(p["coin"]))) else p for p in positions]
     return {"positions": positions, "available": available(states, mode, spot), "net": net, "orders": list(orders),
             #: EACH POSITION'S MARGIN MODE, as its dex's state says it (Portfolio's row, « 3× cross »); unread, not said
             "modes": {c: k for c, k in kinds.items() if k in ("cross", "isolated")}}
+
+
+class Orders(list):
+    """The open orders' lines (`pending`), with what the protecting ones cover: `{coin: [{px, sz}]}`."""
+
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.covers = {}
+
+
+def covered(p: dict, orders) -> dict:
+    """THE PART OF A POSITION ITS STOP AND ITS TARGET COVER: `{"stop": size}` for a level whose orders at that price rest for
+    less than the position; nothing for the whole of it — an order of the position itself (its size zero) covers it all."""
+    out = {}
+    for k in ("stop", "target"):
+        if p.get(k) in (None, WAIT) or p.get("size") in (None, WAIT):
+            continue
+        at = [o["sz"] for o in orders or () if o["px"] == p[k]]
+        if at and all(at) and sum(at) < p["size"]:
+            out[k] = sum(at)
+    return out
 
 
 def pending(book: list) -> list:
@@ -37,8 +61,12 @@ def pending(book: list) -> list:
     that is not reduce-only — a stop, a Target, a reduce-only limit protect a position, they are not orders of their
     own —, each its market, its side, its kind as Hyperliquid names it and its price (its trigger's for a trigger). A
     spot order (`@…`, `PURR/USDC`, on Hyperliquid's own dex's list) has no asset's page: never a line."""
-    out = []
+    out = Orders()
     for o in book:
+        if o.get("reduceOnly") and o.get("isTrigger"):
+            #: WHAT EACH STOP AND TARGET COVERS (`covered`), kept beside the lines: the size its order rests for
+            with contextlib.suppress(KeyError, ArithmeticError):
+                out.covers.setdefault(o["coin"], []).append({"px": D(str(o["triggerPx"])), "sz": D(str(o["sz"]))})
         if o.get("reduceOnly") or o["coin"].startswith("@") or "/" in o["coin"]:
             continue
         try:
@@ -368,11 +396,13 @@ def _fig(x, fn, attrs: str = "", tag: str = "span") -> str:
 
 
 def _level_at(p: dict, k: str) -> str:
-    """What the stop or the target gives the position, gross, at its average entry: beside its price in a phone's sheet."""
+    """What the stop or the target gives the position, gross, at its average entry: beside its price in a phone's sheet; an
+    order that covers less than the position, what it gives on that size, the size said."""
     if p[k] in (None, WAIT) or p["entry"] in (None, WAIT) or p["size"] in (None, WAIT):
         return ""
-    x = (D(str(p[k])) - p["entry"]) * p["size"] * (1 if p["long"] else -1)
-    return f'<i class="hat {_tone(x)}">{_usd(x, sign=True)}</i>'
+    part = (p.get("cover") or {}).get(k)
+    x = (D(str(p[k])) - p["entry"]) * (part or p["size"]) * (1 if p["long"] else -1)
+    return (f'<span class="cvr">{ui.h(_size(part))} {ui.h(ui.short(p["coin"]))}</span>' if part else "") + f'<i class="hat {_tone(x)}">{_usd(x, sign=True)}</i>'
 
 
 def _pf_level(p: dict, k: str, acts: bool) -> str:
@@ -416,7 +446,7 @@ def pf_row(p: dict, *, net: str, acts: bool, by: str = "", seen: str = "") -> st
     #: ITS P&L FOLLOWS THE PRICE even while its orders are not read: no level then, and no gesture made of one
     live = _live({**p, **{k: None for k in ("stop", "target", "liq") if p[k] is WAIT}}, net) if known else ""
     if acts and known:
-        live += _estimates(p)
+        live += _estimates(p) + "".join(f' data-cover-{k}="{ui.h(x)}"' for k, x in (p.get("cover") or {}).items())
     pnl = _fig(p["pnl"], lambda x: _usd(x, sign=True), f' class="{_tone(p["pnl"]) if p["pnl"] is not WAIT else ""}" data-pnl data-tone')
     roe = "" if p["roe"] is None or p["pnl"] is None else _fig(
         p["roe"], lambda x: ui.h(ui.signed_pct(x * 100)), f' class="{_tone(p["roe"]) if p["roe"] is not WAIT else ""}" data-pct data-tone')
@@ -433,13 +463,13 @@ def pf_row(p: dict, *, net: str, acts: bool, by: str = "", seen: str = "") -> st
                 '<button type="button" class="pfb cl" data-lg="close">Close position</button>')
     href = ui.h(p.get("href") or ui.asset_href(coin))
     word = "Long" if p["long"] else "Short"
-    return (f'<div class="apr pfr" role="row" data-coin="{ui.h(coin)}"'
+    return (f'<div class="apr pfrow" role="row" data-coin="{ui.h(coin)}"'
             + (f' data-mark="{ui.h(p["mark"])}"' if p["mark"] not in (None, WAIT) else "")
             + (f' data-liq="{ui.h(p["liq"])}"' if p["liq"] not in (None, WAIT) else "") + f'{live}>'
             f'<button type="button" class="pf1" data-pos aria-haspopup="dialog">{ui.logo(coin)}<span class="l"><span class="a"><b>{short}</b>{dex}'
             f'{side}{tag}</span><span class="b">{size}{lev}<span class="by">{by}</span></span></span>'
             f'<span class="r">{pnl}{roe}</span></button>'
-            f'<div class="pfd"><h2>{short} {word}</h2>'
+            f'<div class="pfd"><h2><span>{short}</span>{dex}<span>{word}</span></h2>'
             f'<span role="cell" class="c mk"><a href="{href}">{ui.logo(coin)}<b>{short}</b>{dex}</a>{side}{lev}{tag}<span class="by">{by}</span></span>'
             f'<span class="c sn" data-l="">{seen}</span>'
             + cell("Size", size + f'<i class="ph">{_fig(p["value"], _usd, " data-val")}</i>', "o6")

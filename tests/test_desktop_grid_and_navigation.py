@@ -60,7 +60,7 @@ def test_balances_per_platform_and_their_sum_is_portfolio_s_value(monkeypatch):
     _given(monkeypatch, SPOT=SPOT)
     _given(monkeypatch, HEAD=pf.head(_value_doc("960.15"), now_ms=NOW))
     html = pf.frame("Portfolio", "<div class=\"posx\">positions</div>", book=book)
-    card = re.search(r'<aside class="pfs">(.*?)</aside>', html, re.S).group(1)
+    card = re.search(r'<aside class="pfside">(.*?)</aside>', html, re.S).group(1)
     rows = re.findall(r'<div class="pfbr"><span>([^<]+)</span><b[^>]*>([^<]*)</b><b[^>]*>([^<]*)</b>', card)
     assert rows == [("Hyperliquid perps", "$54.39", "$61.15"), ("XYZ perps", "$0.00", "$0.00"), ("Spot USDC", "", "$899.00")]
     lines = [(n, v, f) for n, f, v in rows]

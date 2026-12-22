@@ -146,7 +146,7 @@ LEVELS = {"price": "10.605", "ref": "10.605", "dir": "long", "entry": [], "moves
 
 
 @pytest.mark.parametrize("width", WIDTHS)
-def test_a_proposed_level_fills_the_price_a_refused_one_is_not_sent_and_moves_nothing(stack, browser, width):
+def test_a_price_past_the_mark_is_said_and_the_server_refuses_it_a_proposed_level_fills_the_price(stack, browser, width):
     p = _held(stack, browser, width=width)
     p.route("**/api/strategies/assisted", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(LEVELS)))
     line = _surface(p, stack, "portfolio")
@@ -159,11 +159,12 @@ def test_a_proposed_level_fills_the_price_a_refused_one_is_not_sent_and_moves_no
     assert off                                                  # its stop as held: nothing to send
     p.fill(".pm .pin", "11,5")                                  # a long's stop above the mark
     p.wait_for_function("document.querySelector('.pm .psay').textContent === 'Stop above the mark'", timeout=5000)
-    assert go() == [top, True]
-    p.mouse.click(*_middle(p, ".pm .pgo"))
-    p.press(".pm .pin", "Enter")
-    p.wait_for_timeout(300)
-    assert p.query_selector(".pm .pin") and stack.hl.sent == []
+    assert go() == [top, False]                                 # a word, never a lock: the server judges
+    p.click(".pm .pgo")
+    _toast(p, "Wrong side of the price")
+    _again(p, stack)
+    _lg(p, line, "move_stop")
+    p.wait_for_selector(".pm .pin")
     p.click(".pm .plv")
     p.wait_for_selector(".pm .lvl .o.lv", timeout=10000)
     assert [x.inner_text() for x in p.locator(".pm .lvl .o.lv:not(.off) > span").all()] == ["EMA 20"]
@@ -241,3 +242,113 @@ def test_the_minute_s_new_page_keeps_the_open_position_the_period_and_the_tab(st
     p.wait_for_selector(".pfh[data-new]", timeout=15000)
     assert p.evaluate("[window.sameDocument, document.documentElement.dataset.period]") == [True, "month"]
     assert p.get_attribute('[data-tabs="ptab"] [data-t="ord"]', "aria-selected") == "true" and p.is_visible('.posx > [data-ptab="ord"]')
+
+
+OTHER = "0x" + "7b" * 20
+#: ANOTHER TAB OF THE SAME BROWSER SIGNS IN AS `B`: this one's cookie is B's from now on, its page still the first account's
+SIGN_IN = """async B => {
+  const post = (u, b) => fetch(u, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-OI-Decide': '1'}, body: JSON.stringify(b)});
+  const c = await (await post('/api/account/challenge', {address: B, chainId: 1})).json();
+  return (await post('/api/account/verify', {message: c.message, signature: await window.oiFakeSign(c.message, B)})).status; }"""
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_another_account_s_lines_are_never_drawn_in_this_page_nor_acted_on_from_it(stack, browser, width):
+    """The session became another account's in another tab, this page's position under the finger: a press of it leaves
+    nothing at Hyperliquid (the server compares the account the page says, 409); the lines answered say whose they are:
+    none drawn, every sheet and window closed, the page read anew as the account now signed in."""
+    p = _held(stack, browser, width=width)
+    line = _four(p, stack)
+    _lg(p, line, "close")
+    p.wait_for_selector(".wz .cl:not([disabled])")
+    asked = []
+    p.on("response", lambda r: asked.append((r.url.rsplit("/", 1)[-1], r.status)) if "/api/orders/" in r.url else None)
+    p.evaluate("window.firstDocument = true")
+    assert p.evaluate(SIGN_IN, OTHER) == 200
+    _forget(stack)
+    p.click(".wz .cl")
+    p.wait_for_function("!window.firstDocument", timeout=20000)                   # its end reads the account: another's
+    p.wait_for_selector(".pfp", timeout=20000)
+    assert stack.hl.sent == [] and stack.hl.position == 4
+    assert not p.query_selector(".wz,.pm,.pfscrim,.pfrow.open")
+    assert [s for u, s in asked if u in ("prepare", "relay")] in ([], [409])
+    assert p.evaluate("window.oiDrawnFor().toLowerCase()") == OTHER
+
+
+def test_a_sheet_open_while_another_account_signs_in_closes_and_the_page_is_read_anew(stack, browser):
+    p = _held(stack, browser, width=400)
+    line = _four(p, stack)
+    p.click(line + " .pf1")
+    p.wait_for_selector(line + ".open")
+    p.evaluate("""() => { window.firstDocument = true; window.drawnOver = 0;
+      const d = window.oiAccountDraw; window.oiAccountDraw = a => { sessionStorage.setItem('drawn', JSON.stringify(a)); return d(a); }; }""")
+    p.wait_for_function("window.oiWallet", timeout=10000)                 # the wallet's own first look at the session, done
+    p.wait_for_timeout(1500)
+    assert p.evaluate(SIGN_IN, OTHER) == 200
+    _forget(stack)
+    p.evaluate("window.oiAccountRead()")
+    p.wait_for_function("!window.firstDocument", timeout=20000)
+    p.wait_for_selector(".pfp", timeout=20000)
+    assert p.evaluate("sessionStorage.getItem('drawn')") is None and not p.query_selector(".pfrow.open,.pfscrim")
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_every_window_that_can_send_names_its_market_with_its_dex(stack, browser, width):
+    p = _held(stack, browser, width=width)
+    line = _four(p, stack)
+    #: THE SAME LINE AS A BUILDER'S DEX'S NAMESAKE: what the served row says of it (`account_bar.pf_row`)
+    p.route("**/api/orders/nostop*", lambda r: r.abort())
+    p.evaluate("""s => { const L = document.querySelector(s); L.dataset.coin = 'xyz:AVAX';
+      L.querySelector('h2').children[0].insertAdjacentHTML('afterend', '<span class="dex">xyz</span>'); }""", line)
+    line = '.posx .apr[data-coin="xyz:AVAX"]'
+    for lg, window, title in (("move_stop", ".pm", "AVAX xyz Long"), ("move_target", ".pm", "AVAX xyz Long"),
+                              ("reduce", ".wz", "Reduce AVAX xyz"), ("close", ".wz", "Close position AVAX xyz")):
+        _lg(p, line, lg)
+        p.wait_for_selector(window + " h3")
+        assert " ".join(p.inner_text(window + " h3").split()) == title, lg
+        assert p.inner_text(window + " h3 .dex") == "xyz"
+        p.wait_for_timeout(500)
+        p.click(f"{window} :is(.pno,.no)")
+        p.wait_for_selector(".pfscrim.calm", state="detached")
+
+
+def test_a_mark_no_longer_streamed_says_so_in_the_price_window(stack, browser):
+    p = _held(stack, browser)
+    line = _surface(p, stack, "portfolio")
+    _lg(p, line, "move_stop")
+    p.wait_for_selector(".pm .mkp")
+    assert p.inner_text(".pm .mkp").startswith("$") and p.text_content(".pm .lt") == ""
+    p.evaluate("(() => { const now = Date.now; Date.now = () => now() + 60000; })()")
+    p.wait_for_function("document.querySelector('.pm .lt').textContent === 'Data delayed'", timeout=8000)
+
+
+def test_a_press_the_page_ignores_leaves_the_sheet_and_a_position_gone_closes_it_under_the_calm(stack, browser):
+    p = _held(stack, browser, width=400)
+    line = _four(p, stack)
+    p.click(line + " .pf1")
+    p.wait_for_timeout(400)
+    p.evaluate("document.documentElement.setAttribute('data-oi-gesture', 'BTC')")         # another line's gesture runs
+    p.click(line + ' .pfd [data-lg="reduce"]:visible')
+    p.wait_for_timeout(100)
+    assert p.query_selector(line + ".open") and not p.query_selector(".wz")
+    p.evaluate("document.documentElement.removeAttribute('data-oi-gesture')")
+    stack.hl.position = D("0")
+    _forget(stack)
+    p.evaluate("""() => { window.calm = 0; new MutationObserver(() => { if (document.querySelector('.pfscrim.calm')) window.calm = 1; })
+      .observe(document.body, {childList: true}); return window.oiAccountRead(); }""")
+    p.wait_for_function("!document.querySelector('.pfrow.open')", timeout=15000)
+    assert p.evaluate("window.calm") == 1
+
+
+def test_a_gesture_never_answered_gives_the_lines_back(stack, browser):
+    p = _held(stack, browser)
+    line = _four(p, stack)
+    p.evaluate("""() => { window.oiGestureMax = 1500; window.oiWalletLoad(() => { window.oiWallet.run = () => new Promise(() => {}); }); }""")
+    p.wait_for_function("window.oiWallet", timeout=10000)
+    _lg(p, line, "close")
+    p.click(".wz .cl")
+    p.wait_for_function("document.documentElement.hasAttribute('data-oi-gesture')")
+    _free(p)
+    _toast(p, "No answer. Check the page before trying again.")
+    assert stack.hl.sent == [] and p.is_enabled(line + " .lgm summary")
+    p.wait_for_function(f"!document.querySelector({json.dumps(line)}).closest('[inert]')", timeout=10000)

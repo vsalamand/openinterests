@@ -468,6 +468,7 @@ def _position(coin, pos, mark, *, f=None, book=None, read=True, positions_read=T
                #: A FIGURE NOT YET READ LOADS (§1.2)
                value=abs(size) * D(str(mark)) if mark is not None else pos.get("value") if pos.get("value") is not None else bar.WAIT,
                pnl=(D(str(mark)) - entry) * size if mark is not None else pos.get("pnl") if pos.get("pnl") is not None else bar.WAIT)
+    row["cover"] = bar.covered(row, [x for k in ("stops", "tps") for x in ((book or {}).get(k) or {}).get(coin) or ()])
     by = h(ui.strategy_name(f)) if f is not None and (f.get("origin") != "manual" or f.get("idea_name")) else ""
     seen = (anomalies or {}).get(f["approval"]["intention_id"]) if f is not None and f.get("approval") else None
     return bar.pf_row(row, net=net, acts=False, by=by, seen=(

@@ -116,7 +116,7 @@ def test_a_dex_s_orders_not_read_its_positions_listed_their_tp_and_sl_loading(tm
 def test_the_desktop_reads_value_entry_mark_p_and_l_roe_liq_stop_target(tmp_path):
     """Framing 107: a computer's nine heads, no menu column while no gesture is."""
     _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
-    head = body[body.index('<div class="pfth"'):body.index('<div class="apr pfr"')]
+    head = body[body.index('<div class="pfth"'):body.index('<div class="apr pfrow"')]
     assert said(head) == "Market Size Value Entry Mark P&L (ROE %) Liq. price Stop Target" and ui.h(trades.ROE_WORDS) in head
     for gone in ("At the stop", "To the stop", "at the stops", "Usable", "Long <b>", "R</span>"):
         assert gone not in body

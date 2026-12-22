@@ -36,6 +36,7 @@ LOADING = "loading"
 JOURNAL = "portfolio/journal/"
 GONE = "Had gone 1 % their way"
 NO_STOP = "No stop"
+NA = '<i class="na">N/A</i>'
 
 
 # -- the record, read -----------------------------------------------------------------------------------------------
@@ -248,14 +249,19 @@ def account_tile(ident: str, name: str, net, ts, *, href: str, n: int, won: int,
             f'<span class="ft">{_spans([_n(n), _wins(won)])}</span>{curve(ts, tone(net))}</a>')
 
 
-def trade_row(t, two=()) -> str:
+def trade_row(t, two=(), at=None) -> str:
     """A TRADE'S ROW (HR-REQ-91, HR-REQ-114): its market and side, its first two short names, its close and its net; it
-    opens the Trade journal (HR-REQ-115)."""
+    opens the Trade journal (HR-REQ-115). A PHONE'S SECOND LINE (framing 107): its close, its entry and its exit (`at`,
+    the closed trade as Trade history has it; not read, « N/A »), its R, or that it had no stop."""
+    from openinterests.app.portfolio_page import _px
     dex = f'<span class="dex">{h(t["coin"].split(":")[0])}</span>' if ":" in t["coin"] else ""
     side = f'<i class="{"neg" if t["side"] == "Short" else "pos"}">{h(t["side"])}</i>'
     names = plain_name(SEP.join(two)) if two else ""
+    rr = (f'<i class="{tone(t["r"])}">{h(_r_text(t["r"]))}</i>' if t["r"] is not None
+          else NO_STOP if t.get("stop") == I.WITHOUT_STOP else NA)
     return (f'<a class="yr tr" href="{JOURNAL}"><span class="nm">{ui.logo(t["coin"])}<b>{h(ui.short(t["coin"]))}</b>{dex} {side}</span> '
-            f'<span class="l2">{_spans([names])}</span> <span class="dy">{h(_date(t["closed_ms"], False))}</span> {_fig(t["net"])}</a>')
+            f'<span class="l2">{_spans([names])}</span> <span class="dy">{h(_date(t["closed_ms"], False))}</span>'
+            f'<span class="ee">{_px(at["entry"]) + " → " + _px(at["exit"]) if at else NA}</span> {_fig(t["net"])}<span class="tr2">{rr}</span></a>')
 
 
 def _two(rec, t) -> list:
@@ -514,7 +520,7 @@ def panel(tiles: list, cur: "dict | None", ends, month: str, *, loading: bool, a
 
 
 def block(rec, names=None, *, now_ms: int, review: "dict | None" = None, ends: "dict | None" = None,
-          ends_loading: bool = False, hide_logic: "dict | None" = None) -> str:
+          ends_loading: bool = False, hide_logic: "dict | None" = None, closed=None) -> str:
     """PORTFOLIO'S « YOUR TRADES » (HR-REQ-63, HR-REQ-109): none, loading, one trade, 2 to 9, 10 and more; under its
     tiles the month's review (`review`, `review_of`'s; pre-order review S3.6). Its tiles one panel with the month end's
     R from `ends` (`account.month_ends`' record, story 2.2), its R column loading while `ends_loading`; `hide_logic`
@@ -525,10 +531,12 @@ def block(rec, names=None, *, now_ms: int, review: "dict | None" = None, ends: "
         return ""
     if ts == LOADING:
         return f'<section class="yours" id="iyou">{HEAD}<div class="ytp">{_loading()}{_loading()}</div></section>'
+    prices = {(x["coin"], int(x["closed_ms"])): x for x in closed or ()}
+    one = lambda t: trade_row(t, _two(rec, t), prices.get((t["coin"], int(t["closed_ms"]))))        # noqa: E731
     trades_list = lambda: ('<section class="yl"><div class="yh tr"><h2>Trades</h2> <span class="dy">Closed</span> <span class="net">Net</span></div>'        # noqa: E731
-                           + "".join(trade_row(t, _two(rec, t)) for t in sorted(ts, key=lambda t: -t["closed_ms"])) + "</section>")
+                           + "".join(one(t) for t in sorted(ts, key=lambda t: -t["closed_ms"])) + "</section>")
     if len(ts) == 1:
-        return f'<section class="yours" id="iyou">{HEAD}{trade_row(ts[0], _two(rec, ts[0]))}{read_line(ts)}</section>'
+        return f'<section class="yours" id="iyou">{HEAD}{one(ts[0])}{read_line(ts)}</section>'
     on = _r_on(ts)
     tiles = []
     ym = month_of(now_ms)
@@ -566,8 +574,10 @@ def block(rec, names=None, *, now_ms: int, review: "dict | None" = None, ends: "
         out += "" if len(ts) < FROM and not costs and not pays else (
                 f'<div class="ytwo">{listing("costs", "What costs", costs, names, by_key, tip, flagged)}'
                 f'{listing("pays", "What pays", pays, names, by_key, tip)}</div>')
-        if len(ts) < FROM:
-            out += f'<div class="ytwo">{trades_list()}{apart(rec, ts)}</div>'
+    if len(ts) < FROM:
+        #: THE TRADES WITH THEIR SHORT NAMES, once the pass has written them (HR-REQ-117); « No stop » needs none of it
+        few = (trades_list() if prof is not None else "") + apart(rec, ts)
+        out += f'<div class="ytwo">{few}</div>' if few else ""
     return out + read_line(ts)
 
 
@@ -743,7 +753,8 @@ BLOCK_CSS = """
 .yr.x{display:none}.yl.all .yr.x{display:grid}.yr .nm{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;font-size:var(--oi-fs-ph);line-height:20px}.yr .nm b{overflow:hidden;text-overflow:ellipsis}
 .yr .nm .logo{width:20px;height:20px;flex:none;margin-right:2px;border-radius:50%}.yr .nm>i:not([class]),.yr .nm>.mk{display:none}.yr .l2{display:flex;grid-row:2;gap:10px;color:var(--oi-sub);font-size:var(--oi-fs-phsm);line-height:17px}
 .yr em{font-style:normal}.yr>.net{grid-area:1/2;font-size:var(--oi-fs-ph);line-height:20px;text-align:right}.yr .r2{display:flex;grid-area:2/2;justify-content:flex-end;gap:8px;margin-left:-96px;font-size:var(--oi-fs-phsm);line-height:17px}
-.yr .s,.yr .dy{color:var(--oi-sub)}.yr .dy{grid-area:2/2;text-align:right;line-height:17px}.yr.sm>.net{grid-row:1/3;align-self:center}.yspan{display:flex;gap:12px;padding:20px 16px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
+.yr .s,.yr :is(.dy,.ee,.tr2){color:var(--oi-sub)}.yr.tr{grid-template-columns:auto minmax(0,1fr) auto;font-size:var(--oi-fs-phsm)}.yr.tr .nm{grid-column:1/3}.yr.tr>.net{grid-area:1/3}.yr.tr>.l2{display:none}
+.yr :is(.dy,.ee,.tr2){grid-row:2;line-height:17px}.yr .tr2{text-align:right}.yr .na{color:var(--oi-dim)}.yr.sm>.net{grid-row:1/3;align-self:center}.yspan{display:flex;gap:12px;padding:20px 16px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 @media(min-width:900px){
  .yours{margin-top:64px}.yours h2,.yl h2{font-size:var(--oi-fs-xs)}.yt{height:36px;padding:0 20px;line-height:36px}
  .ytp{column-gap:56px}.ytp.y3{grid-template-columns:repeat(3,minmax(0,1fr))}.ytc{min-height:84px;padding:14px 20px 12px;font-size:var(--oi-fs-xs)}a.ytc:hover,a.yr:hover{background:var(--oi-raise)}
@@ -756,7 +767,7 @@ BLOCK_CSS = """
  .yl :is(.yh,.yr).sm{grid-template-columns:minmax(0,1fr) 210px 76px}.yl .yh.sm{display:flex}.yh.sm h2{flex:none}.yh.sm .mo{margin-left:12px!important;font-size:var(--oi-fs-xs)}.yh.sm>.net{margin-left:auto}
  .yl .yr.sm>.l2{display:flex;grid-row:auto;gap:12px;justify-content:flex-end;font-size:inherit}.yr.sm .nm{gap:2px}
  .yl :is(.yh,.yr).tr{grid-template-columns:minmax(0,1fr) 96px 96px}.yours>.yr.tr{display:flex;height:36px;padding:0 20px}.yours>.yr.tr>.dy{margin-left:auto}.yr.tr .nm{gap:8px}.yr.tr .nm .logo{width:18px;height:18px;margin:0}
- .yl .yr.tr{grid-template-columns:auto minmax(0,1fr) 96px 96px}.yl .yr.tr>.l2{display:block;grid-row:auto;margin-left:12px;font-size:inherit}.yr .dy{grid-area:auto;line-height:inherit}.yours .yr.tr>.l2{font-size:inherit}
+ .yl .yr.tr{grid-template-columns:auto minmax(0,1fr) 96px 96px}.yl .yr.tr>.l2{display:block;grid-row:auto;margin-left:12px;font-size:inherit}.yr.tr .nm,.yr .dy,.yr.tr>.net{grid-area:auto;line-height:inherit}.yr :is(.ee,.tr2){display:none}.yours .yr.tr>.l2{font-size:inherit}
  .yr.fl{display:flex;gap:12px}.yr.fl>.l2{display:flex;font-size:inherit;gap:12px}.yr.fl>.l2 em,.yr.fl em{display:inline}.yr.fl .l2>.mk{display:none}.yr.fl>.r2{gap:12px;margin:0 0 0 auto;font-size:inherit}.yr.fl>.net{min-width:76px}
  .yspan{padding:24px 20px 0;font-size:var(--oi-fs-xs)}
 }

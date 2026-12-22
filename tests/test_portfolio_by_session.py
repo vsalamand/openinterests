@@ -238,7 +238,7 @@ def test_the_session_s_portfolio_and_journal_draw_its_own_history_record_a_fresh
     with af.account(B):
         AH._keep(AH.folder(root, "testnet") / I.FILE, record(karim()))
     status, text = _page(root, "portfolio", B, Trading(Exchange()))
-    assert status == 200 and 'id="iyou"' in text and "All trades" in text and "oi-sk" not in text.split('id="iyou"')[1].split("</section>")[0]
+    assert status == 200 and 'id="iyou"' in text and "All trades" in text and "oi-sk" not in text.split('id="iyou"')[1].split('<aside class="pfside">')[0]
     status, text = _page(root, "journal", B, Trading(Exchange()))
     assert status == 200 and 'id="oiyf"' in text
     fresh = "0x" + "c9" * 20

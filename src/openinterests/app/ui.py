@@ -745,10 +745,12 @@ LIVE_JS = r"""
 //: ARRIVED BY A LINK FROM ANOTHER SITE (I6): the session's cookie (SameSite=Strict) was not sent with the arrival, it is
 //: with this page's own request — a session there: the same address loaded again, once within ten seconds; none: the
 //: Connect window open over the page's frame (`connect_page`, mockup UX-B1 22) — Portfolio itself at zero under the bar's
-//: Connect (framing 107), only once the server says nobody is signed in: a session not answered is never a zero
+//: Connect (framing 107), only once the server says nobody is signed in: a session not answered is never a zero —
+//: NOR ONE THIS BROWSER NEVER SAW CLOSED (`oi.gen`, « s… »): the server's store unread answers « nobody » too, and the
+//: account's page would read $0.00
 if(H.hasAttribute("data-oi-arrive")){var t=0;try{t=+sessionStorage.getItem("oi.arrive")||0;}catch(x){}
   if(Date.now()-t>10000)fetch("/api/account/me",{cache:"no-store"}).then(function(r){return r.ok?r.json():{no:r.status!==401};}).then(function(j){
-    var z=!j.address&&!j.no&&location.pathname==="/portfolio/"&&document.getElementById("oizero");
+    var z=!j.address&&!j.no&&gen().charAt(0)!=="s"&&location.pathname==="/portfolio/"&&document.getElementById("oizero");
     if(z){H.removeAttribute("data-oi-arrive");document.querySelector(".page").replaceChildren(z.content.cloneNode(true));return;}
     if(!j.address)return window.oiWalletLoad(function(){window.oiWallet.open();});
     try{sessionStorage.setItem("oi.arrive",String(Date.now()));}catch(x){}location.replace(location.href);})
@@ -766,6 +768,7 @@ try{var s=sessionStorage.getItem("oi.gen"),g=gen();if(s!==null&&s!==g)K.forEach(
 //: the cookie of B another tab signed in — the server compares (`request.EXPECTED_HEADER`), 409
 function drawn(){var a=H.getAttribute("data-account");if(a)return a;var T=document.getElementById("oiacct"),
   O=T&&T.content&&T.content.querySelector("[data-oi-signout][data-account]");return O?O.getAttribute("data-account"):null;}
+window.oiDrawnFor=drawn;
 var F=window.fetch;if(F)window.fetch=function(u,o){var a=drawn(),h=o&&o.headers;
   if(a&&h&&!(window.Headers&&h instanceof Headers)&&h["X-OI-Decide"])o=Object.assign({},o,{headers:Object.assign({"X-OI-Account":a},h)});
   return F.call(this,u,o);};})();
@@ -1090,7 +1093,8 @@ function steps(){var c=document.querySelector("a.rkal.jnal"),R=".odot:not([data-
   if(!c&&!ds.length)return;
   fetch("/api/profile/steps",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){
     var n=j&&j.steps;if(typeof n!=="number")return;
-    if(n>=3){if(c)c.remove();ds.forEach(function(d){d.remove();});return;}
+    //: THE ACCOUNT'S STATE ON THE SAME LINE STAYS
+    if(n>=3){var st=c&&c.querySelector("[role=status]");if(st){var d=document.createElement("div");d.className=c.className;d.appendChild(st);c.replaceWith(d);}else if(c)c.remove();ds.forEach(function(d){d.remove();});return;}
     var s=c&&c.querySelector("i");if(s)s.textContent=n+" of 3";}).catch(function(){});}
 steps();
 //: A MENU OPEN HOLDS IT TOO (Vincent's test, 2026-11-03: a column being made, lost to the minute's reload): Markets'
@@ -1231,10 +1235,18 @@ window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0,fresh=
   //: AND ASKED `after` (Fable's decision of 2026-11-24): no ideas, no list, nothing primed by the desk — the next
   //: ordinary view draws them
   if(fresh){window.oiFreshView=null;url=url.replace(/&(ideas|list)=1/g,"")+"&after=1";}
+  //: WHOSE THE ANSWER IS (`who`, the account's own lines): another account's than the one this page shows — its session
+  //: opened in another tab —, nothing of it drawn: every window closed, the page read anew. A read refused because the
+  //: page is another account's (409) asked once without what was read, to be told whose
+  var again=false;
+  function other(j){var a=j&&j.who&&window.oiDrawnFor();if(!a||a.toLowerCase()===String(j.who).toLowerCase())return false;
+    if(window.oiPriceWindow)window.oiPriceWindow.close();if(window.oiUI&&window.oiUI.close)window.oiUI.close();
+    [].forEach.call(document.querySelectorAll(".wz,.pfscrim"),function(x){x.remove();});location.reload();return true;}
   function ask(){return fetch(url,got.length?{method:"POST",cache:"no-store",body:JSON.stringify({reads:got}),
       headers:{"Content-Type":"application/json","X-OI-Decide":"1"}}:init).then(function(r){
+    if(r.status===409&&got.length&&!again){again=true;got=[];delete USED[path];return ask();}
     if(!r.ok||!/json/.test(r.headers.get("Content-Type")||""))return r;
-    return r.clone().json().then(function(j){if(j&&j.used)USED[path]=j.used;if(!j||!j.reads)return r;
+    return r.clone().json().then(function(j){if(other(j))throw "another account";if(j&&j.used)USED[path]=j.used;if(!j||!j.reads)return r;
       if(++n>3)throw "reads";INFO=j.info;return hl(j.reads,fresh).then(function(x){got=got.concat(x);return ask();});});});}
   return (USED[path]&&INFO&&!fresh?hl(USED[path]).then(function(x){got=x;}):Promise.resolve()).then(ask);};})();
 (function(){var NS=0,FROZEN=false,UNREAD=false;
@@ -1254,7 +1266,7 @@ var LIST_MS=window.oiListEvery||15000,HT=document.documentElement,
 //: read (`a.pf`), their count with them; an account not trading here, Portfolio's own as served — its count too. WHAT
 //: THE READ DOES NOT SAY is kept from the line served: the idea's name, the last anomaly. Drawn again over each of the
 //: minute's swaps (`oiPfDraw`)
-function pfTab(a){var pp=document.querySelector('.posx>[data-ptab="pos"]');if(!pp)return;LASTA=a;
+function pfTab(a){var pp=document.querySelector('.posx>[data-ptab="pos"]');if(!pp)return;if(a!==LASTA)pp.oiAt=Date.now();LASTA=a;
   var b=document.querySelector('.posx .otabs [data-t="pos"]'),c=b&&b.querySelector("em"),n=a?a.n||null:null;
   if(pp.oiSrv===undefined){pp.oiSrv=pp.innerHTML;pp.oiSrvN=c?c.textContent:null;}
   pp.innerHTML=a?a.pf||"":pp.oiSrv;pp.classList.toggle("oipf",!!a);
@@ -1327,7 +1339,7 @@ window.oiAccountDraw=function(a){if(FROZEN)return;var s=document.querySelector("
 //: THE LIST OPENED: read at once — greyed meanwhile if its last read failed —, then every LIST_MS while it stays open
 document.addEventListener("click",function(e){if(!(e.target.closest&&e.target.closest('[data-sheet="oipos"]')))return;
   setTimeout(function(){if(!document.querySelector('.cpop[data-of="oipos"]'))return;if(UNREAD)grey(true);window.oiAccountRead();},0);});
-setInterval(function(){if(document.visibilityState==="visible"&&document.querySelector('.cpop[data-of="oipos"],.pfr.open')&&!FROZEN
+setInterval(function(){if(document.visibilityState==="visible"&&document.querySelector('.cpop[data-of="oipos"],.pfrow.open')&&!FROZEN
   &&!HT.hasAttribute("data-oi-gesture"))window.oiAccountRead();},LIST_MS);
 //: A PAGE OF AN ACCOUNT THAT IS NOT A COMMON ONE (Portfolio, its pages): its account read at once, then each minute —
 //: never while a menu or a sheet is open
@@ -1488,7 +1500,7 @@ function say(t,w){if(!t){if(w)w.drop();return;}var ok=DONE.indexOf(t)>=0;
   if(w)w.end(ok,t);else if(window.oiUI&&window.oiUI.toast)window.oiUI.toast(ok,t,"");}
 var BUSY={enter:"Placing order…",close:"Closing…",cancel:"Cancelling…",stop:"Setting stop…"};
 //: VINCENT'S WORDS (2026-11-19), the desk's `web_decide.NEW_PRICE`
-var AGAIN="New price - confirm again";
+var AGAIN="New price - confirm again",GESTURE_MS=120000;
 //: THIS BROWSER'S KEY (trading plan rev. 2 §3: « a second browser enabling trading replaces the first browser's agent »;
 //: mandate §5): the server records the account enabled, yet the key lives in ONE browser's signer. Asked when the ticket
 //: is drawn — again at a redraw past 15 s, at the page's return —, and at every gesture before anything is prepared
@@ -1539,7 +1551,11 @@ function run(g,gesture,price,extra,row,coin){var P=document.getElementById("oipr
   //: ACCOUNT'S LINES NEITHER (`oiAccountFreeze`): the line pressed keeps its wait
   var F=window.oiAccountFreeze;if(F)F(true);window.oiGestureEnd=null;
   if(S)S.start();
-  window.oiWalletLoad(function(){window.oiWallet.run(coin,gesture,g.dataset.quote||null,price,extra)
+  //: NEVER LOCKED FOR GOOD: no answer of any kind for GESTURE_MS — the signer's frame never loaded, a request never
+  //: answered —, the account read again and the page given back; the server refuses a second gesture while one runs
+  function bounded(q){return new Promise(function(ok,ko){setTimeout(function(){ko({say:"No answer. Check the page before trying again."});},
+    window.oiGestureMax||GESTURE_MS);q.then(ok,ko);});}
+  window.oiWalletLoad(function(){bounded(window.oiWallet.run(coin,gesture,g.dataset.quote||null,price,extra))
     //: ITS FAILURE IN THE PRODUCT'S WORDS (the server's `say`), never a developer's text; no usable key: « Enable trading »
     .then(function(t){return t;},function(e){return e&&e.enable?{enable:true}:{no:e&&e.say||"Not done"};}).then(function(t){
       t1=performance.now();if(F)F(false);
@@ -1653,6 +1669,8 @@ function lineSheet(title,L,lg){var W=document.createElement("div");W.className=L
   W.innerHTML='<div class="scrim"></div><div class="wzbox" role="dialog"><div class="wzh"><h3></h3><button type="button" '+
     'class="x" aria-label="Close">×</button></div><div class="wzc"></div><div class="wzf"></div></div>';
   W.querySelector("h3").textContent=title;document.body.appendChild(W);
+  //: ITS MARKET SAID WHOLE IN THE TITLE (Portfolio's): two namesakes of two DEXes never confused
+  if(W.classList.contains("pf")){var c=L.dataset.coin.split(":"),h=W.querySelector("h3");h.append(" ",lineEl("span","",c[c.length-1]));if(c[1])h.append(" ",lineEl("span","dex",c[0]));}
   function shut(){W.remove();if(W.classList.contains("pf")&&window.oiPfCalm)oiPfCalm();}
   W.querySelector(".scrim").onclick=W.querySelector(".x").onclick=shut;W.addEventListener("click",function(e){e.stopPropagation();});
   return {c:W.querySelector(".wzc"),f:W.querySelector(".wzf"),shut:shut};}

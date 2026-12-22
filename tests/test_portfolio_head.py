@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 from decimal import Decimal as D
 
 import pytest
@@ -90,7 +92,66 @@ def test_the_line_unless_the_trader_says_new_orders_open(state):
     assert pf.account_line(state) == "New orders paused" and pf.account_line(OPEN) == ""
     with ui.account(ADDR, 1), pf.given(LINE=pf.account_line(state)):          # it stands alone, before the profile's
         html = pf.frame("Portfolio", "")
-    assert html.count('class="rkal jnal"') == 1 and "<span>New orders paused</span>" in html
+    assert html.count('class="rkal jnal"') == 1 and ">New orders paused</span>" in html
+
+
+def test_the_risk_profile_stays_to_set_on_the_line_that_says_the_account_paused_or_unread():
+    for said in ("New orders paused", "The account could not be read"):
+        with ui.account(ADDR, 2), pf.given(LINE=said):
+            [line] = re.findall(r'<a class="rkal jnal" href="portfolio/risk/set/">.*?</a>', pf.frame("Portfolio", ""))
+        assert said in line and "Risk profile<i>2 of 3</i>" in line and "Set my risk" in line
+
+
+def test_the_page_at_zero_says_nothing_of_the_account_it_is_rendered_beside():
+    with ui.account(ADDR, 1), pf.given(LINE="New orders paused", YOURS="<p>mine</p>"):
+        html = pf.zero()
+    assert not re.search(r'jnal"|class="odot|New orders paused|mine|0x2e50', html) and "$0.00" in html
+
+
+def test_an_available_not_read_is_n_a_and_blank_only_where_there_is_none():
+    def cells(mode, usable, dexes=True):
+        state = {"positions": True, "value": D(900), "usable": usable}
+        spot = {"balances": [{"coin": "USDC", "total": "50"}, {"coin": "HYPE", "total": "2"}]}
+        rows = pf.balances({"mode": mode, "dexes": {"": state}}, spot)
+        html = pf.balances_list(rows, mode)
+        return dict(re.findall(r'<div class="pfbr"><span>([^<]+)</span>(<b.*?</b>)', html))
+    unified = cells("unifiedAccount", None)
+    assert unified["Spot USDC"] == '<b class="na">N/A</b>' and unified["Other spot · HYPE"] == "<b></b>"
+    assert cells("unifiedAccount", D(40))["Spot USDC"] == "<b>$40.00</b>"
+    standard = cells("disabled", D(900))
+    assert standard["Hyperliquid perps"] == "<b>$900.00</b>" and standard["Spot USDC"] == "<b></b>"
+    assert cells(None, None)["Spot USDC"] == '<b class="na">N/A</b>'                    # the mode itself not read
+
+
+def test_an_account_never_used_reads_zero_and_its_line_is_flat():
+    """What Hyperliquid answers for an address without a trade nor a deposit (read on both networks, 2026-12-22): every
+    period, eleven points at zero."""
+    points = [[NOW - i * H, "0.0"] for i in range(10, -1, -1)]
+    doc = {"periods": {p: {"accountValueHistory": points, "pnlHistory": points, "vlm": "0.0"}
+                       for p in ("day", "week", "month", "allTime")}, "at_ms": NOW, "fresh": True}
+    html = pf.head(doc, now_ms=NOW)
+    assert '<b class="pbal">$0.00</b>' in html and "oi-sk" not in html and "Data delayed" not in html
+    assert 'class="flat"' in _curve([[t, float(v)] for t, v in points])
+
+
+def _curve(points) -> str:
+    """The curve as the page draws it."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node")
+    js = pf.PF_JS
+    lines = "".join(x + "\n" for x in js[js.index("function usd("):js.index("function chart()")].splitlines())
+    head = 'var DAY=864e5,MON=[];'
+    return subprocess.run([node, "-e", head + lines + f"console.log(curve({json.dumps(points)},400,296))"], capture_output=True,
+                          text=True, check=True).stdout
+
+
+@pytest.mark.parametrize("values, said", [
+    ((975.4, 984.1), ["$975.00", "$977.50", "$980.00", "$982.50"]), ((-3.0, 3.0), ["−$2", "$0", "$2"]),
+    ((-0.31, 0.27), ["−$0.20", "$0.00", "$0.20"]), ((964.96, 1012.0), ["$970", "$980", "$990", "$1,000"])])
+def test_the_scale_says_each_line_at_its_own_price(values, said):
+    drawn = re.findall(r'<text x="346" y="[^"]+">([^<]+)<', _curve([[NOW - H, values[0]], [NOW, values[1]]]))
+    assert drawn and set(drawn) <= set(said), drawn
 
 
 @pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)

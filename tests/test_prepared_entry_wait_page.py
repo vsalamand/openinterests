@@ -437,7 +437,7 @@ def test_a_part_filled_is_listed_a_position_its_rest_a_pending_order(tmp_path, s
     b["stops"] = {"COINA": [{"px": D("3.18"), "sz": D("4")}]}
     html = trades.positions_body(fiches, marks={}, capture={"t_ms": now}, book=b, orders=orders, now_ms=now)
     #: THE PART FILLED A POSITION, ITS REST AN ORDER (M3, lot P4), in Portfolio's groups
-    assert html.index('class="apr pfr"') < html.index('class="jnr pfo8"') and len(listed(html)) == 1
+    assert html.index('class="apr pfrow"') < html.index('class="jnr pfo8"') and len(listed(html)) == 1
     assert positions(html)["COINA"]["Size"].split()[0] == "4"                                      # its size, the part filled
 
 

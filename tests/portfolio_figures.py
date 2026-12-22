@@ -27,7 +27,7 @@ def positions(html: str) -> dict:
     """PORTFOLIO'S POSITIONS, `{market: {cell: what it says}}` (`account_bar.pf_row`): each cell by its head, its line of a
     phone under « row », its attributes under « attrs »."""
     out = {}
-    for part in html.split('<div class="apr pfr"')[1:]:
+    for part in html.split('<div class="apr pfrow"')[1:]:
         coin = re.search(r'data-coin="([^"]+)"', part).group(1)
         body = part.split('<a class="pfb op"')[0]
         cells = {unescape(k): said(x) for k, x in re.findall(

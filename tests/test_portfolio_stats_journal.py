@@ -78,10 +78,10 @@ def test_beside_the_curve_balances_then_stats_a_phone_s_each_a_sheet(monkeypatch
     history tab, one place each."""
     _given(monkeypatch, STATS=pf.stats(PF, FILLS, DOC["funding"]))
     frame = pf.frame("Portfolio", "<p>x</p>")
-    aside = re.search(r'<aside class="pfs">.*?</aside>', frame, re.S).group(0)
+    aside = re.search(r'<aside class="pfside">.*?</aside>', frame, re.S).group(0)
     assert aside.index("<h2>Balances</h2>") < aside.index('<h2 class="pfsh">Stats</h2>') and "jnr" not in aside
     assert '<template id="oistats" data-title="Stats">' in frame and '<template id="oibals" data-title="Balances">' in frame
-    assert frame.index("<p>x</p>") < frame.index('data-sheet="oibals"') < frame.index('data-sheet="oistats"') < frame.index('class="pfs"')
+    assert frame.index("<p>x</p>") < frame.index('data-sheet="oibals"') < frame.index('data-sheet="oistats"') < frame.index('class="pfside"')
 
 
 def _total(html, period):

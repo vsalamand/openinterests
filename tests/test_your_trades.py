@@ -147,6 +147,27 @@ def test_trades_recorded_profiles_pending_the_account_tiles_and_the_period_line_
     assert "What costs" not in got and "What pays" not in got and "<h2>Trades" not in got
 
 
+def test_no_stop_under_ten_trades_is_said_before_the_profiles_are_written():
+    ts = karim()
+    ts[0]["stop"] = ts[1]["stop"] = I.WITHOUT_STOP
+    for profiles in (True, False):
+        got = Y.block(record(ts, profiles=profiles), now_ms=NOW)
+        assert '<section class="yl yap"' in got and "−$250.00" in got[got.index('<section class="yl yap"'):], profiles
+
+
+def test_a_phone_s_trade_says_its_day_its_entry_and_exit_and_its_r():
+    ts = karim(3)
+    ts[0].update(stop=I.WITHOUT_STOP)
+    ts[1].update(stop=I.STOP_KNOWN, r=D("-1.02"))
+    closed = [{"coin": t["coin"], "closed_ms": t["closed_ms"], "entry": D("2000"), "exit": D("1950.5")} for t in ts[:2]]
+    got = Y.block(record(ts), now_ms=NOW, closed=closed)
+    rows = re.findall(r'<a class="yr tr".*?</a>', got)
+    assert [re.search(r'class="ee">(.*?)</span>', x).group(1) for x in rows] == [
+        '<i class="na">N/A</i>', "$2,000.0 → $1,950.5", "$2,000.0 → $1,950.5"]
+    assert [re.search(r'class="tr2">(.*?)</span>', x).group(1) for x in rows] == [
+        '<i class="na">N/A</i>', '<i class="neg">−1.02R</i>', "No stop"]
+
+
 # -- HR-REQ-78, HR-REQ-77: an empty wallet, then a trade closes ----------------------------------------------------------
 
 def test_no_trade_no_block_then_the_block_once_a_trade_is_recorded():
@@ -168,7 +189,7 @@ def test_the_history_not_read_no_block_no_asset_tile_no_journal_filter_whatever_
 
 def test_one_trade_its_row_alone_then_one_trade_and_its_date():
     got = Y.block(record(karim(1)), now_ms=NOW)
-    assert texts(got) == ["Your trades", "ETH", "Long", "Against 1D trend, away from levels", "8 Dec", "−$64.00",
+    assert texts(got) == ["Your trades", "ETH", "Long", "Against 1D trend, away from levels", "8 Dec", "N/A", "−$64.00", "N/A",
                           "1 trade", "8 Dec 2026"]
     assert "All trades" not in got and "What costs" not in got and 'href="portfolio/journal/"' in got
 
@@ -386,8 +407,8 @@ def test_portfolio_s_block_after_the_balances_row_without_a_record_portfolio_unc
     bare = pf.frame("Portfolio", "<p>positions</p>")
     with pf.given(YOURS='<section id="iyou"></section>'):
         got = pf.frame("Portfolio", "<p>positions</p>")
-    assert got == bare.replace('<aside class="pfs">', '<section id="iyou"></section><aside class="pfs">', 1)
-    assert got.index("<p>positions</p>") < got.index('class="pbrow"') < got.index('id="iyou"') < got.index('class="pfs"')
+    assert got == bare.replace('<aside class="pfside">', '<section id="iyou"></section><aside class="pfside">', 1)
+    assert got.index("<p>positions</p>") < got.index('class="pbrow"') < got.index('id="iyou"') < got.index('class="pfside"')
 
 
 # -- HR-REQ-59 to HR-REQ-62: rename -----------------------------------------------------------------------------------
@@ -442,16 +463,16 @@ def test_the_name_route_is_an_account_s_own_post():
 
 # -- HR-REQ-58, INV-2: fixed labels, short names, figures and the user's names only ----------------------------------------
 
-LABELS = {"Trades", "Wins", "R", "With stop", "Net", "Closed", "Profiles", Y.GONE_RULE, "wins", "win", "trades", "trade", "with stop",
+LABELS = {"Trades", "Wins", "R", "N/A", "With stop", "Net", "Closed", "Profiles", Y.GONE_RULE, "wins", "win", "trades", "trade", "with stop",
           "Your trades", "All trades", "What costs", "What pays", "Trades", "Stops and exits", "Stops",
           "Exits", "No stop", "Had gone 1 % their way", "None", "Show all", "Long", "Short", "by dollars",
           "Price 1 % past the entry their way on an hourly candle, then closed at a loss", "few trades", "steady",
           "mixed", "Price 1 % past the entry their way on an hourly candle", "then closed at a loss"}
 FIGURE = re.compile(r"[+−]?\$[\d,]+\.\d\d|[+−]?\d+\.\d\dR|\d[\d,]* (trades?|won|wins?|with stop|markets?|listed|tried"
                     r"|losing trades?( read)?)"
-                    r"|\d[\d,]*|\d+ and \d+ listed|Show all \d+|by dollars\.|\d+ losing trades read\."
+                    r"|\d+ and \d+ listed|Show all \d+|by dollars\.|\d+ losing trades read\."
                     r"|\d{1,2} [A-Z][a-z]{2}( \d{4})?( to \d{1,2} [A-Z][a-z]{2} \d{4})?|[A-Z][a-z]{2}( \d{4})?"
-                    r"|\d+ % from one trade|Your [A-Z0-9]+ trades|(January|February|March|April|May|June|July|August|September|October|November|December)|[A-Z0-9]+")
+                    r"|\d+ % from one trade|Your [A-Z0-9]+ trades|(January|February|March|April|May|June|July|August|September|October|November|December)|[A-Z0-9]*[A-Z][A-Z0-9]*|\d[\d,]*[A-Z]+")
 
 
 def _allowed(text: str, mine=()) -> bool:
@@ -475,6 +496,9 @@ def test_every_text_of_the_block_tile_and_chip_is_a_fixed_label_a_short_name_a_f
     names = {I.definition(rec["profiles"]["costs"][0]): "Scalps"}
     html = "".join([Y.block(rec, names, now_ms=NOW), Y.block(record(karim()), now_ms=NOW),
                     Y.block(record(karim(1)), now_ms=NOW), Y.block(None, now_ms=NOW), Y.asset_tile(rec, "AVAX")])
+    #: A NUMBER ALONE only under a head that names it (`Trades`, `Wins`): anywhere else it says nothing
+    html, counted = re.subn(r'(<span class="[tws]">)\d[\d,]*(?= |<)', r"\1", html)
+    assert counted
     said = texts(html) + [v for f in Y.filters(rec, names, now_ms=NOW).values()
                           for v in (f["name"], f.get("computed", ""))]
     bad = [x for x in said if x and not _allowed(x, ("Scalps",))]

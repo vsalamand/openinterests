@@ -183,6 +183,20 @@ def test_an_order_on_xyz_without_a_position_is_read_in_the_bar_s_one_round(s):  
         {"coin": "xyz:GOOGL", "long": True, "kind": "Limit", "px": D("172.5")}]
 
 
+@pytest.mark.parametrize("sz, said, attribute", [("0.0", "", None), ("2", "", None), ("0.5", "0.5 ETH", "0.5")])
+def test_a_stop_s_dollars_are_for_the_size_its_order_covers(sz, said, attribute):
+    """A resting stop of less than the position (placed at Hyperliquid): its dollars for that size, the size said; an order
+    of the position itself, or of its whole size, its dollars alone."""
+    eth = {"coin": "ETH", "long": True, "size": D("2"), "value": D("3600"), "entry": D("1800"), "mark": D("1800"), "pnl": D(0),
+           "roe": D(0), "liq": None, "lev": 5, "stop": D("1790"), "target": None}
+    book = [dict(_stop("ETH", "1790"), sz=sz, reduceOnly=True, isTrigger=True)]
+    fig = account_bar.figures([eth], {}, "default", SPOT, orders=account_bar.pending(book))
+    row = account_bar.payload(fig)["pf"]
+    cell = re.search(r'data-l="Stop">(.*?)</span></span>|data-l="Stop">(.*?)<button', row).group(0)
+    assert ("−$5.00" if said else "−$20.00") in cell and (said in cell) and ('class="cvr"' in cell) == bool(said)
+    assert (re.search(r'data-cover-stop="([^"]+)"', row) or [None, None])[1] == attribute
+
+
 def test_an_order_on_xyz_found_by_the_discovery_is_one_order_and_a_spot_order_none(s):  # noqa: F811
     """Review of 73fa44c1: on Testnet (more builders' dexes than DEXES_READ, found by the account's fills and funding),
     xyz read first for the bar's orders AND found by a recent fill was read again and its order counted twice —
