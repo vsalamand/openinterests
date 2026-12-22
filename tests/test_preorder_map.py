@@ -417,11 +417,21 @@ def test_at63_the_daily_not_read_has_its_reason_in_the_facts_pass_and_no_momentu
     assert m["momentum"]["1d"] is None and m["inputs"]["Daily candles"]["state"] == pm.NOT_READ
 
 
-def test_a_unit_with_under_40_closed_candles_is_not_applicable_never_not_read():
+def test_a_unit_with_under_50_closed_candles_is_not_applicable_never_not_read():
     m = pm.build("ZZZ", CLOSE, series(**{"1d": walk(30, DAY, CLOSE // DAY * DAY, seed=3)}))
     assert m["momentum"]["1d"] == pm.NOT_APPLICABLE == "not applicable"
-    assert pm.MOMENTUM_MIN_CANDLES == 40
     assert m["momentum"]["4h"] != pm.NOT_APPLICABLE
+
+
+def test_one_young_unit_threshold_45_daily_candles_not_applicable_in_the_map_no_rsi_div_in_the_facts_pass():
+    """Review of #1822 (PO-REQ-114 « same side »): the map's floor is the facts pass's own (`indicators.MIN_CANDLES`), so
+    at 45 closed Daily candles the review says « not applicable » and the alerts' `rsi_div` has no value, its reason
+    said — never a divergence on one side only."""
+    assert pm.MOMENTUM_MIN_CANDLES is indicators.MIN_CANDLES
+    s = series(**{"1d": walk(45, DAY, CLOSE // DAY * DAY, seed=3)})
+    assert pm.build("ZZZ", CLOSE, s)["momentum"]["1d"] == pm.NOT_APPLICABLE
+    got, why = _facts_pass(s)
+    assert "1D" not in got.get("rsi_div", {}) and why["rsi_div|1D"]
 
 
 def test_the_map_s_momentum_is_the_detection_on_its_last_200_closed_candles_and_its_cache_s_strings():

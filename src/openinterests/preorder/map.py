@@ -38,9 +38,10 @@ H, H4, DAY = 3_600_000, 4 * 3_600_000, 86_400_000
 #: design 2.8.0, AD-111; 7: S7's Hyperliquid flow, accounts ratio and DVOL, design 2.8.0, AD-117 to AD-119; 8: S8's RSI
 #: divergence per unit and the states' +DI and −DI, design 2.9.0, AD-123)
 VERSION = 8
-#: S8'S RSI DIVERGENCE (design 2.9.0, AD-123): the fewest closed candles a unit needs before it is read (Mary's floor):
-#: fewer, a young market, « not applicable », never « not read »
-MOMENTUM_MIN_CANDLES = 40
+#: S8'S RSI DIVERGENCE (design 2.9.0, AD-123): the fewest closed candles a unit needs before it is read, THE FACTS PASS'S
+#: OWN (`indicators.MIN_CANDLES`, under which `rsi_div` has no value): one threshold, so the review and the alerts never
+#: part on a young unit (review of #1822, PO-REQ-114 « same side »); fewer, « not applicable », never « not read »
+MOMENTUM_MIN_CANDLES = indicators.MIN_CANDLES
 NOT_APPLICABLE = "not applicable"
 #: S7'S SERIES (AD-117 to AD-119), by the name the « Not read » row says
 HL_FLOW, RATIO, DVOL = "HL flow", "Accounts ratio", "DVOL"

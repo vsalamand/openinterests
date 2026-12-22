@@ -782,7 +782,7 @@ BULLISH, BEARISH = "bullish", "bearish"
 
 def _divergence(ctx: Ctx) -> dict:
     """THE RSI DIVERGENCE OF THE ORDER'S HORIZON, ONE READING FOR G14 AND C1: each unit of `ctx.win["momentum"]` judged
-    on the map's `momentum` (`divergence.standing` on the map's own closed candles): not applicable under 40 candles,
+    on the map's `momentum` (`divergence.standing` on the map's own closed candles): not applicable under the facts pass's 50 candles,
     not read with its series, ended, silenced « strong trend » when D7's own state (`trend_unit`: ADX 14 as D7 reads it at
     `rules.STRONG_ADX` or more) runs against it by +DI against −DI, else standing. The higher standing unit is said, else
     the lower; a unit not read above the one standing leaves the reading unread, as does D7's state not read under a
