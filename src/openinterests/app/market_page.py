@@ -478,9 +478,6 @@ def dock_decision(f) -> str:
     return (f'<div class="grow"></div><div class="dock">{web.decision_panel(f)}</div>')
 
 
-INDICATORS_ICON = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9"></path></svg>')
-
-
 #: THE ASSET PAGE'S CHART BAR AS TRADINGVIEW'S (framing 88, lot 2; Vincent, 2026-12-07 16:38: « barre du graphique
 #: compacte comme celle de TradingView »): the favourite intervals, then the list of every interval Hyperliquid serves
 #: grouped as TradingView's (3D and 1M left out until the opening of their candle is proven, §9 ter, C4); the chart's
@@ -495,20 +492,32 @@ FAVOURITES = ("15m", "1h", "4h", "1d", "1w")
 TF_WORDS = {"1m": "1 minute", "3m": "3 minutes", "5m": "5 minutes", "15m": "15 minutes", "30m": "30 minutes",
             "1h": "1 hour", "2h": "2 hours", "4h": "4 hours", "8h": "8 hours", "12h": "12 hours", "1d": "1 day",
             "1w": "1 week"}
-#: THE TYPES IN TRADINGVIEW'S ORDER AND GROUPS (framing 88, C4, mock-up v8c): Bars, Candles, Volume candles · Line, Area
-#: · Time Price Opportunity, Session volume profile
-CHART_TYPES = (("bars", "Bars", '<path d="M8 4v16M5 8h3M8 16h3M16 5v13M13 14h3M16 8h3"></path>'),
-               ("candles", "Candles", '<path d="M8 3.5v3.5M8 17v3.5M16 3v4M16 15v4"></path><rect x="6" y="7" width="4" '
-                'height="10" rx=".6"></rect><rect x="14" y="7" width="4" height="8" rx=".6"></rect>'),
-               ("vcandles", "Volume candles", '<path d="M7 3.5v3.5M7 17v3.5M17 3v4M17 15v4"></path><rect x="4.5" y="7" '
-                'width="5" height="10" rx=".6"></rect><rect x="15" y="7" width="4" height="8" rx=".6"></rect>'),
+#: THE TYPES IN TRADINGVIEW'S ORDER AND GROUPS (framing 106, lot 2, the shot `charttype-1280`): Bars, Candles, Hollow
+#: candles, Volume candles · Line, Area · Heikin Ashi — TPO and Session volume profile are indicators (« Indicators »),
+#: the mock-up's icons
+CHART_TYPES = (("bars", "Bars", '<path d="M8 4v16M5 8h3M8 16h3M16 4v16M13 7h3M16 14h3"></path>'),
+               ("candles", "Candles", '<path d="M8 4v3M8 17v3M16 3v4M16 15v5"></path><rect x="5.5" y="7" width="5" '
+                'height="10" rx="1"></rect><rect x="13.5" y="7" width="5" height="8" rx="1"></rect>'),
+               ("hollow", "Hollow candles", '<path d="M8 4v3M8 17v3M16 3v4M16 15v5"></path><rect x="5.5" y="7" width="5" '
+                'height="10" rx="1"></rect><rect x="13.5" y="7" width="5" height="8" rx="1" fill="currentColor"></rect>'),
+               ("vcandles", "Volume candles", '<path d="M7 5v3M7 16v3M16 3v3M16 17v4"></path><rect x="5" y="8" '
+                'width="4" height="8" rx="1"></rect><rect x="12.5" y="6" width="7" height="11" rx="1"></rect>'),
                ("line", "Line", '<path d="M3.5 17l5-6 4 3.5 8-9"></path>'),
-               ("area", "Area", '<path d="M3.5 20.5v-3.5l5-6 4 3.5 8-9v15z" fill="currentColor" fill-opacity=".25" '
-                'stroke="none"></path><path d="M3.5 17l5-6 4 3.5 8-9"></path>'),
-               ("tpo", "Time Price Opportunity", '<path d="M5 4v16M8 7h8M8 10h11M8 13h6M8 16h9"></path>'),
-               ("svp", "Session volume profile", '<path d="M5 4v16M8 6h5M8 9h9M8 12h12M8 15h7M8 18h4"></path>'))
+               ("area", "Area", '<path d="M3.5 16l5-6 4 3.5 8-8"></path><path d="M3.5 20.5V16l5-6 4 3.5 8-8v15z" '
+                'fill="currentColor" opacity=".25" stroke="none"></path>'),
+               ("heikin", "Heikin Ashi", '<path d="M8 3v4M8 17v4M16 5v3M16 16v3"></path><rect x="5.5" y="7" width="5" '
+                'height="10" rx="1"></rect><rect x="13.5" y="8" width="5" height="8" rx="1"></rect><path d="M5.5 12h5"></path>'))
 #: A LINE BEFORE EACH GROUP BUT THE FIRST
-CHART_GROUPS = ("line", "tpo")
+CHART_GROUPS = ("line", "heikin")
+#: THE BAR'S OTHER ICONS (the mock-up's, TradingView's shapes): Indicators' ƒx, the star, the camera, fullscreen, the
+#: calendar
+FX = ('<path d="M10.5 4.5c-2 0-2.6 1.3-2.9 3l-1.7 10c-.3 1.7-.9 2.5-2.4 2.5M5 9.5h6"></path>'
+      '<path d="M13 10.5l6 7M19 10.5l-6 7"></path>')
+STAR = '<path d="M12 3.8l2.5 5.1 5.6.8-4.05 3.95.96 5.6L12 16.6l-5.01 2.65.96-5.6L3.9 9.7l5.6-.8z"></path>'
+CAMERA = '<path d="M4 8.5h3.2l1.6-2.5h6.4l1.6 2.5H20v10H4z"></path><circle cx="12" cy="13" r="3.2"></circle>'
+FULL = '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"></path>'
+CALENDAR = ('<rect x="4" y="5.5" width="16" height="14" rx="1.5"></rect><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4M9 '
+            '14.5h6M12 12v5"></path>')
 CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>'
 #: TRADINGVIEW'S LONG AND SHORT POSITION ICONS (framing 88, C1, mock-up v8c): a box split at the entry, the profit part
 #: above (Long) or below (Short)
@@ -526,30 +535,55 @@ def _icon(path: str) -> str:
 
 
 def tv_bar() -> str:
-    """The asset page's chart bar (`INTERVALS`, `CHART_TYPES`) and its two lists."""
+    """The asset page's chart bar (`INTERVALS`, `CHART_TYPES`) and its two lists (framing 106, lot 2, the shots
+    `timeframes-1280` and `charttype-1280`): the favourites (the served ones until he stars his own, `chart_bar.BAR_JS`),
+    the menu of every interval as TradingView's chips with their stars, the chart type's one button and its menu,
+    Indicators, then the camera and fullscreen at the bar's end."""
     favs = "".join(f'<button type="button" data-tf="{tf}" data-s="{s}" data-w="{w}"{" class=\"on\"" if tf == "4h" else ""}>'
                    f"{label}</button>" for _g, xs in INTERVALS for label, tf, s, w in xs if tf in FAVOURITES)
-    rows = "".join(f'<div class="tvg">{g}</div>' + "".join(
-        f'<button type="button" class="srow mrow" data-tfl="{tf}" data-s="{s}" data-w="{w}" data-l="{label}">'
-        f'<span>{TF_WORDS[tf]}</span><b class="star{" on" if tf in FAVOURITES else ""}">★</b></button>'
-        for label, tf, s, w in xs) for g, xs in INTERVALS)
+    star = f'<svg viewBox="0 0 24 24" aria-hidden="true">{STAR}</svg>'
+    rows = '<div class="tfm">' + "".join(f'<div class="tvg">{g}</div><div class="tfgr">' + "".join(
+        f'<button type="button" class="tfc{" fav" if tf in FAVOURITES else ""}{" on" if tf == "4h" else ""}" data-tfl="{tf}" '
+        f'data-s="{s}" data-w="{w}" data-l="{label}" aria-label="{TF_WORDS[tf]}">{label}'
+        f'<span class="tfst" title="Favourite">{star}</span></button>'
+        for label, tf, s, w in xs) + "</div>" for g, xs in INTERVALS) + "</div>"
     types = "".join(('<hr class="ctsep">' if k in CHART_GROUPS else "") + f'<button type="button" class="srow mrow" data-ct="{k}" aria-pressed="{"true" if k == "candles" else "false"}">'
                     f'<span>{_icon(i)}{n}</span><b>✓</b></button>' for k, n, i in CHART_TYPES)
-    inline = "".join(f'<button type="button" class="ctb" data-ct="{k}" aria-label="{n}" '
-                     f'aria-pressed="{"true" if k == "candles" else "false"}">{_icon(i)}</button>'
-                     for k, n, i in CHART_TYPES if k in ("candles", "line"))
+    candles = _icon(dict((k, i) for k, _n, i in CHART_TYPES)["candles"])
     return (f'<div class="tfrow tvb">{chart.switch_bar_of("oitf", favs)}'
-            '<button type="button" class="tvc" data-sheet="oitfl" data-anchor aria-haspopup="dialog" aria-label="Intervals">'
-            f'{CHEV}</button><span class="tvs"></span>{inline}'
-            '<button type="button" class="tvc" data-sheet="oictl" data-anchor aria-haspopup="dialog" aria-label="Chart type">'
-            f'{CHEV}</button><span class="tvs"></span><button type="button" class="indb" data-sheet="oiind" data-anchor '
-            f'aria-haspopup="dialog">{INDICATORS_ICON}Indicators</button>'
+            '<button type="button" class="tvc tfdd" data-sheet="oitfl" data-anchor="left" aria-haspopup="dialog" '
+            f'aria-label="Intervals"><span class="tvcur">4h</span>{CHEV}</button><span class="tvs"></span>'
+            '<button type="button" class="ctb ctbtn" data-sheet="oictl" data-anchor="left" aria-haspopup="dialog" '
+            f'aria-label="Chart type">{candles}</button><span class="tvs"></span>'
+            '<button type="button" class="indb" data-sheet="oiind" data-anchor aria-haspopup="dialog">'
+            f'<svg viewBox="0 0 24 24" aria-hidden="true">{FX}</svg>Indicators</button>'
             #: THE LONG / SHORT POSITION TOOLS IN THE BAR (framing 88, C1, Vincent 2026-12-08: « en raccourci dans la barre,
-            #: au niveau des timeframes, du menu indicateur »), TradingView's icons; pressed while drawn
+            #: au niveau des timeframes, du menu indicateur »), TradingView's icons; pressed while drawn — until the drawing
+            #: bar of lot 5 holds them
             '<span class="tvs"></span>' + "".join(
                 f'<button type="button" class="ctb ptb" data-tool="{k}" aria-pressed="false" aria-label="{n} position" '
-                f'title="{n} position">{_icon(i)}</button>' for k, n, i in POSITION_TOOLS) + '</div>'
-            + ui.sheet("oitfl", "", rows) + ui.sheet("oictl", "", types))
+                f'title="{n} position">{_icon(i)}</button>' for k, n, i in POSITION_TOOLS)
+            + '<i class="tvgrow"></i>'
+            f'<button type="button" class="ctb" data-shot aria-label="Take a snapshot" title="Take a snapshot">{_icon(CAMERA)}</button>'
+            f'<button type="button" class="ctb" data-full aria-pressed="false" aria-label="Fullscreen" title="Fullscreen">{_icon(FULL)}</button>'
+            '</div>' + ui.sheet("oitfl", "", rows) + ui.sheet("oictl", "", types))
+
+
+def bottom_bar() -> str:
+    """UNDER THE CHART, TRADINGVIEW'S BOTTOM BAR (framing 106, lot 2, the shots): the ranges, each its interval
+    (`chart_bar.RANGES`), the date range, the UTC clock, the percent and log scales, autoscale; on a phone A and L over
+    the chart (`chart_html`)."""
+    from openinterests.market.chart_bar import RANGES
+    return ('<div class="cbb" id="oicbb">' + "".join(f'<button type="button" data-rng="{k}">{k}</button>' for k, _t, _s in RANGES)
+            + '<span class="tvs"></span><button type="button" class="ctb" data-sheet="oirng" data-anchor="left" '
+            f'aria-haspopup="dialog" aria-label="Date range" title="Date range">{_icon(CALENDAR)}</button>'
+            '<i class="tvgrow"></i><span class="cbclk" id="oiclk"></span><span class="tvs"></span>'
+            '<button type="button" data-scale="pct" aria-pressed="false" title="Percent scale">%</button>'
+            '<button type="button" data-scale="log" aria-pressed="false" title="Log scale">log</button>'
+            '<button type="button" data-auto aria-pressed="true" title="Autoscale">auto</button></div>'
+            + ui.sheet("oirng", "", '<div class="rgf"><label>From<input type="date" data-rg="from"></label>'
+                                    '<label>To<input type="date" data-rg="to"></label>'
+                                    '<button type="button" class="rgok">Go to</button></div>'))
 
 
 def chart_html(p) -> str:
@@ -580,7 +614,12 @@ def chart_html(p) -> str:
                                   + '<i class="msep"></i><div class="mgl">Forecasting and measurement</div>' + "".join(
                                       f'<button type="button" class="srow mrow" data-tool="{k}"><span>{n} Position</span>'
                                       '</button>' for k, n in (("long", "Long"), ("short", "Short"))))
-    return ('<div class="chartcard">' + bar + '<div class="chartbox" id="oichart"></div>' + cvd
+    #: THE ASSET PAGE'S BOTTOM BAR UNDER THE CHART, ITS A AND L OVER THE CHART ON A PHONE (framing 106, lot 2)
+    tools = (p or {}).get("indicators")
+    box = ('<div class="chartbox" id="oichart">' + ('<div class="cab" data-noshot><button type="button" data-auto '
+           'aria-pressed="true" aria-label="Autoscale">A</button><button type="button" data-scale="log" '
+           'aria-pressed="false" aria-label="Log scale">L</button></div>' if tools else "") + '</div>')
+    return ('<div class="chartcard">' + bar + box + cvd + (bottom_bar() if tools else "")
             + chart.web_script("oichart", "oitf", p, library_src="lwc.js") + "</div>")
 
 
