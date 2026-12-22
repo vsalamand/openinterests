@@ -6,8 +6,8 @@ reviews commit 8383bacc; Vincent, 2026-12-16: « ok je valide les cinq recommand
   month » from 10 trades, « All trades »), What costs, What pays, the trades under 10, Stops and exits, the period line
   (HR-REQ-63); its loading (HR-REQ-90); one trade, its row and « 1 trade · <date> » (HR-REQ-92).
 - THE ASSET PAGE'S TILE (`asset_tile`), « Your <coin> trades », first of Market data (HR-REQ-95).
-- THE TRADE JOURNAL'S FILTERS (`filters`, `filters_html`): a row or a tile opens the journal on its trades (`?f=<id>`),
-  its chip, Clear, Rename for a profile, the filtered summary (HR-REQ-56, HR-REQ-97, HR-REQ-98, HR-REQ-59).
+- THE TRADE JOURNAL'S KINDS (`filters`, `filters_html`; framing 107): a row or a tile opens the journal on its trades
+  (`?f=<id>`), each kind with its rule and, for a profile, its Rename (HR-REQ-56, HR-REQ-59).
 
 Every figure is the record's — its trades, each with its net, its stop status and its R, its profiles, its 1 % read —,
 summed at most, never recomputed from fills; the record « not read » or without a trade, nothing (HR-REQ-78,
@@ -594,13 +594,53 @@ def asset_tile(rec, coin: str) -> str:
 
 
 # -- the Trade journal, filtered ------------------------------------------------------------------------------------
+#: A KIND'S RULE, THE ⓘ BESIDE ITS PILL (framing 107): one short sentence a short name, as `account.context` reads it
+_RULES = {
+    "Longs": "Long trades.", "Shorts": "Short trades.",
+    "Under 1h": "First fill to close: under 60 minutes.", "1–24h": "First fill to close: 1 hour to under 24 hours.",
+    "1–3 days": "First fill to close: 1 day to under 3 days.", "Over 3 days": "First fill to close: 3 days or more.",
+    "Opened 00–08 UTC": "First fill from 00:00 to 07:59 UTC.", "Opened 08–13 UTC": "First fill from 08:00 to 12:59 UTC.",
+    "Opened 13–21 UTC": "First fill from 13:00 to 20:59 UTC.", "Opened 21–24 UTC": "First fill from 21:00 to 23:59 UTC.",
+    "Weekend": "First fill on a Saturday or a Sunday, UTC.", "Weekday": "First fill from Monday to Friday, UTC.",
+    "Large size": "Largest value held: over 1.5 × the median of your earlier trades.",
+    "Small size": "Largest value held: under 0.5 × the median of your earlier trades.",
+    "Usual size": "Largest value held: 0.5 to 1.5 × the median of your earlier trades.",
+    "Added to losers": "A fill added on the losing side of the average entry.",
+    "No adds to losers": "No fill added on the losing side of the average entry.",
+    "Near prior high": "First fill within 1% of the prior day's or week's high.",
+    "Near prior low": "First fill within 1% of the prior day's or week's low.",
+    "Away from levels": "First fill over 1% from the prior day's and week's highs and lows.",
+    "Paying funding": "Entry hour's funding: over 0.00125% an hour for a long, under zero for a short.",
+    "No funding paid": "Entry hour's funding: 0.00125% an hour or less for a long, zero or more for a short."}
+#: THE SEVEN NAMES OF A MARKET STATE (`profiles.trend_names`, their order), each in the states it holds
+_STATES = ("Uptrend for a long, Downtrend for a short, not stretched.",
+           "a stretched Uptrend for a long, a stretched Downtrend for a short.",
+           "Downtrend for a long, Uptrend for a short.", "Breakout for a long, Breakdown for a short.",
+           "Breakdown for a long, Breakout for a short.", "No trend, Compression or Choppy.",
+           "Pullback, Rebound, a pause, a Lower high or a Higher low.")
+for _scale, _word in (("1D", "Daily"), ("4h", "4h")):
+    from openinterests.account.profiles import trend_names as _trend_names
+    _RULES.update({n: f"{_word} market state at the first fill: {s}" for n, s in zip(_trend_names(_scale), _STATES)})
+NO_STOP_RULE = "No stop over 0.09% from the entry on the loss side, in the app's journal or in Hyperliquid's order history."
+GONE_RULE = "Price 1% past the entry their way on an hourly candle, then closed at a loss."
+G1_RULE = "Target closer than one usual day's move: the 14-day ATR at the first fill."
+ASKED_RULE = "Said by the review of the order at entry."
+
+
+def rules(name: str) -> list:
+    """The rule of a kind of trade, a sentence for each of its short names; any other name is a market's."""
+    return [_RULES.get(part, f"Trades on {part}.") for part in name.split(SEP)]
+
+
 def filters(rec, names=None, *, now_ms: int, asked=(), ends: "dict | None" = None,
             hide_logic: "dict | None" = None) -> dict:
-    """EACH FILTER A ROW OR A TILE OPENS (`?f=<id>`): `{id: {chip, count, won, net, hrefs: the journal rows' addresses,
-    and for a profile key, computed, mine}}` — the profiles listed (`p-…`), the profiles turned losing at the shown
-    month end (`f-YYYY-MM-…`, `ends`' flags: their recorded trades, VM-REQ-24), the last full month (`m-YYYY-MM`), each
-    market (`c-<slug>`), the trades without a stop (`nostop`), those that had gone 1 % their way (`gone`). A profile's
-    and a flag's in round 9's words (« XRP (10) », « 2 wins »: the journal opened on a profile)."""
+    """EACH KIND OF TRADE THE JOURNAL FILTERS BY (`?f=<id>`), in the order of its menu `More`: `{id: {group, name, rule,
+    hrefs: its trades' addresses on the journal's rows, and for a kind the user can name key, computed}}` — the trades
+    without a stop (`nostop`), those that had gone 1 % their way (`gone`), G1's set (`g1`), the month's from alerts
+    (`alert`), the week's questions asked (`q-…`), the profiles listed (`p-…`), the worst cost then the best first, and,
+    in no group, those turned losing at the shown month end (`f-YYYY-MM-…`, their recorded trades, VM-REQ-24). The
+    months and the markets are the rows' own: the page reads them there (`portfolio_page.JOURNAL_JS`), and sums the
+    trades it shows — no figure here."""
     from openinterests.app.portfolio_page import trade_href
     names = names or {}
     ts = trades(rec)
@@ -608,63 +648,46 @@ def filters(rec, names=None, *, now_ms: int, asked=(), ends: "dict | None" = Non
         return {}
     by_key = {t["k"]: t for t in ts}
 
-    def one(chip, sel, n=None, won=None, net=None, **more):
-        k, w, x = stats(sel)
-        n, won, net = (k if n is None else n), (w if won is None else won), (x if net is None else net)
-        return dict(chip=f"{chip} · {n:,}", count=_n(n), won=f"{won:,} won", net=usd(net, sign=True),
-                    hrefs=[trade_href(t) for t in sel], **more)
+    def one(group, name, sel, rule, **more):
+        return dict(group=group, name=name, rule=rule, hrefs=[trade_href(t) for t in sel], **more)
 
-    def opened(p, sel):
-        mine = names.get(I.definition(p))
-        n, won = int(p["n"]), int(p["won"])
-        return dict(one(mine or p["name"], sel, n, won, D(str(p["dollars"])), key=I.definition(p),
-                        computed=plain_name(p["name"]), mine=mine or ""),
-                    chip=f"{plain_name(mine or p['name'])} ({n:,})", won=wins(f"{won:,} won"))
+    def kind(group, p):
+        computed = plain_name(p["name"])
+        return one(group, names.get(I.definition(p)) or computed, [by_key[k] for k in p.get("trades") or () if k in by_key],
+                   rules(p["name"]), key=I.definition(p), computed=computed)
     out = {}
     prof = _profiles(rec) or {}
-    for p in (prof.get("costs") or []) + (prof.get("pays") or []):
-        out[profile_id(p)] = opened(p, [by_key[k] for k in p.get("trades") or () if k in by_key])
-    ym = month_of(now_ms)
-    for f in flags_of(shown(ends, month_key(ym), hide_logic)):
-        out[flag_id(month_key(ym), f)] = opened(f, [by_key[k] for k in f["trades"] if k in by_key])
-    month = [t for t in ts if _in_month(t, ym)]
-    if month:
-        out[month_id(ym)] = one(datetime(ym[0], ym[1], 1).strftime("%b %Y"), month)
-    for coin in sorted({t["coin"] for t in ts}):
-        out[coin_id(coin)] = one(ui.short(coin), [t for t in ts if t["coin"] == coin])
     without = [t for t in ts if t.get("stop") == I.WITHOUT_STOP]
     if without:
-        out["nostop"] = one(NO_STOP, without)
+        out["nostop"] = one("Stops and exits", NO_STOP, without, [NO_STOP_RULE])
     gone = [by_key[k] for k in (prof.get("one_percent") or {}).get("trades") or () if k in by_key]
     if gone:
-        out["gone"] = one(GONE, gone)
-    #: G1'S ONE SET (pre-order review S3.6, AD-82): the trades the ticket's « −xR on n trades » sums, its chip named as
-    #: the ticket's row and counted by the set's own n — the proof's n, by construction
+        out["gone"] = one("Stops and exits", GONE, gone, [GONE_RULE])
+    #: G1'S ONE SET (pre-order review S3.6, AD-82): the trades the ticket's « −xR on n trades » sums, named as its row
     g1 = (rec or {}).get("g1")
     if isinstance(g1, dict) and int(g1.get("n") or 0) > 0:
         sel = [by_key[k] for k in g1.get("keys") or () if k in by_key]
         if sel:
-            got = one(g1_title(), sel, n=int(g1["n"]))
-            #: THE −xR CLICKED, BESIDE THE SUMMARY'S NET (mock-ups 98, round 5: a phone's rows carry no R): the proof's
-            #: own text, from the set's own R
-            if g1.get("r") is not None:
-                from openinterests.preorder.facts import r_text
-                got["net"] += f" · {r_text(g1['r'])}R"
-            out[G1] = got
-    #: « FROM ALERTS » OF THE MONTH'S REVIEW (S3.6): the same list as its row on Portfolio
+            out[G1] = one("Review", g1_title(), sel, [G1_RULE])
+    #: « FROM ALERTS » OF THE MONTH'S REVIEW (S3.6): the same list as its row on Portfolio, its month said by the rule
+    ym = month_of(now_ms)
     alerts = from_alerts(ts, ym)
     if alerts:
-        out[ALERTS] = one(FROM_ALERTS, alerts)
+        out[ALERTS] = one("Review", FROM_ALERTS, alerts, [f"Opened from an alert, closed in {month_title(ym)}, UTC."])
     #: « OPEN JOURNAL » OF THE WEEK'S QUESTION (S5, design 2.6.0, AD-109): each unit asked, this account's trades « with
-    #: it » as the counts take them (`effects.in_unit`, a simple fact under its combined fact out), its chip the
-    #: question's title
+    #: it » as the counts take them (`effects.in_unit`, a simple fact under its combined fact out)
     if asked:
         from openinterests.coach import effects as fx, question as q
         from openinterests.preorder import catalogue as cm
         combined = cm.load().combined
         for u in asked:
-            fid, horizon = q.split(u)
-            out[q.journal_id(u)] = one(q.title(fid, horizon), [t for t in ts if fx.in_unit(t, u, combined)])
+            out[q.journal_id(u)] = one("Review", q.title(*q.split(u)), [t for t in ts if fx.in_unit(t, u, combined)],
+                                       [ASKED_RULE])
+    for group, rows, way in (("What costs", prof.get("costs"), 1), ("What pays", prof.get("pays"), -1)):
+        for p in sorted(rows or [], key=lambda p: way * D(str(p["dollars"]))):
+            out[profile_id(p)] = kind(group, p)
+    for f in flags_of(shown(ends, month_key(ym), hide_logic)):
+        out[flag_id(month_key(ym), f)] = kind("", f)
     return out
 
 
@@ -686,44 +709,18 @@ def g1_title() -> str:
 
 def filters_html(rec, names=None, *, now_ms: int, asked=(), ends: "dict | None" = None,
                  hide_logic: "dict | None" = None) -> str:
-    """THE JOURNAL'S FILTERS AND THEIR SCRIPT, only while the record holds trades: `?f=<id>` keeps its rows (the journal
-    is served without its query, `scripts/machine/dashboard_server.py`: the browser filters, as `?origin=`)."""
+    """THE JOURNAL'S KINDS AS ITS SCRIPT READS THEM, only while the record holds trades (the journal is served without its
+    query, `scripts/machine/dashboard_server.py`: the browser filters): each trade's address once (`t`), a kind's trades by
+    their rank in it (`i`)."""
     got = filters(rec, names, now_ms=now_ms, asked=asked, ends=ends, hide_logic=hide_logic)
     if not got:
         return ""
-    data = json.dumps(got, ensure_ascii=False, separators=(",", ":"))
+    rank: dict = {}
+    doc = {ident: {"g": f["group"], "n": f["name"], "why": f["rule"], "i": [rank.setdefault(x, len(rank)) for x in f["hrefs"]],
+                   **({"key": f["key"], "c": f["computed"]} if "key" in f else {})} for ident, f in got.items()}
+    data = json.dumps({"t": list(rank), "f": doc}, ensure_ascii=False, separators=(",", ":"))
     data = data.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
-    return f'<script type="application/json" id="oiyf">{data}</script>' + FILTER_JS
-
-
-#: THE FILTER (HR-REQ-56, HR-REQ-97, HR-REQ-98): the rows of its trades, its chip « <name> · N », Rename for a profile
-#: (HR-REQ-59: the design system's `.psheet`, posting the name), Clear, the computed name under a name of the user's
-#: (HR-REQ-60) and the summary; an unknown id, the journal unfiltered
-FILTER_JS = """<script>(function(){var d=document.getElementById("oiyf"),F;if(!d)return;try{F=JSON.parse(d.textContent);}catch(e){return;}
-var id=new URLSearchParams(location.search).get("f"),f=id&&Object.prototype.hasOwnProperty.call(F,id)?F[id]:null;if(!f)return;
-var rows=document.querySelectorAll(".jrow,.jj .jr"),on={};if(!rows.length)return;f.hrefs.forEach(function(x){on[x]=1;});
-rows.forEach(function(r){r.hidden=!on[r.getAttribute("href")];});
-var bk=document.querySelector(".jbook");if(bk){bk.setAttribute("data-origin","");delete bk.dataset.f;}
-function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
-var box=document.createDocumentFragment(),bar=el("div","jfilter rfilter");bar.appendChild(el("span","fchip on",f.chip));
-if(f.key){var rn=el("button","rlink","Rename");rn.type="button";rn.addEventListener("click",rename);bar.appendChild(rn);}
-bar.appendChild(el("span","grow"));var cl=el("a","sec","Clear");cl.href="portfolio/journal/";bar.appendChild(cl);box.appendChild(bar);
-if(f.mine)box.appendChild(el("div","rcomp sec",f.computed));
-var sum=el("div","jt rsum"),l=el("div","jtl");l.appendChild(el("span","",f.count));l.appendChild(el("span","sec",f.won));
-l.appendChild(el("span","grow"));l.appendChild(el("b","",f.net));sum.appendChild(l);box.appendChild(sum);
-var pfo=document.querySelector(".pfo");if(pfo)pfo.insertBefore(box,pfo.firstChild);
-function rename(){var M=el("div","psheet");M.setAttribute("role","dialog");M.setAttribute("data-still","");
-  M.innerHTML='<div class="scrim"></div><div class="pbox"><h3>Rename</h3><input class="pin" maxlength="40" aria-label="Name">'
-   +'<div class="psay" aria-live="polite"></div><div class="pfoot"><button type="button" class="pno">Cancel</button>'
-   +'<button type="button" class="pgo">Save</button></div></div>';
-  var i=M.querySelector(".pin");i.value=f.mine||"";i.placeholder=f.computed;document.body.appendChild(M);i.focus();
-  M.addEventListener("click",function(e){if(e.target.closest(".pno")||e.target.classList.contains("scrim"))return M.remove();
-    var go=e.target.closest(".pgo");if(!go||go.disabled)return;go.disabled=true;
-    fetch("/api/history/name",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-      body:JSON.stringify({key:f.key,name:i.value})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw j;
-      location.reload();});}).catch(function(j){go.disabled=false;M.querySelector(".psay").textContent=(j&&j.say)||"Not saved";});});
-  i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();if(e.key==="Escape")M.remove();});}
-})();</script>"""
+    return f'<script type="application/json" id="oiyf">{data}</script>'
 
 
 #: THE ASSEMBLY (the mock-ups' `report.css`, round 12): where the design system's components sit — tokens only, every
@@ -763,10 +760,6 @@ CSS = """
 .rall{display:flex;width:100%;margin-top:12px}
 .iread{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .iapart .igrid.i1{grid-template-columns:minmax(0,1fr)}
-.rfilter{flex-wrap:wrap;row-gap:4px}.rfilter .fchip{margin:0}
-.rlink{padding:0;border:0;background:none;color:var(--oi-text);font:inherit;font-size:var(--oi-fs-sm);cursor:pointer}
-.rcomp{font-size:var(--oi-fs-sm);padding:0 12px}
-.rsum{padding:0 12px}.rsum .jtl{margin-top:4px}
 @media (max-width:899px){
  .ipf{padding:0 16px}
  .irep{padding:0 16px 24px}
@@ -789,7 +782,6 @@ CSS = """
  .iread{padding:0 4px}
  .ipf .mds{flex:0 1 90px;min-width:48px}
  .rall{display:inline-flex;width:auto;min-height:36px;font-size:var(--oi-fs-sm)}
- .rcomp,.rsum{padding-left:0;padding-right:0}
 }
 /* THE MONTHLY REPORT (epic value measure, story 2.2; the validated mock-ups `vm.css`, rounds 8 and 9, drawn on the
    served page in framing 100-monthly-report): « Your trades » one panel, the tiles' content unchanged in its columns,

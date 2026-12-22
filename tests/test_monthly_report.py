@@ -138,7 +138,7 @@ def test_a_flag_among_what_costs_rows_carries_the_pill_in_the_place_of_its_mark_
     assert Y.TURNED in row and "steady" not in row                     # the pill in the place of the mark (departure 7)
     assert "vmflag" not in got                                          # no row across the panel
     f = Y.filters(rec, now_ms=NOW, ends=me)[fid]
-    assert (f["chip"], f["count"], f["won"]) == (f'{Y.plain_name(listed["name"])} (2)', "2 trades", "0 wins")
+    assert (f["group"], f["name"]) == ("", Y.plain_name(listed["name"]))       # by its address, in no menu
     assert sorted(f["hrefs"]) == sorted(pf.trade_href(t) for t in ts if t["k"] in flagged["trades"])
 
 

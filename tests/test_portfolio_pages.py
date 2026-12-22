@@ -69,7 +69,7 @@ def test_a_page_of_the_menu_has_portfolio_lit_its_way_back_and_its_title():
     assert '<a class="on" aria-current="page" href="portfolio/">Portfolio</a>' in page and '<nav class="tabs">' in page
     #: PORTFOLIO'S TABS ON EVERY PAGE, ITS OWN LIT, NEVER A WAY BACK (Vincent, UX-I2: « fais comme sur pump.fun ou
     #: Hyperliquid »); the tab says the page, no title under it
-    assert portfolio_page.nav("Trade journal") + '<div class="pfo"><p>x</p>' in page and "‹ Back" not in page
+    assert portfolio_page.nav("Trade journal") + '<div class="pfo pfj"><p>x</p>' in page and "‹ Back" not in page
     assert '<a href="portfolio/journal/" class="on" aria-current="page">Trade journal</a>' in page
     home = portfolio_page.frame("Portfolio", "<p>y</p>")
     assert portfolio_page.nav("Portfolio") in home and "‹ Back" not in home and "pviews" not in home and "ptitle" not in home

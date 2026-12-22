@@ -438,7 +438,6 @@ nav.tabs a[href="portfolio/"] .odot{top:12px;right:auto;left:calc(50% + 12px)}
 /* Stats, a phone's (review of the journeys): the button of a chip, its word, never ⋯ */
 .pfmenu.pfstats{width:auto;height:32px;padding:0 14px;border-radius:999px;font:500 var(--oi-fs-sm) var(--oi-font);cursor:pointer}
 .btabs.pnav a .odot{margin-left:4px}
-.jfilter{display:flex;align-items:center;gap:12px;padding:10px 12px}
 .pchg{margin-top:2px;font-size:var(--oi-fs-md);color:var(--oi-sub);font-variant-numeric:tabular-nums}.pchg b{font-weight:600}
 .pchg.oi-sk{min-width:8em}
 [data-per]{display:none}
@@ -583,21 +582,6 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
  min-height:44px;border-top:1px solid var(--oi-line);font-size:var(--oi-fs-md)}.pbals .bals .srow:first-child{border-top:0}
 .pbals .bals .srow span{color:var(--oi-soft)}.bwhen{font-size:var(--oi-fs-sm);color:var(--oi-sub);padding:2px 0 4px}.pbals .bals b{font-weight:600;font-variant-numeric:tabular-nums}.pbals .pch{margin-bottom:6px}
 @media(min-width:900px){.pbrow{display:none}}
-/* A DESKTOP'S TRADE JOURNAL, A TABLE (N2); a phone keeps its list */
-.jt.jj{display:none}
-@media(min-width:900px){.jbook>.jrow{display:none}.jt.jj{display:block}.jbook>.jnone{padding-left:0;padding-right:0}
- .jt.jj .jh,.jt.jj .jr{grid-template-columns:64px minmax(150px,1.1fr) minmax(0,1.3fr) minmax(0,.9fr) minmax(0,1.5fr) minmax(0,.55fr)
-  minmax(0,.6fr) 64px}
- .jt.jj .jh>:nth-child(3),.jt.jj .jr>:nth-child(3){text-align:left}
- .jt.jj .jr .logo{width:22px;height:22px}.jt.jj .jr .by{overflow:hidden;text-overflow:ellipsis}
-}
-.jbook[data-f=s] .jr:not([data-origin]),.jbook[data-f=s] .jrow:not([data-origin]){display:none}
-.jbar{display:none}.jnone{display:none}
-/* A DESKTOP'S ONLY (the validated mockup n2-400: a phone's list as it was), and never beside an origin's own chip */
-@media(min-width:900px){.jbar{display:flex;align-items:center;gap:12px;padding:14px 0 6px;font-size:var(--oi-fs-sm)}
- .jbar .chips{margin:0}.jbook[data-origin] .jbar{display:none}.jbook[data-f=s] .jnone{display:block}
- /* an origin's chip on the grid's edge too */
- .pfo>.jfilter{padding-left:0;padding-right:0}.pfo>.jfilter .fchip{margin-left:0}}
 /* a task's page (Set my risk, no bottom bar): its tabs where every other Portfolio page has them */
 body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail .page>.btabs.pnav{margin-top:-4px}}
 /* PORTFOLIO › SETTINGS (§1.8): one line each, its value at its end */

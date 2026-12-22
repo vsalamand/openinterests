@@ -112,6 +112,5 @@ def test_nothing_to_say_no_block(tmp_path):
 
 def test_the_journal_s_alert_filter_lists_the_row_s_trades():
     got = yt.filters(record(), now_ms=NOW)["alert"]
-    assert got["chip"] == "From alerts · 2" and got["count"] == "2 trades" and got["net"] == "+$6.60"
-    assert len(got["hrefs"]) == 2
+    assert got["name"] == "From alerts" and len(got["hrefs"]) == 2
     assert "alert" not in yt.filters(record(alerts=()), now_ms=NOW)

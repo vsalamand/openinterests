@@ -43,14 +43,16 @@ def test_a_part_not_read_says_so_and_an_unread_portfolio_loads():
 
 def test_the_journal_one_line_per_trade_closed_its_net_and_fees():
     trades = hf.round_trips(DOC["fills"])
-    rows = re.findall(r'<a class="row hold jrow" href="([^"]+)">.*?<div class="name">(\w+)<span class="pill side[^"]*">(\w+)'
-                      r'</span></div><div class="sub">([^<]+)</div><div class="sub">([^<]+)</div></div><div class="end">'
-                      r'<div class="fig (\w*)">([^<]+)</div><div class="sub">([^<]+)</div>', pf.journal_body(trades))
+    rows = re.findall(r'class="dy">([^<]+)</span>.*?<a class="jna" href="([^"]+)">.*?class="jnk">(\w+)</span></a> <span '
+                      r'class="\w+">(\w+)</span></span><span role="cell" class="n10">[^<]+</span><span role="cell" class="n10">'
+                      r'([^<]+)</span><span role="cell" class="en">([^<]+)</span><span role="cell" class="ex">([^<]+)</span>'
+                      r'<span role="cell" class="fe">([^<]+)</span><span role="cell" class="net ?(\w*)">([^<]+)</span>',
+                      pf.journal_body(trades))
     assert len(rows) == 23
-    assert rows[0] == (f"/asset/btc/?closed={trades[0]['closed_ms']}", "BTC", "Long", "$76,621 → $80,001", "0.00385 BTC · 4 Nov", "pos", "+$12.92",
-                       "fee $0.09")
-    bnb = next(r for r in rows if r[1] == "BNB")
-    assert bnb[5:7] == ("", "$0.00")                                  # +$0.0047: no gain at the cents shown
+    assert rows[0] == ("4 Nov", f"/asset/btc/?closed={trades[0]['closed_ms']}", "BTC", "Long", "0.00385", "$76,621", "$80,001",
+                       "$0.09", "pos", "+$12.92")
+    bnb = next(r for r in rows if r[2] == "BNB")
+    assert bnb[8:] == ("", "$0.00")                                  # +$0.0047: no gain at the cents shown
     assert "Deposit" not in pf.journal_body(trades)
 
 
@@ -67,7 +69,8 @@ def test_every_trade_opens_its_own_closed_trade_on_the_asset_s_page():
 
 
 def test_unread_fills_load_never_none_and_no_trade_says_so():
-    assert pf.journal_body(None).count("oi-sk") == 3 and pf.journal_body([]) == '<div class="empty">No trade closed</div>'
+    assert "oi-sk" in pf.journal_body(None) and "No trades yet" not in pf.journal_body(None)
+    assert "No trades yet" in pf.journal_body([]) and "oi-sk" not in pf.journal_body([])
 
 
 def test_a_desktop_s_cards_balances_then_stats_the_trades_one_tab(monkeypatch):
@@ -129,13 +132,9 @@ def test_the_journal_s_lines_keep_their_figures_at_both_widths(width, monkeypatc
     page = ui.shell("Trade journal", "Portfolio", pf.frame("Trade journal", pf.journal_body(hf.round_trips(DOC["fills"]))))
     with sync_playwright() as pw:
         b, p = _page(pw, width, {"index.html": page, **ui.assets()})
-        if width < 900:
-            row = p.locator(".jrow").first
-            assert row.locator(".sub").first.is_visible() and "$76,621 → $80,001" in row.inner_text()
-            assert row.locator(".end .fig").is_visible() and "+$12.92" in row.inner_text()
-        else:
-            row = p.locator(".jj .jr").filter(has_text="$76,621 → $80,001").first
-            assert row.is_visible() and "+$12.92" in row.inner_text() and not p.locator(".jrow").first.is_visible()
+        row = p.locator(".jnr").first
+        for cls, said in (("en", "$76,621"), ("ex", "$80,001"), ("net", "+$12.92"), ("dy", "4 Nov")):
+            assert row.locator(f".{cls}").is_visible() and row.locator(f".{cls}").inner_text() == said
         b.close()
 
 

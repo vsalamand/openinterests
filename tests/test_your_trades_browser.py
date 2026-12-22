@@ -178,33 +178,35 @@ def test_four_trades_one_trade_and_loading_as_the_mock_ups_draw_them(pw, tmp_pat
 # -- the Trade journal, filtered ---------------------------------------------------------------------------------------
 
 def _visible_rows(p, width) -> int:
-    return p.locator(".jj .jr:visible" if width >= 900 else ".jbook>.jrow:visible").count()
+    return p.locator(".jnr:visible").count()
+
+
+def _pill(p, width) -> str:
+    """The filter's pill, its ⓘ, its computed name and its Rename: the bar's on a computer, their own row on a phone."""
+    return " ".join(p.locator(".jnf" if width >= 900 else ".jns").inner_text().split())
 
 
 def test_a_row_and_the_month_open_the_journal_on_their_trades_an_unknown_filter_leaves_it_whole(pw, tmp_path):
     rec = record(many(14))
     under = next(x for x in rec["profiles"]["costs"] if x["name"] == "Under 1h")
-    f = Y.filters(rec, now_ms=NOW)
     for width in WIDTHS:
         s = Site(pw, width, {"portfolio/": portfolio(rec), "portfolio/journal/": journal(rec)}, root=tmp_path, rec=rec)
         p = s.go("portfolio/")
         p.locator(f'#iyou ~ .irep a[href="portfolio/journal/?f={Y.profile_id(under)}"]').click()
-        p.wait_for_selector(".rfilter .fchip")
+        p.wait_for_selector(".set:visible")
         assert p.url.endswith(f"portfolio/journal/?f={Y.profile_id(under)}")
-        assert p.locator(".rfilter .fchip").inner_text() == f"Under 1h ({under['n']})"
+        assert _pill(p, width).startswith("Under 1h Rename")
         assert _visible_rows(p, width) == under["n"]
-        assert p.locator(".rsum .jtl").inner_text().split() == [*f[Y.profile_id(under)]["count"].split(),
-                                                               *f[Y.profile_id(under)]["won"].split(),
-                                                               f[Y.profile_id(under)]["net"]]
-        assert p.locator(".rfilter .rlink").inner_text() == "Rename"
+        said = " ".join(p.locator(".jnsum").inner_text().split())
+        assert said.startswith(f"{under['n']} trades {under['won']} wins ") and "−$210.00" in said
         p.screenshot(path=str(shots(tmp_path) / f"profile-opened-{width}.png"), full_page=False)
         p = s.go("portfolio/")
         p.locator('#iyou a[data-t="month"]').click()
-        p.wait_for_selector(".rfilter .fchip")
-        assert p.locator(".rfilter .fchip").inner_text() == "Dec 2026 · 5" and _visible_rows(p, width) == 5
-        assert p.locator(".rfilter .rlink").count() == 0                       # no Rename but a profile's
+        p.wait_for_selector(".set:visible")
+        assert _pill(p, width).startswith("December") and _visible_rows(p, width) == 5
+        assert p.locator("[data-rename]").count() == 0                         # no Rename but a profile's
         p = s.go("portfolio/journal/?f=p-unknown")
-        assert p.locator(".rfilter").count() == 0 and _visible_rows(p, width) == 14
+        assert p.locator(".set").count() == 0 and _visible_rows(p, width) == 14
         s.close()
 
 
@@ -216,38 +218,37 @@ def test_rename_from_the_journal_kept_shown_on_its_chip_and_its_row_then_cleared
     for width in WIDTHS:
         s = Site(pw, width, {"portfolio/": portfolio(rec), "portfolio/journal/": journal(rec)}, root=tmp_path, rec=rec)
         p = s.go(f"portfolio/journal/?f={ident}")
-        p.locator(".rfilter .rlink").click()
-        sheet = p.locator(".psheet")
-        assert sheet.locator("h3").inner_text() == "Rename"
-        assert sheet.locator(".pin").get_attribute("placeholder") == "Under 1h"
+        p.locator("[data-rename]:visible").click()
+        sheet = p.locator(".rkdlg")
+        assert sheet.locator("h2").inner_text() == "Rename"
+        assert sheet.locator("input").get_attribute("placeholder") == "Under 1h"
         p.screenshot(path=str(shots(tmp_path) / f"profile-rename-{width}.png"), full_page=False)
-        sheet.locator(".pin").fill("x" * 40 + "\u0007")
-        p.evaluate("document.querySelector('.psheet .pin').value = 'Sca\\u200blps'")     # a format character
-        sheet.locator(".pgo").click()
-        p.wait_for_selector(".psheet .psay:not(:empty)")
-        assert p.locator(".psheet .psay").inner_text() == "Not a name"
-        sheet.locator(".pin").fill("Scalps")
+        sheet.locator("input").fill("x" * 40 + "\u0007")
+        p.evaluate("document.querySelector('.rkdlg input').value = 'Sca\\u200blps'")     # a format character
+        sheet.locator("[data-go]").click()
+        p.wait_for_selector(".rksay:not(:empty)")
+        assert p.locator(".rksay").inner_text() == "Not a name"
+        sheet.locator("input").fill("Scalps")
         with p.expect_navigation():
-            sheet.locator(".pgo").click()
-        p.wait_for_selector(".rfilter .fchip")
-        assert p.locator(".rfilter .fchip").inner_text() == f"Scalps ({under['n']})"
-        assert p.locator(".rcomp").inner_text() == "Under 1h"
+            sheet.locator("[data-go]").click()
+        p.wait_for_selector(".set:visible")
+        #: THE COMPUTED NAME BESIDE HERS ON A COMPUTER; a phone has it in the dialog
+        assert _pill(p, width).startswith("Scalps Under 1h Rename" if width >= 900 else "Scalps Rename")
         q = s.go("portfolio/")
         row = q.locator(f'a[href="portfolio/journal/?f={ident}"]')
         assert row.locator(".rn").inner_text() == "Scalps" and row.locator(".sub").first.inner_text().startswith("Under 1h ")
         if width == 1280:
             q.screenshot(path=str(shots(tmp_path) / "portfolio-renamed-1280.png"), full_page=True)
         p = s.go(f"portfolio/journal/?f={ident}")
-        p.locator(".rfilter .rlink").click()
-        assert p.locator(".psheet .pin").input_value() == "Scalps"
-        p.locator(".psheet .pin").fill("")
+        p.locator("[data-rename]:visible").click()
+        assert p.locator(".rkdlg input").input_value() == "Scalps"
+        p.locator(".rkdlg input").fill("")
         with p.expect_navigation():
-            p.locator(".psheet .pgo").click()
-        p.wait_for_selector(".rfilter .fchip")
-        assert p.locator(".rfilter .fchip").inner_text() == f"Under 1h ({under['n']})" and p.locator(".rcomp").count() == 0
-        p.locator(".rfilter a.sec").click()
-        p.wait_for_load_state("load")
-        assert p.url == SITE + "portfolio/journal/" and p.locator(".rfilter").count() == 0
+            p.locator(".rkdlg [data-go]").click()
+        p.wait_for_selector(".set:visible")
+        assert _pill(p, width).startswith("Under 1h Rename")
+        p.locator('[data-clear="f"]:visible').click()
+        assert p.url == SITE + "portfolio/journal/" and p.locator(".set").count() == 0
         assert _visible_rows(p, width) == 14
         s.close()
     assert [x["name"] for x in s.posted][-2:] == ["Scalps", ""]
