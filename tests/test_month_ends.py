@@ -373,11 +373,13 @@ def test_a_complete_pass_records_its_month_ends_a_pass_that_fails_a_read_changes
     hl.fills[A] = hl.fills[A] + long_trade(first_end + 2 * DAY, oid=900)
     failed = run(tmp_path, hl, now_ms=later)
     assert failed["last"]["status"] == I.NOT_READ and _file(tmp_path) == before
-    #: the order history unread for a newer fill: a partial pass, R not read
+    #: the order history unread for a newer fill: the record of trades kept as it is, « not read » (adversarial review
+    #: of #1825: never every R « not read » over the last pass's)
     hl.down = {"historicalOrders"}
     hl.fills[A] = hl.fills[A] + long_trade(later + 30_000, oid=910, hold=30_000)
     partial = run(tmp_path, hl, now_ms=later + 2 * 60_000)
-    assert partial["last"]["status"] == I.PARTIAL and _file(tmp_path) == before
+    assert partial["last"]["status"] == I.NOT_READ and _file(tmp_path) == before
+    assert partial["trades"] == got["trades"]
 
 
 def test_a_month_end_passed_with_no_new_fill_makes_a_pass_due(tmp_path):
