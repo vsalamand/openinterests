@@ -3296,6 +3296,8 @@ FRAME_CSS = """
 .phandle{display:none}
 @media (max-width:899px){
  html.oisheet{overflow:hidden}
+ /* OUT OF THE SHEET, THE FOOT ON THE PAGE'S GUTTER */
+ html:not(.oisheet) .tfoot{padding-left:16px;padding-right:16px}
  .oisheet .tri .v6 .dright{display:block;position:fixed;left:0;right:0;bottom:0;z-index:45;max-height:88vh;overflow:auto;
   background:var(--oi-panel);border-top:1px solid var(--oi-line2);border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0;box-shadow:var(--oi-shadow);
   padding-bottom:env(safe-area-inset-bottom)}

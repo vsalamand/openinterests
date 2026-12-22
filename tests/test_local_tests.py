@@ -404,7 +404,7 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
 
 
 @pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
-                                       ("src/openinterests/app/asset_page.py", 101), (DELIVER, 8)])
+                                       ("src/openinterests/app/asset_page.py", 104), (DELIVER, 8)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
     rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
@@ -423,7 +423,9 @@ def test_the_local_selection_stays_targeted(path, most):
     chat linking (story 7.4), `spotting/link.py` reaching it through the limits, its one test
     `tests/test_spotting_every_user.py`; 100 with the asset page's ticket (framing 106, lot 6), its own test; 101 with
     its phone journeys (`tests/test_asset_page_106_ticket_journey.py`), which draw the bar's states by the page's own
-    `asset_page.panel`."""
+    `asset_page.panel`. 104 with the app's pages of framing 107: the shell's, Risk's, the journal's and the common
+    style sheet's tests (`test_app_shell`, `test_portfolio_risk_pages`, `test_trade_journal_page`, `test_common_style`)
+    draw an asset page or use its browser, `test_account_pages_desktop` no longer does."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
 
