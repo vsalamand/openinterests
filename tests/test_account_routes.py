@@ -1258,6 +1258,7 @@ def test_settings_says_a_session_s_trading_and_its_three_gestures_under_the_enfo
     s, t = desk_scene, desk_scene.tn.sc.service.web.trading
     until = t._ms() + 86_400_000 * 40
     t._state(B).set_agent({"address": "0x" + "c3" * 20, "valid_until": until})
+    t.hl.agents = [{"name": "openinterests", "address": "0x" + "c3" * 20, "validUntil": until}]
     status, text, r = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings", cookie=s.cookies["B"], full=True)
     rows = [x for x in ("<b>Trading</b><small>Enabled until ", 'data-oi-renew="Trading renewed">Renew<',
                         "<b>Disable trading</b><small>Signs you out</small>", "data-oi-disable>Disable<",
@@ -1268,6 +1269,10 @@ def test_settings_says_a_session_s_trading_and_its_three_gestures_under_the_enfo
     assert text.count("data-oi-signout") == 1 and f'data-oi-signout data-account="{B}" data-close>' in text and "This browser" not in text
     assert "script-src 'self' 'unsafe-hashes' 'sha256-" in r.getheader("Content-Security-Policy")
     assert "frame-src 'self' http://localhost:8785" in r.getheader("Content-Security-Policy")
+    #: REVOKED AT HYPERLIQUID: not enabled, what is recorded untouched (`relay.agent_listed`)
+    t.hl.agents = []
+    text = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings", cookie=s.cookies["B"])[1]
+    assert '<b>Trading</b><small>Not enabled</small>' in text and "Disable trading" not in text and t._state(B).agent()["valid_until"] == until
     t._state(B).set_agent({"address": "0x" + "c3" * 20, "valid_until": t._ms() - 1})
     text = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings", cookie=s.cookies["B"])[1]
     assert "Enabled until" not in text and "Disable trading" not in text and "Revoke on Hyperliquid" in text
