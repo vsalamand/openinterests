@@ -215,8 +215,8 @@ button.rked{background:none;font:inherit;cursor:pointer}
 .psheet h3{margin:0 0 12px;font-size:var(--oi-fs-lg);color:var(--oi-text)}
 .psheet .psay{color:var(--oi-down);font-size:var(--oi-fs-sm);margin-top:8px}.psheet .psay:empty{display:none}
 .psheet .pfoot{display:flex;justify-content:space-between;margin-top:16px;padding-top:12px;border-top:1px solid var(--oi-line)}
-.psheet .pno{min-height:44px;padding:0 12px;border:0;background:none;color:var(--oi-text);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
-.psheet .pgo{min-height:44px;padding:0 22px;border:0;border-radius:12px;background:var(--oi-up);color:#06210F;font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.psheet .pno{min-height:44px;padding:0 12px;border:0;background:none;color:var(--oi-text);font:500 var(--oi-fs-md) var(--oi-font);cursor:pointer}
+.psheet .pgo{min-height:44px;padding:0 22px;border:0;border-radius:12px;background:var(--oi-up);color:#06210F;font:600 var(--oi-fs-md) var(--oi-font);cursor:pointer}
 .psheet .pno[hidden]{display:none}
 @media(max-width:899px){.psheet .pbox{top:auto;bottom:0;transform:translateX(-50%);width:100%;max-width:none;border-radius:16px 16px 0 0}}
 </style>"""

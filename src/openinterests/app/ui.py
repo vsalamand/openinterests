@@ -52,7 +52,7 @@ HOME, HOME_FILE = "home/", "home/index.html"
 TABS = (("Home", HOME), ("Markets", MARKETS), ("Portfolio", "portfolio/"))
 #: THE PHONE'S BOTTOM BAR, THE SAME THREE (N1): Search leaves it for the top bar, an icon beside the account chip
 PHONE_TABS = TABS
-FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
+FONTS = ("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600"
          "&display=swap")
 
 
@@ -221,42 +221,53 @@ html.oi-nav::before{content:"";position:fixed;top:0;left:0;height:3px;width:100%
 @keyframes oinav{from{background-position:-40% 0}to{background-position:140% 0}}
 a.oi-pressed{opacity:.55}
 :root{color-scheme:dark;
- /* THE APP'S PALETTE, ONE PLACE (overall review 52, étage 2): the values every sheet wrote by hand, unchanged */
- /* SIX TEXT SIZES (the mockups validated by Vincent, 2026-11-10) */
- --oi-fs-xs:12px;--oi-fs-sm:13px;--oi-fs-md:15px;--oi-fs-lg:17px;--oi-fs-xl:22px;--oi-fs-xxl:32px;
- --oi-bg:#0A0A0B;--oi-text:#F2F2F0;--oi-sub:#9A9A96;--oi-dim:#6E6E6A;--oi-soft:#C8C8C4;--oi-up:#4ADE80;--oi-down:#FB7185;--oi-amber:#F0A93B;--oi-blue:#58A6FF;--oi-line:#1F1F24;--oi-line2:#2A2A2F;--oi-chip:#232327;--oi-raise:#141416;--oi-panel:#111113;
- /* THE ASSET PAGE'S PALETTE (framing 106, DIRECTION §3.1): its page sets the tokens above to these */
- --oi-t-bg:#0B0C0E;--oi-t-text:#ECEDEF;--oi-t-sub:#9299A3;--oi-t-dim:#5C626C;--oi-t-up:#3DD68C;--oi-t-down:#F0616D;
- --oi-t-amber:#E9B44C;--oi-t-line:#1A1C21;--oi-t-line2:#262A31;--oi-t-chip:#1C1F24;--oi-t-raise:#14161A;--oi-t-panel:#15171B}
+ /* THE APP'S VISUAL SYSTEM, ONE PLACE (framing 107, SYSTEM.md, validated by Vincent on 2026-12-22; docs/DESIGN-SYSTEM.md
+    §2): the asset page's palette (framing 106), its second set folded in. SIX TEXT SIZES, 14 and 16 a phone's */
+ --oi-font:Inter,system-ui,-apple-system,sans-serif;
+ --oi-fs-xxs:11px;--oi-fs-xs:12px;--oi-fs-sm:13px;--oi-fs-md:15px;--oi-fs-lg:17px;--oi-fs-xl:20px;--oi-fs-phsm:14px;--oi-fs-ph:16px;
+ --oi-r-tag:4px;--oi-r-sm:6px;--oi-r-md:8px;--oi-r-lg:10px;--oi-r-xl:14px;
+ --oi-nav:48px;--oi-tape:44px;
+ --oi-bg:#0B0C0E;--oi-raise:#14161A;--oi-chip:#1C1F24;--oi-panel:#15171B;--oi-hover:#22252B;
+ --oi-line:#1A1C21;--oi-div:#23262C;--oi-line2:#262A31;--oi-field:#3A3F48;--oi-check:#4A505A;
+ --oi-text:#ECEDEF;--oi-soft:#ECEDEF;--oi-sub:#9299A3;--oi-dim:#5C626C;
+ --oi-up:#3DD68C;--oi-down:#F0616D;--oi-amber:#E9B44C;--oi-long:#2DD4BF;--oi-short:#F472B6;--oi-blue:#58A6FF;--oi-logo:#4ADE80;
+ --oi-scrim:rgba(0,0,0,.55);--oi-shadow:0 16px 48px rgba(0,0,0,.55)}
+@media (max-width:899px){:root{--oi-nav:56px}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:var(--oi-bg);color:var(--oi-text);font:var(--oi-fs-md)/1.4 'IBM Plex Sans',system-ui,sans-serif;
- -webkit-font-smoothing:antialiased;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+body{margin:0;background:var(--oi-bg);color:var(--oi-text);font:500 var(--oi-fs-md)/1.4 var(--oi-font);
+ font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1,"ss01" 1;-webkit-font-smoothing:antialiased;padding-bottom:calc(78px + env(safe-area-inset-bottom))}
 a{color:inherit;text-decoration:none}
+/* words keep their natural widths: tabular figures widen a hyphen (BTC-USD) */
+h1,.name{font-feature-settings:"tnum" 0,"ss01" 1}
+:focus-visible{outline:1px solid var(--oi-text);outline-offset:1px}
 body.detail{padding-bottom:0}
 /* ONE FRAME ON EVERY PAGE (Vincent, 2026-11-10: « la barre en haut ne bouge pas à chaque fois que je change de
    page »): the bar across the whole width, the content from the same left edge */
 .wrap{margin:0}
 .sec{color:var(--oi-sub)}.mut{color:var(--oi-dim)}.pos{color:var(--oi-up)}.neg{color:var(--oi-down)}
 .oi-sk{display:inline-block;min-width:4.5em;min-height:1em;border-radius:6px;color:transparent!important;vertical-align:middle;
- background:linear-gradient(90deg,#1C1C20 0%,#26262B 50%,#1C1C20 100%);background-size:200% 100%;animation:oisk 1.4s ease-in-out infinite}
+ background:linear-gradient(90deg,var(--oi-chip) 0%,var(--oi-line2) 50%,var(--oi-chip) 100%);background-size:200% 100%;animation:oisk 1.4s ease-in-out infinite}
 .oi-sk.blk{display:block;width:100%;min-width:0}.oi-sk.btn{height:44px;border-radius:12px}
 @keyframes oisk{0%{background-position:100% 0}100%{background-position:-100% 0}}
 @media (prefers-reduced-motion:reduce){.oi-sk{animation:none}}
 /* A COMMON PAGE'S ACCOUNT PART, WAITED FOR (plan A3, lot 2): blurred and inert at the product's setting; the chip's place */
 .oi-part,.oi-view,.oi-ideas{filter:blur(4px);pointer-events:none;user-select:none}
-.achk{display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 8px 0 12px;border:1px solid transparent;
- border-radius:999px;font-size:var(--oi-fs-sm);white-space:nowrap}.achk .ich{width:16px;height:16px;visibility:hidden}
-.top{display:flex;align-items:center;gap:10px;padding:14px 16px 0;min-height:30px}
+.achk{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:none;height:32px;padding:0 10px;border:1px solid transparent;
+ border-radius:var(--oi-r-sm);font-size:var(--oi-fs-xs);white-space:nowrap}.achk .ich{width:16px;height:16px;visibility:hidden}
+.top{display:flex;align-items:center;gap:12px;height:var(--oi-nav);padding:0 16px;border-bottom:1px solid var(--oi-line);background:var(--oi-bg)}
+.oilogo{display:flex;flex:none}.oilogo svg{width:28px;height:28px;display:block}
 /* THE WAY BACK STAYS IN REACH (Vincent, 2026-10-19): on a detail page the top bar holds while one scrolls; on a phone
    the back button sits at its left, on the account menu's line (Vincent, 2026-10-20); on a desktop the bar's tabs are
    the way back, the button stays put (held, it would lie over the chart) */
-body.detail .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--oi-bg);padding-bottom:8px}
-body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:31;margin-top:-48px}
-/* THE MARKET BANNER BETWEEN THE BAR AND THE PAGE (framing 93, lot 4), 32 px: the back button drawn over it into the bar, as
+body.detail .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:30}
+body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:31;margin-top:-50px;margin-bottom:6px}
+/* THE MARKET BANNER BETWEEN THE BAR AND THE PAGE (framing 93, lot 4), 44 px: the back button drawn over it into the bar, as
    before — lifted by a translation, its stuck place lowered as much, the page's flow untouched (review of 953b933c: a
    margin collapsed with the next block's own) */
-@media(max-width:899px){body.detail .tape~.page>.backbtn,body.detail .tape~.page :not(.brow)>.backbtn{top:calc(env(safe-area-inset-top,0px) + 42px);transform:translateY(-32px)}}
+@media(max-width:899px){body.detail .tape~.page>.backbtn,body.detail .tape~.page :not(.brow)>.backbtn{top:calc(env(safe-area-inset-top,0px) + 50px);transform:translateY(calc(-1*var(--oi-tape)))}
+ /* the way back in the logo's place */
+ body.detail:has(.page .backbtn) .oilogo{visibility:hidden}}
 .grow{flex:1}
 .stratrow{display:flex;align-items:center;gap:10px;margin:12px 16px 0}
 .sub .by{color:var(--oi-sub)}.sub .vol:not(:empty)+.by::before{content:" · "}
@@ -270,9 +281,9 @@ body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-
 .scanline{display:flex;align-items:center;gap:8px;padding:12px 16px 0;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
 .dot{display:inline-block;width:7px;height:7px;border-radius:4px;background:var(--oi-up);margin-right:6px}
 .lh{display:flex;justify-content:space-between;padding:14px 16px 6px;font-size:var(--oi-fs-xs);letter-spacing:.08em;
- text-transform:uppercase;color:#7A7A76;border-bottom:1px solid rgba(255,255,255,.06)}
+ text-transform:uppercase;color:var(--oi-sub);border-bottom:1px solid rgba(255,255,255,.06)}
 .row{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid rgba(255,255,255,.06)}
-.logo{width:42px;height:42px;border-radius:21px;flex:none;background:#1B1B1F;object-fit:cover}
+.logo{width:42px;height:42px;border-radius:21px;flex:none;background:var(--oi-chip);object-fit:cover}
 .logo.lt{display:inline-flex;align-items:center;justify-content:center;color:var(--oi-soft);font-weight:600;font-size:var(--oi-fs-sm)}
 .mid{flex:1;min-width:0}
 .name{font-size:var(--oi-fs-lg);font-weight:600;display:flex;align-items:center;gap:8px}
@@ -280,7 +291,8 @@ body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-
 .end{text-align:right;flex:none;font-variant-numeric:tabular-nums}
 .px{font-size:var(--oi-fs-lg);font-weight:600}
 .fig{font-size:var(--oi-fs-md);font-weight:600;margin-top:2px}
-.dex{font-size:var(--oi-fs-xs);font-weight:500;color:var(--oi-sub);border:1px solid var(--oi-line2);border-radius:5px;padding:1px 5px}
+.dex{font-size:var(--oi-fs-xxs);line-height:14px;font-weight:500;color:var(--oi-sub);border:1px solid var(--oi-line2);border-radius:var(--oi-r-tag);padding:0 4px}
+@media (max-width:899px){.dex{font-size:var(--oi-fs-xs);line-height:16px}}
 .pill.short{background:#2A1418;color:var(--oi-down)}
 .pill{font-size:var(--oi-fs-xs);font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;
  border-radius:5px;background:#13241A;color:var(--oi-up)}
@@ -290,7 +302,7 @@ body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-
 .jseg .sg{flex:1;min-height:36px;border:0;border-radius:9px;background:transparent;color:var(--oi-sub);font-family:inherit;font-size:var(--oi-fs-md);font-weight:500;padding:0}
 .jseg .sg.sgon{background:var(--oi-chip);color:var(--oi-text)}
 .chips{display:flex;gap:6px;margin:10px 16px 0;overflow-x:auto;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
-.chips .ch{flex:none;min-height:32px;padding:0 12px;border-radius:16px;border:1px solid #26262B;background:transparent;color:var(--oi-sub);font-family:inherit;font-size:var(--oi-fs-sm);white-space:nowrap}
+.chips .ch{flex:none;min-height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--oi-line2);background:transparent;color:var(--oi-sub);font-family:inherit;font-size:var(--oi-fs-sm);white-space:nowrap}
 .chips .ch.on{background:var(--oi-chip);border-color:var(--oi-chip);color:var(--oi-text)}
 .row.vrow{padding-left:32px;min-height:0}.row.vrow .name{font-size:var(--oi-fs-md);color:var(--oi-soft)}
 .acct.exec .xs{flex:1;display:grid;gap:6px}.acct.exec .xt{margin-bottom:2px}
@@ -298,7 +310,7 @@ body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-
 .acct.exec .xl b{font-size:var(--oi-fs-xl);margin:0}.acct.exec .xl span{font-size:var(--oi-fs-sm)}
 .acct{margin:12px 16px 0;padding:16px;border-radius:14px;background:var(--oi-panel);border:1px solid var(--oi-line);display:flex;justify-content:space-between;align-items:flex-end}
 .acct i{display:block;font-style:normal;font-size:var(--oi-fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--oi-sub)}
-.acct b{display:block;font-size:var(--oi-fs-xxl);font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
+.acct b{display:block;font-size:var(--oi-fs-xl);font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
 .acct span{font-size:var(--oi-fs-md);color:var(--oi-sub)}
 .amb,.acct b.amb{font-style:normal;color:var(--oi-amber)}
 .acct.stack{display:block}.acct.stack b{white-space:nowrap}.acct.stack>span{display:block;margin-top:6px}
@@ -306,76 +318,69 @@ body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-
 .acct.risk .sides b{display:inline;font-size:var(--oi-fs-md);font-weight:600;margin:0 0 0 6px;color:var(--oi-text)}
 .acct.usable{display:block}.acct.usable .dexl{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-top:8px}
 .acct.usable .dexl span{font-size:var(--oi-fs-md);color:var(--oi-sub)}.acct.usable .dexl b{display:block;margin:0;font-size:var(--oi-fs-lg);text-align:right}
-.acct.usable .dexl.main b{font-size:var(--oi-fs-xxl)}.acct.usable .dexl b.amb{font-size:var(--oi-fs-md);font-weight:500}
+.acct.usable .dexl.main b{font-size:var(--oi-fs-xl)}.acct.usable .dexl b.amb{font-size:var(--oi-fs-md);font-weight:500}
 .empty{padding:28px 16px;font-size:var(--oi-fs-md);color:var(--oi-sub)}
 .sbar{display:flex;align-items:center;gap:12px;padding:12px 16px 10px}
 .sfield{flex:1;display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border-radius:12px;
- background:#17171A;border:1px solid var(--oi-line2)}
+ background:var(--oi-raise);border:1px solid var(--oi-line2)}
 .sfield input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--oi-text);font:var(--oi-fs-lg) inherit;
  font-family:inherit}
 .sfield svg{width:18px;height:18px;flex:none;stroke:var(--oi-sub);fill:none;stroke-width:2;stroke-linecap:round}
-.hero{padding:18px 16px 20px}h1{margin:0;font-size:var(--oi-fs-xxl);font-weight:600;letter-spacing:-.015em;line-height:1.1}
+.hero{padding:18px 16px 20px}h1{margin:0;font-size:var(--oi-fs-xl);font-weight:600;letter-spacing:-.015em;line-height:1.1}
 .kpi{margin-top:12px;color:var(--oi-sub)}.kpi .k{font-size:var(--oi-fs-lg)}.note{padding:14px 16px;font-size:var(--oi-fs-md);color:var(--oi-sub)}
 .scancel{font-size:var(--oi-fs-md);color:var(--oi-soft);min-height:44px;display:inline-flex;align-items:center}
 /* Reserve every tab's place even if the browser paints the bar before the last link is parsed. */
 nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
  padding-bottom:env(safe-area-inset-bottom);
- background:var(--oi-bg);border-top:1px solid rgba(255,255,255,.09);z-index:2}
+ background:var(--oi-bg);border-top:1px solid var(--oi-line);z-index:2}
 /* THE BAR'S BACKGROUND GOES ON BELOW IT (Vincent, 2026-11-21: « on voit l'écran sous la barre de navigation du bas »):
    Safari on iOS 26 lifts a fixed bar while its address bar shrinks on scroll; the strip it leaves is the bar's colour */
 nav.tabs::after{content:"";position:absolute;left:0;right:0;top:100%;height:120px;background:inherit}
-nav.tabs a{min-height:62px;display:flex;flex-direction:column;align-items:center;
+nav.tabs a{min-height:63px;display:flex;flex-direction:column;align-items:center;
  justify-content:center;gap:4px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
-nav.tabs a.on{color:var(--oi-text);font-weight:600}
-nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+nav.tabs a.on{color:var(--oi-text)}
+nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 nav.desk{display:none}
 /* A VISITOR'S BROWSER (Vincent, 2026-11-21: « l'onglet portfolio s'affiche brièvement à chaque clic sur une page »): no
    Portfolio tab from the first paint, before its part answers (`VISITOR_JS`) */
 .oi-visitor nav.desk a[href="portfolio/"],.oi-visitor nav.tabs a[href="portfolio/"]{display:none}
 .oi-visitor nav.tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
-/* THE TOP BAR (framing 61, N1 · N3 · N4): on a phone the page's name, Search's icon and the account chip; on a desktop
-   the three tabs from the content's edge, the Search field with its shortcut, the chip — the network in its menu */
-.top .ttl{font-size:var(--oi-fs-lg);font-weight:600;white-space:nowrap}
-.sfind{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:40px;height:40px;border-radius:12px;color:var(--oi-sub);
- flex:none}
-.sfind svg{width:20px;height:20px;fill:none;stroke:var(--oi-text);stroke-width:2;stroke-linecap:round;flex:none}
+/* THE TOP BAR (framing 107, lot « shell »): the mark, the three tabs, the positions, Available, Search and its shortcut, the
+   chip, 48 px; on a phone, 56: the mark, the page's name — the account's two figures in its place —, Search's icon, the
+   chip a square */
+.top .ttl{font-size:var(--oi-fs-ph);font-weight:600;white-space:nowrap}
+.sfind{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 1 40px;min-width:24px;height:40px;color:var(--oi-text)}
+.sfind svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;flex:none}
 .sfind span,.sfind kbd{display:none}
-kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:5px;
- border:1px solid var(--oi-line2);background:var(--oi-chip);color:var(--oi-sub);font:500 11px 'IBM Plex Sans',system-ui,sans-serif}
-@media(min-width:900px){.sfind{justify-content:flex-start;width:220px;height:34px;padding:0 8px 0 12px;border-radius:10px;
-  border:1px solid var(--oi-line2);background:var(--oi-raise);font-size:var(--oi-fs-sm);cursor:text}
- .sfind svg{width:15px;height:15px;stroke:var(--oi-sub)}.sfind span{display:inline;flex:1}.sfind kbd{display:inline-flex}
+kbd{display:inline-flex;align-items:center;justify-content:center;padding:1px 5px;border-radius:var(--oi-r-tag);
+ background:var(--oi-chip);color:var(--oi-sub);font:500 var(--oi-fs-xxs)/14px var(--oi-font)}
+@media(min-width:900px){.sfind{justify-content:flex-start;flex:none;width:220px;height:32px;margin-right:-12px;padding:0 8px 0 10px;
+  border-radius:var(--oi-r-sm);border:1px solid var(--oi-line);color:var(--oi-sub);font-size:var(--oi-fs-xs);cursor:text}
+ .sfind span{display:inline;flex:1}.sfind kbd{display:inline-flex}.sfind:hover{background:var(--oi-raise)}.sfind:last-child{margin-right:0}
  .top .ttl{display:none}}
-/* SEARCH, A PALETTE (N4): centred over a scrim on a desktop, the whole screen on a phone; a table of the markets */
-.kscrim{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.6)}
-.kpal{position:fixed;z-index:71;left:50%;top:12vh;transform:translateX(-50%);width:min(760px,calc(100vw - 48px));
- display:flex;flex-direction:column;max-height:76vh;border-radius:16px;background:var(--oi-raise);border:1px solid var(--oi-line2);
- box-shadow:0 24px 64px rgba(0,0,0,.6);overflow:hidden}
-.khead{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--oi-line)}
-.khead svg{width:18px;height:18px;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linecap:round;flex:none}
-.khead input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--oi-text);font:var(--oi-fs-lg) 'IBM Plex Sans',system-ui,sans-serif}
-.khead input::-webkit-search-cancel-button{display:none}
-.kcancel{display:none;border:0;background:none;color:var(--oi-soft);font:inherit;font-size:var(--oi-fs-md);min-height:44px;cursor:pointer}
-.kth,.krow{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.7fr) minmax(0,.9fr) minmax(0,1fr);gap:0 12px;
- align-items:center;padding:0 16px}
-.kth{padding-top:10px;padding-bottom:8px;font-size:var(--oi-fs-sm);color:var(--oi-sub);border-bottom:1px solid var(--oi-line)}
-.kth span:not(:first-child),.krow>span:not(.kn){text-align:right}
-.klist{overflow:auto;flex:1}
-.krow{min-height:48px;border-bottom:1px solid var(--oi-line);font-variant-numeric:tabular-nums;color:var(--oi-text)}
-.krow[aria-selected=true]{background:var(--oi-chip)}
-.krow .kn{display:flex;align-items:center;gap:10px;min-width:0}.krow .kn b{font-weight:600;display:flex;align-items:center;gap:6px}
-.krow .logo{width:24px;height:24px}.krow small{display:none}.krow .ko,.krow .kv{color:var(--oi-soft)}
-.knone{padding:18px 16px;color:var(--oi-sub)}
-.kfoot{display:flex;align-items:center;gap:4px;padding:10px 16px;font-size:var(--oi-fs-sm);color:var(--oi-sub);border-top:1px solid var(--oi-line)}
-.kfoot kbd:not(:first-child){margin-left:6px}
-@media(max-width:899px){.kpal{inset:0;top:0;left:0;transform:none;width:auto;max-height:none;border-radius:0;border:0}
- .khead{padding:10px 16px;border:0}.khead input{height:42px;padding:0 12px;border-radius:12px;background:#17171A;border:1px solid var(--oi-line2)}
- .khead>svg,.kesc,.kth,.kfoot{display:none}.kcancel{display:inline-flex;align-items:center}
- .krow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n p" "n d";padding:10px 16px;row-gap:2px}
- .krow .kn{grid-area:n}.krow .kp{grid-area:p;font-weight:600}.krow .kd{grid-area:d;font-size:var(--oi-fs-sm)}
- .krow .kv,.krow .ko{display:none}.krow small{display:block;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
- .krow .kn>span{display:flex;flex-direction:column;min-width:0}
- .krow .logo{width:32px;height:32px}.krow[aria-selected=true]{background:none}html.kopen body{overflow:hidden}}
+@media(min-width:900px) and (max-width:1099px){.top{gap:20px}.sfind{width:104px}.sfind kbd{display:none}}
+/* SEARCH, FROM EVERY PAGE (framing 107): over a scrim on a desktop, the whole screen on a phone; the first markets by 24h
+   volume, the names beginning by the words typed first; a level within 1 % said on a desktop */
+.kscrim{position:fixed;inset:0;z-index:70;background:var(--oi-scrim)}
+.kpal{position:fixed;z-index:71;left:50%;top:96px;width:600px;margin-left:-300px;padding:12px 0 8px;border-radius:var(--oi-r-lg);
+ background:var(--oi-panel);border:1px solid var(--oi-line2);box-shadow:var(--oi-shadow);font-size:var(--oi-fs-xs)}
+.khead{display:flex;align-items:center;gap:8px;height:36px;margin:0 12px 8px;padding:0 4px 0 10px;border:1px solid var(--oi-field);
+ border-radius:var(--oi-r-sm)}
+.khead svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;flex:none}
+.khead input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--oi-text);font:500 var(--oi-fs-sm) var(--oi-font)}
+.khead input::placeholder{color:var(--oi-dim)}.khead input::-webkit-search-cancel-button{display:none}
+.kx{display:inline-flex;align-items:center;justify-content:center;width:36px;height:100%;padding:0;border:0;background:none;color:var(--oi-sub);cursor:pointer}
+.klist{overflow:auto;max-height:calc(100vh - 176px)}
+.krow{display:flex;align-items:center;gap:6px;height:40px;padding:0 20px;white-space:nowrap;color:var(--oi-text)}
+.krow[aria-selected=true]{background:var(--oi-hover)}
+.krow .logo{width:18px;height:18px;border-radius:50%;margin-right:2px;flex:none}
+.krow .kn{display:flex;align-items:center;gap:6px;min-width:0}.krow .klv{margin-left:auto}.krow .klv i{font-style:normal;color:var(--oi-sub)}
+.krow .kp{width:90px;text-align:right}.krow .kd{width:66px;text-align:right}.krow .kna{color:var(--oi-dim)}
+.knone{padding:12px 20px;color:var(--oi-sub)}
+@media(max-width:899px){.kpal{inset:0;width:auto;margin:0;padding:8px 0;border:0;border-radius:0;background:var(--oi-bg);font-size:var(--oi-fs-ph);overflow:auto}
+ .khead{height:44px;margin:0 16px 8px}.khead input{font-size:var(--oi-fs-ph)}.klist{max-height:none}
+ .krow{height:52px;padding:0 16px}.krow .logo{width:24px;height:24px;margin-right:6px}.krow .klv{visibility:hidden;width:0;overflow:hidden}
+ .krow .kd{width:74px}.krow[aria-selected=true]{background:none}.knone{padding:12px 16px}html.kopen body{overflow:hidden}}
 /* ONE ⓘ, ONE SHEET, ONE TOAST FOR EVERY SCREEN (§0ter.4): the ⓘ opens one line on a tap, closed by a tap outside; the
    sheet is Markets' (`.cpop`, a bottom sheet on a phone, a panel under its button on a desktop); the toast the asset
    page's (`.oitoast`) — `oiUI` in the script */
@@ -390,41 +395,48 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
    row's buttons grow, never it */
 .decide .row2 .oii,.bact .decide .row2 .oii{flex:none;align-self:center;width:28px;height:28px;min-height:0;margin:0;padding:0;
  border:0;border-radius:50%;background:none;color:var(--oi-sub);font:inherit}
-.oitip{position:absolute;z-index:45;max-width:min(320px,calc(100vw - 16px));padding:8px 12px;border-radius:10px;
- background:#1B1B1F;border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.5);font-size:var(--oi-fs-sm);color:var(--oi-text)}
+.oitip{position:absolute;z-index:45;max-width:min(320px,calc(100vw - 16px));padding:8px 10px;border-radius:var(--oi-r-md);
+ background:var(--oi-panel);border:1px solid var(--oi-line2);box-shadow:var(--oi-shadow);font-size:var(--oi-fs-xs);color:var(--oi-text)}
 .cpop .srow{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;
  border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-md)}.cpop .srow:last-child{border-bottom:0}
 .cpop .srow b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
-/* THE ACCOUNT CHIP AND ITS MENU (N3): the address, Copy, the network; the green dot of a risk profile to set */
-.achip{position:relative;display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 8px 0 12px;border-radius:999px;
- border:1px solid #2E2E34;background:none;color:var(--oi-text);font:inherit;font-size:var(--oi-fs-sm);cursor:pointer;white-space:nowrap}
-.achip .ich{width:16px;height:16px;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.cpop .aaddr span{display:flex;flex-direction:column;gap:2px}.cpop .aaddr small{font-size:var(--oi-fs-sm);color:var(--oi-sub)}
-.cpop .aaddr b{text-align:left}.cpop .srow{padding:6px 0}
-/* SIGN OUT, A ROW OF THE MENU; CONNECT, THE VISITOR'S CHIP WITHOUT ITS CHEVRON (plan A5 §6, mockups 00, 18) */
-.cpop .aout{width:100%;border:0;background:none;color:var(--oi-text);font:inherit;font-size:var(--oi-fs-md);text-align:left;cursor:pointer}
-.achip.aconn{padding:0 12px}
-.acopy{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);
- background:none;color:var(--oi-text);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
-.acopy svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8}
-.anet{display:inline-flex;align-items:center}.cpop .arisk{color:var(--oi-text)}.cpop .arisk b{color:var(--oi-sub);font-weight:400}
+/* the wallets' window (app/wallet.py, a capital path) names the former font: ours over it, no line of it changed */
+.wrow.wrow.wrow{font-family:var(--oi-font)}
+/* THE ACCOUNT CHIP AND ITS MENU (N3, framing 107's drawing): the address, Copy, the network; the green dot of a risk
+   profile to set; Sign out; « Connect », the visitor's chip */
+.achip{position:relative;display:inline-flex;align-items:center;gap:6px;flex:none;height:32px;padding:0 10px;border-radius:var(--oi-r-sm);
+ border:1px solid var(--oi-line);background:none;color:var(--oi-text);font:inherit;font-size:var(--oi-fs-xs);cursor:pointer;white-space:nowrap}
+.achip:hover{background:var(--oi-raise)}
+.achip .ich{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.achip.aconn{padding:0 14px;border-color:var(--oi-line2)}
+.cpop[data-of=oiacct]{width:180px;padding:4px 0;border-radius:var(--oi-r-md);background:var(--oi-panel);box-shadow:var(--oi-shadow)}
+.cpop[data-of=oiacct]:not(.sheet) .ph3{display:none}
+.cpop[data-of=oiacct] .srow{width:100%;min-height:32px;padding:0 12px;border:0;background:none;color:var(--oi-text);font:inherit;
+ font-size:var(--oi-fs-xs);text-align:left;white-space:nowrap}
+.cpop[data-of=oiacct] a.srow:hover,.cpop[data-of=oiacct] button.srow:hover{background:var(--oi-hover)}.cpop .aout{cursor:pointer}
+.cpop[data-of=oiacct] .aaddr{min-height:36px;margin-bottom:4px;padding-bottom:4px;border-bottom:1px solid var(--oi-line2)}
+.cpop[data-of=oiacct] .srow b{font-weight:500;color:var(--oi-sub)}.cpop[data-of=oiacct] .srow .odot{position:static;width:6px;height:6px}
+.acopy{height:32px;margin-right:-6px;padding:0 6px;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.cpop.sheet[data-of=oiacct]{width:auto;padding:0 0 12px}
+.cpop.sheet[data-of=oiacct] .ph3{height:48px;margin:0;padding:0 16px;border:0;font-size:var(--oi-fs-ph);line-height:48px}
+.cpop.sheet[data-of=oiacct] .srow{min-height:48px;padding:0 16px;font-size:var(--oi-fs-ph)}
 .odot{position:absolute;top:1px;right:1px;width:8px;height:8px;border-radius:50%;background:var(--oi-up)}
 /* THE HISTORY'S « NEW » DOT (history report S5; the mock-ups' report.css, round 10): on « Portfolio » in the top bar and
    the phone's bottom bar, beside « Last month » — placed absolutely in the link, nothing moves (HR-REQ-107) */
 nav.desk a[href="portfolio/"],nav.tabs a[href="portfolio/"]{position:relative}
-nav.desk a[href="portfolio/"] .odot{top:8px;right:-10px}
-nav.tabs a[href="portfolio/"] .odot{top:10px;right:calc(50% - 16px)}
+nav.desk .odot,nav.tabs .odot{width:6px;height:6px}nav.desk a[href="portfolio/"] .odot{top:0;right:-9px}
+nav.tabs a[href="portfolio/"] .odot{top:12px;right:auto;left:calc(50% + 12px)}
 .mdn.idot{display:inline-flex;align-items:center;gap:6px}.mdn.idot .odot{position:static}
 /* PORTFOLIO'S HEAD (Portfolio mandate rev. 3 §1.2, the v9 mockups): the value and ⋯, the change of the period, the pill,
    the risk profile's card, the periods, the curve; a period shows only what is of it (`data-per`), here or in a sheet */
 .phead{padding:12px 16px 4px}
 .pval{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.pbal{font-size:var(--oi-fs-xxl);font-weight:600;letter-spacing:-.015em;line-height:1.15;font-variant-numeric:tabular-nums}
+.pbal{font-size:var(--oi-fs-xl);font-weight:600;letter-spacing:-.015em;line-height:1.15;font-variant-numeric:tabular-nums}
 .pbal.oi-sk{min-width:6em;min-height:36px}
 .pfmenu{position:relative;flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--oi-line);color:var(--oi-text);
  font-size:var(--oi-fs-lg);letter-spacing:1px;line-height:1;cursor:pointer}
 /* Stats, a phone's (review of the journeys): the button of a chip, its word, never ⋯ */
-.pfmenu.pfstats{width:auto;height:32px;padding:0 14px;border-radius:999px;font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.pfmenu.pfstats{width:auto;height:32px;padding:0 14px;border-radius:999px;font:500 var(--oi-fs-sm) var(--oi-font);cursor:pointer}
 .btabs.pnav a .odot{margin-left:4px}
 .jfilter{display:flex;align-items:center;gap:12px;padding:10px 12px}
 .pchg{margin-top:2px;font-size:var(--oi-fs-md);color:var(--oi-sub);font-variant-numeric:tabular-nums}.pchg b{font-weight:600}
@@ -433,7 +445,7 @@ nav.tabs a[href="portfolio/"] .odot{top:10px;right:calc(50% - 16px)}
 html:not([data-period]) [data-per=day],html[data-period=day] [data-per=day],html[data-period=week] [data-per=week],
 html[data-period=month] [data-per=month],html[data-period=allTime] [data-per=allTime]{display:block}
 .ppill{display:flex;width:max-content;align-items:center;gap:7px;margin-top:10px;padding:4px 11px;border-radius:999px;
- background:#1C1C20;border:1px solid var(--oi-line2);font-size:var(--oi-fs-sm);color:var(--oi-soft)}
+ background:var(--oi-chip);border:1px solid var(--oi-line2);font-size:var(--oi-fs-sm);color:var(--oi-soft)}
 .ppill i{width:7px;height:7px;border-radius:50%;background:var(--oi-dim)}
 .prisk{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;padding:12px 14px;
  border-radius:14px;background:var(--oi-raise);border:1px solid var(--oi-line)}
@@ -483,7 +495,7 @@ html[data-period=allTime] .pper [data-c=allTime]{background:var(--oi-line);color
 .pill.opill{background:var(--oi-chip);color:var(--oi-soft)}
 .otabs{display:none;gap:28px;margin:4px 16px 0;border-bottom:1px solid var(--oi-line)}
 .otabs button{position:relative;padding:10px 0 12px;border:0;background:none;color:var(--oi-sub);cursor:pointer;
- font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif}
+ font:500 var(--oi-fs-md) var(--oi-font)}
 .otabs button[aria-selected=true]{color:var(--oi-text)}
 .otabs button[aria-selected=true]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-up)}
 .otabs em{font-style:normal;font-size:var(--oi-fs-xs);background:var(--oi-chip);color:var(--oi-sub);border-radius:6px;
@@ -519,7 +531,7 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
  .pgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;align-items:start}
  .pcards{display:flex;flex-direction:column;gap:14px;padding-top:18px}
  .pcard2{padding:14px;border-radius:14px;border:1px solid var(--oi-line);background:var(--oi-panel)}
- .pcard2 .ptile{background:#0D0D0F}
+ .pcard2 .ptile{background:var(--oi-bg)}
  .pch{display:flex;justify-content:space-between;align-items:center}.pch h5{margin:0;font-size:var(--oi-fs-md);font-weight:600}
  .pch a{font-size:var(--oi-fs-sm);color:var(--oi-sub)}
  .pcard2 .jrow{padding-left:0;padding-right:0}.pcard2 .jrow .logo{display:none}
@@ -535,15 +547,15 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
 .mrisk section[hidden]{display:none}
 .mrstep{font-size:var(--oi-fs-sm);color:var(--oi-sub);margin:6px 0 18px}.mrq{font-size:var(--oi-fs-xl);font-weight:600;line-height:1.25;margin-bottom:18px}
 .mrfield{display:flex;align-items:center;gap:8px;padding:14px 16px;border:1px solid var(--oi-line2);border-radius:14px}
-.mrfield input{flex:1;min-width:0;border:0;background:none;color:var(--oi-text);font-size:var(--oi-fs-xxl);font-weight:600;font-family:inherit;outline:0}
+.mrfield input{flex:1;min-width:0;border:0;background:none;color:var(--oi-text);font-size:var(--oi-fs-xl);font-weight:600;font-family:inherit;outline:0}
 .mrfield span{color:var(--oi-sub);font-size:var(--oi-fs-md)}
 .mrchips{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.mrchips button{padding:6px 12px;border-radius:999px;
- border:1px solid #2E2E34;background:none;color:var(--oi-sub);font:inherit;font-size:var(--oi-fs-sm);cursor:pointer}
-.mrchips button.on{border-color:var(--oi-up);color:var(--oi-text);background:rgba(74,222,128,.08)}
+ border:1px solid var(--oi-line2);background:none;color:var(--oi-sub);font:inherit;font-size:var(--oi-fs-sm);cursor:pointer}
+.mrchips button.on{border-color:var(--oi-up);color:var(--oi-text);background:rgba(61,214,140,.08)}
 .mrhint{margin-top:14px;font-size:var(--oi-fs-md);color:var(--oi-sub)}.mrhint b{color:var(--oi-text);font-weight:600}
 .mrisk section .btn.go{margin-top:auto}
 /* PORTFOLIO'S TABS (UX-I2): the asset page's tabs as links, at the top of every Portfolio page */
-.btabs a{padding:14px 0 12px;color:var(--oi-sub);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;
+.btabs a{padding:14px 0 12px;color:var(--oi-sub);font:500 var(--oi-fs-md) var(--oi-font);
  border-bottom:2px solid transparent;white-space:nowrap;text-decoration:none}.btabs a.on{color:var(--oi-text);border-bottom-color:var(--oi-up)}
 /* ONE PLACE ON EVERY PORTFOLIO PAGE (review of the journeys, 2026-11-12: the tabs moved between pages): a direct
    child of the page, the width of Portfolio's own grid, never inside a page's column */
@@ -599,13 +611,12 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
  .posx .col{width:104px}.posx .col.st{display:none}.posx .lh.d{gap:12px}
  body{padding-bottom:40px}
  nav.tabs{display:none}
- /* ONE GRID (N1): the first tab's word on the content's 24 px edge */
- nav.desk{display:flex;gap:28px}
- nav.desk a{padding:0;min-height:40px;display:inline-flex;align-items:center;color:var(--oi-sub);font-size:var(--oi-fs-md)}
+ nav.desk{display:flex;gap:24px}
+ nav.desk a{color:var(--oi-sub);font-size:var(--oi-fs-sm);font-feature-settings:"tnum" 0,"ss01" 1}
  nav.desk a.on{color:var(--oi-text)}
  /* THE TOP BAR STAYS (Vincent, 2026-11-10: « la navbar devrait être sticky, même quand je scrolle ») */
- .top{padding:14px 24px 12px;border-bottom:1px solid rgba(255,255,255,.06);position:sticky;top:0;z-index:40;background:var(--oi-bg)}
- body.detail :not(.brow)>.backbtn{position:static;margin-top:12px}
+ .top{gap:24px;padding:0 16px 0 20px;position:sticky;top:0;z-index:40}.oilogo{margin-right:-4px}
+ body.detail :not(.brow)>.backbtn{position:static;margin-top:12px;margin-bottom:0}
  .page{max-width:976px;margin:0;padding:0 12px}.page:has(.pgrid){max-width:none}
  /* THE ACCOUNT'S PAGES ON A DESKTOP (Vincent, 2026-11-10): one centred column, Notifications' width; Set my risk's
     Continue under its field, never at the screen's foot (a phone's thumb) */
@@ -630,54 +641,53 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 /* THE TOP BAR STAYS ON A PHONE TOO (framing 74, lot 1; Vincent, 2026-11-27: « la barre de navigation du haut fixe »):
    opaque, short, never animated (NN/g, sticky headers) — UNDER A SHEET'S SCRIM (`.cscrim`, 39), as when the bar was
    not sticky: a tap outside an open sheet closes it, never reaches the bar (proof 46191541804 on 195d20ea) */
-@media (max-width:899px){.top{position:sticky;top:0;z-index:38;background:var(--oi-bg);padding-bottom:8px}}
+@media (max-width:899px){.top{position:sticky;top:0;z-index:38}}
 /* THE ACCOUNT IN THE TOP BAR (framing 74, §4.1): Available, then the positions button — their number and the sum of
    their P&L —, its list under it on a desktop, a bottom sheet on a phone. On a phone, an account's bar gives the page's
    title its place (the bottom bar names the section); a visitor's keeps it */
-.oiacc{display:flex;align-items:center;gap:12px;min-width:0}.oiacc[hidden]{display:none}
-.avl{display:flex;align-items:baseline;gap:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.avl i{font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub)}.avl b{font-size:var(--oi-fs-md);font-weight:600}
-.posb{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 8px 0 12px;border-radius:999px;border:1px solid var(--oi-line2);
- background:var(--oi-raise);color:var(--oi-text);font:inherit;font-size:var(--oi-fs-sm);cursor:pointer;white-space:nowrap;
- font-variant-numeric:tabular-nums}
-.posb b{font-weight:600;font-size:var(--oi-fs-md)}.posb i{font-style:normal;color:var(--oi-sub)}
-.posb span{font-weight:600;font-size:var(--oi-fs-md)}.posb .pos{color:var(--oi-up)}.posb .neg{color:var(--oi-down)}
-.posb .ich{width:16px;height:16px;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-/* ITS ORDERS AFTER ITS POSITIONS, ONE SEPARATOR (framing 88, C21) */
-.achip .aic{display:none;width:18px;height:18px;fill:none;stroke:var(--oi-soft);stroke-width:2;stroke-linecap:round}
-.posb .pbs{width:1px;height:16px;background:var(--oi-line2);margin:0 2px}
-@media (max-width:899px){html.oi-acc .top .ttl{display:none}html.oi-acc .top .grow{display:none}
- .oiacc{flex:1;justify-content:flex-start;gap:8px;margin-right:2px}.oiacc .avl{order:-1}
- .avl{flex-direction:column;align-items:flex-start;gap:0;line-height:1.2}.avl i{font-size:var(--oi-fs-xs)}
- .posb i{display:none}
- /* THE ACCOUNT'S CHIP A ROUND BUTTON (C21, its mock-up v3): the bar's room to the button's figures */
- .achip[data-sheet=oiacct]{width:34px;padding:0;justify-content:center}.achip .aad,.achip[data-sheet=oiacct]>.ich{display:none}
- .achip .aic{display:block}.achk{width:34px;padding:0;overflow:hidden;color:transparent}}
-/* THE BUTTON'S LIST (framing 88, C21, mock-up `c21-panneau-v3`): « Positions », then « Open orders », a line each, a
-   link to its asset whole — its name, side and mark, then its P&L or its order's price */
-.cpop[data-of=oipos]{width:440px;max-height:calc(100vh - 80px);overflow:auto;padding:8px}
-.cpop.sheet[data-of=oipos]{width:auto;padding:16px 12px 24px}
-/* ITS GRAB HANDLE ON A PHONE (the mock-up v3's `.grab`): drawn by the sheet itself, never by its lines redrawn */
-.cpop.sheet[data-of=oipos]::before{content:"";display:block;width:36px;height:4px;border-radius:2px;background:var(--oi-line2);
- margin:-6px auto 8px}
-.apk+.apk{margin-top:4px;padding-top:4px;border-top:1px solid var(--oi-line)}
-.aplh{padding:8px 8px 4px;font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-text)}
-.apl{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:center;padding:8px;border-radius:10px;
- color:inherit;text-decoration:none;font-variant-numeric:tabular-nums}
-.apl+.apl{border-top:1px solid var(--oi-line)}
-@media(hover:hover){.apl:hover,.apl+.apl:hover{background:var(--oi-chip)}}
-.apln{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap}.apln .logo{width:22px;height:22px;border-radius:11px}
-.apln b{font-weight:600;display:inline-flex;align-items:center;gap:8px}
-.apln em{font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
-.aplf{text-align:right;white-space:nowrap}.aplf b{font-weight:600}.aplf small{font-size:var(--oi-fs-sm);margin-left:8px}
-.aplf i{font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub);margin-right:6px}
-@media (max-width:899px){.apl{padding:12px 4px;column-gap:8px}.apln{gap:6px}.apln b{gap:6px}.aplf small{margin-left:6px}
- .aplh{padding:4px}}
+.oiacc{display:flex;align-items:center;gap:16px;min-width:0}.oiacc[hidden]{display:none}
+.avl{display:flex;align-items:baseline;gap:6px;font-size:var(--oi-fs-xs);white-space:nowrap}
+.avl i{font-style:normal;color:var(--oi-sub)}.avl b{font-weight:500}
+.posb{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 6px 0 10px;border-radius:var(--oi-r-sm);border:1px solid var(--oi-line);
+ background:none;color:var(--oi-text);font:inherit;font-size:var(--oi-fs-xs);cursor:pointer;white-space:nowrap}
+.posb:hover{background:var(--oi-raise)}.posb b{font-weight:500}.posb i{font-style:normal;color:var(--oi-sub)}.posb span{margin-left:3px}
+.posb .ich{width:14px;height:14px;fill:none;stroke:var(--oi-sub);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.achip .aic{display:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:899px){html.oi-acc .top .ttl,html.oi-acc .top .grow{display:none}
+ .oiacc{flex:1;gap:12px}.oiacc .avl{order:-1}
+ .avl{flex-direction:column;gap:1px;line-height:17px;font-size:var(--oi-fs-phsm)}.avl i{font-size:var(--oi-fs-xxs);line-height:13px}
+ .posb{height:36px;font-size:var(--oi-fs-phsm)}.posb b+i:not(.pbo){display:none}
+ .achip.aconn{height:36px;font-size:var(--oi-fs-phsm)}
+ /* THE ACCOUNT'S CHIP A SQUARE, ITS WALLET (framing 107): the bar's room to the button's figures */
+ .achip[data-sheet=oiacct]{width:40px;height:36px;padding:0;justify-content:center}.achip .aad,.achip[data-sheet=oiacct]>.ich{display:none}
+ .achip .aic{display:block}.achk{width:40px;height:36px;padding:0;overflow:hidden;color:transparent}}
+/* THE BUTTON'S LIST (framing 107's drawing; framing 88, C21): the positions, then « Open orders », a line each, a link to its
+   asset whole — its name, side and mark, then its P&L or its order's size and price; « Positions » said when both are there */
+.cpop[data-of=oipos]{width:max-content;min-width:340px;max-height:calc(100vh - 80px);overflow:auto;padding:4px 0;border-radius:var(--oi-r-md);
+ background:var(--oi-panel);box-shadow:var(--oi-shadow);font-size:var(--oi-fs-xs)}
+.apk+.apk{margin-top:4px;padding-top:4px;border-top:1px solid var(--oi-line2)}
+.apk:only-child>.aplp{display:none}
+.aplh{padding:8px 12px 6px;font-size:var(--oi-fs-xxs);line-height:14px;color:var(--oi-sub)}
+.apl{display:flex;align-items:center;gap:10px;height:32px;padding:0 12px;color:var(--oi-text);white-space:nowrap}
+@media(hover:hover){.apl:hover{background:var(--oi-hover)}}
+.apln{display:flex;align-items:center;gap:10px;min-width:0}.apln .logo{width:18px;height:18px;border-radius:50%}
+.apln b{font-weight:500}.apln .dex{display:none}.apln em{font-style:normal;color:var(--oi-sub)}
+.aplf{flex:1;display:flex;justify-content:flex-end;gap:10px;text-align:right}.aplf b{font-weight:500}.aplf i{font-style:normal;color:var(--oi-sub)}
+.aplf small,.aplf i+b{min-width:52px;font-size:inherit}
+.cpop.sheet[data-of=oipos]{width:auto;min-width:0;max-height:92vh;padding:0 0 12px;font-size:var(--oi-fs-ph)}
+/* THE SHELL'S SHEETS, THEIR HANDLE: drawn by the sheet itself, never by its lines redrawn */
+.cpop.sheet[data-of=oipos]::before,.cpop.sheet[data-of=oiacct]::before{content:"";display:block;width:36px;height:4px;border-radius:2px;
+ background:var(--oi-field);margin:8px auto 4px}
+.sheet .aplh{padding:14px 16px 6px;font-size:var(--oi-fs-sm);line-height:18px}.sheet .apl{height:48px;padding:0 16px;gap:8px}
+.sheet .apln{gap:8px}.sheet .apln .logo{width:24px;height:24px}.sheet .aplf{gap:8px}
+@media (prefers-reduced-motion:no-preference){.kpal,.cpop[data-of=oipos],.cpop[data-of=oiacct]{animation:oirise .12s ease-out}
+ .cpop.sheet[data-of=oipos],.cpop.sheet[data-of=oiacct]{animation:oislide .12s ease-out}}
+@keyframes oirise{from{opacity:0;transform:translateY(4px)}}@keyframes oislide{from{transform:translateY(100%)}}
 .apr small{display:block;font-size:var(--oi-fs-sm)}
 .pnm{display:inline-flex;align-items:center;gap:8px;color:var(--oi-text)}.pnm b{font-weight:600;display:inline-flex;align-items:center;gap:6px}
 .pnm .logo{width:22px;height:22px}
 .apr em{font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
-.setstp{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(240,169,59,.55);
+.setstp{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(233,180,76,.55);
  background:none;font:inherit;color:var(--oi-amber);font-weight:500;font-size:var(--oi-fs-sm);white-space:nowrap;cursor:pointer}
 /* A LINE'S GESTURES (framing 74, lot 3; the mockup's `.lv`): a price that opens its window, its pencil beside it;
    « Reduce » and « Close » — each its size kept while it carries the wait (`.oiwait`) */
@@ -687,7 +697,7 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .lgi{width:11px;height:11px;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linejoin:round}
 .lgb{min-height:28px;padding:0 10px;border-radius:8px;background:none;border:1px solid var(--oi-line2);color:var(--oi-text);
  font:inherit;font-size:var(--oi-fs-sm);font-weight:500;white-space:nowrap;cursor:pointer}
-.lgb.lgc{border-color:rgba(251,113,133,.45);color:var(--oi-down)}.lgb[disabled]{opacity:.45;cursor:default}
+.lgb.lgc{border-color:rgba(240,97,109,.45);color:var(--oi-down)}.lgb[disabled]{opacity:.45;cursor:default}
 .lga{display:flex;gap:6px;justify-content:flex-end}
 .lgk{position:relative;display:inline-flex;align-items:center;justify-content:center;width:30px;min-width:30px;padding:0}
 .lgk svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
@@ -708,12 +718,12 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 @media (max-width:899px){.lgmn{position:static;margin-top:6px;box-shadow:none}}
 @media (max-width:899px){.lgk,.lgm>summary{width:40px;min-width:40px;min-height:40px}.lga{gap:10px}}
 /* THE ALERT BANNER (DESIGN-SYSTEM.md §3, rule 7): one amber line under the top bar, a state that lasts */
-.abnr{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 24px;background:rgba(240,169,59,.10);
- border-bottom:1px solid rgba(240,169,59,.35);color:var(--oi-amber);font-size:var(--oi-fs-md)}
+.abnr{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 24px;background:rgba(233,180,76,.10);
+ border-bottom:1px solid rgba(233,180,76,.35);color:var(--oi-amber);font-size:var(--oi-fs-md)}
 @media (max-width:899px){.abnr{padding:0 16px}}
 .pm .pat{color:var(--oi-sub);font-size:var(--oi-fs-sm);margin:6px 2px 0}.pm .pat:empty{display:none}
 .pm .prm{display:block;margin:8px 2px 0 auto;padding:0;background:none;border:0;color:var(--oi-sub);cursor:pointer;
- font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px}
+ font:500 var(--oi-fs-sm) var(--oi-font);text-decoration:underline;text-underline-offset:3px}
 /* AN ASSET'S POSITIONS TAB, THE ACCOUNT'S (§4.6): a line per position on a desktop, a card on a phone */
 /* IN THE ASSET PAGE'S RIGHT COLUMN, TWO LINES A ROW (framing 90, C26, mock-ups `asset-*-after.png`; `account_bar.compact`,
    `asset_page.crow`): each a link to its asset, the table and the phone's cards not shown there */
@@ -764,18 +774,16 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 
 ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>'
 ICON_DOWN = '<svg class="ich" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>'
-ICON_PERSON = ('<svg class="aic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="3.5"></circle>'
-               '<path d="M5.5 19c1.2-3.2 3.6-4.8 6.5-4.8s5.3 1.6 6.5 4.8"></path></svg>')
-ICON_COPY = ('<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"></rect>'
-             '<path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"></path></svg>')
+ICON_WALLET = ('<svg class="aic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6.5" width="17" height="12" rx="2"></rect>'
+               '<path d="M15 12.5h2.5"></path></svg>')
 ICON_INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg>'
 TAB_ICONS = {
-    #: THE HOME'S, AS THE VALIDATED D7 MOCKUPS DRAW IT (`77-trade-like-a-machine/v2/build/D7/gen_d7.py`, `nav_i`)
-    "Home": '<path d="M4 11l8-6 8 6v8H4z"></path>',
-    "Markets": '<path d="M4 6h16M4 12h10M4 18h6"></path>',
+    #: AS FRAMING 107'S MOCK-UPS DRAW THEM (`107-app-pages/mockup/js/shell.js`)
+    "Home": '<path d="M4 11l8-6.5 8 6.5V20h-5.5v-5.5h-5V20H4z"></path>',
+    "Markets": '<path d="M4 20h16"></path><path d="M6 16v-4M10 16V8M14 16v-6M18 16V5"></path>',
     "Search": '<circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path>',
     "Watchlist": '<path d="M12 4.5l8 4-8 4-8-4z"></path><path d="M4 13l8 4 8-4"></path>',
-    "Portfolio": '<rect x="3.5" y="7" width="17" height="12.5" rx="2.5"></rect><path d="M9 7V5.5h6V7M3.5 12.5h17"></path>',
+    "Portfolio": '<path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5H12z"></path><path d="M15 3.9a8.5 8.5 0 0 1 5.1 5.1H15z"></path>',
 }
 
 #: LIVE PRICES, READ BY THE BROWSER (Vincent, 2026-10-05): Hyperliquid's public
@@ -1182,7 +1190,7 @@ function sheet(b){var t=document.getElementById(b.dataset.sheet);if(!t)return;sh
   //: TradingView's); IN THE ELEMENT SHOWN FULLSCREEN, fixed there (framing 106, lot 2: the chart's own fullscreen)
   var r=b.getBoundingClientRect(),
       sx=F?0:window.scrollX,sy=F?0:window.scrollY;H.appendChild(P);if(F)P.style.position="fixed";var w=P.offsetWidth;
-  P.style.top=(sy+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(sx+(b.dataset.anchor==="left"?r.left:r.right-w),sx+innerWidth-w-8))+"px";focusIn();}
+  P.style.top=(sy+r.bottom+4)+"px";P.style.left=Math.max(8,Math.min(sx+(b.dataset.anchor==="left"||b.dataset.sheet==="oipos"?r.left:r.right-w),sx+innerWidth-w-8))+"px";focusIn();}
 function tip(b){shut();T=document.createElement("div");T.className="oitip";T.setAttribute("role","tooltip");
   T.textContent=b.dataset.tip;document.body.appendChild(T);var r=b.getBoundingClientRect(),w=T.offsetWidth;
   T.style.top=(window.scrollY+r.bottom+6)+"px";T.style.left=Math.max(8,Math.min(window.scrollX+r.left+r.width/2-w/2,window.scrollX+innerWidth-w-8))+"px";}
@@ -1804,8 +1812,8 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
 """
 
 
-#: SEARCH, A PALETTE (framing 61, N4): opened by the top bar's Search, ⌘K or Ctrl+K; centred on a desktop, the whole
-#: screen on a phone; the markets of `search.json` by 24h volume, a market's name typed narrows them, ↑ ↓ move, ↵ opens
+#: SEARCH, A PALETTE (framing 61, N4; its drawing framing 107's): opened by the top bar's Search, ⌘K or Ctrl+K, on every
+#: page; the first markets of `search.json` by 24h volume, a market's name typed narrows them, ↑ ↓ move, ↵ opens
 #: the market's page, Esc closes. THE ACCOUNT MENU'S COPY (N3): the whole address, said by a toast
 PALETTE_JS = r"""
 (function(){var K=null,S=null,rows=null,sel=0,shown=[],FROM=null;
@@ -1813,17 +1821,20 @@ var mac=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||"");
 [].forEach.call(document.querySelectorAll(".sfind kbd"),function(k){if(!mac)k.textContent="Ctrl K";});
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 //: A FIGURE NO LONGER CURRENT IS NEVER SHOWN AS CURRENT (GPT's review of bb356467: a read refused after a minute left
-//: the old prices standing): the markets stay, open as ever; their figures say « — », the product's unread value
+//: the old prices standing): the markets stay, open as ever; their figures say « N/A », the system's unread value
 var stale=false;
-function row(r,i){var f=function(v){return stale?"\u2014":esc(v);};
+function row(r,i){var f=function(v){return stale||v==null?'<span class="kna">N/A</span>':esc(v);};
   return '<a class="krow" role="option" id="kr'+i+'" href="'+esc(r.h)+'" aria-selected="'+(i===sel)+'">'
-  +'<span class="kn"><img class="logo" src="'+esc(r.l)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
-  +'<span><b>'+esc(r.n)+(r.x?'<span class="dex">'+esc(r.x)+'</span>':'')+'</b><small>Vol '+f(r.v)+' · OI '+f(r.o)+'</small></span></span>'
-  +'<span class="kp">'+f(r.p)+'</span><span class="kd '+(stale?"":r.t)+'">'+f(r.d)+'</span><span class="kv">'+f(r.v)+'</span>'
-  +'<span class="ko">'+f(r.o)+'</span></a>';}
+  +'<img class="logo" src="'+esc(r.l)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
+  +'<span class="kn">'+esc(r.n)+(r.x?'<span class="dex">'+esc(r.x)+'</span>':'')+'</span>'
+  +'<span class="klv">'+(stale||!r.w?"":'<i>'+esc(r.w[0])+'</i> '+esc(r.w[1]))+'</span>'
+  +'<span class="kp">'+f(r.p)+'</span><span class="kd '+(stale?"":r.t)+'">'+f(r.d)+'</span></a>';}
 function draw(){if(!K)return;var q=K.querySelector("input").value.trim().toLowerCase(),l=K.querySelector(".klist");
   if(!rows){l.innerHTML='<div class="knone">'+(rows===false?"Not read":"")+'</div>';return;}
-  shown=rows.filter(function(r){return !q||r.n.toLowerCase().indexOf(q)===0||r.c.toLowerCase().indexOf(q)===0;});
+  //: THE NAMES THAT BEGIN BY IT, THEN THOSE THAT HOLD IT, each by volume (framing 107): 10, a phone's 12
+  var a=[],b=[];rows.forEach(function(r){var n=r.n.toLowerCase(),c=r.c.toLowerCase();
+    if(!q||n.indexOf(q)===0||c.indexOf(q)===0)a.push(r);else if(n.indexOf(q)>0)b.push(r);});
+  shown=a.concat(b).slice(0,innerWidth<900?12:10);
   sel=Math.max(0,Math.min(sel,shown.length-1));
   l.innerHTML=shown.length?shown.map(row).join(""):'<div class="knone">No market</div>';
   K.querySelector("input").setAttribute("aria-activedescendant",shown.length?"kr"+sel:"");}
@@ -1838,13 +1849,11 @@ function open(from){if(K)return close();FROM=from||document.activeElement;sel=0;
   K=document.createElement("div");K.className="kpal";K.setAttribute("role","dialog");K.setAttribute("aria-modal","true");
   K.setAttribute("aria-label","Search");
   K.innerHTML='<div class="khead"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>'
-   +'<input type="search" autocomplete="off" spellcheck="false" placeholder="Search a market" aria-label="Search a market" role="combobox" aria-controls="klist" aria-expanded="true">'
-   +'<kbd class="kesc">esc</kbd><button type="button" class="kcancel">Cancel</button></div>'
-   +'<div class="kth"><span>Market</span><span>Price</span><span>24h</span><span>Volume</span><span>Open interest</span></div>'
-   +'<div class="klist" id="klist" role="listbox"></div>'
-   +'<div class="kfoot"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>↵</kbd> open <kbd>esc</kbd> close<span class="grow"></span>sorted by volume</div>';
+   +'<input type="search" autocomplete="off" spellcheck="false" placeholder="Search" aria-label="Search" role="combobox" aria-controls="klist" aria-expanded="true">'
+   +'<button type="button" class="kx" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"></path></svg></button></div>'
+   +'<div class="klist" id="klist" role="listbox"></div>';
   document.body.appendChild(K);document.documentElement.classList.add("kopen");
-  var i=K.querySelector("input");i.focus();K.querySelector(".kcancel").onclick=close;
+  var i=K.querySelector("input");i.focus();K.querySelector(".kx").onclick=close;
   i.addEventListener("input",function(){sel=0;draw();});
   i.addEventListener("keydown",function(e){if(e.key==="ArrowDown"){e.preventDefault();move(1);}
     else if(e.key==="ArrowUp"){e.preventDefault();move(-1);}
@@ -2059,9 +2068,9 @@ def account_chip(network: "str | None") -> str:
         return ""
     from openinterests.account.profile import short_address
     dot = DOT if risk_incomplete() else ""
-    #: ON A PHONE A ROUND BUTTON, ITS ICON (framing 88, C21, mock-up v3): its address on a desktop
+    #: ON A PHONE A SQUARE BUTTON, ITS WALLET (framing 107): its address on a desktop
     return (f'<button type="button" class="achip" data-sheet="oiacct" aria-haspopup="dialog" aria-label="Account">'
-            f'<span class="aad">{h(short_address(address))}</span>{ICON_PERSON}{dot}{ICON_DOWN}</button>'
+            f'<span class="aad">{h(short_address(address))}</span>{ICON_WALLET}{dot}{ICON_DOWN}</button>'
             + account_menu(network))
 
 
@@ -2071,16 +2080,16 @@ def account_menu(network: "str | None") -> str:
     (Vincent, 2026-10-19). A panel under the chip on a desktop, a bottom sheet on a phone (`sheet`)."""
     from openinterests.account.profile import short_address
     address = _ACCOUNT.get()[0]
-    rows = (f'<div class="srow aaddr"><span><small>Address</small><b>{h(short_address(address))}</b></span>'
-            f'<button type="button" class="acopy" data-copy="{h(address)}">{ICON_COPY}Copy</button></div>')
+    rows = (f'<div class="srow aaddr"><span>{h(short_address(address))}</span>'
+            f'<button type="button" class="acopy" data-copy="{h(address)}">Copy</button></div>')
     if network:
         rows += f'<div class="srow"><span>Network</span><b class="anet">{h(network)}</b></div>'
     #: THE CHIP'S GREEN DOT SAYS THE RISK PROFILE IS TO SET (independent review of lot 3): its menu leads there
     if risk_incomplete():
-        rows += '<a class="srow arisk" href="portfolio/risk/set/"><span>Set my risk</span><b>›</b></a>'
+        rows += '<a class="srow arisk" href="portfolio/risk/set/"><span>Set my risk</span>' + DOT + '</a>'
     #: SETTINGS, THE ACCOUNT'S (Vincent, 2026-11-20: « dans le menu du profil dans le corner droit, plutôt que dans
     #: Portfolio »): one place, here
-    rows += '<a class="srow aset" href="portfolio/settings/"><span>Settings</span><b>›</b></a>'
+    rows += '<a class="srow aset" href="portfolio/settings/"><span>Settings</span></a>'
     #: SIGN OUT, IN « SESSION » MODE ONLY (plan A5 §6, mockup 18): this browser's session closed (`wallet.py`)
     from openinterests.account import request
     if request.mode() == request.SESSION:
@@ -2147,6 +2156,9 @@ VISITOR_JS = f"<script>{VISITOR_BODY}</script>"
 ICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" '
             'fill="#0A0A0B"/><g transform="translate(4 4)" fill="none" stroke="#4ADE80" stroke-width="2.8" '
             'stroke-linecap="round"><path d="M18.55 7.41A8 8 0 1 0 18.55 16.59"/><path d="M12 12H22"/></g></svg>')
+#: THE SAME MARK IN THE TOP BAR, WITHOUT ITS GROUND (framing 107)
+ICON_LOGO = ('<svg viewBox="0 0 32 32" aria-hidden="true"><g transform="translate(4 4)" fill="none" stroke="var(--oi-logo)" '
+             'stroke-width="2.8" stroke-linecap="round"><path d="M18.55 7.41A8 8 0 1 0 18.55 16.59"/><path d="M12 12H22"/></g></svg>')
 ICON_LINK = ('<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,'
              + _url_quote(ICON_SVG, safe=" =:/,.") + '">')
 
@@ -2170,17 +2182,17 @@ def shell(title: str, active: str, body: str, *, network: "str | None" = None, t
     names = [t for t, _ in TABS]
     #: SEARCH IS NO TAB: its page keeps Markets lit
     lit = "Markets" if active == "Search" else active
-    bar = "".join(f'<a class="{"on" if t == lit else ""}" href="{href}">'
+    bar = "".join(f'<a class="{"on" if t == lit else ""}"{" aria-current=" + chr(34) + "page" + chr(34) if t == lit else ""} href="{href}">'
                   f'<svg viewBox="0 0 24 24" aria-hidden="true">{TAB_ICONS[t]}</svg>{t}</a>'
                   for t, href in PHONE_TABS)
-    desk = "".join(f'<a class="{"on" if t == lit else ""}" href="{href}">{t}</a>' for t, href in TABS)
+    desk = "".join(f'<a class="{"on" if t == lit else ""}"{" aria-current=" + chr(34) + "page" + chr(34) if t == lit else ""} href="{href}">{t}</a>' for t, href in TABS)
     named = f'<b class="ttl">{h(active)}</b>' if tabs and heading and active in names else ""
     return (f'<!doctype html><html lang="en"{" data-oi-part=" + chr(34) + "wait" + chr(34) if common else ""}>'
             f'<head><meta charset="utf-8">{VISITOR_JS}'
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
             f'<base href="/"><title>{h(tab or TAB)}</title>{ICON_LINK}<link rel="stylesheet" href="{FONTS}">'
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body{"" if tabs else " class=detail"}><div class="wrap">'
-            f'<div class="top">{named}<nav class="desk">{desk}</nav><span class="grow"></span>{ACCOUNT_SLOT}'
+            f'<div class="top"><span class="oilogo">{ICON_LOGO}</span>{named}<nav class="desk">{desk}</nav><span class="grow"></span>{ACCOUNT_SLOT}'
             f'{search_field()}{CHIP_SLOT if common else account_chip(network)}</div>{TAPE}{POSITIONS_SHEET}'
             f'<div class="page{" wide" if wide else ""}">{body}</div></div>' + (f'<nav class="tabs">{bar}</nav>' if tabs else "")
             + f'<script src="{SCRIPT_FILE}"></script></body></html>')
@@ -2338,23 +2350,23 @@ TAPE_REFS = ("xyz:EUR", "xyz:JPY", "xyz:SP500", "xyz:XYZ100", "xyz:GOLD")
 TAPE_TOP = 10
 #: A RATE IS NOT DOLLARS (« JPY $159.61 », yen per dollar): the FX markets' price without « $ », never followed live
 TAPE_FX = ("xyz:EUR", "xyz:JPY")
-#: ITS PLACE HELD ON EVERY PAGE (a message never moves an element): 32 px, filled by the script
+#: ITS PLACE HELD ON EVERY PAGE (a message never moves an element): 44 px, filled by the script
 TAPE = ('<div class="tape" id="oitape" role="group" aria-label="Market"><div class="tl"><div class="trk"></div></div>'
         '</div>')
 
 
-#: THE BANNER'S STYLE (chantier 92's mock-ups, the design system's tokens only): 32 px, one line; a computer: name, price,
+#: THE BANNER'S STYLE (chantier 92's mock-ups, the design system's tokens only; 44 px and its type framing 107's): one line; a computer: name, price,
 #: change; a phone: name and change; a soft fade on the side where there is more
 TAPE_CSS = """
-.tape{position:relative;z-index:6;display:flex;align-items:center;height:32px;border-bottom:1px solid var(--oi-line);background:var(--oi-bg);font-size:var(--oi-fs-xs);font-variant-numeric:tabular-nums}
-.tape .tl{flex:1;min-width:0;display:flex;align-items:center;height:100%;padding:0 24px;white-space:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+.tape{position:relative;z-index:6;display:flex;align-items:center;height:var(--oi-tape);border-bottom:1px solid var(--oi-line);background:var(--oi-bg);font-size:var(--oi-fs-xs)}
+.tape .tl{flex:1;min-width:0;display:flex;align-items:center;height:100%;padding:0 20px;white-space:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
 .tape .tl::-webkit-scrollbar{display:none}
 .tape .trk,.tape .set{display:flex;align-items:center;gap:28px;height:100%}.tape .trk{width:max-content}
 .tape .it{display:inline-flex;align-items:center;gap:6px;height:100%;color:var(--oi-sub);text-decoration:none}
-.tape .it b{font-weight:600;color:var(--oi-text)}.tape .it em{font-style:normal}.tape .it .dex{margin-left:-2px;color:var(--oi-dim)}
-.tape .it em.pos{color:var(--oi-up)}.tape .it em.neg{color:var(--oi-down)}.tape a.it:hover b{text-decoration:underline}
-.tape .it.per u{text-decoration:none;color:var(--oi-dim)}
-.tape .gsep{flex:none;width:1px;height:14px;margin:0 -10px;background:var(--oi-line2)}
+.tape .it b{font-weight:500;color:var(--oi-text)}.tape .it em{font-style:normal}
+.tape .it em.pos{color:var(--oi-up)}.tape .it em.neg{color:var(--oi-down)}.tape a.it:hover b{text-decoration:underline;text-underline-offset:3px}
+.tape .it.per u{text-decoration:none}
+.tape .gsep{flex:none;width:1px;height:16px;margin:0 -10px;background:var(--oi-div)}
 .tape.more .tl{-webkit-mask-image:linear-gradient(90deg,black calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,black calc(100% - 40px),transparent)}
 .tape.back .tl{-webkit-mask-image:linear-gradient(90deg,transparent,black 40px);mask-image:linear-gradient(90deg,transparent,black 40px)}
 .tape.back.more .tl{-webkit-mask-image:linear-gradient(90deg,transparent,black 40px,black calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,black 40px,black calc(100% - 40px),transparent)}
@@ -2487,10 +2499,26 @@ def tape_rows(capture, *, bases=None, extra=None, now_ms: "int | None" = None) -
     return {"t_ms": (capture or {}).get("t_ms"), "groups": [[row(c) for c in refs], [row(c) for c in top]]}
 
 
+#: A LEVEL'S PERIOD BEFORE IT, IN WORDS (framing 107: « Prev day High »); a quarter's or a year's names its own
+LEVEL_PERIOD = {"day": "Prev day ", "week": "Prev week ", "month": "Prev month ", "qy": ""}
+
+
+def level_words(f: dict) -> "list | None":
+    """THE NEAREST LEVEL WITHIN 1 % (`columns.near_level`, `LEVEL_PCT`), the longer period on a tie: `["0.3% over", "Prev
+    week High"]`, « At » for a distance written 0.0 %; None without one."""
+    from openinterests.app import columns
+    lvl, best = f.get("lvl") or {}, None
+    for g in reversed(columns.LEVEL_GROUPS):
+        x = lvl.get(g)
+        if x and x["x"] <= D(columns.LEVEL_PCT) and (best is None or x["x"] < best[0]["x"]):
+            best = (x, g)
+    return best and ["At" if best[0]["x"] == 0 else best[0]["n"], LEVEL_PERIOD[best[1]] + best[0]["l"]]
+
+
 def search_rows(capture, *, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
     """THE PALETTE'S TABLE (N4): every market of the capture by 24h volume, as Markets shows it (`columns.facts`, one
-    source) — its price, its 24h change (the facts pass's, else Hyperliquid's previous day price), its 24h volume and
-    its open interest in dollars, its page; a value not read « — », never 0."""
+    source) — its price, its 24h change (the facts pass's, else Hyperliquid's previous day price), its nearest level within
+    1 %, its page; a value not read None, « N/A » on the screen, never 0."""
     from openinterests.app import columns
     from openinterests.market.capture import day_change
     facts = columns.facts(capture, bases=bases, extra=extra, now_ms=now_ms)
@@ -2501,11 +2529,9 @@ def search_rows(capture, *, bases=None, extra=None, now_ms: "int | None" = None)
             got = day_change(capture, coin)
             ch = None if got is None else got * 100
         rows.append({"c": coin, "n": short(coin), "x": coin.split(":")[0] if ":" in coin else "",
-                     "p": price_text(f["mark"]) if f.get("mark") is not None else "—",
-                     "d": "—" if ch is None else signed_pct(ch), "t": "" if ch is None else tone_of(ch),
-                     "v": "—" if f.get("volume") is None else money_short(f["volume"]),
-                     "o": "—" if f.get("oi") is None else money_short(f["oi"]), "h": asset_href(coin),
-                     "l": LOGO.format(coin)})
+                     "p": price_text(f["mark"]) if f.get("mark") is not None else None,
+                     "d": None if ch is None else signed_pct(ch), "t": "" if ch is None else tone_of(ch),
+                     **({"w": lv} if (lv := level_words(f)) else {}), "h": asset_href(coin), "l": LOGO.format(coin)})
     return {"t_ms": (capture or {}).get("t_ms"), "rows": rows}
 
 

@@ -389,7 +389,7 @@ CSS = """<style>
  .sideas{padding:0 0 24px}.sideas .stop,.sideas .ibar{padding-left:16px;padding-right:16px}.icap .iupd,.icap .inet i{display:none}
  .itabs{display:flex;gap:16px;margin:12px 0 0;padding:0 16px;border-bottom:1px solid var(--oi-line)}
  .itabs button{flex:none;min-height:40px;padding:0;border:0;border-bottom:2px solid transparent;background:none;color:var(--oi-sub);
-  font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+  font:500 var(--oi-fs-md) var(--oi-font);cursor:pointer}
  .itabs button[aria-selected=true]{color:var(--oi-text);border-bottom-color:var(--oi-up)}
  .icols{display:block;margin-top:0}.icol{display:none;border:0;border-radius:0;background:none}.icol.on{display:block}
  .ich .idk{display:none}.ich .iph{display:inline}

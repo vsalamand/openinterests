@@ -100,26 +100,26 @@ def _banner(record) -> str:
 #: with a chevron that open a page, big figures, chips that filter, the plan
 #: drawn on one axis. No paragraph at the first level, no underlined link.
 UI = """<style>
-.sub{padding:0 20px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#9A9A96;font-size:15px}
+.sub{padding:0 20px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--oi-sub);font-size:15px}
 .pill{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
- padding:3px 8px;border-radius:4px;background:#1B1B1F;color:#C8C8C4;white-space:nowrap}
-.pill.go{background:#13241A;color:#4ADE80}.pill.warn{background:#2A2214;color:#F0A93B}
-.pill.off{background:#1B1B1F;color:#9A9A96}
+ padding:3px 8px;border-radius:4px;background:var(--oi-chip);color:var(--oi-soft);white-space:nowrap}
+.pill.go{background:#13241A;color:var(--oi-up)}.pill.warn{background:#2A2214;color:var(--oi-amber)}
+.pill.off{background:var(--oi-chip);color:var(--oi-sub)}
 .kpis{display:flex;gap:28px;padding:18px 20px 6px}.kpis div{display:flex;flex-direction:column}
 .kpis b{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
-.kpis span{font-size:13px;color:#9A9A96}
-.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#9A9A96}
-.ok{color:#4ADE80;font-weight:600;margin-right:8px}
+.kpis span{font-size:13px;color:var(--oi-sub)}
+.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--oi-sub)}
+.ok{color:var(--oi-up);font-weight:600;margin-right:8px}
 details.fold{border-top:1px solid rgba(255,255,255,.09)}
 details.fold>summary{list-style:none;cursor:pointer;padding:18px 20px;display:flex;align-items:center;gap:10px}
 details.fold>summary::-webkit-details-marker{display:none}
 details.fold>summary .t{font-size:17px}
 details.fold>summary svg.chev{transition:transform .15s}
 details.fold[open]>summary svg.chev{transform:rotate(90deg)}
-.item .name small{font-size:14px;font-weight:400;color:#9A9A96;margin-left:6px}
+.item .name small{font-size:14px;font-weight:400;color:var(--oi-sub);margin-left:6px}
 .right .sec{display:block}
 .empty{padding:26px 20px 8px}.empty b{display:block;font-size:22px;font-weight:600}
-.empty span{display:block;margin-top:6px;color:#9A9A96;font-size:15px}
+.empty span{display:block;margin-top:6px;color:var(--oi-sub);font-size:15px}
 </style>"""
 
 
@@ -230,7 +230,7 @@ def _excluded_rows(record, *, hidden) -> str:
     rows = []
     for reason, count in record["counts"].items():
         coins = ", ".join(h(c) for c in sorted(by_reason.get(reason, [])))
-        rows.append(_fold(h(reason), f'<b class="n" style="color:#F2F2F0">{count}</b>',
+        rows.append(_fold(h(reason), f'<b class="n" style="color:var(--oi-text)">{count}</b>',
                           f'<p class="note">{coins}</p>', kind="excluded", hidden=hidden))
     return "".join(rows)
 
@@ -1542,7 +1542,7 @@ function show(iv){{box.innerHTML='<div class="tradingview-widget-container__widg
 var s=document.createElement('script');s.src={json.dumps(WIDGET_JS)};s.async=true;
 s.text=JSON.stringify({{symbol:{symbol},interval:iv,timezone:"Europe/Paris",theme:"dark",
 style:"1",locale:"en",width:"100%",height:420,hide_side_toolbar:true,allow_symbol_change:false,
-backgroundColor:"#0A0A0B"}});box.appendChild(s);}}
+backgroundColor:"#0B0C0E"}});box.appendChild(s);}}
 document.querySelectorAll('[data-iv]').forEach(function(b){{b.addEventListener('click',function(){{
 document.querySelectorAll('[data-iv]').forEach(function(x){{x.classList.remove('on')}});
 b.classList.add('on');show(b.dataset.iv);}});}});show("D");}})();</script>

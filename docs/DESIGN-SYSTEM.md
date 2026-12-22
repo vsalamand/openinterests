@@ -49,42 +49,44 @@ Each rule is Vincent's; the date says where he set it.
 
 The values are those of `:root` in `oi.css`; a screen uses the token, never the value.
 
-**Colours**
+**Colours** (framing 107, `SYSTEM.md`, validated by Vincent on 2026-12-22: one palette, one font for the whole app; the
+asset page's second set, `--oi-t-*`, is folded in)
 
 | Token | Value | Role |
 |---|---|---|
-| `--oi-bg` | `#0A0A0B` | page |
-| `--oi-panel` | `#111113` | blocks: ticket, cards |
-| `--oi-raise` | `#141416` | controls, dialogs, sheets |
-| `--oi-chip` | `#232327` | selected row, neutral pill |
-| `--oi-line` / `--oi-line2` | `#1F1F24` / `#2A2A2F` | separators / control borders |
-| `--oi-text` | `#F2F2F0` | values |
-| `--oi-soft` | `#C8C8C4` | secondary values |
-| `--oi-sub` | `#9A9A96` | labels |
-| `--oi-dim` | `#6E6E6A` | disabled |
-| `--oi-up` | `#4ADE80` | long, gain, primary action |
-| `--oi-down` | `#FB7185` | short, loss, destructive action |
-| `--oi-amber` | `#F0A93B` | the alert banner only (rule 7) |
-| `--oi-blue` | `#58A6FF` | links out (↗) |
+| `--oi-bg` | `#0B0C0E` | page |
+| `--oi-raise` | `#14161A` | hover on the page, controls |
+| `--oi-chip` | `#1C1F24` | selected pill, neutral button, key |
+| `--oi-panel` | `#15171B` | what floats: menu, dialog, sheet, tooltip, toast; the cards of the pages not redrawn yet |
+| `--oi-hover` | `#22252B` | hover and selected row on a raised surface |
+| `--oi-line` / `--oi-div` / `--oi-line2` | `#1A1C21` / `#23262C` / `#262A31` | hairlines / separators in a bar / borders of controls and raised surfaces |
+| `--oi-field` / `--oi-check` | `#3A3F48` / `#4A505A` | search field and a sheet's handle / checkbox |
+| `--oi-text` | `#ECEDEF` | values |
+| `--oi-soft` | `#ECEDEF` | the former secondary value, now the text's; leaves with the last page redrawn |
+| `--oi-sub` | `#9299A3` | labels |
+| `--oi-dim` | `#5C626C` | disabled, `N/A` |
+| `--oi-up` / `--oi-down` | `#3DD68C` / `#F0616D` | long, gain / short, loss |
+| `--oi-amber` | `#E9B44C` | a fact before a gesture; the alert banner (rule 7) |
+| `--oi-long` / `--oi-short` | `#2DD4BF` / `#F472B6` | longs and shorts held by the market |
+| `--oi-blue` | `#58A6FF` | a chart's lines; links out (↗) until their pages are redrawn |
+| `--oi-logo` | `#4ADE80` | the mark, nowhere else |
+| `--oi-scrim`, `--oi-shadow` | black at 55 % | behind and under a raised surface |
 
-The asset page (framing 106, DIRECTION §3.1, validated 2026-12-21) sets the tokens above to its own palette, the
-`--oi-t-*` tokens of `:root`: page `#0B0C0E`, panel `#15171B`, raise `#14161A`, chip `#1C1F24`, lines `#1A1C21` /
-`#262A31`, text `#ECEDEF`, labels `#9299A3`, disabled `#5C626C`, up `#3DD68C`, down `#F0616D`, amber `#E9B44C`. Its
-chart draws on the page's surface.
+**Type**: Inter (`--oi-font`), weight 500, 600 for what leads; tabular figures. Scale: `--oi-fs-xxs` 11 · `xs` 12 · `sm`
+13 · `md` 15 (body of the pages not redrawn yet) · `lg` 17 · `xl` 20 px; on a phone `phsm` 14 and `ph` 16. No other size.
 
-**Type** — IBM Plex Sans; figures in tabular numerals. Scale: `--oi-fs-xs` 12 · `sm` 13 · `md` 15 (body) · `lg` 17 ·
-`xl` 22 · `xxl` 32 px. No other size.
+**Radii**: `--oi-r-tag` 4 · `--oi-r-sm` 6 (nav controls, fields) · `--oi-r-md` 8 (menus, tooltips) · `--oi-r-lg` 10 (dialogs) ·
+`--oi-r-xl` 14 px (a sheet's top). The pages not redrawn yet keep their own until their lot.
 
-**Radii** — 10 px buttons · 12 px inputs, cards, toasts · 16 px blocks, dialogs, sheets · 999 px pills.
+**Shell** (`--oi-nav`, `--oi-tape`): the bar 48 px, 56 on a phone; the market banner 44; the phone's bottom bar 64.
 
 **Spacing** — 4 · 8 · 12 · 16 · 24 px. Page gutter 16 px. Rows 44 – 48 px high (the touch target).
 
 **Breakpoint** — one: 900 px. Below, the phone layout; at and above, the computer's.
 
-**Debt, measured 2026-11-16 on `main` `375f8747`**: 134 colour values in 41 distinct hex codes are written outside
-`:root` (the most used: `#1C1C20`, `#26262B`, `#121214`, `#06210F`, `#F0C541`). They are folded into tokens as the
-surfaces they belong to are touched; one font size is written in pixels (11 px) instead of the scale. A test
-forbids new ones (§5).
+**Debt**, measured by the test (§6): the hex colours still written outside `:root`, value by value (`HEX_DEBT`). Framing 107
+folded the greys, greens, reds and ambers of the former palette; what stays is folded with its page. No font size is
+written in pixels. A test forbids new ones.
 
 ## 3. Components
 
@@ -100,11 +102,14 @@ validation.
 | **Toast** | `.oitoast` (`.oitoast.no` for an error) | an event: a confirmation or an error | bottom right on the computer; on the phone at the top today (product as served); one line of title, one of detail; at most one action; the error variant (red mark) exists (`asset_page.py`, Markets' filters and columns) |
 | **Alert banner** | — (to build) | a state that lasts (rule 7) | one per page, under the navigation bar, present on arrival and while the state lasts; one line, at most one action; amber; several states: the most serious first, « +N » |
 | **ⓘ** | `.oii` | secondary information on a field | one line on a tap; never beside a button where it narrows it |
-| **Pill** | `.pill` | the side (Long / Short), a neutral tag | uppercase, 12 px |
+| **Pill** | `.pill` | the side (Long / Short), a neutral tag | uppercase, 12 px; in the bar's menus the side is a word, green or red |
 | **Skeleton** | `.oi-sk` | a figure not read yet | no words; the size of what it replaces |
-| **Tabs** | `.btabs`, `.ptab` | sections of one page | the active one underlined in green |
-| **List row** | `.krow` | Markets, Ideas, Library | 48 px; logo, name, figures right-aligned |
-| **Account chip** | `.achip` | the connected address, top right | the **available balance** and the positions button beside it (`.oiacc`: `.avl`, `.pbtn`; built by framing 74, lot 1, `app/account_bar.py`); the button opens the positions' list |
+| **Tabs** | `.btabs`, `.ptab` | sections of one page | the active one underlined in green; in white on the pages redrawn by framing 107 |
+| **Top bar** | `.top` | every page | the mark, Home, Markets, Portfolio (the open one in `text`), the positions button, `Available`, Search, the account; on a phone the mark, `Available` and the button (without an account the page's name), Search's icon, the wallet |
+| **Positions button** | `.posb`, its list `.cpop[data-of=oipos]` (`app/account_bar.py`) | the account's positions and open orders | their count and P&L, the orders' count only without a position; a row per line, a link to its asset; the two heads only when both are there |
+| **Account chip** | `.achip`, its menu `.cpop[data-of=oiacct]` | the connected address | Copy, the network (Testnet), Set my risk and its dot, Settings, Sign out; `Connect` for a visitor; its place held while the account loads |
+| **Search** | `.kpal`, a row `.krow` | any market from any page, ⌘K | names that begin by the words, then those that hold them, by volume, 10 (12 on a phone); the nearest level within 1 % on the computer; `N/A` for a figure not read |
+| **Market banner** | `.tape` | every page | 44 px; its contents and motion those of framing 93 |
 
 **Connect** (decided 2026-11-16: our own dialog, the `wagmi` library, the wallets the browser holds; WalletConnect and
 Privy stay outside the beta, beta mandate §2): pump.fun's head — the logo centred, a title, one line under it — over
@@ -137,8 +142,7 @@ said.
 | Errors in the order form | not observed without an account | not observed |
 
 What we take from them: the dialogs and Connect as above; disabled by opacity. What stays ours, validated by
-Vincent: the type scale (15 px body) — both references are denser (12 – 14 px); a change of density is a decision of
-its own, not made here — and the 44 px touch height.
+Vincent: the 44 px touch height. The type scale is denser since framing 107 (12 px on the computer, 14 and 16 on a phone).
 
 ## 6. How it holds
 
@@ -147,7 +151,7 @@ its own, not made here — and the 44 px touch height.
 - A test reads the served stylesheet (`tests/test_design_system.py`). What it guarantees, and no more:
   - a colour written in hex outside `:root` is one of the values measured above, at most as often as today — a new
     value fails even if another disappears; colours written otherwise (`rgb()`, names) are not checked;
-  - a font size written in pixels is the one measured above; a `--oi-fs-*` named is a step of the scale; sizes in
+  - no font size is written in pixels; a `--oi-fs-*` named is a step of the scale; sizes in
     `em`, `rem` or `%` are not checked;
   - the tokens §2 names are served.
   It does not check components, rules or screens: the review does (first point).

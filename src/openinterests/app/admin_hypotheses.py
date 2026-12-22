@@ -500,7 +500,7 @@ def chart_payload(x: dict, candles: list, *, now_ms: int) -> dict:
             for k in candles if int(k["t"]) + H4 <= now_ms]
     rd, pos, en = x.get("ready"), x.get("position") or {}, x.get("ended")
     pl = (rd or {}).get("plan") or {}
-    held = [{"title": "Level", "price": _f(x["level"]), "color": "#C8C8C4", "role": "plan", "name": "Level"}]
+    held = [{"title": "Level", "price": _f(x["level"]), "color": "#ECEDEF", "role": "plan", "name": "Level"}]
     if x.get("invalidation") is not None:
         held.append({"title": "Invalidation", "price": _f(x["invalidation"]), "color": "#8b98a7", "role": "bound",
                      "name": "Invalidation"})
@@ -508,8 +508,8 @@ def chart_payload(x: dict, candles: list, *, now_ms: int) -> dict:
     if complete:
         held += [{"title": "Zone", "price": _f(pl["close"]), "color": "#58a6ff", "role": "plan"},
                  {"title": "Entry", "price": _f(pl["worst"]), "color": "#58a6ff", "role": "bound"},
-                 {"title": "Stop", "price": _f(pl["stop"]), "color": "#FB7185", "role": "plan", "name": "Stop"},
-                 {"title": "Target", "price": _f(pl["target"]), "color": "#4ADE80", "role": "plan", "name": "Target"}]
+                 {"title": "Stop", "price": _f(pl["stop"]), "color": "#F0616D", "role": "plan", "name": "Stop"},
+                 {"title": "Target", "price": _f(pl["target"]), "color": "#3DD68C", "role": "plan", "name": "Target"}]
     marks_ = [{"name": "", "price": _f(x["level"]), "time": int(t) // H4 * H4 // 1000} for t in x.get("contacts") or ()]
     by_time = {b["time"]: b for b in bars}
 
@@ -737,7 +737,7 @@ body.adm{padding-bottom:0}
 .adm .flt::-webkit-details-marker{display:none}
 .adm .flt em{color:var(--oi-sub);font-style:normal}.adm .flt b{font-weight:500}
 .adm .flt .chev{width:14px;height:14px;stroke:var(--oi-sub);fill:none;stroke-width:2}
-.adm .flt.on{background:var(--oi-chip);border-color:#3A3A42}
+.adm .flt.on{background:var(--oi-chip);border-color:var(--oi-field)}
 .adm .srch{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);color:var(--oi-sub);width:150px;margin:0}
 .adm .srch svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8}
 .adm .srch input{border:0;background:none;outline:0;color:var(--oi-text);font:inherit;font-size:var(--oi-fs-sm);width:100%;min-width:0}
@@ -746,7 +746,7 @@ body.adm{padding-bottom:0}
 .adm .fw1:not([open]) .cpop{display:none}
 .adm .fw1:last-of-type .cpop,.adm .fw1:nth-last-of-type(2) .cpop{left:auto;right:0}
 .adm .plist a.pi{display:flex;justify-content:space-between;align-items:center;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);color:var(--oi-text);font-weight:500}
-.adm .plist a.pi.on{border-color:var(--oi-up);color:var(--oi-up);background:rgba(74,222,128,.08)}
+.adm .plist a.pi.on{border-color:var(--oi-up);color:var(--oi-up);background:rgba(61,214,140,.08)}
 .adm .plist .ed{color:var(--oi-sub);font-variant-numeric:tabular-nums}
 .adm .plist .pgrp{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .adm .mi1{display:inline-flex;align-items:center;gap:4px}.adm .mi1 .oii{margin:-6px 0}
@@ -754,7 +754,7 @@ body.adm{padding-bottom:0}
 .adm .kc{display:flex;flex-direction:column;gap:6px;min-height:118px;padding:16px;border-radius:16px;background:var(--oi-panel);border:1px solid var(--oi-line);color:var(--oi-text)}
 .adm .kt{display:flex;align-items:center;gap:2px;color:var(--oi-sub);font-size:var(--oi-fs-sm);font-weight:500}
 .adm .kt .oii{margin:-6px 0}
-.adm .kv2{font-size:var(--oi-fs-xxl);font-weight:600;line-height:1.1;letter-spacing:-.01em}
+.adm .kv2{font-size:var(--oi-fs-xl);font-weight:600;line-height:1.1;letter-spacing:-.01em}
 .adm .ks{color:var(--oi-sub);font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums}
 .adm .kc.stale .kv2{color:var(--oi-dim)}.adm .kc.stale .dl{color:var(--oi-amber)}
 .adm .mod{margin:28px 0 0}

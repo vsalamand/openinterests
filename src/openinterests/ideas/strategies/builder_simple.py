@@ -97,7 +97,7 @@ var D=JSON.parse(document.getElementById("sbdata").textContent),F=D.fields,el=fu
 var NAME=D.name,TYPED=!!D.name,DIRTY=!D.id,PV=null,BUSY=false;
 //: THE EDIT AS IT OPENED (lot 4): « N unsaved changes » counts against it; Cancel leaves it unwritten
 var INIT=JSON.parse(JSON.stringify({F:F,NAME:NAME}));
-var C={conditions:"#2DD4BF",context:"#2DD4BF",setup:"#2DD4BF",trigger:"#A78BFA",plan:"#C9C9C4"},T={conditions:"Conditions",context:"Conditions",setup:"Conditions",trigger:"Trigger",plan:"Plan"};
+var C={conditions:"#2DD4BF",context:"#2DD4BF",setup:"#2DD4BF",trigger:"#A78BFA",plan:"#ECEDEF"},T={conditions:"Conditions",context:"Conditions",setup:"Conditions",trigger:"Trigger",plan:"Plan"};
 //: THE CONDITIONS BY DATA'S FAMILY (Vincent, 2026-11-13: « Conditions : ce qui doit être vrai, regroupé selon les familles
 //: de Data »), Price last as Data shows them; a condition's family, `readings.family_of`'s
 //: BY DATA'S FAMILY, its order and names (`picker.questions`, `readings.by_family`), as the screener and the strategy's page
@@ -342,27 +342,27 @@ CSS = """<style>
 .sbb .bpvh h3{flex:1}
 .sbb #blayer [data-add] .pk{flex:1 1 auto;width:auto;min-width:0;white-space:nowrap;color:var(--oi-text)}.sbb #blayer [data-add] .pv{flex:0 1 auto}
 /* ONE CANCEL, ONE SAVE (lot 4): the edit's state in the top bar */
-.sbb .brow{gap:10px}.sbb .bedit{color:#9A9A96;font-size:var(--oi-fs-sm)}.sbb .bst{margin:0}
+.sbb .brow{gap:10px}.sbb .bedit{color:var(--oi-sub);font-size:var(--oi-fs-sm)}.sbb .bst{margin:0}
 .sbb .bchg{margin-left:auto;display:inline-flex;align-items:center;gap:7px;color:var(--oi-amber);font-size:var(--oi-fs-sm);white-space:nowrap}
 .sbb .bchg i{width:7px;height:7px;border-radius:50%;background:var(--oi-amber)}.sbb .bchg:empty{display:none}
-.sbb .brow #bcancel,.sbb .brow #bsave{flex:none;min-height:38px;padding:0 16px}.sbb .brow #bcancel{background:none;border:1px solid #2A2A2F}
+.sbb .brow #bcancel,.sbb .brow #bsave{flex:none;min-height:38px;padding:0 16px}.sbb .brow #bcancel{background:none;border:1px solid var(--oi-line2)}
 .sbb .brow #bsave[disabled]{opacity:.45;cursor:default}
-.sbb .kcard.new{border-color:rgba(240,169,59,.5)}.sbb .kcnt{flex:none;margin-right:10px;color:#9A9A96;font-size:var(--oi-fs-xs);
+.sbb .kcard.new{border-color:rgba(233,180,76,.5)}.sbb .kcnt{flex:none;margin-right:10px;color:var(--oi-sub);font-size:var(--oi-fs-xs);
  font-variant-numeric:tabular-nums;white-space:nowrap}.sbb .kcnt .oi-sk{min-width:7em}
 .sbb .pkr.dup .pcnt{color:var(--oi-amber)}.sbb .pkr.dup .pkadd{border-color:var(--oi-amber);color:var(--oi-amber)}
 @media(max-width:899px){.sbb .kcard{flex-wrap:wrap}.sbb .kcnt{order:5;flex-basis:100%;margin:2px 0 0}}
 /* THE SCREENER: a side panel on a desktop, the whole screen on a phone */
 .sbb .bpick{width:568px}.sbb .bpick .sheetb{padding-top:0}
-.sbb .bpick #bq{position:sticky;top:0;z-index:1;margin:0;border-radius:0 0 10px 10px;box-shadow:0 -12px 0 #131316}
-.sbb .pkg{display:flex;justify-content:space-between;margin:16px 0 4px;font-size:var(--oi-fs-xs);letter-spacing:.06em;text-transform:uppercase;color:#9A9A96}
+.sbb .bpick #bq{position:sticky;top:0;z-index:1;margin:0;border-radius:0 0 10px 10px;box-shadow:0 -12px 0 var(--oi-panel)}
+.sbb .pkg{display:flex;justify-content:space-between;margin:16px 0 4px;font-size:var(--oi-fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--oi-sub)}
 .sbb .pkg[hidden],.sbb .pkr[hidden]{display:none}
-.sbb .pkr{display:grid;grid-template-columns:minmax(118px,1fr) auto 116px 84px 32px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #1F1F24}
-.sbb .pkn{font-size:var(--oi-fs-sm);color:var(--oi-text);min-width:0}.sbb .pku{color:#9A9A96;font-size:var(--oi-fs-sm);text-align:right}
+.sbb .pkr{display:grid;grid-template-columns:minmax(118px,1fr) auto 116px 84px 32px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--oi-line)}
+.sbb .pkn{font-size:var(--oi-fs-sm);color:var(--oi-text);min-width:0}.sbb .pku{color:var(--oi-sub);font-size:var(--oi-fs-sm);text-align:right}
 .sbb .pkw{margin:0;padding:2px;gap:2px;border-radius:8px}.sbb .pkw button{padding:4px 7px;min-height:0;font-size:var(--oi-fs-xs)}
-.sbb .pkt{display:flex;gap:4px}.sbb .pkt select,.sbb .pkt input{min-height:32px;border-radius:8px;border:1px solid #2A2A2F;background:#0E0E10;
+.sbb .pkt{display:flex;gap:4px}.sbb .pkt select,.sbb .pkt input{min-height:32px;border-radius:8px;border:1px solid var(--oi-line2);background:var(--oi-bg);
  color:var(--oi-text);font:inherit;font-size:var(--oi-fs-sm)}.sbb .pkt select{width:44px;padding:0 4px}.sbb .pkt input{width:68px;padding:0 8px;text-align:right}
-.sbb .pcnt{font-size:var(--oi-fs-xs);color:#9A9A96;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.sbb .pkadd{border:1px solid #2A2A2F;background:none;color:var(--oi-text);border-radius:8px;width:32px;height:32px;padding:0;font:inherit;
+.sbb .pcnt{font-size:var(--oi-fs-xs);color:var(--oi-sub);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sbb .pkadd{border:1px solid var(--oi-line2);background:none;color:var(--oi-text);border-radius:8px;width:32px;height:32px;padding:0;font:inherit;
  font-size:18px;line-height:1;cursor:pointer}.sbb .pkr.added .pkadd{border-color:var(--oi-up);color:var(--oi-up)}
 @media(min-width:900px){body.picking .sbb{margin:0 568px 0 0;max-width:none}body.picking .sbb .bpv{display:none!important}
  body.picking .sbb .bbody{grid-template-columns:160px minmax(0,1fr)}

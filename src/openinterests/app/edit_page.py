@@ -27,20 +27,20 @@ CMP = {"between": "between", "above": "over", "below": "under", "at_most": "at m
        "bearish": "bearish: higher high, lower indicator", "bullish": "bullish: lower low, higher indicator"}
 PERCENT = ("daily.change_24h", "daily.change_7d", "4h.change_24h", "4h.change_7d", "daily.body",
            "daily.upper_wick", "ctx.funding")
-CSS = ("<style>.erow{display:flex;gap:10px;align-items:baseline;padding:12px 16px;border-top:1px solid #1E1E22;"
-       "cursor:pointer}.erow b{font-weight:500;min-width:96px}.erow .where{color:#6E6E6A;font-size:12.5px;min-width:44px}"
-       ".erow .rule{margin-left:auto;text-align:right}.panel{margin:12px 16px;padding:14px;border:1px solid #2A2A2F;"
-       "border-radius:14px;background:#111114}.panel p{color:#9A9A96;font-size:13px;margin:6px 0}.panel label{display:block;"
-       "margin:10px 0 4px;color:#9A9A96;font-size:12.5px}.panel input,.panel select{width:100%;padding:10px;border-radius:10px;"
-       "border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;font:inherit}.btns{display:flex;gap:10px;margin:16px}"
-       ".btns button,.panel button{flex:1;padding:12px;border-radius:12px;border:1px solid #2A2A2F;background:#141416;"
-       "color:#F2F2F0;font:inherit;cursor:pointer}.btns .primary{background:#F2F2F0;color:#0B0B0D}.say{margin:10px 16px;"
-       "color:#FB7185}.pick{padding:12px 0;border-top:1px solid #1E1E22;cursor:pointer}.pick small{display:block;color:#9A9A96}"
-       "@media(hover:hover){.erow:hover,.pick:hover{background:#17171A}.btns button:hover{border-color:#4A4A52}}"
+CSS = ("<style>.erow{display:flex;gap:10px;align-items:baseline;padding:12px 16px;border-top:1px solid var(--oi-line);"
+       "cursor:pointer}.erow b{font-weight:500;min-width:96px}.erow .where{color:var(--oi-dim);font-size:12.5px;min-width:44px}"
+       ".erow .rule{margin-left:auto;text-align:right}.panel{margin:12px 16px;padding:14px;border:1px solid var(--oi-line2);"
+       "border-radius:14px;background:var(--oi-panel)}.panel p{color:var(--oi-sub);font-size:13px;margin:6px 0}.panel label{display:block;"
+       "margin:10px 0 4px;color:var(--oi-sub);font-size:12.5px}.panel input,.panel select{width:100%;padding:10px;border-radius:10px;"
+       "border:1px solid var(--oi-line2);background:var(--oi-bg);color:var(--oi-text);font:inherit}.btns{display:flex;gap:10px;margin:16px}"
+       ".btns button,.panel button{flex:1;padding:12px;border-radius:12px;border:1px solid var(--oi-line2);background:var(--oi-raise);"
+       "color:var(--oi-text);font:inherit;cursor:pointer}.btns .primary{background:var(--oi-text);color:var(--oi-bg)}.say{margin:10px 16px;"
+       "color:var(--oi-down)}.pick{padding:12px 0;border-top:1px solid var(--oi-line);cursor:pointer}.pick small{display:block;color:var(--oi-sub)}"
+       "@media(hover:hover){.erow:hover,.pick:hover{background:var(--oi-raise)}.btns button:hover{border-color:var(--oi-check)}}"
        "button:focus-visible,.erow:focus-visible{outline:2px solid #58A6FF;outline-offset:2px}"
-       ".oimx{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.oimx th{color:#9A9A96;font-weight:500;"
-       "text-align:left;padding:6px 8px}.oimx td{padding:6px 8px;border-top:1px solid #1E1E22;cursor:pointer}.oimx small{display:block;"
-       "color:#9A9A96;font-size:11.5px}.oimx td.on{color:#58A6FF;background:#17171A}@media(hover:hover){.oimx td:hover{background:#17171A}}</style>")
+       ".oimx{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.oimx th{color:var(--oi-sub);font-weight:500;"
+       "text-align:left;padding:6px 8px}.oimx td{padding:6px 8px;border-top:1px solid var(--oi-line);cursor:pointer}.oimx small{display:block;"
+       "color:var(--oi-sub);font-size:11.5px}.oimx td.on{color:#58A6FF;background:var(--oi-raise)}@media(hover:hover){.oimx td:hover{background:var(--oi-raise)}}</style>")
 
 def _bound(name: str, unit: str = "%") -> str:
     """What the trader executes today for this field (`limits.EXECUTION`): any value may be saved."""

@@ -34,9 +34,9 @@
   "'sha256-k5bXi3RmrfpAZp4rxI+MnTf0MtQw3jPsWrb4gRVEG4E='",
   "'sha256-msGz1rDKNxHkyqWrkoYt5uzXvyQOebLumLqYmQOgAm0='",
   "'sha256-rngRXO3iMTaUqovGc560SP0OqluvnJQvA91zH1PVPlE='",
-  "'sha256-tU6TOt4UmQxNUknu9Ee8viKqIpe9+DnQ8AwUiJoYIKY='",
   "'sha256-xiNkz8YsT11SC8KG16K2EFaHQ8Jvcb+dz9XCVz/CbFI='",
-  "'sha256-y/EwIPrtBsbkFGK3DNchetgBkh4lIjR+CCTcYUrtYqE='"
+  "'sha256-y/EwIPrtBsbkFGK3DNchetgBkh4lIjR+CCTcYUrtYqE='",
+  "'sha256-z6o4SVRbHUJj6xUvBCFFAKejSCHIIRH/aFjhyetMRZ8='"
  ],
  "shapes": [
   {
@@ -52,8 +52,8 @@
    "data": "json"
   },
   {
-   "head_sha256": "d4d50095c7e6f7f52df0f8298b4a521c16f9d4c78cae2eb0a9fb93f1d516faec",
-   "head_length": 389471,
+   "head_sha256": "14e2ff16e14d091aa396af79596a2f744b2cb3003fb8ea6474a481d9a7081b77",
+   "head_length": 389456,
    "tail": ");",
    "data": "json"
   },

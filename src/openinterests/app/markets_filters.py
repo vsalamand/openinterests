@@ -125,7 +125,7 @@ CSS = """
 .gq{flex:none;display:inline-flex;align-items:center;gap:6px;height:34px;width:132px;padding:0 10px;border-radius:10px;
  border:1px solid var(--oi-line2);background:var(--oi-raise);margin-left:auto}
 .gq svg{width:15px;height:15px;flex:none;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linecap:round}
-.gq input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--oi-text);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif}
+.gq input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--oi-text);font:500 var(--oi-fs-sm) var(--oi-font)}
 .gq input::placeholder{color:var(--oi-dim)}.gq input::-webkit-search-cancel-button{filter:invert(.6)}
 .gq:focus-within{border-color:var(--oi-line2)}.rhead .gq+.cap{margin-left:0}
 @media(max-width:899px){.rhead.gfh{flex-wrap:wrap;align-items:center;row-gap:6px}.rhead.gfh .gf{flex:0 1 auto;min-width:0}
@@ -134,28 +134,28 @@ CSS = """
  /* ONE SEARCH ON A PHONE (M2): the top bar's, which opens any market */
  .rhead.gfh .gq{display:none}}
 .gch{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 8px 0 12px;border-radius:10px;
- border:1px solid #2A2A30;background:var(--oi-raise);color:var(--oi-soft);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;
+ border:1px solid var(--oi-line2);background:var(--oi-raise);color:var(--oi-soft);font:500 var(--oi-fs-sm) var(--oi-font);cursor:pointer;
  white-space:nowrap}
-.gch.on{border-color:var(--oi-up);color:var(--oi-up);background:rgba(74,222,128,.08)}.gch.on .chev{stroke:var(--oi-up)}
+.gch.on{border-color:var(--oi-up);color:var(--oi-up);background:rgba(61,214,140,.08)}.gch.on .chev{stroke:var(--oi-up)}
 .gch.gadd{border-style:dashed;background:none;padding:0 12px}
-.gch.gview{color:var(--oi-text);border-color:#3A3A40;background:var(--oi-chip)}
+.gch.gview{color:var(--oi-text);border-color:var(--oi-field);background:var(--oi-chip)}
 .plist .pgrp{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.plist .pgrp:first-child{margin-top:0}
 .gfil{gap:6px;padding:0 12px}.gfil svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round}
-.gsep{flex:none;width:1px;height:22px;background:#2A2A30}
-.gclr{flex:none;min-height:34px;padding:0 6px;border:0;background:none;color:var(--oi-sub);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.gsep{flex:none;width:1px;height:22px;background:var(--oi-line2)}
+.gclr{flex:none;min-height:34px;padding:0 6px;border:0;background:none;color:var(--oi-sub);font:500 var(--oi-fs-sm) var(--oi-font);cursor:pointer}
 .gtags{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-top:10px}.gtags::-webkit-scrollbar{display:none}
 .gtag{flex:none;display:inline-flex;align-items:center;gap:2px;min-height:32px;padding:0 4px 0 12px;border-radius:16px;
- background:rgba(74,222,128,.10);color:var(--oi-up);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;white-space:nowrap}
+ background:rgba(61,214,140,.10);color:var(--oi-up);font:500 var(--oi-fs-sm) var(--oi-font);white-space:nowrap}
 .gtag button{width:28px;height:28px;border:0;background:none;color:var(--oi-up);font-size:var(--oi-fs-lg);line-height:1;cursor:pointer}
 .gck button{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .gck .ck{color:var(--oi-up);font-weight:600;min-width:14px;text-align:right}
 .gsec{padding:4px 0 10px;border-bottom:1px solid var(--oi-chip)}.gsec .pseg{margin-bottom:10px}
 .gsec .pseg button{min-height:32px;padding:0 12px}
-.gempty{margin:16px;padding:26px 16px;text-align:center;border:1px dashed #2A2A30;border-radius:14px}
+.gempty{margin:16px;padding:26px 16px;text-align:center;border:1px dashed var(--oi-line2);border-radius:14px}
 .gempty:has(>.ppill){margin:0;padding:10px 16px;border:0;text-align:left}.gempty>.ppill{margin-top:0}
 .gempty b{display:block;font-size:var(--oi-fs-lg);font-weight:600;color:var(--oi-text)}
 .gempty button{margin-top:12px;min-height:40px;padding:0 16px;border-radius:12px;border:1px solid var(--oi-line2);background:none;color:var(--oi-text);
- font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+ font:500 var(--oi-fs-md) var(--oi-font);cursor:pointer}
 .chd2 .cmeta{color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .top .nsearch{width:36px;height:36px;border:0;background:none}.top .nsearch svg{width:21px;height:21px}
 """

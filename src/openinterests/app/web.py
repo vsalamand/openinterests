@@ -167,40 +167,40 @@ def spark(f, candles) -> str:
     pts = " ".join(f"{round(i * step, 1)},{y(v)}" for i, v in enumerate(closes))
     line = lambda v, c: f'<line x1="0" x2="{w:g}" y1="{y(v)}" y2="{y(v)}" stroke="{c}" stroke-width="1"/>'
     return (f'<svg class="spark" viewBox="0 0 {w:g} {ht:g}" preserveAspectRatio="none" aria-hidden="true">'
-            + line(target, "#4ADE80") + line(entry, "#58a6ff") + line(stop, "#FB7185")
-            + f'<polyline points="{pts}" fill="none" stroke="#C8C8C4" stroke-width="1.3"/></svg>')
+            + line(target, "#3DD68C") + line(entry, "#58a6ff") + line(stop, "#F0616D")
+            + f'<polyline points="{pts}" fill="none" stroke="#ECEDEF" stroke-width="1.3"/></svg>')
 
 
 CSS = """<style>
 .chartbox{height:300px;border-top:1px solid rgba(255,255,255,.09);border-bottom:1px solid rgba(255,255,255,.09)}
-.chartnote{padding:6px 20px 0;font-size:12.5px;color:#9A9A96}
+.chartnote{padding:6px 20px 0;font-size:12.5px;color:#9299A3}
 .tfbar{display:flex;gap:6px;padding:0 20px 10px}
-.tfbar button{font:600 12px 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:.04em;color:#9A9A96;background:#141417;border:1px solid rgba(255,255,255,.09);border-radius:6px;padding:5px 10px}
-.tfbar button.on{color:#0A0A0B;background:#F2F2F0;border-color:#F2F2F0}.tfbar button.off{opacity:.4}
+.tfbar button{font:600 12px Inter,system-ui,sans-serif;letter-spacing:.04em;color:#9299A3;background:#14161A;border:1px solid rgba(255,255,255,.09);border-radius:6px;padding:5px 10px}
+.tfbar button.on{color:#0B0C0E;background:#ECEDEF;border-color:#ECEDEF}.tfbar button.off{opacity:.4}
 .lines{padding:12px 20px 4px;display:flex;flex-direction:column;gap:6px;font-size:16px;font-variant-numeric:tabular-nums}
 .lines b{font-weight:600}
 .trio{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;border-top:1px solid rgba(255,255,255,.09);border-bottom:1px solid rgba(255,255,255,.09)}
 .trio div{padding:12px 20px;border-right:1px solid rgba(255,255,255,.09)}.trio div:last-child{border-right:0}
 .trio b{display:block;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
-.trio span{font-size:13px;color:#9A9A96}
+.trio span{font-size:13px;color:#9299A3}
 .next{margin:14px 20px;padding:12px 14px;border:1px solid rgba(255,255,255,.12);border-radius:10px;font-size:15px}
-.spark{width:120px;height:56px;flex:none;border-radius:6px;background:#141417}
+.spark{width:120px;height:56px;flex:none;border-radius:6px;background:#14161A}
 .prow{display:flex;gap:14px;align-items:center;padding:14px 20px;border-top:1px solid rgba(255,255,255,.09)}
 .prow .w{flex:1;min-width:0}.prow .t{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.prow .t b{font-size:18px;font-weight:600}.prow .s{font-size:14px;color:#9A9A96;font-variant-numeric:tabular-nums}
+.prow .t b{font-size:18px;font-weight:600}.prow .s{font-size:14px;color:#9299A3;font-variant-numeric:tabular-nums}
 .chips2{display:flex;flex-wrap:wrap;gap:8px;padding:4px 20px 14px}
-.chips2 span{font-size:13px;font-weight:500;padding:4px 9px;border-radius:6px;background:#1B1B1F;color:#C8C8C4}
-.decide{margin:14px 20px 6px;padding:14px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:#111114}
-.decide h3{margin:0 0 6px;font-size:16px;font-weight:600}.decide p{margin:6px 0;font-size:14.5px;color:#C8C8C4}
-.decide .why{color:#F0A93B}.decide .ok{color:#4ADE80}.decide .muted{color:#9A9A96;font-size:13px}
-.decide .row2{display:flex;gap:10px;margin-top:12px}.decide button{flex:1;font:600 16px 'IBM Plex Sans',system-ui,sans-serif;padding:13px 10px;border-radius:10px;border:0}
-.decide .go{background:#F2F2F0;color:#0A0A0B}.decide .no{background:#1B1B1F;color:#F2F2F0;border:1px solid rgba(255,255,255,.14)}
+.chips2 span{font-size:13px;font-weight:500;padding:4px 9px;border-radius:6px;background:#1C1F24;color:#ECEDEF}
+.decide{margin:14px 20px 6px;padding:14px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:#15171B}
+.decide h3{margin:0 0 6px;font-size:16px;font-weight:600}.decide p{margin:6px 0;font-size:14.5px;color:#ECEDEF}
+.decide .why{color:#E9B44C}.decide .ok{color:#3DD68C}.decide .muted{color:#9299A3;font-size:13px}
+.decide .row2{display:flex;gap:10px;margin-top:12px}.decide button{flex:1;font:600 16px Inter,system-ui,sans-serif;padding:13px 10px;border-radius:10px;border:0}
+.decide .go{background:#ECEDEF;color:#0B0C0E}.decide .no{background:#1C1F24;color:#ECEDEF;border:1px solid rgba(255,255,255,.14)}
 .decide button:disabled{opacity:.35}.decide.busy{pointer-events:none}.decide button.doing:disabled{opacity:1}
 .decide .lines{padding:6px 0 0;font-size:15px}
-.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#9A9A96}
+.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#9299A3}
 .track{position:relative;height:6px;border-radius:3px;margin:6px 20px 4px}
 .track i{position:absolute;top:-4px;width:2px;height:14px}
-.tl{display:flex;justify-content:space-between;padding:0 20px 14px;font-size:13px;color:#9A9A96;font-variant-numeric:tabular-nums}
+.tl{display:flex;justify-content:space-between;padding:0 20px 14px;font-size:13px;color:#9299A3;font-variant-numeric:tabular-nums}
 </style>"""
 
 
@@ -823,7 +823,7 @@ def positions_body(fiches, *, marks, candles_of) -> str:
         where = lambda v: max(0.0, min(1.0, float((D(v) - lo) / (hi - lo))))
         marks_html = f'<i style="left:{where(p["entry"]):.1%};background:#58a6ff"></i>'
         if p["mark"] is not None:
-            marks_html += f'<i style="left:{where(p["mark"]):.1%};background:#F2F2F0"></i>'
+            marks_html += f'<i style="left:{where(p["mark"]):.1%};background:#ECEDEF"></i>'
         cut = where(p["entry"])
         rows.append(f'<div class="track" style="background:linear-gradient(90deg,#4a2427 0 {cut:.1%},'
                     f'#1f3d39 {cut:.1%} 100%)">{marks_html}</div>'

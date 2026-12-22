@@ -50,7 +50,7 @@ D = Decimal
 H = 3_600_000
 #: THE FOUR LINES, THEIR ORDER AND THEIR COLOURS (mock-ups v9): the Total in the text's colour
 LINES = ("Total", "Crypto", "TradFi", "BTC")
-COLOURS = {"Total": "#F2F2F0", "Crypto": "#8AB4FF", "TradFi": "#B794F6", "BTC": "#F7931A"}
+COLOURS = {"Total": "#ECEDEF", "Crypto": "#8AB4FF", "TradFi": "#B794F6", "BTC": "#F7931A"}
 #: THE CHART'S PERIODS (`home_oi.WINDOWS`), All the default (Vincent, comment of 2026-12-09)
 PERIODS = tuple(home_oi.WINDOWS)
 DEFAULT_PERIOD = "All"
@@ -448,8 +448,8 @@ var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"
 function TICK(s,k){var d=new Date(s*1000),m=MON[d.getUTCMonth()];return k===0?""+d.getUTCFullYear():k===1?m:k===2?m+" "+d.getUTCDate()
   :("0"+d.getUTCHours()).slice(-2)+":"+("0"+d.getUTCMinutes()).slice(-2);}
 function chart(){if(C||!window.LightweightCharts||!CH)return C;var L=window.LightweightCharts;
-  C=L.createChart(CH,{autoSize:true,layout:{background:{color:"transparent"},textColor:"#9A9A96",fontSize:11,attributionLogo:false},
-    grid:{vertLines:{color:"#17171A"},horzLines:{color:"#17171A"}},rightPriceScale:{borderVisible:false,scaleMargins:{top:.12,bottom:.08}},
+  C=L.createChart(CH,{autoSize:true,layout:{background:{color:"transparent"},textColor:"#9299A3",fontSize:11,attributionLogo:false},
+    grid:{vertLines:{color:"#14161A"},horzLines:{color:"#14161A"}},rightPriceScale:{borderVisible:false,scaleMargins:{top:.12,bottom:.08}},
     timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false,minBarSpacing:.1,tickMarkFormatter:TICK},crosshair:{mode:0},localization:{priceFormatter:B},handleScroll:false,handleScale:false});
   LINES.forEach(function(k){S[k]=C.addSeries(L.LineSeries,{color:COL[k],lineWidth:k==="Total"?3:1.5,priceLineVisible:false,
     lastValueVisible:true,priceFormat:{type:"custom",formatter:B,minMove:1e7}});
@@ -592,7 +592,7 @@ CSS = """<style>
 .hpop{position:absolute;left:0;top:calc(100% + 8px);z-index:40;width:300px;max-width:calc(100vw - 48px);padding:12px 14px;border-radius:12px;background:var(--oi-raise);border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.5);font-size:var(--oi-fs-sm);font-weight:400;line-height:18px;color:var(--oi-sub)}
 .hpop b{display:block;color:var(--oi-text);font-weight:600;margin-bottom:6px}.hpop p{margin:0 0 6px}.hpop p:last-child{margin:0}
 .hdd{position:relative}
-.hdd .dd{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:4px 8px 4px 11px;border:1px solid var(--oi-line2);border-radius:9px;background:var(--oi-raise);color:var(--oi-soft);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.hdd .dd{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:4px 8px 4px 11px;border:1px solid var(--oi-line2);border-radius:9px;background:var(--oi-raise);color:var(--oi-soft);font:500 var(--oi-fs-sm) var(--oi-font);cursor:pointer}
 .hdd .chev{width:14px;height:14px;stroke:var(--oi-sub);fill:none;stroke-width:2}
 .hmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:180px;padding:6px;border-radius:12px;background:var(--oi-raise);border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.5)}
 .htf .hmenu{width:120px}

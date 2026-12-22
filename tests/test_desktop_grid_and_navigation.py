@@ -202,9 +202,10 @@ def test_search_s_table_by_volume_as_markets_reads_them():
     rows = ui.search_rows(cap, now_ms=NOW)["rows"]
     assert [r["c"] for r in rows] == ["XRP", "xyz:XYZ100", "XMR"]
     xmr = rows[2]
-    assert (xmr["n"], xmr["p"], xmr["d"], xmr["t"], xmr["v"], xmr["o"], xmr["h"]) == (
-        "XMR", "$535.87", "−3.2%", "neg", "$44.9M", "$96.5M", "/asset/xmr/")
-    assert rows[1]["x"] == "xyz" and rows[1]["d"] == "—"                     # no previous day price: not read
+    assert (xmr["n"], xmr["p"], xmr["d"], xmr["t"], xmr["h"]) == (
+        "XMR", "$535.87", "−3.2%", "neg", "/asset/xmr/")
+    assert "v" not in xmr and "o" not in xmr                                 # framing 107: no volume, no OI in a row
+    assert rows[1]["x"] == "xyz" and rows[1]["d"] is None                     # no previous day price: not read
     files = ui.pages([], capture=cap, now_ms=NOW)
     assert json.loads(files[ui.SEARCH_FILE])["rows"] == json.loads(json.dumps(ui.search_rows(cap, now_ms=NOW)))["rows"]
 
@@ -225,21 +226,21 @@ def _site(cap=None):
 @pytest.mark.journey
 def test_search_never_shows_figures_no_longer_current_as_current():
     """GPT'S REVIEW OF bb356467: first read fine, reopened after 61 s, the read refused — the old prices stayed as
-    current. The markets stay and open; their figures say « — »."""
+    current. The markets stay and open; their figures say `N/A` (framing 107)."""
     from playwright.sync_api import sync_playwright
     from tests.test_portfolio_head import _page
     with sync_playwright() as pw:
         b, p = _page(pw, 1280, _site())
         p.keyboard.press("Control+k"); p.wait_for_selector(".kpal .krow")
         first = p.locator(".krow .kp").first.inner_text()
-        assert first != "\u2014"
+        assert first not in ("N/A", "")
         p.keyboard.press("Escape")
         p.evaluate("window.oiSearchAt = Date.now() - 61000")
         p.route("**/search.json", lambda r: r.abort())
         p.keyboard.press("Control+k"); p.wait_for_selector(".kpal .krow")
-        p.wait_for_function("document.querySelector('.krow .kp').textContent === '\u2014'", timeout=5000)
-        assert p.locator(".krow .kn b").first.inner_text().startswith("BTC")          # the market still there
-        assert {c.inner_text() for c in p.locator(".krow .kp, .krow .kd, .krow .kv, .krow .ko").all()} == {"\u2014"}
+        p.wait_for_function("document.querySelector('.krow .kp').textContent === 'N/A'", timeout=5000)
+        assert p.locator(".krow .kn").first.inner_text().startswith("BTC")          # the market still there
+        assert {c.inner_text() for c in p.locator(".krow .kp, .krow .kd").all()} == {"N/A"}
         with p.expect_request(re.compile(r"/asset/btc/")):
             p.keyboard.press("Enter")
         b.close()
@@ -323,7 +324,7 @@ def test_the_account_menu_leads_to_set_my_risk_while_its_dot_says_it_the_network
         with ui.account(ADDR, steps):
             page = ui.shell("Markets", "Markets", "", network="Testnet")
         menu = re.search(r'<template id="oiacct" data-title="Account">(.*?)</template>', page).group(1)
-        assert ('<a class="srow arisk" href="portfolio/risk/set/"><span>Set my risk</span><b>›</b></a>' in menu) is shown
+        assert ('<a class="srow arisk" href="portfolio/risk/set/"><span>Set my risk</span>' + ui.DOT + "</a>" in menu) is shown
         assert '<b class="anet">Testnet</b>' in menu and "<i>" not in menu
 
 

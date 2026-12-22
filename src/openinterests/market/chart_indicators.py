@@ -246,7 +246,7 @@ function oiI3Draw(c, g, W) {
     rows(x.p, x0, (x1 - x0) * .7, false);
     line(x0, x1, y(x.p.poc), "#FF0000"); line(x0, x1, y(x.p.vah), "#B0B0B0", [4, 3]); line(x0, x1, y(x.p.val), "#B0B0B0", [4, 3]); });
   if (on.tpo && !hid.tpo && st.tpo && st.tpo.ss) { var put = [];
-    g.font = "600 9px 'IBM Plex Sans',system-ui,sans-serif"; g.textAlign = "right";
+    g.font = "600 9px Inter,system-ui,sans-serif"; g.textAlign = "right";
     st.tpo.ss.slice(W < 600 ? -2 : 0).forEach(function (x) { var T = x.p, x0 = oiX(c, x.start), x1 = oiX(c, x.start + st.tpo.per); if (x0 === null || x1 === null || !T) return;
       //: C7 (mock-ups v8c): a block per period stacked from the session's open, letters where a row has room, else one
       //: bar per row; the value area blue, the POC white, the rest grey
@@ -257,11 +257,11 @@ function oiI3Draw(c, g, W) {
         if (!r.length) return;
         if (!big) { g.fillStyle = "rgba(" + col + "," + op + ")"; g.fillRect(x0, top + .5, Math.max(1, r.length * cell - .6), Math.max(1, rh - 1)); return; }
         r.forEach(function (pi, k) { var xx = x0 + k * cell;
-          g.save(); g.textAlign = "center"; g.font = Math.min(10, rh - 1).toFixed(0) + "px 'IBM Plex Mono',monospace";
+          g.save(); g.textAlign = "center"; g.font = Math.min(10, rh - 1).toFixed(0) + "px Inter,system-ui,sans-serif";
           g.fillStyle = "rgb(" + col + ")"; g.fillText(OI_L48[pi] || "", xx + cell / 2, top + rh / 2 + 3.5); g.restore(); }); });
       line(x0, x1 - 2, y(T.vah), "#B0B0B0", [4, 3]); line(x0, x1 - 2, y(T.val), "#B0B0B0", [4, 3]);
       if (T.ib) { g.fillStyle = "#26A69A"; g.fillRect(x0 - 3, y(T.ib[1]), 2, Math.max(1, y(T.ib[0]) - y(T.ib[1]))); }
-      [["POC", T.poc, "#F2F2F0"], ["VAH", T.vah, "#B0B0B0"], ["VAL", T.val, "#B0B0B0"]].forEach(function (l) {
+      [["POC", T.poc, "#ECEDEF"], ["VAH", T.vah, "#B0B0B0"], ["VAL", T.val, "#B0B0B0"]].forEach(function (l) {
         var yy = y(l[1]), bx = [x0 - 28, yy - 6, x0 - 4, yy + 6];
         if (yy === null || put.some(function (b) { return b[0] < bx[2] && bx[0] < b[2] && b[1] < bx[3] && bx[1] < b[3]; })) return;
         put.push(bx); g.lineWidth = 3; g.strokeStyle = "#0b0e13"; g.strokeText(l[0], x0 - 4, yy + 3); g.fillStyle = l[2]; g.fillText(l[0], x0 - 4, yy + 3); }); }); }
@@ -453,8 +453,8 @@ function oiP5Make(c, k, at) {
   var L = LightweightCharts, A = OI_BAND[k], s,
       o = {priceLineVisible: false, priceFormat: {type: "custom", minMove: .01, formatter: oiBand}};
   //: OPEN INTEREST, CANDLES [open, high, low, close] in the chart's colours, the last tagged on its scale
-  if (k === "oi") s = c.addSeries(L.CandlestickSeries, Object.assign(o, {upColor: "#4ADE80", downColor: "#FB7185", borderVisible: false,
-    wickUpColor: "#4ADE80", wickDownColor: "#FB7185"}), at);
+  if (k === "oi") s = c.addSeries(L.CandlestickSeries, Object.assign(o, {upColor: "#3DD68C", downColor: "#F0616D", borderVisible: false,
+    wickUpColor: "#3DD68C", wickDownColor: "#F0616D"}), at);
   //: FUNDING, COLUMNS EITHER SIDE OF A DASHED ZERO, the scale symmetric, no tag (the value the legend's, as the RSI's)
   else if (k === "fund") s = c.addSeries(L.HistogramSeries, Object.assign(o, {base: A, lastValueVisible: false,
     autoscaleInfoProvider: function (f) { var r = f(); if (!r) return r;
@@ -612,7 +612,7 @@ function oiP5Set(c, k, got) {
   if (got.na || !pts.length) { s.setData([]); c.oiPD[k] = {na: 1}; oiP5TileNa(k, k !== "oi" && k !== "fund"); oiP5Legs(c, null); return; }
   s.setData(pts.map(function (x) { by[x.time] = x;
     if (k === "oi") return {time: x.time, open: A + x.o, high: A + x.h, low: A + x.l, close: A + x.c};
-    if (k === "fund") return {time: x.time, value: A + x.v * OI_FUND_X, color: x.v >= 0 ? "rgba(74,222,128,.8)" : "rgba(251,113,133,.8)"};
+    if (k === "fund") return {time: x.time, value: A + x.v * OI_FUND_X, color: x.v >= 0 ? "rgba(61,214,140,.8)" : "rgba(240,97,109,.8)"};
     cum += x.d; x.cum = cum; return {time: x.time, value: A + cum}; }));
   c.oiPD[k] = {by: by, last: pts[pts.length - 1], first: pts[0].time, from: pts[0].time > d[0].time ? pts[0].time : null};
   oiP5TileNa(k, false); oiP5Legs(c, null); }

@@ -37,7 +37,7 @@ from pathlib import Path
 from openinterests.simulation.model import (APPROVED, EXPIRED, INVALIDATED, PENDING, REJECTED, RISK_USD, SIDES, WON, D,
                                             fmt_cash, fmt_int, fmt_r, fmt_size, fmt_usd, local_time)
 
-FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
+FONTS = ("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600"
          "&display=swap")
 
 #: THE STATE DOMINATES, THE QUALIFIER FOLLOWS (Vincent, 2026-09-24). A line
@@ -81,49 +81,51 @@ def _cause(sig, kind) -> str:
     return texte[0].lower() + texte[1:]
 
 CSS = """
+/* the tokens `pages.py`'s rules read (app/ui.py): these pages do not link oi.css */
+:root{--oi-text:#ECEDEF;--oi-soft:#ECEDEF;--oi-sub:#9299A3;--oi-chip:#1C1F24;--oi-up:#3DD68C;--oi-amber:#E9B44C}
 *{box-sizing:border-box}
 html,body{max-width:100%;overflow-x:hidden}
-html,body{margin:0;background:#0A0A0B;color:#F2F2F0;font-size:17px;
- font-family:'IBM Plex Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+html,body{margin:0;background:#0B0C0E;color:#ECEDEF;font-size:17px;
+ font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;
  -webkit-text-size-adjust:100%}
 body{padding-bottom:104px}
 a{color:inherit;text-decoration:none;display:block}
 .n{font-variant-numeric:tabular-nums}
-.sec{color:#9A9A96;font-size:14px}
-.pos{color:#4ADE80}.neg{color:#FB7185}.neu{color:#8C8C88}.warn{color:#F0A93B}
-.marque{font-size:16px;font-weight:600;letter-spacing:-.01em;color:#F2F2F0}
+.sec{color:#9299A3;font-size:14px}
+.pos{color:#3DD68C}.neg{color:#F0616D}.neu{color:#9299A3}.warn{color:#E9B44C}
+.marque{font-size:16px;font-weight:600;letter-spacing:-.01em;color:#ECEDEF}
 .grow{flex-grow:1}
 .wrap{max-width:960px;margin:0 auto}
 .top{padding:16px 20px 0;display:flex;align-items:center;gap:10px}
-.dot{width:6px;height:6px;border-radius:3px;background:#4ADE80}
-.dot.warn{background:#F0A93B}
+.dot{width:6px;height:6px;border-radius:3px;background:#3DD68C}
+.dot.warn{background:#E9B44C}
 .hero{padding:18px 20px 20px}
 h1{margin:0;font-size:34px;font-weight:600;letter-spacing:-.015em;line-height:1.1}
 .kpi{display:flex;align-items:baseline;gap:14px;margin-top:14px}
 .kpi .v{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
-.kpi .k{font-size:16px;color:#9A9A96}
+.kpi .k{font-size:16px;color:#9299A3}
 .item{border-top:1px solid rgba(255,255,255,.09);padding:18px 20px}
 .row{display:flex;align-items:center;gap:10px}
 .row .name{font-size:18px;font-weight:600;white-space:nowrap}
 .right{text-align:right}
 .right .v{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
 .right .v.small{font-size:19px}
-svg.chev{width:9px;height:15px;flex:none;fill:none;stroke:#6E6E6A;stroke-width:1.8;
+svg.chev{width:9px;height:15px;flex:none;fill:none;stroke:#5C626C;stroke-width:1.8;
  stroke-linecap:round}
-.bar{position:relative;height:8px;background:#26262C;margin:18px 19px 0 0}
+.bar{position:relative;height:8px;background:#262A31;margin:18px 19px 0 0}
 .bar i{position:absolute;top:0;bottom:0;display:block}
-.bar u{position:absolute;top:-5px;width:2px;height:18px;background:#8C8C88;display:block}
+.bar u{position:absolute;top:-5px;width:2px;height:18px;background:#9299A3;display:block}
 .bar b{position:absolute;top:-5px;width:18px;height:18px;margin-left:-9px;
- border-radius:9px;background:#F2F2F0;border:3px solid #0A0A0B;display:block}
+ border-radius:9px;background:#ECEDEF;border:3px solid #0B0C0E;display:block}
 .legend{display:flex;margin:9px 19px 0 0;font-variant-numeric:tabular-nums}
 .legend>*{width:33%;font-size:14.5px}
 .legend .m{width:34%;text-align:center}
 .legend .e{text-align:right}
-.legend span{display:block;font-size:14px;color:#8C8C88;font-variant-numeric:normal}
+.legend span{display:block;font-size:14px;color:#9299A3;font-variant-numeric:normal}
 .chips{display:flex;gap:22px;padding:0 20px 2px}
 .chips button{font:inherit;font-size:15px;min-height:40px;padding:0;border:0;
- border-bottom:2px solid transparent;background:none;color:#9A9A96;cursor:pointer}
-.chips button.on{color:#F2F2F0;border-bottom-color:#F2F2F0;font-weight:500}
+ border-bottom:2px solid transparent;background:none;color:#9299A3;cursor:pointer}
+.chips button.on{color:#ECEDEF;border-bottom-color:#ECEDEF;font-weight:500}
 .state{display:flex;align-items:center;gap:10px;padding:10px 20px 0}
 .state b{font-size:15px;font-weight:600;letter-spacing:.1em}
 .state .p{width:9px;height:9px;border-radius:5px}
@@ -131,24 +133,24 @@ svg.chev{width:9px;height:15px;flex:none;fill:none;stroke:#6E6E6A;stroke-width:1
  font-variant-numeric:tabular-nums;margin-top:20px}
 .kv{display:flex;align-items:baseline;gap:12px;padding:14px 20px;
  border-top:1px solid rgba(255,255,255,.09);font-size:16px}
-.kv .k{color:#9A9A96}
+.kv .k{color:#9299A3}
 .kv .v{font-weight:500;font-variant-numeric:tabular-nums}
-.note{padding:14px 20px;font-size:14.5px;line-height:1.5;color:#9A9A96}
+.note{padding:14px 20px;font-size:14.5px;line-height:1.5;color:#9299A3}
 .back{padding:14px 20px 4px;font-size:16px;min-height:44px}
-.banner{margin:14px 20px;padding:14px 16px;border-left:2px solid #F0A93B;background:#15130E}
-.banner.crit{border-color:#FB7185;background:#170F10}
+.banner{margin:14px 20px;padding:14px 16px;border-left:2px solid #E9B44C;background:#15130E}
+.banner.crit{border-color:#F0616D;background:#170F10}
 .banner b{display:block;font-size:17px;font-weight:600}
 .banner .sec{margin-top:4px}
 .hide{display:none}
-.split{display:flex;height:7px;background:#26262C;margin-top:22px}
+.split{display:flex;height:7px;background:#262A31;margin-top:22px}
 .tail{flex-grow:1;border-top:1px solid rgba(255,255,255,.09);min-height:24px}
 .desk{display:none}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;
- padding-bottom:env(safe-area-inset-bottom);background:#0A0A0B;
+ padding-bottom:env(safe-area-inset-bottom);background:#0B0C0E;
  border-top:1px solid rgba(255,255,255,.09);z-index:2}
 nav.tabs a{flex-grow:1;min-height:62px;display:flex;flex-direction:column;align-items:center;
- justify-content:center;gap:4px;font-size:12px;color:#8C8C88}
-nav.tabs a.on{color:#F2F2F0;font-weight:600}
+ justify-content:center;gap:4px;font-size:12px;color:#9299A3}
+nav.tabs a.on{color:#ECEDEF;font-weight:600}
 nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;
  stroke-linecap:round;stroke-linejoin:round}
 @media(min-width:900px){
@@ -597,13 +599,13 @@ def _block(perf, sigs) -> str:
              f'<div class="kpi"><span class="k n">{h(fmt_r(pris["cum_r"]))}</span>'
              f'<span class="k">·</span><span class="k">{pris["n"]} trade'
              f'{"s" if pris["n"] != 1 else ""} closed</span></div>',
-             f'<div class="split"><i style="width:{part:.0f}%;background:#4ADE80">'
+             f'<div class="split"><i style="width:{part:.0f}%;background:#3DD68C">'
              f'</i><i style="width:1.5%"></i><i style="flex-grow:1;'
-             f'background:#FB7185"></i></div>',
+             f'background:#F0616D"></i></div>',
              f'<div class="legend" style="margin-right:0"><div style="width:50%">'
-             f'<span style="font-size:14.5px;color:#9A9A96">{gagnes} won</span>'
+             f'<span style="font-size:14.5px;color:#9299A3">{gagnes} won</span>'
              f'</div><div class="e" style="width:50%"><span style="font-size:14.5px;'
-             f'color:#9A9A96">{perdus} lost</span></div></div></div>']
+             f'color:#9299A3">{perdus} lost</span></div></div></div>']
     return ("".join(corps) + _ouvertes_ligne(ouvert, sigs)
             + _skipped(perf, sigs))
 
@@ -634,8 +636,8 @@ def page_performance(snap, ctx) -> str:
 
 #: LA COULEUR DE L'ÉTAT, ET SON POINT. Une pastille et un mot : ce que ce
 #: trade EST, avant tout chiffre.
-ETATS = {OPEN: ("pos", "#4ADE80"), CLOSED: ("neu", "#6E6E6A"),
-         TO_APPROVE: ("warn", "#F0A93B"), NOT_TAKEN: ("neu", "#6E6E6A")}
+ETATS = {OPEN: ("pos", "#3DD68C"), CLOSED: ("neu", "#5C626C"),
+         TO_APPROVE: ("warn", "#E9B44C"), NOT_TAKEN: ("neu", "#5C626C")}
 
 
 def _hero_trade(sig, snap, ctx) -> str:
@@ -646,7 +648,7 @@ def _hero_trade(sig, snap, ctx) -> str:
     montant, classe, petit = (result_of(sig) if kind_of(sig) != "taken"
                               else amount_of(sig))
     etat, qualite = state_of(sig), qualifier_of(sig)
-    couleur = ETATS.get(etat, ("neu", "#6E6E6A"))
+    couleur = ETATS.get(etat, ("neu", "#5C626C"))
     lignes = [f'<div class="state"><span class="p" style="background:'
               f'{couleur[1]}"></span><b class="{couleur[0]}">{h(etat.upper())}'
               f'</b></div>',

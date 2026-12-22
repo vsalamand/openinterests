@@ -30,27 +30,27 @@ MORE_JS = ('<script>(function(){function call(id,verb,body){return fetch("/api/s
 CSS = ("<style>"
        #: THE PLAYBOOK'S PAUSE, ITS ⋯ AND ITS SHEET (Portfolio mandate rev. 3 §1.8)
        ".pbp{margin:10px 16px 4px}.row .pbmore{flex:none;width:34px;height:34px;margin-left:6px;border-radius:50%;border:0;"
-       "background:#1F1F24;color:#F2F2F0;font-size:var(--oi-fs-lg);cursor:pointer}.row .end .px.mut{color:#6E6E6A}"
+       "background:var(--oi-line);color:var(--oi-text);font-size:var(--oi-fs-lg);cursor:pointer}.row .end .px.mut{color:var(--oi-dim)}"
        ".cpop .pbf input{width:100%;min-height:44px}.cpop .pbgo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}"
-       ".cpop .pbgo button{min-height:44px;border-radius:12px;border:1px solid #2E2E34;background:none;color:#F2F2F0;"
-       "font:inherit;font-size:var(--oi-fs-md);cursor:pointer}.cpop .pbgo .pbar{color:#FB7185;border-color:#3A2026}"
+       ".cpop .pbgo button{min-height:44px;border-radius:12px;border:1px solid var(--oi-line2);background:none;color:var(--oi-text);"
+       "font:inherit;font-size:var(--oi-fs-md);cursor:pointer}.cpop .pbgo .pbar{color:var(--oi-down);border-color:#3A2026}"
        #: THE ACTIVE / INACTIVE SWITCH, one look on the Builder and on the list (Builder lot A, 2026-11-01)
-       ".sw{flex:none;width:44px;height:26px;border-radius:13px;border:0;background:#2A2A2F;position:relative;padding:0;cursor:pointer}"
-       ".sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#9A9A96;transition:left .15s}"
-       ".sw[aria-checked=true]{background:#1E5C36}.sw[aria-checked=true]::after{left:21px;background:#4ADE80}"
-       ".actsw{display:inline-flex;align-items:center;gap:8px;border:1px solid #2A2A2F;background:#141416;color:#9A9A96;border-radius:999px;"
+       ".sw{flex:none;width:44px;height:26px;border-radius:13px;border:0;background:var(--oi-line2);position:relative;padding:0;cursor:pointer}"
+       ".sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:var(--oi-sub);transition:left .15s}"
+       ".sw[aria-checked=true]{background:#1E5C36}.sw[aria-checked=true]::after{left:21px;background:var(--oi-up)}"
+       ".actsw{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--oi-line2);background:var(--oi-raise);color:var(--oi-sub);border-radius:999px;"
        "padding:3px 10px 3px 4px;font:inherit;font-size:var(--oi-fs-sm);font-weight:600;cursor:pointer}.actsw .sw{width:34px;height:20px;pointer-events:none}"
-       ".actsw .sw::after{width:14px;height:14px}.actsw.on{color:#4ADE80;border-color:#24432F}.actsw.on .sw{background:#1E5C36}"
-       ".actsw.on .sw::after{left:17px;background:#4ADE80}"
+       ".actsw .sw::after{width:14px;height:14px}.actsw.on{color:var(--oi-up);border-color:#24432F}.actsw.on .sw{background:#1E5C36}"
+       ".actsw.on .sw::after{left:17px;background:var(--oi-up)}"
        "iframe.oisheet{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:80;background:transparent}"
-       ".row .pill.draft{background:#2A2210;color:#FBBF24}.row .pill.obs{background:#0F1D33;color:#58A6FF}.row .pill:not(.on):not(.draft):not(.obs){background:#1C1C20;color:#9A9A96}.vsum{margin:12px 0 4px;display:grid;gap:6px;font-size:var(--oi-fs-md)}.vsum div{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px}.vsum dt{color:#9A9A96}.vsum dd{margin:0;line-height:1.45}.row .sub,.row .end{display:block}.sgroup{margin:18px 16px 6px;font-size:var(--oi-fs-xs);letter-spacing:.06em;text-transform:uppercase;"
-       "color:#9A9A96}"
-       ".prose{margin:6px 16px 0;color:#D6D6D2;line-height:1.5}.vhead{margin:14px 16px 0}.vhead h1{margin:6px 0 4px;"
-       "font-size:var(--oi-fs-xl);font-weight:600}.vhead .sub{color:#9A9A96;font-size:var(--oi-fs-sm)}.acts{display:flex;gap:10px;"
-       "margin:22px 16px}.acts a{flex:1;text-align:center;padding:12px;border:1px solid #2A2A2F;border-radius:12px;"
-       "color:#F2F2F0;text-decoration:none}.chg{font-size:var(--oi-fs-xs);min-width:64px;color:#9A9A96}.chg.changed,.chg.added"
-       "{color:#58A6FF}.chg.removed{color:#FB7185}.was{color:#6E6E6A;font-size:var(--oi-fs-sm)}"
-       "@media(hover:hover){.acts a:hover{border-color:#4A4A52}}"
+       ".row .pill.draft{background:#2A2210;color:var(--oi-amber)}.row .pill.obs{background:#0F1D33;color:#58A6FF}.row .pill:not(.on):not(.draft):not(.obs){background:var(--oi-chip);color:var(--oi-sub)}.vsum{margin:12px 0 4px;display:grid;gap:6px;font-size:var(--oi-fs-md)}.vsum div{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px}.vsum dt{color:var(--oi-sub)}.vsum dd{margin:0;line-height:1.45}.row .sub,.row .end{display:block}.sgroup{margin:18px 16px 6px;font-size:var(--oi-fs-xs);letter-spacing:.06em;text-transform:uppercase;"
+       "color:var(--oi-sub)}"
+       ".prose{margin:6px 16px 0;color:var(--oi-soft);line-height:1.5}.vhead{margin:14px 16px 0}.vhead h1{margin:6px 0 4px;"
+       "font-size:var(--oi-fs-xl);font-weight:600}.vhead .sub{color:var(--oi-sub);font-size:var(--oi-fs-sm)}.acts{display:flex;gap:10px;"
+       "margin:22px 16px}.acts a{flex:1;text-align:center;padding:12px;border:1px solid var(--oi-line2);border-radius:12px;"
+       "color:var(--oi-text);text-decoration:none}.chg{font-size:var(--oi-fs-xs);min-width:64px;color:var(--oi-sub)}.chg.changed,.chg.added"
+       "{color:#58A6FF}.chg.removed{color:var(--oi-down)}.was{color:var(--oi-dim);font-size:var(--oi-fs-sm)}"
+       "@media(hover:hover){.acts a:hover{border-color:var(--oi-check)}}"
        "@media(min-width:900px){.shead{display:flex;align-items:flex-end;justify-content:space-between}"
        ".shead #oinew{flex:none;border:0}}</style>")
 #: THE DETAIL PAGES' BACK BUTTON, the plan and trade pages' own
@@ -160,7 +160,7 @@ def catalogue(root, *, fiches=()) -> str:
            'style="cursor:pointer"><div class="mid"><div class="name">+ New strategy'
            '</div></div></div></div><div id="oinewform" hidden '
            'style="margin:8px 16px"><input id="oiname" placeholder="Name" style="width:100%;padding:10px;border-radius:10px;'
-           'border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;font:inherit"><p class="say" id="oinewsay"></p></div>'
+           'border:1px solid var(--oi-line2);background:var(--oi-bg);color:var(--oi-text);font:inherit"><p class="say" id="oinewsay"></p></div>'
            '<script>(function(){var b=document.getElementById("oinew"),f=document.getElementById("oinewform"),'
            'i=document.getElementById("oiname");b.onclick=function(){f.hidden=false;i.focus();};i.onkeydown=function(e){'
            'if(e.key!=="Enter")return;var n=i.value.trim(),id=n.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");'
