@@ -24,7 +24,7 @@ def bodies() -> list:
     from openinterests.execution import network
     out = [asset_page.SCRIPT, markets_filters.SCRIPT, columns.SCRIPT, idea_list.SCRIPT,
            policy.HANDLER, ui.VISITOR_BODY, home_page.JS, dashboard.JS, web.ENTRY_JS]
-    for wrapped in (ui.SEARCH_JS, home_page.HOLD, notifications_page.JS, portfolio_page.JOURNAL_FILTER_JS,
+    for wrapped in (ui.SEARCH_JS, home_page.HOLD, notifications_page.JS, portfolio_page.JOURNAL_JS,
                     profile_page.SET_JS, profile_page.EDIT_JS, trades.CHIPS_JS, trades.VIEWS_JS):
         out += policy._SCRIPT.findall(wrapped)
     #: THE DECISION PANEL'S SCRIPT, EVERY CASE OF IT (`web.panel_js`): each network's words, each page's panel

@@ -178,17 +178,15 @@ def test_a_desktop_s_trade_journal_is_a_table_like_trade_history():
     u = dict(t, coin="SOL", entry=D("108.09"), exit=D("106.66"), size=D("1.04"), net=D("-1.59"), closed_ms=NOW - 1000)
     numbers = [("SOL", NOW - 1000, 9, "Expansion after compression", D("1.6"))]
     html = pf.journal_body([t, u], numbers)
-    table = re.search(r'<div class="jt jj">(.*)', html).group(1)
     #: « Net » with its ⓘ, after fees and funding (history report S4)
-    assert re.findall(r"<span[^>]*>([^<]+)", re.search(r'<div class="jh">(.*?)</div>', table).group(1)) == [
-        "Closed", "Asset", "Strategy", "Size", "Entry → Exit", "Fees", "Net", "R"]
-    rows = re.findall(r'<a class="jr"( data-origin)? href="([^"]+)">(.*?)</a>', table)
-    assert [r[0] for r in rows] == ["", " data-origin"]
-    assert '<span class="by sec"></span>' in rows[0][2] and "Manual" not in html            # no word for no strategy
-    assert '<span class="by sec">Expansion after compression</span>' in rows[1][2]
-    assert rows[1][2].endswith('<span class="sec">−0.99R</span>') and rows[0][2].endswith('<span class="sec">—</span>')
-    assert 'data-jf="">All</button>' in html and 'data-jf="s">Strategies</button>' in html and "jnone" not in html
-    assert html.index('class="row hold jrow"') < html.index('class="jt jj"')                # a phone's list kept
+    head = re.search(r'<div class="jnh" role="row">(.*?)</div>', html, re.S).group(1)
+    assert re.findall(r">([A-Z][A-Za-z]*)<", head) == [
+        "Closed", "Market", "Strategy", "Duration", "Size", "Entry", "Exit", "Fees", "Net", "R"]
+    rows = re.findall(r'<div class="jnr" role="row"[^>]*>(.*?)</div>', html)
+    assert len(rows) == 2 and '<span role="cell" class="st"></span>' in rows[0] and "Manual" not in html   # no word for none
+    assert '<span role="cell" class="st">Expansion after compression</span>' in rows[1]
+    assert rows[1].endswith('<span role="cell" class="rr neg">−0.99R</span>')
+    assert rows[0].endswith('<span role="cell" class="rr na">N/A</span>')                   # its stop never read: not « No stop »
 
 
 # -- Search's markets -------------------------------------------------------------------------------------------------

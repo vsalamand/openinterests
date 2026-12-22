@@ -39,11 +39,11 @@ def test_the_journal_says_a_trade_s_origin_as_the_mandate_promised():
     t = {"coin": "AVAX", "side": "Long", "entry": D("10.6"), "exit": D("11.6"), "size": D("98.81"), "net": D("98"),
          "fees": D("0.4"), "closed_ms": 1_762_948_800_000}
     numbers = [("AVAX", 1_762_948_800_000, 7, "Spot bid · Breakout")]
-    row = portfolio_page.journal_rows([t], numbers)
-    assert '<span class="by">Spot bid · Breakout</span>' in row and "?closed=" in row
+    row = portfolio_page.journal_row(t, numbers, strategies=True)
+    assert '<span role="cell" class="st">Spot bid · Breakout</span>' in row and "?closed=" in row
     table = portfolio_page.trade_table([t], numbers, 1_762_948_900_000)
     assert '<small class="by">Spot bid · Breakout</small>' in table
-    assert "class=\"by\"" not in portfolio_page.journal_rows([t], [("AVAX", 1_762_948_860_000, 7, None)])
+    assert "Spot bid" not in portfolio_page.journal_row(t, [("AVAX", 1_762_948_860_000, 7, None)], strategies=True)
 
 
 def test_portfolio_s_position_names_the_idea_it_came_from():
@@ -53,15 +53,6 @@ def test_portfolio_s_position_names_the_idea_it_came_from():
     free = {"origin": "manual", "instrument": "AVAX"}
     assert '<span class="by">Spot bid · Breakout</span>' in trades._position("AVAX", pos, D("10.5"), f=idea, read=False)
     assert 'class="by"' not in trades._position("AVAX", pos, D("10.5"), f=free, read=False)
-
-
-def test_your_trades_open_only_that_strategy_s_trades():
-    """Independent review of the journeys: « Your trades » opened the whole Journal; the Journal now keeps the rows of
-    the origin asked (`?origin=`), says the filter and clears it."""
-    t = {"coin": "AVAX", "side": "Long", "entry": D("10"), "exit": D("11"), "size": D("1"), "net": D("1"),
-         "fees": D("0"), "closed_ms": 1_762_948_800_000}
-    page = portfolio_page.journal_body([t], ())
-    assert 'get("origin")' in page and ".jrow" in page and 'href="portfolio/journal/">Clear' in page
 
 
 @pytest.mark.render
@@ -93,12 +84,12 @@ def test_the_journal_filtered_by_an_origin_shows_only_its_trades(tmp_path):
     try:
         with sync_playwright() as pw:
             br = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
-            #: A PHONE'S LIST AND A DESKTOP'S TABLE (framing 61, N2), filtered alike
-            for width, rows in ((400, ".jrow:visible"), (1280, ".jj .jr:visible")):
+            #: A PHONE'S ROWS AND A DESKTOP'S (framing 107), filtered alike, the filter said by its pill
+            for width, pill in ((400, ".jns .set"), (1280, ".jnf .set")):
                 p = br.new_page(viewport={"width": width, "height": 800})
                 p.goto(f"http://127.0.0.1:{srv.server_address[1]}/portfolio/journal/?origin=Spot%20bid%20%C2%B7%20Breakout")
-                shown = [x.get_attribute("href") for x in p.locator(rows).all()]
-                assert shown == [portfolio_page.trade_href(a)] and p.inner_text(".jfilter .fchip") == "Spot bid · Breakout · 1"
+                shown = [x.get_attribute("href") for x in p.locator(".jnr:visible .jna").all()]
+                assert shown == [portfolio_page.trade_href(a)] and p.inner_text(pill).strip() == "Spot bid · Breakout"
                 p.close()
             br.close()
     finally:
@@ -124,11 +115,11 @@ def test_one_closed_trade_says_the_same_figures_in_the_journal_and_in_its_histor
     trips = hf.round_trips(fills)
     numbers = [("BTC", T + 3_600_000, 72, None, D("8"))]          # its record: number 72, $8 at risk
     [btc] = [t for t in trips if t["coin"] == "BTC"]
-    journal = portfolio_page.journal_rows(trips, numbers)
+    journal = portfolio_page.journal_row(btc, numbers)
     [row] = asset_page.history_rows(trips, numbers, "BTC")
     assert "+$19.96" in journal and row["net"] == "+$19.96" and row["r"] == "+2.5R"   # 19.96 ÷ 8
     assert (row["entry"], row["exit"], row["size"]) == ("$100.00", "$110.00", "2 BTC") and row["key"] == btc["closed_ms"]
-    assert "$100.00 → $110.00" in journal and "2 BTC" in journal
+    assert re.findall(r'class="(?:n10|en|ex)">([^<]*)<', journal)[1:] == ["2", "$100.00", "$110.00"] and "+2.50R" in journal
 
 
 def test_a_trade_no_record_identifies_has_no_r_and_its_journal_line_opens_it():
@@ -385,7 +376,7 @@ def test_a_hip3_trade_is_collected_kept_rebuilt_and_opened_like_any_other(tmp_pa
     (s.root / trades.NETS_FILE).write_text(json.dumps({"x": {"coin": "xyz:GOLD", "exit_ms": str(t - 3_600_000),
                                                              "number": "4", "risk_usd": "10"}}))
     [trip] = hf.netted(fills, funding)
-    row = portfolio_page.journal_rows([trip], [("xyz:GOLD", t - 3_600_000, 4, None, D("10"))])
+    row = portfolio_page.journal_row(trip, [("xyz:GOLD", t - 3_600_000, 4, None, D("10"))])
     href = re.search(r'href="([^"]+)"', row).group(1)
     assert href == f"/asset/xyz-gold/?closed={t - 3_600_000}" and "+$13.93" in row
     page = s.desk.asset_page("xyz-gold", None, None, None, str(t - 3_600_000))

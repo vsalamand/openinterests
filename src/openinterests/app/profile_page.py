@@ -315,28 +315,21 @@ def risk_page(*, alloc, dd, risk, account, free=None, example=None, limits: "dic
             + '<div class="rkblock rkside"><div><div class="rkh"><h2>Sizing</h2></div>'
             + sizing_rows(alloc=alloc, dd=dd, risk=risk, account=account, free=free, example=example, style=style)
             + "</div>" + example_side(example, alloc=alloc, dd=dd, risk=risk) + "</div></div>")
-    html = ui.shell("Risk", "Portfolio", PAGE_CSS + portfolio_page.frame("Risk", body) + EDIT_JS)
+    html = ui.shell("Risk", "Portfolio",
+                    portfolio_page.SHEET_CSS + PAGE_CSS + portfolio_page.frame("Risk", body) + EDIT_JS)
     said = limits_view.line(limits["view"], notifications=limits.get("notif", False)) if limits else ""
     return html.replace('<template id="oipos"', said + '<template id="oipos"', 1) if said else html
 
 
 #: RISK'S AND SET MY RISK'S OWN SHEET (framing 107: SYSTEM.md's tokens, portfolio.css's measures): no card, blocks 64 px
-#: apart, rows of 44; Portfolio's tabs as drawn, here only until Portfolio's and the journal's own lots
+#: apart, rows of 44; over what Portfolio's pages share (`portfolio_page.SHEET_CSS`)
 PAGE_CSS = """<style>
 .page:has(>.pfr),.page:has(>.rkset){max-width:1440px;margin:0 auto;padding:0 0 32px}
-.btabs.pnav{height:40px;margin:0;padding:0 16px;gap:20px;border-bottom:1px solid var(--oi-line);align-items:stretch}
-.btabs.pnav a{position:relative;display:flex;align-items:center;padding:0;border:0;font-size:var(--oi-fs-phsm)}
-.btabs.pnav a.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-text)}
-.btabs.pnav a .odot{position:static;width:6px;height:6px;margin-left:7px}
-.rkal{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 16px;border-bottom:1px solid var(--oi-line);
- color:var(--oi-amber);font-size:var(--oi-fs-phsm);white-space:nowrap}
-.rkal>span{display:flex;flex-wrap:wrap;gap:2px 12px}.rkal i{font-style:normal;color:var(--oi-sub)}.rkal svg{width:14px;height:14px;margin-left:auto;flex:none;fill:none;stroke:var(--oi-text);stroke-width:1.5}
 .rkblock{margin-top:40px}.rkpage>.rkblock:first-child{margin-top:24px}
 .rkh{display:flex;align-items:center;height:44px;padding:0 16px;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-xs)}
 .rkh h2{flex:1;margin:0;font-size:var(--oi-fs-phsm);font-weight:600}
 .rkpage .oii,.rkset .oii{width:20px;height:20px;margin:0 0 0 -1px;color:var(--oi-dim)}.rkpage .oii svg,.rkset .oii svg{width:12px;height:12px}
 .rkpage .oii:hover{color:var(--oi-text)}
-.oitip{max-width:300px;white-space:pre-line;line-height:18px}.oitip::first-line{font-weight:600}
 .rkact{height:36px;padding:0 14px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);
  font:500 var(--oi-fs-phsm) var(--oi-font);cursor:pointer}.rkact:hover{background:var(--oi-raise)}
 .rklim{padding:0 16px 14px;font-size:var(--oi-fs-phsm);white-space:nowrap}.rklim+.rklim{margin-top:40px}
@@ -365,27 +358,12 @@ PAGE_CSS = """<style>
  background:var(--oi-up);color:var(--oi-bg);font:600 var(--oi-fs-ph) var(--oi-font);cursor:pointer}
 .rkgo:disabled{background:var(--oi-chip);color:var(--oi-sub);cursor:default}
 /* a field, its ready values, what it gives: the dialog's and the questions' */
-.rkfield{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-md)}
-.rkfield:focus-within{border-color:var(--oi-text)}.rkfield span{color:var(--oi-sub);font-size:var(--oi-fs-phsm)}
-.rkfield input{flex:1;min-width:0;padding:0;border:0;outline:0;background:none;color:var(--oi-text);text-align:right;font:500 var(--oi-fs-ph) var(--oi-font)}
 .rkfill{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;margin-top:8px}
 .rkfill button{height:40px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);
  font:500 var(--oi-fs-phsm) var(--oi-font);cursor:pointer}.rkfill button:hover{background:var(--oi-hover)}
 .rkfill button.on{border-color:var(--oi-text);background:var(--oi-text);color:var(--oi-bg)}
 .rkeff{display:flex;align-items:center;gap:12px;height:36px;color:var(--oi-sub);font-size:var(--oi-fs-phsm);white-space:nowrap}
-.rkeff b{margin-left:3px;font-weight:500;color:var(--oi-text)}.rksay{color:var(--oi-down);font-size:var(--oi-fs-phsm)}
-/* the dialog, a phone's sheet */
-.rkdlg .rkscrim{position:fixed;inset:0;z-index:50;background:var(--oi-scrim)}
-.rkbox{position:fixed;z-index:51;left:0;right:0;bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));
- border:1px solid var(--oi-line2);border-width:1px 0 0;border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0;background:var(--oi-panel);box-shadow:var(--oi-shadow)}
-.rkbox::before{content:"";display:block;width:36px;height:4px;margin:8px auto 4px;border-radius:2px;background:var(--oi-field)}
-.rkbh{display:flex;align-items:center;height:48px;padding:0 16px}.rkbh h2{flex:1;margin:0;font-size:var(--oi-fs-ph);font-weight:600}.rkbh button{display:none}
-.rkbb{padding:4px 16px 12px}.rkbf{position:relative;display:flex;gap:8px;padding:0 16px}
-/* a refusal in the room left over the buttons: it moves nothing */
-.rkbf .rksay{position:absolute;left:16px;top:-20px;line-height:16px}
-.rkbf button{flex:1;height:48px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);
- font:500 var(--oi-fs-ph) var(--oi-font);cursor:pointer}
-.rkbf [data-go]:enabled{border-color:var(--oi-text);background:var(--oi-text);color:var(--oi-bg)}.rkbf button:disabled{color:var(--oi-dim);cursor:default}
+.rkeff b{margin-left:3px;font-weight:500;color:var(--oi-text)}
 .rkseg{display:flex;margin-top:4px;padding:2px;border-radius:var(--oi-r-sm);background:var(--oi-raise)}
 .rkseg button{flex:1;height:40px;border:0;border-radius:var(--oi-r-tag);background:none;color:var(--oi-sub);font:500 var(--oi-fs-ph) var(--oi-font);cursor:pointer}
 .rkseg button[aria-pressed=true]{background:var(--oi-chip);color:var(--oi-text)}
@@ -395,15 +373,13 @@ PAGE_CSS = """<style>
 .rktop b{margin-right:4px;font-weight:600;color:var(--oi-text)}
 .rkback{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:0;border-radius:var(--oi-r-sm);
  background:none;color:var(--oi-sub);cursor:pointer}.rkback:hover{background:var(--oi-raise);color:var(--oi-text)}
-.rkback svg,.rkbh svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.rkback svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .rksteps{display:flex;gap:4px;margin:8px 0 28px}.rksteps i{flex:1;height:2px;border-radius:1px;background:var(--oi-line2)}.rksteps i.on{background:var(--oi-text)}
 .rkset h1{min-height:52px;margin-bottom:20px;font-size:var(--oi-fs-xl);line-height:26px;letter-spacing:0}
 .rkset .rkfield{padding:0 14px}.rkset .rkfield input{text-align:left;font-size:var(--oi-fs-lg);font-weight:600}.rkset .rkfill button{height:44px}
 .rkset .rkeff{height:44px}.rkset .rkeff b{margin:0 3px 0 0}.rkset .rkgo{margin-top:12px}.rkset .rksay{display:flex;align-items:center;height:28px}
-@media(max-width:899px){.oitoast{top:auto;bottom:calc(76px + env(safe-area-inset-bottom,0px))}}
 @media(min-width:900px){
- .page:has(>.pfr),.page:has(>.rkset){padding:16px 12px 80px}.btabs.pnav{padding:0 12px 0 20px}.btabs.pnav a{font-size:var(--oi-fs-xs)}
- .rkal{min-height:0;height:36px;padding:0 20px;font-size:var(--oi-fs-xs)}
+ .page:has(>.pfr),.page:has(>.rkset){padding:16px 12px 80px}
  .rkblock{margin-top:64px}.rkh{height:40px;padding:0 20px}.rkh h2{font-size:var(--oi-fs-xs)}.rkh span{color:var(--oi-sub);font-size:var(--oi-fs-xxs)}
  .rkact{height:24px;padding:0 10px;font-size:var(--oi-fs-xs)}
  .rkduo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:40px}
@@ -416,20 +392,13 @@ PAGE_CSS = """<style>
  .rkrow .g .amb b{color:var(--oi-amber)}.rkrow .rkact{grid-area:1/4}.rkrow .opt{display:inline}
  .rkex{margin-top:64px}.rkkv{padding:0 20px;font-size:var(--oi-fs-xs)}.rktodo{padding:16px 20px 0;font-size:var(--oi-fs-sm)}
  .rkgo{height:44px;font-size:var(--oi-fs-md)}
- .rkfield{height:40px}.rkfield input{font-size:var(--oi-fs-sm)}.rkfield span,.rkeff,.rksay,.rkfill button{font-size:var(--oi-fs-xs)}.rkfill button{height:28px}
- .rkbox{left:50%;right:auto;top:22vh;bottom:auto;width:400px;margin-left:-200px;padding:0;border-width:1px;border-radius:var(--oi-r-lg)}
- .rkbox::before{display:none}.rkbh{height:52px;padding:0 16px 0 20px}.rkbh h2{font-size:var(--oi-fs-md)}
- .rkbh button{display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--oi-r-sm);
-  background:none;color:var(--oi-sub);cursor:pointer}
- .rkbb{padding:4px 20px 16px}.rkbf{align-items:center;height:60px;padding:0 20px;border-top:1px solid var(--oi-line2)}
- .rkbf .rksay{position:static;flex:1}.rkbf button{flex:none;height:32px;padding:0 14px;font-size:var(--oi-fs-xs)}
+ .rkeff,.rkfill button{font-size:var(--oi-fs-xs)}.rkfill button{height:28px}
  .rkseg button{height:32px;font-size:var(--oi-fs-sm)}
  .rkset{margin-top:56px}.rktop{font-size:var(--oi-fs-xs)}.rkback{width:32px;height:32px}.rkset .rkfield{height:48px}.rkset .rkfield span{font-size:var(--oi-fs-sm)}
  .rkset .rkfill button{height:32px}.rkset .ph{display:none}}
 @media(min-width:1024px){.rkrow{grid-template-columns:190px 110px minmax(0,1fr) auto}}
 @media(min-width:1200px){.rkduo,.rkside{display:grid;grid-template-columns:minmax(0,1fr) 381px;column-gap:56px;align-items:start}.rkex{margin-top:0}}
 @media(min-width:900px) and (max-width:1439px){.rkrow .n14{display:none}}
-@media(prefers-reduced-motion:no-preference){.rkbox{animation:oislide .12s ease-out}@media(min-width:900px){.rkbox{animation-name:oirise}}}
 </style>"""
 
 
@@ -567,7 +536,8 @@ def set_page(*, alloc, dd, risk, account) -> str:
     data = (f' data-first="{first}" data-account="{"" if not account else D(str(account))}"'
             f' data-capital="{"" if alloc is None else D(str(alloc))}"')
     #: `data-still`: a form being filled is never swapped by the minute's refresh (`ui.LIVE_JS`)
-    return ui.shell("Set my risk", "Portfolio", f'{PAGE_CSS}<div class="rkset" data-still{data}>{steps}</div>' + SET_JS)
+    from .portfolio_page import SHEET_CSS
+    return ui.shell("Set my risk", "Portfolio", f'{SHEET_CSS}{PAGE_CSS}<div class="rkset" data-still{data}>{steps}</div>' + SET_JS)
 
 
 SET_JS = r"""<script>(function(){

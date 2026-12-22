@@ -53,11 +53,12 @@ def frame(name: str, body: str, numbers=(), *, book=None) -> str:
                 + ui.sheet("oistats", "", _s("STATS")) + ui.sheet("oibals", "Balances", balances_list(rows, when, latest)))
     #: THE ACCOUNT'S PAGES ON THE PAGE'S WIDTH (framing 61, N2): Risk and Settings under the tabs, on the grid's edge
     #: THE TAB SAYS THE PAGE: no title of its own under it (« une chose, un seul endroit »)
-    return f'{nav(name)}<div class="pfo{WIDE.get(name, "")}">{body}</div>'
+    over = SHEET_CSS + JOURNAL_CSS + alert_line() if name == "Trade journal" else ""
+    return over + f'{nav(name)}<div class="pfo{WIDE.get(name, "")}">{body}</div>'
 
 
 #: RISK AND SETTINGS, THEIR CARDS ON THE PAGE'S WIDTH (`profile_page.RISK_CSS`)
-WIDE = {"Risk": " pfr", "Settings": " pfs"}
+WIDE = {"Risk": " pfr", "Settings": " pfs", "Trade journal": " pfj"}
 
 
 def former(path: str) -> str:
@@ -150,13 +151,10 @@ def head(pf, state, *, now_ms: int) -> str:
                     f'{ui.info(f"from {_stamp(pnl[0][0])} to {_stamp(pnl[-1][0])}")}</div>')
     else:
         out += ui.skeleton("div", cls="pchg")
-    if (state or {}).get("unread"):
-        from .asset_page import ACCOUNT_UNREAD
-        out += f'<div class="ppill"><i></i>{ACCOUNT_UNREAD}</div>'
-    elif paused(state) or not known and not _r8():
-        #: UNDER R8, WHICH HAS NO PAUSE, AN UNREAD HISTORY IS NO PAUSE EITHER (the second adversarial pass on R8's
-        #: correction 2) — the trader's own state unread still is (`paused`)
-        out += '<div class="ppill"><i></i>New orders paused</div>'
+    #: UNDER R8, WHICH HAS NO PAUSE, AN UNREAD HISTORY IS NO PAUSE EITHER (the second adversarial pass on R8's
+    #: correction 2) — the trader's own state unread still is (`paused`)
+    if said := account_line(state, known=known):
+        out += f'<div class="ppill"><i></i>{said}</div>'
     if ui.risk_incomplete():
         out += (f'<div class="prisk"><div><b>Risk profile</b><span>{ui.RISK_STEPS} of 3</span></div>'
                 f'<a class="btn go" href="{SET_MY_RISK}">Set my risk</a></div>')
@@ -211,7 +209,7 @@ def head_of(root, address, *, now_ms: int, read=None) -> str:
 #: AND THE HISTORY REPORT'S (S3, `your_trades`): Portfolio's « Your trades » block and the Trade journal's filters, none
 #: without the account's record
 _EMPTY = {"HEAD": "", "STATS": "", "SPOT": None, "TRADES": None, "FUNDING": None, "NOW_MS": None, "VALUE": None,
-          "YOURS": "", "FILTERS": ""}
+          "YOURS": "", "FILTERS": "", "LINE": ""}
 _SCOPE: ContextVar = ContextVar("oi_portfolio_scope", default=_EMPTY)
 
 
@@ -344,7 +342,7 @@ def scope(root, address, *, now_ms: int, read=None, state=TRADER_STATE, history:
         known = _known(r["portfolio"], now_ms)
         from openinterests.app import history_figures
         values.update(
-            HEAD=head(r["portfolio"], r["state"], now_ms=now_ms),
+            HEAD=head(r["portfolio"], r["state"], now_ms=now_ms), LINE=account_line(r["state"], known=known),
             STATS=stats(r["portfolio"] if known else None, r["fills"], r["funding"]),
             VALUE=_points(r["portfolio"]["periods"]["week"]["accountValueHistory"])[-1][1] if known else None,
             #: EACH TRADE'S NET AFTER FEES AND FUNDING (history report S4): the funding unread, the trades unread
@@ -427,8 +425,8 @@ def judged(trades, rec) -> "list | None":
     kept = your_trades.trades(rec) if rec else None
     if trades is None or not isinstance(kept, list):
         return trades
-    by = {(t["coin"], int(t["closed_ms"])): t["r"] for t in kept if t.get("stop") in insights.STATUSES}
-    return [dict(t, judged_r=by[k]) if (k := (t["coin"], int(t["closed_ms"]))) in by else t for t in trades]
+    by = {(t["coin"], int(t["closed_ms"])): (t["r"], t["stop"]) for t in kept if t.get("stop") in insights.STATUSES}
+    return [dict(t, judged_r=by[k][0], stop=by[k][1]) if (k := (t["coin"], int(t["closed_ms"]))) in by else t for t in trades]
 
 
 def r_of(t, numbers) -> "D | None":
@@ -457,52 +455,109 @@ def origin_of(t, numbers) -> "str | None":
     return m[3] if m is not None and len(m) > 3 else None
 
 
-def journal_rows(trades, numbers=(), *, limit=None, card=False) -> str:
-    """ONE LINE PER TRADE CLOSED (§1.4), newest first: the asset and its side, entry → exit, its size and its day; its
-    net and its fees. A desktop's card: entry → exit · day, and its net."""
-    rows = ""
-    for t in list(trades)[:limit]:
-        net = D(str(t["net"])).quantize(D("0.01"))
-        tone = "pos" if net > 0 else "neg" if net < 0 else ""          # by the cents shown: $0.00 is no gain
-        pill = (f'<span class="pill side{" short" if t["side"] == "Short" else ""}">{t["side"]}</span>')
-        path = f'{_px(t["entry"])} → {_px(t["exit"])}'
-        if card:
-            mid = f'<div class="sub">{path} · {_day(t["closed_ms"])}</div>'
-            end = f'<div class="fig {tone}">{ui.h(_usd(t["net"], sign=True))}</div>'
-        else:
-            o = origin_of(t, numbers)
-            mid = (f'<div class="sub">{path}</div>'
-                   f'<div class="sub">{ui.h(_qty(t["size"]))} {ui.h(ui.short(t["coin"]))} · {_day(t["closed_ms"])}'
-                   + (f' · <span class="by">{ui.h(o)}</span>' if o else "") + '</div>')
-            end = (f'<div class="fig {tone}">{ui.h(_usd(t["net"], sign=True))}</div>'
-                   f'<div class="sub">fee {ui.h(_usd(t["fees"]))}</div>')
-        o = None if card else origin_of(t, numbers)
-        rows += (f'<a class="row hold jrow"{" data-origin" if o else ""} href="{ui.h(trade_href(t, numbers))}">'
-                 f'{ui.logo(t["coin"])}<div class="mid">'
-                 f'<div class="name">{ui.name(t["coin"])}{pill}</div>{mid}</div><div class="end">{end}</div></a>')
-    return rows
+def account_line(state, *, known: bool = True) -> str:
+    """THE ACCOUNT'S STATE UNDER THE MARKET BANNER (framing 107), the words of Portfolio's head (`head`): new orders
+    paused, or the account not read; nothing while they are open."""
+    if (state or {}).get("unread"):
+        from .asset_page import ACCOUNT_UNREAD
+        return ACCOUNT_UNREAD
+    return "New orders paused" if paused(state) or not known and not _r8() else ""
+
+
+def alert_line() -> str:
+    """THE ONE AMBER LINE OF THE JOURNAL: the account's state (`LINE`), else the risk profile still to set."""
+    if said := _s("LINE"):
+        return f'<div class="rkal jnal" role="status"><span>{ui.h(said)}</span></div>'
+    if not ui.risk_incomplete():
+        return ""
+    return (f'<a class="rkal jnal" href="{SET_MY_RISK}"><span>Risk profile<i>{ui.RISK_STEPS} of 3</i></span>'
+            '<b>Set my risk<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7l5 5-5 5"></path></svg></b></a>')
+
+
+# -- the Trade journal (§1.4; drawn by framing 107) ---------------------------------------------------------------------
+#: THE COLUMNS: the sort's key (None: not sorted by), the head, the cell's class
+COLUMNS = (("closed", "Closed", "dy"), ("market", "Market", "mk"), (None, "Strategy", "st"), ("held", "Duration", "n10"),
+           (None, "Size", "n10"), (None, "Entry", "en"), (None, "Exit", "ex"), ("fees", "Fees", "fe"), ("net", "Net", "net"),
+           ("r", "R", "rr"))
+R_TIP = ("R\nNet ÷ the risk at entry: size × the distance from the average entry to the first stop.\n"
+         "Trades with a known stop only.")
+NOT_READ = '<span role="cell" class="{} na">N/A</span>'
+
+
+def _lasted(t) -> str:
+    """« 1d 3h », « 2h 05m », « 12m », « 40s »: from the first fill to the close."""
+    if t.get("opened_ms") is None:
+        return "N/A"
+    s = round((int(t["closed_ms"]) - int(t["opened_ms"])) / 1000)
+    m = s // 60
+    h = m // 60
+    return f"{h // 24}d {h % 24}h" if h >= 24 else f"{h}h {m % 60:02d}m" if h else f"{m}m" if m else f"{s}s"
+
+
+def _exact(x) -> str:
+    """An amount as the page sums it: every decimal it has, to the twelfth; « - » when it was not read."""
+    return "-" if x is None else f"{D(str(x)).quantize(D('1e-12')).normalize():f}"
+
+
+def _tone(q) -> str:
+    return "pos" if q > 0 else "neg" if q < 0 else ""
+
+
+def journal_row(t, numbers=(), *, strategies: bool = False) -> str:
+    """ONE TRADE CLOSED, one line of a computer's table and one two-line row of a phone. `data-v`: what the page sorts and
+    sums, exact — its close, its first fill, its net, its fees, its R. A stop the history judged absent says « No stop »;
+    a net, a fee, a stop or an R not read says « N/A », never a zero."""
+    net, fees, r, o = t.get("net"), t.get("fees"), r_of(t, numbers), origin_of(t, numbers)
+    from openinterests.account import insights
+    cell = '<span role="cell" class="{}">{}</span>'
+    if net is None:
+        nets = NOT_READ.format("net")
+    else:
+        q = D(str(net)).quantize(D("0.01"))             # by the cents shown: $0.00 is no gain
+        nets = cell.format(f"net {_tone(q)}".strip(), ui.h(_usd(net, sign=True)))
+    if r is not None:
+        rr = cell.format(f"rr {_tone(D(str(r)).quantize(D('0.01')))}".strip(), ui.h(_r_text(r)))
+    elif t.get("stop") == insights.WITHOUT_STOP:
+        rr = cell.format("rr no", "No stop")
+    else:
+        rr = NOT_READ.format("rr")
+    dex, _, _name = t["coin"].rpartition(":")
+    short = t["side"] == "Short"
+    v = " ".join(str(x) for x in (int(t["closed_ms"]), t.get("opened_ms", "-"), _exact(net), _exact(fees), _exact(r)))
+    return (f'<div class="jnr" role="row" data-v="{v}" data-m="{ui.h(ui.slug(t["coin"]))}" data-s="{"short" if short else "long"}"'
+            + (f' data-w="{ui.h(o)}"' if o else "") + f'><span role="cell" class="dy">{_day(t["closed_ms"])}</span>'
+            f'<span role="cell" class="mk"><a class="jna" href="{ui.h(trade_href(t))}">{ui.logo(t["coin"])}'
+            f'<span class="jnk">{ui.h(ui.short(t["coin"]))}</span>' + (f' <span class="dex">{ui.h(dex)}</span>' if dex else "")
+            + f'</a> <span class="{"neg" if short else "pos"}">{ui.h(t["side"])}</span></span>'
+            + (cell.format("st", ui.h(o or "")) if strategies else "")
+            + cell.format("n10", _lasted(t)) + cell.format("n10", ui.h(_qty(t["size"])))
+            + cell.format("en", _px(t["entry"])) + cell.format("ex", _px(t["exit"]))
+            + (NOT_READ.format("fe") if fees is None else cell.format("fe", ui.h(_usd(fees)))) + nets + rr + "</div>")
 
 
 def journal_body(trades, numbers=()) -> str:
-    """The Trade journal's page: every trade closed — a phone's list, a desktop's table (framing 61, N2) —, or « No trade
-    closed »; unread, loading — never « none »."""
+    """THE TRADE JOURNAL (framing 107): every trade closed, newest first — the bar, the heads and the total of what is shown
+    drawn by the page's own script (`JOURNAL_JS`), which filters and sorts these rows —; « No trades yet »; unread, a row
+    loading — never « none »."""
+    strategies = any(origin_of(t, numbers) for t in trades or ())
+    head = ""
+    for key, name, cls in COLUMNS:
+        if name == "Strategy" and not strategies:
+            continue
+        tip = {"net": ui.info(f"Net\n{NET_TIP}."), "r": ui.info(R_TIP)}.get(key, "")
+        head += (f'<span role="columnheader" class="{cls}">' + (f'<button type="button" data-k="s-{key}" data-sort="{key}">{name}'
+                 '</button>' if key else name) + tip + "</span>")
     if trades is None:
-        return ui.skeleton("div", cls="blk") * 3
-    #: ONE STRATEGY'S TRADES (« Your trades » on its fiche, review of the journeys): `?origin=<its name>` keeps its rows,
-    #: says the filter and clears it — the rows say their origin (`origin_of`)
-    rows = journal_rows(trades, numbers)
-    if not rows:
-        return '<div class="empty">No trade closed</div>'
-    #: ALL · STRATEGIES (N2), a desktop's: the list and the table filtered alike; none from a strategy, said
-    #: (independent review of lot 3: a header without rows); hidden while `?origin=` names its own filter
-    none = ("" if any(origin_of(t, numbers) for t in trades)
-            else '<div class="empty jnone">No trade from a strategy</div>')
-    bar = ('<div class="jbar"><div class="chips" role="group" aria-label="Trades"><button type="button" class="ch on" '
-           'data-jf="">All</button><button type="button" class="ch" data-jf="s">Strategies</button></div>'
-           '<span class="grow"></span><span class="sec">Newest first</span></div>')
-    #: THE HISTORY REPORT'S FILTERS (S3, `your_trades.filters_html`): `?f=<id>` keeps a profile's, a month's, a market's
-    #: trades — none without the account's record
-    return f'<div class="jbook">{bar}{rows}{journal_table(trades, numbers)}{none}</div>' + JOURNAL_FILTER_JS + _s("FILTERS")
+        rows = ('<div class="jnr" role="row" aria-busy="true">'
+                + "".join(f'<span role="cell" class="{cls}"><b class="oi-sk"></b></span>' for _k, name, cls in COLUMNS
+                          if name != "Strategy") + "</div>")
+    else:
+        rows = "".join(journal_row(t, numbers, strategies=strategies) for t in trades)
+    none = '<div class="jnone">No trades yet</div>' if trades is not None and not rows else '<div class="jnone" hidden></div>'
+    return (f'<div class="jn{" jnw" if strategies else ""}" data-now="{_s("NOW_MS") or ""}"><div class="jnbar"></div>'
+            f'<div class="jnt" role="table" aria-label="Trade journal"><div class="jnh" role="row">{head}</div>'
+            f'<div class="jnsum" role="row" hidden></div><div class="jnb" role="rowgroup">{rows}</div></div>{none}'
+            f'<div class="jnmenus"></div></div>{_s("FILTERS")}{JOURNAL_JS}')
 
 
 #: THE ⓘ OF A TRADE'S NET (HR-REQ-106; the validated mock-ups, round 12): the Trade journal's « Net », Trade history's
@@ -517,37 +572,282 @@ def _r_text(x) -> str:
     return f'{"+" if q > 0 else "−" if q < 0 else ""}{abs(q)}R'
 
 
-def journal_table(trades, numbers=()) -> str:
-    """A DESKTOP'S TRADE JOURNAL, A TABLE (framing 61, N2, as Trade history): Closed · Asset · Strategy · Size · Entry →
-    Exit · Fees · Net · R, newest first; All · Strategies — a trade without a strategy has an empty cell, no word for it
-    (Vincent: « manuel, c'est un peu chelou »); R empty without its recorded risk (`r_of`)."""
-    head = ('<div class="jh"><span>Closed</span><span>Asset</span><span>Strategy</span><span>Size</span>'
-            f'<span>Entry → Exit</span><span>Fees</span><span class="rinfo">Net{NET_INFO}</span><span>R</span></div>')
-    out = ""
-    for t in trades:
-        net = D(str(t["net"])).quantize(D("0.01"))
-        tone = "pos" if net > 0 else "neg" if net < 0 else ""
-        o, r = origin_of(t, numbers), r_of(t, numbers)
-        pill = f'<span class="pill side{" short" if t["side"] == "Short" else ""}">{t["side"]}</span>'
-        out += (f'<a class="jr"{" data-origin" if o else ""} href="{ui.h(trade_href(t, numbers))}"><span class="sec">'
-                f'{_day(t["closed_ms"])}</span><span class="nm">{ui.logo(t["coin"])}{ui.name(t["coin"])}{pill}</span>'
-                f'<span class="by sec">{ui.h(o or "")}</span><span>{ui.h(_qty(t["size"]))} {ui.h(ui.short(t["coin"]))}</span>'
-                f'<span>{_px(t["entry"])} → {_px(t["exit"])}</span><span class="sec">{ui.h(_usd(t["fees"]))}</span>'
-                f'<b class="{tone}">{ui.h(_usd(t["net"], sign=True))}</b>'
-                f'<span class="sec">{ui.h(_r_text(r)) if r is not None else "—"}</span></a>')
-    return f'<div class="jt jj">{head}{out}</div>'
+#: THE JOURNAL'S SCRIPT (framing 107). ITS STATE IS THE ADDRESS (`per`, `f`, `market`, `side`, `result`, `origin`,
+#: `strategies`, `sort`), read against the values the page knows, the others dropped; written at each choice, so that a
+#: reload, the way back and a link give the same trades. THE TOTAL: the exact amounts of the trades shown (`data-v`), summed
+#: in whole twelfths of a decimal and rounded once, half to even as the server prints a row; a net or a fee not read makes
+#: its total « N/A », an R not known is left out and its count says so. THE MINUTE'S REFRESH (`oiInPlace`, `ui.LIVE_JS`):
+#: the new page's rows drawn in place under the same choices
+JOURNAL_JS = r"""<script>(function(){var PER={"24h":864e5,"7d":6048e5,"30d":2592e6},SIDE={long:"Long",short:"Short"},RES={wins:"Wins",losses:"Losses"},
+SORT=[["closed","Closed",-1],["held","Duration",-1],["market","Market",1],["fees","Fees",-1],["net","Net",1],["r","R",1]],FIRST={},
+MON="January February March April May June July August September October November December".split(" "),
+ONE=BigInt(10)**BigInt(12),CENT=BigInt(10)**BigInt(10),NIL=BigInt(0),TWO=BigInt(2),S,ROOT,ROWS,SETS,SRC,UNREAD,NOSETS,M=null;
+SORT.forEach(function(x){FIRST[x[0]]=x[2];});
+function svg(d){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"></path></svg>';}
+var DOWN=svg("M7 10l5 5 5-5"),X=svg("M6.5 6.5l11 11M17.5 6.5l-11 11"),CHECK=svg("M5 12.5l4.5 4.5L19 7.5"),ARROW=svg("M12 5v14M6 13l6 6 6-6"),
+FUNNEL=svg("M4 7h16M7 12h10M10 17h4"),INFO='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg>';
+function esc(t){return String(t).replace(/[&<>"']/g,function(c){return "&#"+c.charCodeAt(0)+";";});}
+function all(q,r){return [].slice.call((r||ROOT).querySelectorAll(q));}
+//: AN EXACT AMOUNT, IN TWELFTHS OF A DECIMAL; null: not read
+function big(t){if(t==="-")return null;var n=t.charAt(0)==="-",p=(n?t.slice(1):t).split("."),x=BigInt(p[0]+((p[1]||"")+"000000000000").slice(0,12));return n?-x:x;}
+function cents(x){var n=x<NIL,a=n?-x:x,q=a/CENT,r=TWO*(a%CENT);if(r>CENT||(r===CENT&&q%TWO))q+=BigInt(1);return n?-q:q;}
+function money(x,sign){var c=cents(x),n=c<NIL,a=(n?-c:c).toString().padStart(3,"0");
+  return (n?"−":sign&&c>NIL?"+":"")+"$"+a.slice(0,-2).replace(/\B(?=(\d{3})+$)/g,",")+"."+a.slice(-2);}
+function ratio(x){var c=cents(x),n=c<NIL,a=(n?-c:c).toString().padStart(3,"0");return (n?"−":c>NIL?"+":"")+a.slice(0,-2)+"."+a.slice(-2)+"R";}
+function tone(x){var c=cents(x);return c>NIL?"pos":c<NIL?"neg":"";}
+function many(n,w){return n.toLocaleString("en-US")+" "+w+(n===1?"":"s");}
+function sum(l,k){return l.reduce(function(a,t){return a===null||t[k]===null?null:a+t[k];},NIL);}
+//: BY THE NET SHOWN, to the cent, as the month's tile, « From alerts » and Trade history count it: $0.00 is neither.
+//: KNOWN GAP: « All trades » and the profiles count the exact net (`insights`), so a trade under half a cent may differ
+function win(t){return t.net!==null&&cents(t.net)>NIL;}
+function lost(t){return t.net!==null&&cents(t.net)<NIL;}
+function load(){ROOT=document.querySelector(".jn");SETS={};UNREAD=!!ROOT.querySelector(".jnb [aria-busy]");
+  ROWS=all(".jnr[data-v]").map(function(e){var v=e.dataset.v.split(" "),d=new Date(+v[0]);
+    return {e:e,closed:+v[0],held:v[1]==="-"?-1:v[0]-v[1],net:big(v[2]),fees:big(v[3]),r:big(v[4]),slug:e.dataset.m,side:e.dataset.s,by:e.dataset.w||"",
+      month:"m-"+d.getUTCFullYear()+"-"+("0"+(d.getUTCMonth()+1)).slice(-2),market:e.querySelector(".jnk").textContent};});
+  //: A MONTH IS UTC'S, as Portfolio's tiles; a row's day is Paris' (`_day`)
+  var now=new Date(+ROOT.dataset.now||Date.now()),here=now.getUTCFullYear()*12+now.getUTCMonth();
+  ROWS.slice().sort(function(a,b){return b.closed-a.closed;}).forEach(function(t){var f=SETS[t.month];
+    if(!f){var y=+t.month.slice(2,6),m=+t.month.slice(7)-1,n=MON[m]+(here-y*12-m>11?" "+y:"");f=SETS[t.month]={g:"Month",n:n,why:["Closed in "+n+", UTC."],on:[]};}
+    f.on.push(t);});
+  var d=document.getElementById("oiyf"),by={},got={t:[],f:{}};ROWS.forEach(function(t){by[t.e.querySelector(".jna").getAttribute("href")]=t;});
+  NOSETS=!d;if(d)try{got=JSON.parse(d.textContent);}catch(e){}
+  Object.keys(got.f).forEach(function(k){var f=got.f[k];f.on=f.i.map(function(i){return by[got.t[i]];}).filter(Boolean);SETS[k]=f;});}
+function has(o,k){return !!k&&Object.prototype.hasOwnProperty.call(o,k);}
+function read(){var q=new URLSearchParams(location.search),f=q.get("f")||"",m=(q.get("market")||(f.indexOf("c-")===0?f.slice(2):"")).toLowerCase(),
+    s=(q.get("sort")||"").split("."),o=q.get("origin")||"";
+  S={per:has(PER,q.get("per"))?q.get("per"):"",f:f.indexOf("c-")===0?"":f,market:m,
+    side:has(SIDE,q.get("side"))?q.get("side"):"",result:has(RES,q.get("result"))?q.get("result"):"",
+    origin:o,strategies:q.get("strategies")==="1"?"1":"",
+    sort:has(FIRST,s[0])&&(s[1]==="asc"||s[1]==="desc")?s[0]:"closed",way:-1};
+  if(has(FIRST,s[0])&&S.sort===s[0]&&(s[1]==="asc"||s[1]==="desc"))S.way=s[1]==="asc"?1:-1;settle();}
+//: A VALUE IS DROPPED ONLY AGAINST A LIST REALLY READ: the trades or the history unread (one read of the account failed), the
+//: filter waits, its place loading and its address kept — a month is known by the trades alone
+function waits(k){return !!S[k]&&(k==="f"?!has(SETS,S.f)&&(UNREAD||NOSETS&&!!ROWS.length&&S.f.indexOf("m-")!==0):UNREAD&&(k==="market"||k==="origin"||k==="strategies"));}
+function settle(){if(S.f&&!has(SETS,S.f)&&!waits("f"))S.f="";if(UNREAD)return;
+  if(!ROWS.some(function(t){return t.slug===S.market;}))S.market="";if(!ROWS.some(function(t){return t.by===S.origin;}))S.origin="";
+  if(S.origin||!ROWS.some(function(t){return t.by;}))S.strategies="";}
+function write(){var q=new URLSearchParams();["per","f","market","side","result","origin","strategies"].forEach(function(k){if(S[k])q.set(k,S[k]);});
+  if(S.sort!=="closed"||S.way!==-1)q.set("sort",S.sort+"."+(S.way>0?"asc":"desc"));q=q.toString();
+  if(location.search!==(q?"?"+q:""))history.replaceState(history.state,"",location.pathname+(q?"?"+q:"")+location.hash);}
+function shown(){var from=S.per?(+ROOT.dataset.now||Date.now())-PER[S.per]:-1,f=S.f&&!waits("f")?SETS[S.f].on:null,k=S.sort;
+  if(waits("f"))return [];
+  function gone(t){return t[k]===null;}
+  return ROWS.filter(function(t){return t.closed>from&&(!f||f.indexOf(t)>=0)&&(!S.market||t.slug===S.market)&&(!S.side||t.side===S.side)
+      &&(!S.result||(S.result==="wins"?win:lost)(t))&&(!S.origin||t.by===S.origin)&&(!S.strategies||t.by);})
+    //: NOT READ, OR WITHOUT AN R: last, whichever way it is sorted
+    .sort(function(a,b){if(gone(a)!==gone(b))return gone(a)?1:-1;var x=a[k],y=b[k],c=k==="market"?x.localeCompare(y):x<y?-1:x>y?1:0;
+      return c*S.way||b.closed-a.closed;});}
+function label(k){return k==="f"?SETS[S.f].n:k==="market"?ROWS.filter(function(t){return t.slug===S.market;})[0].market:k==="side"?SIDE[S.side]:k==="result"?RES[S.result]
+  :k==="origin"?S.origin:"Strategies";}
+function waiting(k){return '<span class="jnp set"><b class="oi-sk" aria-busy="true">Loading</b><button type="button" class="cx" data-clear="'+k+'" aria-label="Remove filter">'+X+"</button></span>";}
+function pill(k,name,menu,plain){var on=S[k];
+  return waits(k)?waiting(k):on?'<span class="jnp set"><button type="button" data-k="'+menu+'"'+(menu?' data-sheet="jm-'+menu+'" aria-haspopup="menu"':' data-toggle')+'>'+esc(label(k))
+      +'</button><button type="button" class="cx" data-clear="'+k+'" aria-label="Remove '+esc(label(k))+'">'+X+"</button></span>"
+    :'<button type="button" class="jnp" data-k="'+menu+'"'+(plain?" data-toggle":' data-sheet="jm-'+menu+'" aria-haspopup="menu"')+(ROWS.length?"":" disabled")+">"+name+(plain?"":DOWN)+"</button>";}
+function why(){return S.f&&SETS[S.f]?'<button type="button" class="oii" aria-label="About '+esc(SETS[S.f].n)+'" data-tip="'+esc([SETS[S.f].n].concat(SETS[S.f].why).join("\n"))+'">'+INFO+"</button>":"";}
+function rename(){return S.f&&SETS[S.f]&&SETS[S.f].key?'<button type="button" class="jnrn" data-k="rename" data-rename>Rename</button>':"";}
+function bar(){var f=S.f&&SETS[S.f],set=["f","market","side","result","origin","strategies"].filter(function(k){return S[k];});
+  return '<div class="jnper" role="group" aria-label="Period">'+["24h","7d","30d","All"].map(function(p){var v=p==="All"?"":p;
+      return '<button type="button" data-k="p-'+p+'" data-span="'+v+'" aria-pressed="'+(S.per===v)+'">'+p+"</button>";}).join("")+"</div>"
+    +'<div class="jnf">'+(S.f?pill("f","","more")+why()+(f&&f.c&&f.c!==f.n?'<span class="jnc">'+esc(f.c)+"</span>":"")+rename():"")
+    +(S.origin||S.strategies||ROWS.some(function(t){return t.by;})?S.origin?pill("origin","",""):pill("strategies","Strategies","",1):"")
+    +pill("market","Market","market")+pill("side","Side","side")+pill("result","Result","result")
+    +'<button type="button" class="jnp" data-k="more" data-sheet="jm-more" aria-haspopup="menu"'+(ROWS.length?"":" disabled")+">More"+DOWN+"</button></div>"
+    +'<div class="jni"><button type="button" data-k="filters" data-sheet="jm-filters" aria-label="Filters"'+(ROWS.length?"":" disabled")+">"+FUNNEL
+    +'</button><button type="button" data-k="sort" data-sheet="jm-sort" aria-label="Sort"'+(ROWS.length?"":" disabled")+">"+ARROW+"</button></div>"
+    +(set.length?'<div class="jns">'+set.map(function(k){return waits(k)?waiting(k):'<span class="jnp set"><button type="button" data-sheet="jm-filters">'+esc(label(k))
+      +'</button><button type="button" class="cx" data-clear="'+k+'" aria-label="Remove '+esc(label(k))+'">'+X+"</button></span>"+(k==="f"?why()+rename():"");}).join("")+"</div>":"");}
+function item(k,v,name,n,img){var on=S[k]===v;return '<button type="button" class="jnm" role="menuitemradio" aria-checked="'+on+'" data-set="'+k+'" data-v="'+esc(v)+'">'+(img||"")
+  +"<span>"+esc(name)+"</span> <i>"+(on?CHECK:"")+n+"</i></button>";}
+function count(f){return ROWS.filter(f).length;}
+function sides(){return ["long","short"].map(function(k){return item("side",k,SIDE[k],count(function(t){return t.side===k;}));}).join("");}
+function results(){return ["wins","losses"].map(function(k){return item("result",k,RES[k],count(function(t){return (k==="wins"?win:lost)(t);}));}).join("");}
+function markets(){var seen={};ROWS.forEach(function(t){(seen[t.slug]=seen[t.slug]||[]).push(t);});
+  return Object.keys(seen).sort(function(a,b){return seen[a][0].market.localeCompare(seen[b][0].market);}).map(function(k){var t=seen[k][0],i=t.e.querySelector("img");
+    return item("market",k,t.market,seen[k].length,i?i.outerHTML:"");}).join("");}
+function kinds(){return ["Month","Stops and exits","Review","What costs","What pays"].map(function(g){var l=Object.keys(SETS).filter(function(k){return SETS[k].g===g&&SETS[k].on.length;});
+  return l.length?'<div class="jnmh">'+g+"</div>"+l.map(function(k){return item("f",k,SETS[k].n,SETS[k].on.length);}).join(""):"";}).filter(Boolean).join("<hr>");}
+function sorts(){return SORT.map(function(x){return '<button type="button" class="jnm" data-sort="'+x[0]+'"><span>'+x[1]+"</span> <i"+(S.sort===x[0]&&S.way>0?' class="up"':"")+">"
+  +(S.sort===x[0]?ARROW:"")+"</i></button>";}).join("");}
+function menus(){function t(k,name,body){return '<template id="jm-'+k+'" data-title="'+name+'">'+body+"</template>";}
+  return t("market","Market",markets())+t("side","Side",sides())+t("result","Result",results())+t("more","More",kinds())+t("sort","Sort",sorts())
+    +t("filters","Filters",'<div class="jnmh">Side</div>'+sides()+'<hr><div class="jnmh">Result</div>'+results()+"<hr>"+kinds()+'<hr><div class="jnmh">Market</div>'+markets());}
+function total(l){var e=ROOT.querySelector(".jnsum"),k=l.filter(function(t){return t.r!==null;}),n=sum(l,"net"),f=sum(l,"fees"),r=sum(k,"r");e.hidden=!l.length;
+  function fig(c,x,t){return '<span role="cell" class="'+c+(x===null?" na":t?" "+tone(x):"")+'">'+(x===null?"N/A":c==="rr"?ratio(x):money(x,t))+"</span>";}
+  e.innerHTML='<span role="cell" class="jnl"><b>'+many(l.length,"trade")+'</b> <span class="jnls">'+(n===null?"":"<i>"+many(l.filter(win).length,"win")+"</i> ")
+    +(k.length?"<i>"+k.length.toLocaleString("en-US")+" with stop</i>":"")+"</span></span> "+fig("fe",f)+" "+fig("net",n,1)+" "+(k.length?fig("rr",r,1):'<span role="cell" class="rr"></span>');
+  //: ON A PHONE R'S ⓘ SITS BESIDE ITS COUNT, the heads being a computer's
+  var i=ROOT.querySelector(".jnh .rr .oii");if(k.length&&i)e.querySelector(".jnls").appendChild(i.cloneNode(true));}
+function draw(){var l=shown(),b=ROOT.querySelector(".jnb"),none=ROOT.querySelector(".jnone"),a=document.activeElement,k=a&&ROOT.contains(a)?a.dataset.k||a.dataset.clear||"":"";
+  ROOT.querySelector(".jnbar").innerHTML=bar();ROOT.querySelector(".jnmenus").innerHTML=menus();
+  all(".jnh [data-sort]").forEach(function(x){var on=x.dataset.sort===S.sort,h=x.parentNode;x.innerHTML=x.textContent+(on?ARROW:"");
+    if(on)h.setAttribute("aria-sort",S.way>0?"ascending":"descending");else h.removeAttribute("aria-sort");});
+  if(ROWS.length){ROWS.forEach(function(t){t.e.hidden=true;});
+    l.forEach(function(t,i){t.e.hidden=false;if(b.children[i]!==t.e)b.insertBefore(t.e,b.children[i]||null);});
+    total(l);none.hidden=!!l.length;none.innerHTML=l.length?"":waits("f")?'<b class="oi-sk" aria-busy="true">Loading the trades</b>':'No trade matches<button type="button" data-clear="all">Clear filters</button>';}
+  write();if(k&&!document.contains(a)){k={f:"more",origin:"p-All",strategies:"",all:"p-All"}[k]||k;
+    var to=all('[data-k="'+k+'"]').filter(function(x){return x.offsetParent;})[0];if(to)to.focus({preventScroll:true});}}
+function sortBy(k){S.way=S.sort===k?-S.way:FIRST[k];S.sort=k;}
+//: RENAME (HR-REQ-59): the dialog every Portfolio page shares; an empty name gives the computed one back; the page read
+//: again under the same address once saved
+function dialog(){var f=SETS[S.f],busy=false;M=document.createElement("div");M.className="rkdlg";M.setAttribute("data-still","");
+  M.innerHTML='<div class="rkscrim"></div><div class="rkbox jnbox" role="dialog" aria-modal="true" aria-label="Rename"><div class="rkbh"><h2>Rename</h2>'
+   +'<button type="button" data-x aria-label="Close">'+X+'</button></div><div class="rkbb"><label class="rkfield"><input maxlength="40" autocomplete="off" aria-label="Name"></label></div>'
+   +'<div class="rkbf"><span class="rksay" role="status"></span><button type="button" data-x>Cancel</button><button type="button" data-go>Save</button></div></div>';
+  var i=M.querySelector("input"),say=M.querySelector(".rksay"),go=M.querySelector("[data-go]"),me=M;i.value=f.n===f.c?"":f.n;i.placeholder=f.c;
+  document.body.appendChild(M);i.focus();i.addEventListener("input",function(){say.textContent="";});
+  function send(){if(busy)return;busy=i.disabled=go.disabled=true;say.textContent="";
+    fetch("/api/history/name",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({key:f.key,name:i.value})})
+    .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;location.reload();});})
+    .catch(function(j){busy=i.disabled=go.disabled=false;say.textContent=(j&&j.say)||"Not saved";if(M===me)i.focus();});}
+  M.addEventListener("click",function(e){if(e.target.classList.contains("rkscrim")||e.target.closest("[data-x]"))return shut();if(e.target.closest("[data-go]"))send();});
+  i.addEventListener("keydown",function(e){if(e.key==="Enter")send();});}
+function shut(){if(!M)return;M.remove();M=null;var b=all("[data-rename]").filter(function(x){return x.offsetParent;})[0];if(b)b.focus();}
+document.addEventListener("keydown",function(e){if(e.key==="Escape")shut();if(e.key!=="Tab"||!M)return;
+  var l=[].filter.call(M.querySelectorAll("button,input"),function(x){return !x.disabled&&x.offsetParent;}),a=l[0],z=l[l.length-1],on=document.activeElement;
+  if(e.shiftKey?on===a:on===z){e.preventDefault();(e.shiftKey?z:a).focus();}});
+document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest(".jn button,.cpop [data-set],.cpop .jnm[data-sort]"),d=t&&t.dataset,k;if(!t)return;
+  //: A HEAD'S OR A FILTER'S ⓘ OPENS ABOVE IT, never over the figures it explains
+  if(t.classList.contains("oii")&&innerWidth>=900)return requestAnimationFrame(function(){var T=document.querySelector(".oitip");
+    if(T)T.style.top=Math.max(scrollY+4,scrollY+t.getBoundingClientRect().top-6-T.offsetHeight)+"px";});
+  if("rename" in d)return dialog();
+  if("span" in d)S.per=d.span;else if(d.sort){k=t.closest(".cpop");sortBy(d.sort);}
+  else if(d.set){k=1;S[d.set]=S[d.set]===d.v?"":d.v;}
+  else if(d.clear==="all")["per","f","market","side","result","origin","strategies"].forEach(function(x){S[x]="";});
+  else if(d.clear)S[d.clear]="";else if("toggle" in d){S.strategies=S.strategies||S.origin?"":"1";S.origin="";}else return;
+  if(k&&window.oiUI)window.oiUI.close();draw();});
+function plain(p){return p.innerHTML.replace(/ data-now="\d*"/g,"");}
+function code(p){return all("script:not([type]),style",p).map(function(x){return x.textContent;}).join();}
+//: ANOTHER ACCOUNT'S PAGE (a session changed in another tab) IS NEVER DRAWN IN PLACE: the page reloads whole
+function owner(d){var t=d.getElementById("oiacct"),o=t&&t.content&&t.content.querySelector("[data-copy]");
+  return o?o.getAttribute("data-copy").toLowerCase():"";}
+window.oiInPlace=function(n){if(owner(n.ownerDocument)!==owner(document))return false;var now=n.querySelector(".jn"),page=document.querySelector(".page"),t=plain(n);if(!now||code(n)!==code(page))return false;
+  if(t===SRC)ROOT.dataset.now=now.dataset.now;else{SRC=t;page.innerHTML=n.innerHTML;load();settle();}
+  draw();return true;};
+SRC=plain(document.querySelector(".page"));load();read();draw();
+})();</script>"""
 
 
-JOURNAL_FILTER_JS = """<script>(function(){
-//: ALL · STRATEGIES (N2): the table's trades, or those of a strategy
-document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest("[data-jf]");if(!c)return;
-  var t=c.closest(".jbook");[].forEach.call(t.querySelectorAll("[data-jf]"),function(b){b.classList.toggle("on",b===c);});
-  if(c.dataset.jf)t.dataset.f=c.dataset.jf;else delete t.dataset.f;});
-var o=new URLSearchParams(location.search).get("origin");if(!o)return;
-var bk=document.querySelector(".jbook");if(bk){bk.setAttribute("data-origin","");delete bk.dataset.f;}
-var rows=document.querySelectorAll(".jrow,.jj .jr"),n=0;rows.forEach(function(r){var b=r.querySelector(".by"),k=b&&b.textContent===o;r.hidden=!k;if(k&&r.classList.contains("jrow"))n++;});
-var f=document.createElement("div");f.className="jfilter";f.innerHTML='<span class="fchip on"></span><a class="sec" href="portfolio/journal/">Clear</a>';
-f.firstChild.textContent=o+" · "+n;var pfo=document.querySelector(".pfo");if(pfo&&rows.length)pfo.insertBefore(f,pfo.firstChild);})();</script>"""
+#: WHAT PORTFOLIO'S PAGES SHARE (framing 107: SYSTEM.md's tokens, portfolio.css's measures): the tabs as drawn, the amber line,
+#: the ⓘ, one dialog — a sheet on a phone. Portfolio's own page keeps its former sheet until its lot
+SHEET_CSS = """<style>
+.btabs.pnav{height:40px;margin:0;padding:0 16px;gap:20px;border-bottom:1px solid var(--oi-line);align-items:stretch}
+.btabs.pnav a{position:relative;display:flex;align-items:center;padding:0;border:0;font-size:var(--oi-fs-phsm)}
+.btabs.pnav a.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-text)}
+.btabs.pnav a .odot{position:static;width:6px;height:6px;margin-left:7px}
+.rkal{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 16px;border-bottom:1px solid var(--oi-line);
+ color:var(--oi-amber);font-size:var(--oi-fs-phsm);white-space:nowrap}
+.rkal>span{display:flex;flex-wrap:wrap;gap:2px 12px}.rkal i{font-style:normal;color:var(--oi-sub)}.rkal svg{width:14px;height:14px;margin-left:auto;flex:none;fill:none;stroke:var(--oi-text);stroke-width:1.5}
+.oitip{max-width:300px;white-space:pre-line;line-height:18px}.oitip::first-line{font-weight:600}
+.rkfield{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-md)}
+.rkfield:focus-within{border-color:var(--oi-text)}.rkfield span{color:var(--oi-sub);font-size:var(--oi-fs-phsm)}
+.rkfield input{flex:1;min-width:0;padding:0;border:0;outline:0;background:none;color:var(--oi-text);text-align:right;font:500 var(--oi-fs-ph) var(--oi-font)}
+.rksay{color:var(--oi-down);font-size:var(--oi-fs-phsm)}
+/* the dialog, a phone's sheet */
+.rkdlg .rkscrim{position:fixed;inset:0;z-index:50;background:var(--oi-scrim)}
+.rkbox{position:fixed;z-index:51;left:0;right:0;bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));
+ border:1px solid var(--oi-line2);border-width:1px 0 0;border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0;background:var(--oi-panel);box-shadow:var(--oi-shadow)}
+.rkbox::before{content:"";display:block;width:36px;height:4px;margin:8px auto 4px;border-radius:2px;background:var(--oi-field)}
+.rkbh{display:flex;align-items:center;height:48px;padding:0 16px}.rkbh h2{flex:1;margin:0;font-size:var(--oi-fs-ph);font-weight:600}.rkbh button{display:none}
+.rkbh svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.rkbb{padding:4px 16px 12px}.rkbf{position:relative;display:flex;gap:8px;padding:0 16px}
+/* a refusal in the room left over the buttons: it moves nothing */
+.rkbf .rksay{position:absolute;left:16px;top:-20px;line-height:16px}
+.rkbf button{flex:1;height:48px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);
+ font:500 var(--oi-fs-ph) var(--oi-font);cursor:pointer}
+.rkbf [data-go]:enabled{border-color:var(--oi-text);background:var(--oi-text);color:var(--oi-bg)}.rkbf button:disabled{color:var(--oi-dim);cursor:default}
+@media(max-width:899px){.oitoast{top:auto;bottom:calc(76px + env(safe-area-inset-bottom,0px))}}
+@media(min-width:900px){
+ .btabs.pnav{padding:0 12px 0 20px}.btabs.pnav a{font-size:var(--oi-fs-xs)}
+ .rkal{min-height:0;height:36px;padding:0 20px;font-size:var(--oi-fs-xs)}
+ .rkfield{height:40px}.rkfield input{font-size:var(--oi-fs-sm)}.rkfield span,.rksay{font-size:var(--oi-fs-xs)}
+ .rkbox{left:50%;right:auto;top:22vh;bottom:auto;width:400px;margin-left:-200px;padding:0;border-width:1px;border-radius:var(--oi-r-lg)}
+ .rkbox::before{display:none}.rkbh{height:52px;padding:0 16px 0 20px}.rkbh h2{font-size:var(--oi-fs-md)}
+ .rkbh button{display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--oi-r-sm);
+  background:none;color:var(--oi-sub);cursor:pointer}
+ .rkbb{padding:4px 20px 16px}.rkbf{align-items:center;height:60px;padding:0 20px;border-top:1px solid var(--oi-line2)}
+ .rkbf .rksay{position:static;flex:1}.rkbf button{flex:none;height:32px;padding:0 14px;font-size:var(--oi-fs-xs)}}
+@media(prefers-reduced-motion:no-preference){.rkbox{animation:oislide .12s ease-out}@media(min-width:900px){.rkbox{animation-name:oirise}}}
+</style>"""
+
+#: THE JOURNAL'S OWN: the bar, the menus, one row a trade — a line of a computer's table, two lines on a phone
+JOURNAL_CSS = """<style>
+.page:has(>.pfj){max-width:1440px;margin:0 auto;padding:0 0 32px}
+.jnal b{display:inline-flex;align-items:center;gap:4px;margin-left:auto;font-weight:500;color:var(--oi-text)}.jnal>span{gap:12px}
+.jn button{font:500 var(--oi-fs-phsm) var(--oi-font)}.jn [hidden]{display:none!important}
+.jn svg,.cpop .jnm svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.jnbar{display:flex;flex-wrap:wrap;align-items:center;min-height:44px;border-bottom:1px solid var(--oi-line)}
+.jnper{display:flex;gap:2px;padding:0 0 0 6px}.jnper button{position:relative;z-index:0;height:43px;padding:0 10px;border:0;border-radius:var(--oi-r-sm);background:none;color:var(--oi-sub);cursor:pointer}
+.jnper [aria-pressed=true]{color:var(--oi-text)}.jnper [aria-pressed=true]::before{content:"";position:absolute;z-index:-1;inset:6px 0;border-radius:var(--oi-r-sm);background:var(--oi-chip)}
+.jnf{display:none}.jni{display:flex;margin-left:auto;padding-right:8px}
+.jni button{display:flex;align-items:center;justify-content:center;width:40px;height:43px;padding:0;border:0;background:none;color:var(--oi-text);cursor:pointer}
+.jni svg{width:18px;height:18px}.jni button:disabled{color:var(--oi-dim)}
+.jns{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;padding:8px 16px;border-top:1px solid var(--oi-line)}
+.jnp{display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 8px 0 10px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;
+ color:var(--oi-sub);white-space:nowrap;cursor:pointer}
+.jnp:hover:enabled{color:var(--oi-text);background:var(--oi-raise)}.jnp:disabled{cursor:default}
+.jnp.set{gap:2px;max-width:100%;padding:0 3px 0 0;border-color:var(--oi-chip);background:var(--oi-chip);color:var(--oi-text)}
+.jnp.set button{height:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:0 0 0 10px;border:0;background:none;color:var(--oi-text);cursor:pointer}
+.jnp.set .cx{display:inline-flex;flex:none;align-items:center;justify-content:center;width:28px;padding:0;color:var(--oi-sub)}.jnp.set .cx:hover{color:var(--oi-text)}
+.jn .oii{width:20px;height:20px;margin:0 0 0 -4px;color:var(--oi-dim)}.jn .oii svg{width:12px;height:12px;stroke-width:1.8}.jn .oii:hover{color:var(--oi-text)}
+.jnrn{height:36px;padding:0 6px;border:0;border-radius:var(--oi-r-sm);background:none;color:var(--oi-sub);cursor:pointer}.jnrn:hover{color:var(--oi-text);background:var(--oi-raise)}
+.jnc{color:var(--oi-sub);font-size:var(--oi-fs-xs);white-space:nowrap}
+.jnh{display:none}.jnt .pos{color:var(--oi-up)}.jnt .neg{color:var(--oi-down)}.jnt .no{color:var(--oi-sub)}.jnt .na{color:var(--oi-dim)}
+.jnt{font-variant-numeric:tabular-nums;white-space:nowrap}
+.jnr{position:relative;display:grid;grid-template:20px 17px/auto auto minmax(0,1fr) auto;gap:3px 0;align-content:center;height:60px;padding:0 16px 0 52px;
+ border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-phsm);line-height:17px}
+.jnr:hover{background:var(--oi-raise)}.jnr>.dy,.jnr>.en,.jnr>.ex{grid-row:2;color:var(--oi-sub)}.jnr>.en{margin-left:10px}.jnr>.ex::before{content:"→";margin:0 4px}
+.jnr>.mk{display:flex;align-items:center;gap:6px;grid-area:1/1/2/4;min-width:0;font-size:var(--oi-fs-ph);line-height:20px}
+.jna{display:flex;align-items:center;gap:6px;min-width:0;color:var(--oi-text);text-decoration:none}.jna::after{content:"";position:absolute;inset:0}
+.mk>.pos,.mk>.neg{font-size:var(--oi-fs-phsm)}.jnk{overflow:hidden;text-overflow:ellipsis}.jnr .logo{position:absolute;left:16px;top:18px;width:24px;height:24px;border-radius:50%}
+.jnr .dex{margin:0}.jnr>.net{grid-area:1/4;text-align:right;font-size:var(--oi-fs-ph);line-height:20px}.jnr>.rr{grid-area:2/4;text-align:right}
+.jnr>.st,.jnr>.n10,.jnr>.fe,.jnsum>.fe{display:none}.jnr .oi-sk{min-width:4em;height:12px}
+.jnsum{display:grid;grid-template:20px 17px/minmax(0,1fr) auto;gap:3px 12px;align-content:center;height:60px;padding:0 16px;border-bottom:1px solid var(--oi-line);
+ font-size:var(--oi-fs-phsm);line-height:17px}
+.jnl{display:contents}.jnl>b{grid-area:1/1;font-size:var(--oi-fs-ph);font-weight:600;line-height:20px}.jnls{display:flex;align-items:center;gap:10px;grid-area:2/1;color:var(--oi-sub)}
+.jnls i{font-style:normal}.jnsum>.net{grid-area:1/2;font-size:var(--oi-fs-ph);line-height:20px;text-align:right}.jnsum>.rr{grid-area:2/2;text-align:right}
+.jnone{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px;color:var(--oi-sub);font-size:var(--oi-fs-phsm)}
+.jnone button{height:36px;padding:0 14px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);background:none;color:var(--oi-text);cursor:pointer}.jnone button:hover{background:var(--oi-raise)}
+.jnbox .rkfield input{text-align:left}
+.cpop[data-of^=jm-]{padding:4px 0;border:1px solid var(--oi-line2);background:var(--oi-panel);box-shadow:var(--oi-shadow)}
+.cpop[data-of^=jm-] hr{height:1px;margin:4px 0;border:0;background:var(--oi-line2)}
+.jnm{display:flex;align-items:center;gap:10px;width:100%;height:32px;padding:0 12px;border:0;background:none;color:var(--oi-text);font:500 var(--oi-fs-xs) var(--oi-font);
+ text-align:left;white-space:nowrap;cursor:pointer}.jnm:hover{background:var(--oi-hover)}
+.jnm .logo{width:16px;height:16px;border-radius:50%}.jnm .logo.lt{font-size:var(--oi-fs-xxs)}.jnm span{overflow:hidden;text-overflow:ellipsis}
+.jnm i{display:inline-flex;align-items:center;gap:6px;margin-left:auto;padding-left:16px;font-style:normal;color:var(--oi-sub);font-variant-numeric:tabular-nums}.jnm .up svg{transform:rotate(180deg)}
+.jnmh{padding:8px 12px 6px;color:var(--oi-sub);font-size:var(--oi-fs-xxs)}
+.cpop.sheet[data-of^=jm-]{max-height:92vh;padding:0 0 calc(12px + env(safe-area-inset-bottom,0px));border-width:1px 0 0;border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0}
+.cpop.sheet[data-of^=jm-]::before{content:"";display:block;width:36px;height:4px;margin:8px auto 4px;border-radius:2px;background:var(--oi-field)}
+.cpop.sheet[data-of^=jm-] .ph3{margin:0;padding:0 16px;border:0;font-size:var(--oi-fs-ph);line-height:48px}
+.cpop.sheet[data-of^=jm-] hr{display:none}.sheet .jnm{height:48px;padding:0 16px;font-size:var(--oi-fs-ph)}.sheet .jnm .logo{width:24px;height:24px}.sheet .jnmh{padding:14px 16px 6px;font-size:var(--oi-fs-sm)}
+@media(min-width:900px){.page:has(>.pfj){padding:16px 12px 80px}
+ .jnal{margin:-16px -12px 16px}.jn button{font-size:var(--oi-fs-xs)}
+ .jnbar{flex-wrap:nowrap;gap:16px;min-height:44px;margin:16px 0 24px;padding:0 12px;border:0}.jnper{padding:0}.jnper button{height:24px;padding:0 7px}
+ .jnper [aria-pressed=true]::before{inset:0}.jnper button:hover:not([aria-pressed=true]){color:var(--oi-text);background:var(--oi-raise)}
+ .jni,.jns{display:none}.jnf{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;min-width:0;margin-left:auto}
+ .jnp{height:28px}.jnp.set .cx{width:20px}.jnrn{height:28px}
+ .jnh,.jnr,.jnsum{display:grid;grid-template:none/88px minmax(196px,2.1fr) repeat(2,1.2fr) .9fr 1fr .95fr;gap:0;align-items:center;align-content:stretch;height:36px;padding:0 20px;
+  font-size:var(--oi-fs-xs);line-height:normal;text-align:right}
+ .jnw>.jnt>:is(.jnh,.jnsum),.jnw .jnr{grid-template-columns:88px minmax(196px,2.1fr) repeat(2,1.2fr) .9fr 1fr .95fr}
+ .jnh{position:sticky;top:var(--oi-nav);z-index:3;height:28px;border-bottom:1px solid var(--oi-line);background:var(--oi-bg);color:var(--oi-sub);font-size:var(--oi-fs-xxs)}
+ .jnh button{display:inline-flex;align-items:center;gap:3px;height:28px;padding:0;border:0;background:none;color:inherit;font-size:var(--oi-fs-xxs);cursor:pointer}
+ .jnh button:hover,.jnh [aria-sort]{color:var(--oi-text)}.jnh button svg{width:10px;height:10px}.jnh [aria-sort=ascending] button svg{transform:rotate(180deg)}
+ .jnh .oii{width:16px;height:12px;margin:0 0 0 2px;vertical-align:-2px}.jnh>.dy,.jnh>.mk,.jnr>.dy,.jnr>.mk,.jnsum>.jnl{text-align:left}
+ .jnh>.st,.jnh>.n10{display:none}
+ .jnr>:is(.dy,.mk,.st,.n10,.en,.ex,.fe,.net,.rr){grid-area:auto;margin:0;font-size:inherit;line-height:inherit;min-width:0}.jnr>:is(.n10,.en,.ex,.fe){color:var(--oi-text)}
+ .jnr>.dy,.jnr>.st,.jnr>.no{color:var(--oi-sub)}.jnr>.pos{color:var(--oi-up)}.jnr>.neg{color:var(--oi-down)}.jnr>.na{color:var(--oi-dim)}
+ .jnr>.ex::before{content:none}.jnr>.st{overflow:hidden;text-overflow:ellipsis;padding-left:12px}.jnr>.fe,.jnsum>.fe{display:block}
+ .mk>.pos,.mk>.neg{font-size:inherit}.jnr>.mk,.jna{gap:8px}.jnr .logo{position:static;width:18px;height:18px}.jnr .logo.lt{font-size:var(--oi-fs-xxs)}.jnr .dex{font-size:var(--oi-fs-xxs)}
+ .jnsum{font-weight:600}.jnsum>.jnl{display:flex;align-items:baseline;gap:12px;grid-area:1/1/2/-4}.jnl>b{font-size:inherit;line-height:inherit}.jnls{gap:12px;font-weight:500}.jnls .oii{display:none}
+ .jnsum>.fe,.jnsum>.net,.jnsum>.rr{grid-area:auto;font-size:inherit;line-height:inherit}
+ .jnone{min-height:40px;padding:0 20px;font-size:var(--oi-fs-xs)}.jnone button{height:32px}
+ .cpop[data-of^=jm-]{width:max-content;min-width:200px;max-height:420px;overflow-y:auto;border-radius:var(--oi-r-md)}.cpop[data-of^=jm-] .ph3{display:none}
+ .cpop[data-of=jm-more]{min-width:270px}}
+@media(min-width:1024px){.jnh>.st,.jnh>.n10,.jnr>.st,.jnr>.n10{display:block}
+ .jnh,.jnr,.jnsum{grid-template-columns:88px minmax(220px,2.84fr) 1fr 1.18fr 1.43fr 1.44fr 1.05fr 1.19fr 1.15fr}
+ .jnw>.jnt>:is(.jnh,.jnsum),.jnw .jnr{grid-template-columns:88px minmax(200px,2.5fr) 1.55fr 1.02fr .89fr 1.16fr 1.19fr .91fr 1.04fr 1.01fr}}
+</style>"""
 
 
 def side_cards(numbers=(), rows=None, when=None, latest=None) -> str:
