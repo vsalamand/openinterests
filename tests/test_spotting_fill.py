@@ -274,6 +274,62 @@ def test_a_close_that_cannot_be_read_fills_nothing(sc, monkeypatch, why):
     assert manual.draft(sc.root, "AVAX") is None
 
 
+def test_the_close_is_read_from_the_pages_share_and_not_again_before_the_next_minute(sc, monkeypatch):
+    """Security review of 8e09c3bc: the read a page's, spent from the pages' share (`orders.budget`) — the share spent,
+    nothing read, nothing filled; a read that failed or found nothing, the coin not read again before the next minute."""
+    from openinterests.market import candles as cd
+    from openinterests.orders import budget as B
+    close = sc.now_ms() // H * H - H
+    e = _spot(sc, at=close)
+    kept = kept_candles.stored(sc.root, "AVAX", "1h")
+    asked = []
+    _hl_candles(monkeypatch, kept + [_k(close, "10.3", "10.35", "10.0", "10.1")], asked)
+
+    def spent(self, bodies, **k):
+        raise B.Yielded(30)
+    with monkeypatch.context() as m:
+        m.setattr(B.Budget, "charge", spent)
+        assert _press(sc, e) == (200, {"ok": False, "say": "Not available"})
+    assert asked == [] and manual.draft(sc.root, "AVAX") is None
+    #: THE SAME MINUTE: not read again, whatever the share now
+    assert _press(sc, e) == (200, {"ok": False, "say": "Not available"}) and asked == []
+    #: THE NEXT MINUTE: read, the close that undid it found
+    sc.tn.sc.t = (sc.now_ms() // 60_000 + 1) * 60
+    assert _press(sc, e)[1]["refused"] == "ended" and len(asked) == 1
+
+
+def test_two_presses_on_one_coin_refresh_its_file_once_and_it_stays_readable(sc, monkeypatch):
+    """Security review of 8e09c3bc: two accounts pressing on one coin at once — one read, the other finds the file
+    brought; the file whole throughout. A file cut short reads as none, never a crash."""
+    import gzip
+    import threading
+    import time
+    from openinterests.market import hl_info
+    close = sc.now_ms() // H * H - H
+    _spot(sc, at=close)
+    rows = kept_candles.stored(sc.root, "AVAX", "1h") + [_k(close, "10.3", "10.35", "10.0", "10.1")]
+    asked = []
+    _hl_candles(monkeypatch, rows, asked)
+    served = hl_info.post_json
+
+    def slow(body, timeout=20):
+        time.sleep(0.2)
+        return served(body, timeout)
+    monkeypatch.setattr(hl_info, "post_json", slow)
+    got = []
+    threads = [threading.Thread(target=lambda: got.append(sc.desk._spot_hours(sc.root, "AVAX", sc.now_ms())))
+               for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(asked) == 1 and len(got) == 2 and all(int(g[-1]["t"]) == close for g in got)
+    assert int(kept_candles.stored(sc.root, "AVAX", "1h")[-1]["t"]) == close
+    path = kept_candles._path(sc.root, "AVAX", "1h")
+    path.write_bytes(gzip.compress(b'{"full_ms": 1, "rows": []}')[:-12])
+    assert kept_candles.stored(sc.root, "AVAX", "1h") == []
+
+
 def test_a_funding_flip_whose_24_hour_mean_is_not_kept_fills_nothing(sc):
     """Review of 9a06df9a: a funding flip judged on no 24-hour mean — nothing filled."""
     e = _spot(sc, kind=dt.FUNDING_FLIP, mean="0.00002")

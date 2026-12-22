@@ -3531,19 +3531,50 @@ class Desk:
     #: THE MOST A PRESS WAITS FOR HYPERLIQUID'S 1H CANDLES OF ITS COIN (AD-16 step 2)
     SPOT_READ_S = 5.0
 
+    #: ONE REFRESH OF A COIN'S 1H SERIES AT A TIME IN THIS PROCESS (security review of 8e09c3bc): two accounts pressing
+    #: on one coin never write its file together; the file itself replaced whole (`kept_candles._save`: a temporary file
+    #: of this writer's own name in the same folder, then `os.replace`), so the run's writes, under their own temporary
+    #: name, never meet a half file. Keyed by `(data folder, coin)`
+    _SPOT_GUARD = threading.Lock()
+    _SPOT_LOCKS: dict = {}
+    #: A COIN WHOSE LAST CLOSE COULD NOT BE READ, NOT READ AGAIN BEFORE THE NEXT MINUTE: `{(data folder, coin): until_ms}`
+    _SPOT_COOLING: dict = {}
+
     def _spot_hours(self, root, coin, now_ms) -> list:
         """THE COIN'S 1H SERIES BROUGHT TO ITS LAST CLOSED HOUR AT THE PRESS (AD-16 step 2, AD-21; review of 9a06df9a):
         the kept file is brought there by spotting's run a few minutes after the close and by the facts pass at :50 —
         between them, the close that undid an event is read here, by the run's own path (`kept_candles.kept`, its tail
-        appended to the same file), for this one coin. Raises `candles.Unavailable` when it cannot be read."""
+        appended to the same file), for this one coin, one refresh at a time (the file read again once its lock is held).
+        THE READ A PAGE'S (security review of 8e09c3bc): spent from the pages' share of the machine's minute
+        (`orders.budget`, `background`) — the share spent, `Yielded`, nothing read. A read refused, failed or not served
+        yet: the coin not read again before the next minute. Raises when its closes cannot be had."""
         from openinterests.market import candles as cd, hl_info
-        from openinterests.market.kept_candles import kept
-        pacer = cd.pacer_for(root, "ticket-fill")
-
-        def read(c, iv, start, end, **_k):
-            pacer.count(cd.weight(max(0, (end - start) // cd.INTERVAL_MS[iv] + 1)), wait=False)
-            return cd.read(c, iv, start, end, post=lambda body: hl_info.post_json(body, timeout=self.SPOT_READ_S))
-        return kept(root, coin, "1h", now_ms=int(now_ms), read=read, renew=False, writer="ticket-fill")
+        from openinterests.market.kept_candles import kept, stored
+        from openinterests.orders import budget as B
+        now_ms = int(now_ms)
+        last_closed = now_ms // cd.INTERVAL_MS["1h"] * cd.INTERVAL_MS["1h"] - cd.INTERVAL_MS["1h"]
+        key = (str(root), coin)
+        with Desk._SPOT_GUARD:
+            lock = Desk._SPOT_LOCKS.setdefault(key, threading.Lock())
+        with lock:
+            rows = stored(root, coin, "1h")
+            if rows and int(rows[-1]["t"]) >= last_closed:
+                return rows                                 # another press, or the run, brought it meanwhile
+            if Desk._SPOT_COOLING.get(key, 0) > now_ms:
+                raise cd.Unavailable("read a moment ago, not served")
+            trading = getattr(self, "trading", None)
+            bud = trading.budget if trading is not None else B.Budget(root, clock=self.clock)
+            post = bud.reader(lambda body: hl_info.post_json(body, timeout=self.SPOT_READ_S))
+            try:
+                with B.background():
+                    rows = kept(root, coin, "1h", now_ms=now_ms, renew=False, writer="ticket-fill",
+                                read=lambda c, iv, start, end, **_k: cd.read(c, iv, start, end, post=post))
+                if not rows or int(rows[-1]["t"]) < last_closed:
+                    raise cd.Unavailable("the last close not served yet")
+                return rows
+            except Exception:
+                Desk._SPOT_COOLING[key] = (now_ms // 60_000 + 1) * 60_000
+                raise
 
     def _spot_alert_due(self, root, who, record) -> bool:
         """WHETHER THE RUN WILL SEND THIS EVENT TO `who` (AD-8; review of 9a06df9a): its send only on Mainnet with the bot
@@ -3680,9 +3711,7 @@ class Desk:
         ticket): what it answers, its own refusals included. Never `kind`, `entry`, `size`, `risk`, `lev` nor `origin`;
         never an order. Each refusal writes nothing; anything unread, « Not available », nothing written."""
         import re
-        from openinterests.orders import manual
-        from openinterests.spotting import detect as dt, fill as sf, send as sd, store
-        from openinterests.app import ui
+        from openinterests.spotting import detect as dt, store
         b = body if isinstance(body, dict) else {}
         event_id, base = b.get("event_id"), b.get("base")
         if (not isinstance(coin, str) or not coin or not isinstance(event_id, str)
@@ -3692,13 +3721,35 @@ class Desk:
         record = store.event(root, event_id, now_ms)
         if record is None or record.get("coin") != coin:
             return 400, {"say": "Refused."}
-        #: 1. ANOTHER PAGE CHANGED THE TICKET
+        unread = {"ok": False, "say": "Not available"}
+        last_closed = now_ms // dt.H * dt.H - dt.H
+        #: 0. THE LAST CLOSE READ BEFORE ANY LOCK IS TAKEN (security review of 8e09c3bc): a level event's kept 1h series
+        #: brought to the last closed hour — the file waits for spotting's run after a close — from the pages' share;
+        #: unread, nothing filled (review of 9a06df9a: never a fill on a blind judgement)
+        if now_ms < int(record["close_ms"]) + dt.LIFE_MS and record["kind"] != dt.FUNDING_FLIP:
+            candles = self._spot_kept(root, coin, record, now_ms)[0]
+            if not candles or int(candles[-1]["t"]) < last_closed:
+                try:
+                    self._spot_hours(root, coin, now_ms)
+                except Exception as exc:                    # noqa: BLE001 — the closes unread: nothing filled
+                    log.warning("web spotting fill %s: the 1h closes unread: %s", coin, exc)
+                    return 200, unread
+        with self.lock():
+            return self._spot_press(coin, b, record, root, now_ms)
+
+    def _spot_press(self, coin, b, record, root, now_ms) -> "tuple[int, dict]":
+        """`spotting_fill` under the desk's lock: the ticket's revision checked again there, then the event judged on
+        the files as they are, the levels computed and the ticket saved."""
+        from openinterests.orders import manual
+        from openinterests.spotting import detect as dt, fill as sf, send as sd, store
+        from openinterests.app import ui
+        event_id, base = b["event_id"], b["base"]
+        unread = {"ok": False, "say": "Not available"}
+        #: 1. ANOTHER PAGE CHANGED THE TICKET (judged under the lock, the read made before it)
         if str(base) != str(manual.revision(root, coin)):
             return 200, {"refused": sf.CHANGED}
-        #: 2. THE EVENT ENDED, JUDGED NOW ON EVERY CLOSE SINCE IT (AD-16 step 2, AD-21): the kept 1h series brought to
-        #: the last closed hour first — the file waits for spotting's run after a close —, and the funding's 24-hour
-        #: mean judged at it; either unread, nothing filled (review of 9a06df9a: never a fill on a blind judgement)
-        unread = {"ok": False, "say": "Not available"}
+        #: 2. THE EVENT ENDED, JUDGED NOW ON EVERY CLOSE SINCE IT (AD-16 step 2, AD-21): the 1h series as the read before
+        #: the lock left it, and the funding's 24-hour mean judged at the last close; either short, nothing filled
         candles, funding, daily = self._spot_kept(root, coin, record, now_ms)
         last_closed = now_ms // dt.H * dt.H - dt.H
         if now_ms < int(record["close_ms"]) + dt.LIFE_MS:
@@ -3706,13 +3757,7 @@ class Desk:
                 if dt.funding_mean(funding, last_closed + dt.H)[0] is None:
                     return 200, unread
             elif not candles or int(candles[-1]["t"]) < last_closed:
-                try:
-                    candles = self._spot_hours(root, coin, now_ms)
-                except Exception:                           # noqa: BLE001 — the closes unread: nothing filled
-                    log.exception("web spotting fill %s: the 1h closes unread", coin)
-                    return 200, unread
-                if not candles or int(candles[-1]["t"]) < last_closed:
-                    return 200, unread
+                return 200, unread
         end = sf.ended_at(record, candles, funding, now_ms)
         if end is not None:
             said = sf.end_text(end, now_ms)
@@ -5972,7 +6017,8 @@ def _handler(desk: Desk):
                 coin = body.get("coin") if isinstance(body.get("coin"), str) else None
                 desk.prime_display(coin)
                 try:
-                    with desk.lock(), budget.yields(), spot_link(body.get("spot")):
+                    #: THE DESK'S LOCK TAKEN INSIDE (`Desk.spotting_fill`), AFTER ITS ONE READ OF HYPERLIQUID
+                    with budget.yields(), spot_link(body.get("spot")):
                         return self._send(*desk.spotting_fill(coin, body))
                 except budget.Yielded as busy:
                     log.info("web spotting fill %s: %s", coin, busy)
