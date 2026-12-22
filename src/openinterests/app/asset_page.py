@@ -3100,6 +3100,8 @@ BAR_CSS = """
  background:var(--oi-bg);padding:0 8px}
 .tri .chartcard:fullscreen .chartbox,.tri .chartcard.oifull .chartbox{flex:1;height:auto;min-height:0}
 html.oifull-on,html.oifull-on body{overflow:hidden}
+/* THE MENUS OVER THE OVERLAY (review of #1818: the interval menu, a phone's only way to change it, opened under it) */
+html.oifull-on .cscrim{z-index:1001}html.oifull-on .cpop{z-index:1002}
 .tri .chartcard.oifull .cbb,.tri .chartcard:fullscreen .cbb{display:flex}
 @media (max-width:899px){
  .tri .tvb .tfbar{display:none}.tri .tvb .tvcur{display:inline}

@@ -1568,7 +1568,7 @@ function oiTimeframes(el, bar, p) {
   if (p.indicators) oiIndMenu();
   //: THE ASSET PAGE'S BAR (framing 106, lot 2, `chart_bar.BAR_JS`): the favourite intervals he kept, the type's icon, the
   //: scale, the ranges, the camera, fullscreen and the countdown — before the first chart is drawn
-  if (p.indicators && window.oiBarInit) window.oiBarInit(el);
+  if (p.indicators && window.oiBarInit) window.oiBarInit(el, first);
   if ((base.length || p.net !== "test") && first === "4h") draw(p);
   //: THE LAST CANDLE FOLLOWS THE PAGE'S PRICE (2026-10-06): the header and the chart read
   //: the same live mid of the same network, never two prices for one market.
@@ -1581,8 +1581,9 @@ function oiTimeframes(el, bar, p) {
     var t0 = Math.floor(Date.now() / 1000 / sec) * sec;
     if (k && sec < 604800 && t0 > k.time) chart.oiSeries.update({time: t0, open: x, high: x, low: x, close: x});
     else if (k) chart.oiSeries.update({time: k.time, open: k.open, high: Math.max(k.high, x), low: Math.min(k.low, x), close: x});
-    if (k && chart.oiLegend) chart.oiLegend();
+    //: THE TYPE'S LAST CANDLE FIRST (Heikin Ashi's recomputed), THEN THE LEGEND THAT SAYS IT (review of #1818)
     if (k) oiCtLast(chart);
+    if (k && chart.oiLegend) chart.oiLegend();
     if (k && chart.oiIndN) oiIndData(chart);
     //: THE LONG / SHORT TOOL'S OPEN PNL FOLLOWS THE PRICE, as TradingView's (review of 6f83443b)
     if (k && window.oiToolText) window.oiToolText();
@@ -1642,6 +1643,8 @@ function oiTimeframes(el, bar, p) {
   var done4h = false;
   //: THE TAB SAYS THE UNIT DRAWN (independent review, 2026-10-20): a unit whose read failed never stays selected over
   //: another unit's candles — the selection goes back to the one shown
+  //: AN INTERVAL'S BUTTON, ADDED TO THE ASSET PAGE'S BAR WHEN IT IS NO FAVOURITE (`oiTfButton`, review of #1818)
+  function tab(tf) { return (window.oiTfButton && window.oiTfButton(tf)) || bar.querySelector('[data-tf="' + tf + '"]'); }
   var drawnTab = bar.querySelector('[data-tf="4h"]');
   function back(b) { b.classList.remove("on"); if (drawnTab) { drawnTab.classList.add("on"); if (window.oiTfMark) window.oiTfMark(drawnTab.dataset.tf); } }
   //: EACH UNIT'S CANDLES READ ONCE (Vincent's test, 2026-11-06: « le chart met plusieurs secondes à se mettre à jour
@@ -1758,7 +1761,7 @@ function oiTimeframes(el, bar, p) {
           b.classList.add("off"); oiNotAvailable(el, b);
           //: NOTHING DRAWN (Testnet's chart retired), the page's own 4H drawn — its tab said (Codex's adversarial review
           //: of cc6e1673: 1D on over 4H candles, the minute's refresh reading 1D into them)
-          if (!chart) drawnTab = bar.querySelector('[data-tf="4h"]');
+          if (!chart) drawnTab = tab("4h");
           back(b);
           if (!chart) draw(p); });
   }
@@ -1766,7 +1769,7 @@ function oiTimeframes(el, bar, p) {
     if (b && bar.contains(b)) pick(b); });
   el.oiPick = pick;
   //: A MARKET WHOSE CANDLES ARE NOT KEPT reads its 4h ones from Hyperliquid, here.
-  if (!base.length || first !== "4h") { pick(bar.querySelector('[data-tf="' + first + '"]')); return; }
+  if (!base.length || first !== "4h") { pick(tab(first)); return; }
   complete();
   //: THE CANDLES SINCE THE LAST KEPT ONE, read once the kept 4h candles are drawn (2026-10-05: the price line showed the
   //: detection's last close while the page's price was live) — not on a closed trade's chart, framed on its own period.

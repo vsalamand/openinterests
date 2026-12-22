@@ -28,9 +28,12 @@ BAR_JS = r"""
 var OI_FAVS = %(favs)s, OI_RANGES = %(ranges)s, OI_WANT = null;
 function oiFavsNow() { var f = oiStoreGet("favs", null); return Array.isArray(f) ? f : OI_FAVS.slice(); }
 function oiTfRows() { var t = document.getElementById("oitfl"); return t ? [].slice.call(t.content.querySelectorAll("[data-tfl]")) : []; }
+//: THE ASSET PAGE'S BAR ALONE HOLDS THE FAVOURITES (`oiBarInit` marks it): every other page's chart keeps its own
+//: buttons, whatever was starred on the asset page (review of #1818)
+function oiFavBar() { var bar = document.getElementById("oitf"); return bar && bar.hasAttribute("data-favs") ? bar : null; }
 //: THE BAR'S BUTTONS: the favourites in the menu's order, and the interval drawn (or `extra`) when it is none of them
 function oiFavsBar(extra) {
-  var bar = document.getElementById("oitf"); if (!bar || !oiTfRows().length) return;
+  var bar = oiFavBar(); if (!bar || !oiTfRows().length) return;
   var favs = oiFavsNow(), on = bar.querySelector("button.on"), cur = on ? on.dataset.tf : null, keep = [];
   oiTfRows().forEach(function (u) { var tf = u.dataset.tfl, fav = favs.indexOf(tf) >= 0;
     u.classList.toggle("fav", fav);
@@ -44,11 +47,11 @@ function oiFavsBar(extra) {
 }
 //: AN INTERVAL'S BUTTON IN THE BAR, ADDED WHILE IT IS DRAWN WHEN IT IS NO FAVOURITE (TradingView shows the interval drawn)
 function oiTfButton(tf) { var bar = document.getElementById("oitf"); if (!bar) return null;
-  var b = bar.querySelector('[data-tf="' + tf + '"]'); if (b) return b;
+  var b = bar.querySelector('[data-tf="' + tf + '"]'); if (b || !oiFavBar()) return b;
   oiFavsBar(tf); return bar.querySelector('[data-tf="' + tf + '"]'); }
 //: THE INTERVAL DRAWN, SAID: its chip in the menu, the phone's one button; another interval that is no favourite leaves
 function oiTfMark(tf, keep) {
-  var favs = oiFavsNow(), bar = document.getElementById("oitf"), u = null;
+  var favs = oiFavsNow(), bar = oiFavBar(), u = null;
   oiTfRows().concat([].slice.call(document.querySelectorAll(".cpop [data-tfl]"))).forEach(function (x) {
     x.classList.toggle("on", x.dataset.tfl === tf); if (x.dataset.tfl === tf) u = x; });
   if (bar) [].forEach.call(bar.querySelectorAll("button[data-tf]"), function (b) {
@@ -189,10 +192,14 @@ function oiFull() {
   try { var pr = go.call(card); if (pr && pr.catch) pr.catch(overlay); } catch (e) { overlay(); }
 }
 //: THE BAR'S GESTURES, ONE LISTENER (build rule 1: none while a field is being typed in)
-function oiBarInit(el) {
-  if (!document.getElementById("oitfl") || oiBarInit.done) return;
+//: `first`, the interval the page opens on (an idea's own, or the one restored), kept in the bar even when no favourite
+//: (review of #1818: a Daily idea, 1d unstarred, drew no chart)
+function oiBarInit(el, first) {
+  var bar = document.getElementById("oitf");
+  if (!bar || !document.getElementById("oitfl") || oiBarInit.done) return;
   oiBarInit.done = true;
-  oiFavsBar(); oiCtIcon(); oiScaleMarks();
+  bar.setAttribute("data-favs", "");
+  oiFavsBar(first); oiCtIcon(); oiScaleMarks();
   //: EACH CHART DRAWN: its scale, the range asked, its countdown
   el.addEventListener("oi-drawn", function () { var c = el.oiChart; if (!c) return;
     oiScale(c); oiRangeApply(c);
