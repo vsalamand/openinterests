@@ -792,6 +792,15 @@ def test_the_order_whose_price_the_window_shows_is_the_one_moved_its_dollars_on_
     assert h.resting[other]["px"] == shown["px"]
 
 
+def _read_only(p, key, size, price):
+    """The window of an order never moved: what it says, no field, no Confirm, no levels."""
+    p.wait_for_function("document.querySelector('.pm .tz').textContent.indexOf('%') > 0", timeout=20000)
+    rows = [" ".join(x.inner_text().split()) for x in p.locator(".pm .frow").all()]
+    assert rows[:2] == [f"Size {size}", f"{key.capitalize()} {price}"] and rows[2:] == ["From mark " + ("−5.7%" if key == "stop" else "+13.2%")]
+    assert p.inner_text(".pm .pno") == f"Keep {price}"
+    assert not any(p.is_visible(f".pm {x}") for x in (".pin", ".pgo", ".plv", ".pat", ".psay"))
+
+
 def _two(stack, p, tpsl):
     """The level's order made of a fixed size, 2 AVAX of 4 held, and a second one at the same price; the page read again."""
     h, oid = stack.hl, _oid_of(stack, tpsl)
@@ -807,31 +816,35 @@ def _two(stack, p, tpsl):
 @pytest.mark.parametrize("where", ("block", "tab"))
 @pytest.mark.parametrize("tpsl,limit", (("sl", False), ("tp", False), ("sl", True), ("tp", True)),
                          ids=("stop", "target", "stop limit", "take profit limit"))
-def test_the_one_shown_is_removed_of_two_from_its_window_or_without_one_of_the_limit_kind(stack, browser, r8, where, tpsl,
-                                                                                          limit):
-    """Of two at one price, « Remove » names the one shown: its oid cancelled, the other left. One of the limit kind has no
-    window — its price no button —: « Remove » in the line's menu, among the block's gestures."""
+def test_the_one_shown_is_removed_of_two_from_its_window_read_only_for_one_of_the_limit_kind(stack, browser, r8, where, tpsl,
+                                                                                             limit):
+    """Of two at one price, « Remove » names the one shown: its oid cancelled, the other left. One of the limit kind: the
+    same window without its field nor its Confirm — its size, its price, how far it lies from the mark, « Keep » —, a
+    first press never sending anything."""
     p, key = _held(stack, browser), "stop" if tpsl == "sl" else "target"
     if limit:
         stack.hl.resting[_oid_of(stack, tpsl)]["lim"] = "9.9" if tpsl == "sl" else "11.9"
     both = _two(stack, p, tpsl)
+    p.route("**/api/strategies/assisted", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(
+        {"price": "10.605", "ref": "10.605", "dir": "long", "entry": [], "stop": [], "target": [], "moves": []})))
     line, move = _surface(p, stack, where), f"move_{key}"
     if where == "block":
-        el = p.wait_for_selector((f'#oiprep [data-wz="remove-{key}"]' if limit else PRESS["block"][move]) + "[data-shown]",
-                                 timeout=20000)
+        el = p.wait_for_selector(PRESS["block"][move] + "[data-shown]", timeout=20000)
         oid = json.loads(el.get_attribute("data-shown"))["oid"]
-        if limit:
-            assert p.query_selector(PRESS["block"][move]) is None
         el.click()
     else:
         el = p.wait_for_selector(line, state="attached", timeout=20000)
         oid = json.loads(el.get_attribute(f"data-{key}-shown"))["oid"]
-        if limit:
-            assert p.query_selector(f'{line} [data-lg="{move}"]') is None
-        _lg(p, line, f"remove_{key}" if limit else move)
-    if not limit:
-        p.wait_for_selector(".pm .prm")
-        p.click(".pm .prm")
+        _lg(p, line, move)
+    p.wait_for_selector(".pm .prm")
+    if limit:
+        _read_only(p, key, "2 of 4 AVAX", "$10.000" if key == "stop" else "$12.000")
+        p.keyboard.press("Enter")
+        p.click(".pm .pno")
+        assert p.query_selector(".pm") is None and stack.hl.sent == []
+        el.click() if where == "block" else _lg(p, line, move)
+    assert p.inner_text(".pm .prm") == ("Remove stop" if tpsl == "sl" else "Remove Target")
+    p.click(".pm .prm")
     _toast(p, "Stop removed" if tpsl == "sl" else "Target removed")
     assert _cancelled(stack) == [(1, oid)] and both & set(stack.hl.resting) == both - {oid}
 

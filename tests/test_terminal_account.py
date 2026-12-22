@@ -6,6 +6,8 @@ on the line of a position without a stop, the banner gone (decision of 2026-11-2
 server (§4.3), from the reads the pause already makes and the account's mode and spot state."""
 from __future__ import annotations
 
+import html
+import json
 import re
 from decimal import Decimal as D
 
@@ -183,14 +185,15 @@ def test_an_order_on_xyz_without_a_position_is_read_in_the_bar_s_one_round(s):  
         {"coin": "xyz:GOOGL", "long": True, "kind": "Limit", "px": D("172.5")}]
 
 
-@pytest.mark.parametrize("flags, dollars, said, fixed", [
-    ({"sz": "0.0", "isPositionTpsl": True, "oid": 7}, "−$20.00", None, False),
+@pytest.mark.parametrize("flags, dollars, said, moves", [
+    ({"sz": "0.0", "isPositionTpsl": True, "oid": 7}, "−$20.00", None, True),
     ({"sz": "2", "isPositionTpsl": False, "oid": 7}, "−$20.00", "2", True),
     ({"sz": "0.5", "isPositionTpsl": False, "oid": 7}, "−$5.00", "0.5", True),
+    ({"sz": "0.5", "isPositionTpsl": False, "oid": 7, "orderType": "Stop Limit"}, "−$5.00", "0.5", False),
     #: WHICH ONE THE RELAY WOULD MOVE NOT KNOWN (an order without its id): no size said, no « Move »
-    ({"sz": "0.5", "isPositionTpsl": False, "oid": None}, "N/A", None, True)])
-def test_a_stop_s_dollars_are_for_the_size_its_order_covers(flags, dollars, said, fixed):
-    """The position's own stop: its dollars alone. A stop of a fixed size: that size and its dollars, never offered to move."""
+    ({"sz": "0.5", "isPositionTpsl": False, "oid": None}, "N/A", None, False)])
+def test_a_stop_s_dollars_are_for_the_size_its_order_covers(flags, dollars, said, moves):
+    """The position's own stop: its dollars alone. A stop of a fixed size: that size and its dollars, moved as any other."""
     eth = {"coin": "ETH", "long": True, "size": D("2"), "value": D("3600"), "entry": D("1800"), "mark": D("1800"), "pnl": D(0),
            "roe": D(0), "liq": None, "lev": 5, "stop": D("1790"), "target": None,
            "may": {k: True for k in ("move_stop", "reduce", "set_target", "managed", "remove_stop", "remove_target")}}
@@ -199,9 +202,44 @@ def test_a_stop_s_dollars_are_for_the_size_its_order_covers(flags, dollars, said
     row = account_bar.payload(fig)["pf"]
     cell = re.search(r'data-l="Stop">(.*?)data-l="Target"', row).group(1)
     assert dollars in cell and ("ETH</span>" in cell) == bool(said) and (not said or f">{said} ETH<" in cell)
-    assert (re.search(r'data-cover-stop="([^"]+)"', row) or [None, None])[1] == (said or ("N/A" if dollars == "N/A" else None))
+    assert (re.search(r'data-cover="([^"]+)"', cell) or [None, None])[1] == (said or ("N/A" if dollars == "N/A" else None))
     assert dollars != "N/A" or "$20.00" not in cell
-    assert ('data-fix="stop"' in row) == fixed and ("Move stop" in cell) != fixed
+    assert ("Move stop" in cell) == moves and 'data-lg="move_stop"' in cell and (" data-fix" in cell) == (dollars == "N/A")
+    (shown,) = re.findall(r' data-shown="([^"]+)"', cell) or [None]
+    assert (json.loads(html.unescape(shown)) if shown else None) == (None if flags["oid"] is None else {
+        "oid": 7, "px": "1790", "sz": flags["sz"], **({"limit": True} if not moves else {})})
+
+
+@pytest.mark.parametrize("k", ("stop", "target"))
+def test_each_of_several_stops_or_targets_has_its_own_button_naming_its_order(k):
+    """Three at three prices, the position's own first (the relay's choice): each line's button its price, its order, its
+    size; the row's own names the first. One of the limit kind: read and removed, its button never « Move »."""
+    kind, px = (_stop, ("1790", "1780", "1770")) if k == "stop" else (_tp, ("1810", "1820", "1830"))
+    p = {"coin": "ETH", "long": True, "size": D("2"), "value": D("3600"), "entry": D("1800"), "mark": D("1800"), "pnl": D(0),
+         "roe": D(0), "liq": None, "lev": 5, "stop": None, "target": None, k: D(px[1]), f"{k}_shown": {"oid": 5, "px": px[1], "sz": "1"},
+         "may": {x: True for x in ("move_stop", "reduce", "set_target", "managed", "remove_stop", "remove_target")}}
+    book = [dict(kind("ETH", x), reduceOnly=True, isTrigger=True, isPositionTpsl=i == 7, sz=z, oid=i, **more)
+            for x, i, z, more in ((px[1], 5, "1", {}), (px[2], 6, "0.5", {"orderType": "Stop Limit" if k == "stop" else "Take Profit Limit"}),
+                                  (px[0], 7, "0.0", {}))]
+    row = account_bar.payload(account_bar.figures([p], {}, "default", SPOT, orders=account_bar.pending(book)))["pf"]
+    cell = re.search(rf'data-l="{k.capitalize()}">(.*?)<(?:span role="cell"|button type="button" class="pfb")', row).group(1)
+    buttons = [dict(re.findall(r'([\w-]+)="([^"]*)"', b)) for b in re.findall(r"<button ([^>]+)>", cell)]
+    assert [(b["data-lg"], b["data-v"], json.loads(html.unescape(b["data-shown"]))["oid"], b.get("data-cover")) for b in buttons] == [
+        (f"move_{k}", px[0], 7, None), (f"move_{k}", px[1], 5, "1"), (f"move_{k}", px[2], 6, "0.5")]
+    move, read = {"stop": ("Move stop", "Stop"), "target": ("Move Target", "Target")}[k]
+    assert [b["aria-label"] for b in buttons] == [move, move, read]
+    assert json.loads(html.unescape(re.search(rf'data-{k}-shown="([^"]+)"', row).group(1)))["oid"] == 7
+    #: WHAT THE RELAY WOULD NOT TAKE IS NO BUTTON
+    p["may"] = {"move_stop": True}
+    row = account_bar.payload(account_bar.figures([p], {}, "default", SPOT, orders=account_bar.pending(book)))["pf"]
+    assert row.count(f'data-lg="move_{k}"') == 2
+
+
+def test_an_order_without_its_id_names_none_and_breaks_no_page():
+    from openinterests.orders import relay
+    state = {"assetPositions": [{"position": {"coin": "ETH", "szi": "2", "entryPx": "1800"}}]}
+    (p,) = relay.held_positions({"": state}, [dict(_stop("ETH", "1790"), reduceOnly=True, isTrigger=True, oid=None)])
+    assert p["stop"] == D("1790") and p["stop_shown"] is None
 
 
 @pytest.mark.parametrize("long", (True, False))
@@ -219,7 +257,8 @@ def test_an_order_larger_than_the_position_says_what_is_open(long, k, sizes, sai
     assert re.findall(r'class="hat \w+">([^<]+)<', cell) == [f"{sign}${x}.00" for x in dollars]
     whole = k == "target" and len(sizes) == 1                       # a Target of the whole position: its dollars alone
     assert re.findall(r'class="cvr">([\d.]+) ETH<', cell) == ([] if whole else said)
-    assert (re.search(rf'data-cover-{k}="([^"]+)"', row) or [None, None])[1] == ("5" if k == "stop" else None)
+    #: WHAT EACH ONE'S WINDOW SAYS OF ITS SIZE: a stop's always, a Target's when it covers less than the position
+    assert re.findall(r'data-cover="([^"]+)"', cell) == [x for x in said if k == "stop" or x != "5"]
 
 
 def test_an_order_on_xyz_found_by_the_discovery_is_one_order_and_a_spot_order_none(s):  # noqa: F811

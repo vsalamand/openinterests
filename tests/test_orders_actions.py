@@ -311,4 +311,5 @@ def test_portfolio_s_lines_only_read_the_relay_s_choice():
              for a in n.names}
     used = {ast.unparse(n) for n in nodes if isinstance(n, ast.Attribute) and ast.unparse(n).split(".")[0] in names}
     assert taken == names
-    assert used == {"P.stops", "P.state", "P.ACTIVE", "relay._tp", "relay.Trading", "relay.Trading._listed", "sequences.find"}
+    assert used == {"P.stops", "P.state", "P.ACTIVE", "relay._tp", "relay.Trading", "relay.Trading._listed",
+                    "relay.order_shown", "sequences.find"}

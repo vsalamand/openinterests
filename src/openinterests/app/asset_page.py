@@ -1045,8 +1045,9 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     #: stop and « Reduce » closed until then (lot L4, §6.3), its Target open to « Move target »
     wait = bool(state.get("signed") and part)
     on = b.get("shown") or {}
-    #: ONE OF THE LIMIT KIND NEVER MOVED (`relay.order_shown`, `limit`): its price no button, its « Remove » below
-    fixed = [k for k in ("stop", "target") if (on.get(k) or {}).get("limit")]
+    #: ONE OF THE LIMIT KIND NEVER MOVED (`relay.order_shown`, `limit`): its price opens the window that reads it and removes
+    #: it, where the relay takes « Remove »
+    fixed = [k for k in ("stop", "target") if (on.get(k) or {}).get("limit") and not (state.get("may") or {}).get(f"remove_{k}")]
     _eb_ = lambda key, v, w: w if wait and key == "stop" or key in fixed else _eb(key, v, w, on.get(key))   # noqa: E731
     #: A LEVEL'S P&L ON THE SIZE OF THE ORDER SHOWN, what is open at most: its window's figure (`ui.LIVE_JS`, `oiOrderSize`)
     at_ = lambda key, q: min(D(on[key]["sz"]), q) if on.get(key) and D(on[key]["sz"]) > 0 else q      # noqa: E731
@@ -1116,9 +1117,6 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     close = state.get("close")
     if close in ("open", "stalled", "confirming", None):
         acts = [("reduce", "Reduce", " disabled" if wait else "")]
-        acts += [(f"remove-{k}", {"stop": "Remove stop", "target": "Remove Target"}[k],
-                  f' data-v="{b[k]}" data-shown="{h(_json.dumps(on[k]))}"')
-                 for k in fixed if (state.get("may") or {}).get(f"remove_{k}")]
         if part and state.get("cancel"):
             acts.append(("cancel-rest", "Cancel the rest"))
         last = '<button type="button" class="cl" data-go="close">Close position</button>'
@@ -1303,7 +1301,8 @@ def side_summary(state: dict) -> str:
               if state.get("on_book") else [])
         data += f' data-rm="{" ".join(rm)}"' if rm else ""
         #: ITS STOP'S LINE DRAGGED ON THE CHART WHERE THE RELAY PERMITS « MOVE STOP » (framing 84, §4.6; `_may`)
-        data += ' data-mvstop="1"' if held.get("held") and may.get("move_stop") else ""
+        data += ' data-mvstop="1"' if held.get("held") and may.get("move_stop") \
+            and not ((blk.get("shown") or {}).get("stop") or {}).get("limit") else ""
     #: SIGNED, ITS WINDOW'S CONFIRM IS THE SIGNED « MODIFY ORDER » (`ui.SIGNED_JS`), never the trader's order route
     if not data and state.get("on_book") and trade.get("limit") and not state.get("signed"):
         data = (f' data-order="1" data-dir="{h(trade.get("direction") or "long")}" data-entry="{h(trade["limit"])}"'
@@ -2801,7 +2800,7 @@ function confirmed(a){var key=a.key,v=a.value,x=a.sel;
 //: `extra` (framing 84): a dragged stop's own preview and close, the window otherwise the same
 function menu(btn,key,extra){close();var held=P.dataset.kind==="held"&&!!P.dataset.signed;
   var cx=chartCx();if(extra&&extra.closed){var base=cx.closed;cx.closed=function(m){base(m);extra.closed(m);};}
-  M=window.oiPriceWindow.open(btn,key,Object.assign(cx,{coin:coin,side:sideOf(key),mv:mvNow,at:atStop,pnl:pnlAt,pnlEst:pnlEst,state:stateOf(key),
+  M=window.oiPriceWindow.open(btn,key,Object.assign(cx,{coin:coin,side:sideOf(key),shown:shownOn(key),held:P.dataset.size,fix:window.oiReadOnly(shownOn(key)),mv:mvNow,at:atStop,pnl:pnlAt,pnlEst:pnlEst,state:stateOf(key),
     back:function(){return P.querySelector('[data-menu="'+key+'"]');},quiet:!!(extra&&extra.quiet),
     again:function(){var b=P.querySelector('[data-menu="'+key+'"]');if(!b)return null;menu(b,key);return window.oiPriceWindow.current();},
     //: A POSITION SIGNED HERE, ITS RR ITS OWN PRICES' (framing 74, lot 3: its line's window, the same): its entry, its

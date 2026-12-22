@@ -249,11 +249,11 @@ def _plain(x) -> str:
 
 def find(f: dict, role: str, entry: "str | None" = None) -> "tuple | None":
     """`(oid, order)` of `role` as Hyperliquid lists it on the market: the entry by its cloid; the position's stop; the
-    Target — the position's first, else the one attached to the limit — or None."""
+    Target — the position's first, else the one attached to the limit, one never moved (`limit`) last — or None."""
     xs = sorted(f["listed"].items())
     got = ([x for x in xs if entry and x[1].get("cloid") == entry] if role == "entry" else
            [x for x in xs if x[1]["sl"] and x[1]["pos"]] if role == "stop" else
-           sorted((x for x in xs if x[1].get("tp")), key=lambda x: not x[1]["pos"]))
+           sorted((x for x in xs if x[1].get("tp")), key=lambda x: (not x[1]["pos"], bool(x[1].get("limit")))))
     return got[0] if got else None
 
 
@@ -274,12 +274,10 @@ def moving(seq: dict, f: dict) -> "tuple | None":
         and D(x["sz"]) == D(m["sz"] or 0))), None)
 
 
-def unlisted(seq: dict, got: "list | None", f: dict) -> bool:
-    """A MOVE WITHOUT A CLOID, ACCEPTED (`got`; None: known already), ITS ORDER STILL LISTED UNDER THE ID IT REPLACED: a
-    modification replaces it at once, so the listing is late — gone from it, it is not."""
-    was = seq.get("stop_was") or {}
-    return moving_stop(seq) and not was.get("cloid") and (got is None or got[0]["outcome"] == ACCEPTED) \
-        and was.get("oid") in f["listed"] and not _holds(seq, f)
+def unlisted(seq: dict, f: dict) -> bool:
+    """A MOVE ACCEPTED, ITS ORDER STILL LISTED UNDER THE ID IT REPLACED: a modification replaces it at once, so the listing
+    is late — gone from it, it is not."""
+    return seq["stop_was"]["oid"] in f["listed"] and not _holds(seq, f)
 
 
 def _holds(seq: dict, f: dict) -> bool:

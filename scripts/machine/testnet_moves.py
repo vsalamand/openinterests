@@ -6,11 +6,13 @@ one position of about $25 (two buys of $12.5: its reduce and what is left both a
     3. the Target moved
     4. a stop moved elsewhere between the page and the press: refused, nothing sent
     5. the position reduced below a stop's size, that stop moved: its own size kept
-    6. a Stop Limit: its move refused, nothing sent; removed
+    6. a Stop Limit, then a Take Profit Limit: its move refused, nothing sent; removed
     7. of two stops alike, the one shown removed, the other left
 For each: what was sent and answered, what Hyperliquid lists before and after (oid, trigger, size, reduce-only, type),
-what the app says. THE FIRST SURPRISE STOPS IT. At the end of each position, whatever happened: every order of the
-market cancelled, the position closed reduce-only; then all of it read once more.
+what the app says; a change accepted is one order sent, its type and its side as they were. THE FIRST SURPRISE STOPS IT.
+At the end of each position, whatever happened: it is closed reduce-only, three times at most, each wider, READ AT ZERO,
+then every order of the market is cancelled — a position left keeps its stops, and it is said; then all of it read once
+more. Every line is written to a file too (`--log`), said first: a pipe lost changes nothing.
 
     systemd-run --wait --pipe --collect -p EnvironmentFile=/run/openinterests-momentum/testnet.env \\
         -p WorkingDirectory=<this code> /root/openinterests/.venv-trader/bin/python \\
@@ -24,6 +26,7 @@ Exit: 0 all as expected and clean; 1 a surprise, clean; 2 or 3 refused, nothing 
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import secrets
@@ -31,7 +34,7 @@ import signal
 import sys
 import tempfile
 import time
-from decimal import ROUND_UP, Decimal as D
+from decimal import ROUND_CEILING, ROUND_UP, Decimal as D
 from email.message import Message
 from pathlib import Path
 
@@ -43,6 +46,10 @@ LOT, STOPS, SIGNER = D("12.5"), (D(13), D(16)), "https://trial.invalid"
 #: HOW FAR FROM THE PRICE EACH TRIGGER RESTS: none within 5 %
 FAR = {"first": D("0.08"), "moved": D("0.07"), "elsewhere": D("0.06"), "again": D("0.05"), "limit": D("0.09"),
        "its limit": D("0.095")}
+#: ITS CLOSE'S LIMIT PAST THE PRICE, each try wider
+WIDER = (D("0.03"), D("0.06"), D("0.10"))
+#: WHERE EACH LINE IS WRITTEN BESIDE THE OUTPUT (`main`)
+LOG = None
 KEYS = ("oid", "orderType", "triggerPx", "limitPx", "sz", "side", "reduceOnly", "isPositionTpsl", "cloid")
 
 
@@ -55,7 +62,17 @@ class Surprise(Exception):
 
 
 def say(**line) -> None:
-    print(json.dumps(line, default=str, ensure_ascii=False), flush=True)
+    text = json.dumps(line, default=str, ensure_ascii=False)
+    if LOG is not None:
+        try:
+            with open(LOG, "a", encoding="utf-8") as f:
+                f.write(text + "\n")
+        except OSError:
+            pass                                            # said below all the same
+    try:
+        print(text, flush=True)
+    except (OSError, ValueError):                           # the pipe lost: the trial, its cleaning and its end go on
+        sys.stdout = open(os.devnull, "w")
 
 
 class Trial:
@@ -144,9 +161,10 @@ class Trial:
 
     # -- one step, printed and judged ----------------------------------------------------------------------------------
 
-    def step(self, name: str, coin: str, act, want: "str | None", after) -> None:
+    def step(self, name: str, coin: str, act, want: "str | None", after, one: "str | None" = None) -> None:
         """`act()` played: what the app says is `want` (None: another hand's), the book then `after(before, now)` — read
-        for 5 s at most, a listing may be late. Refused (`after` None): nothing sent, the book the same."""
+        for 5 s at most, a listing may be late —, exactly one action sent, of type `one` when it is given. Refused (`after`
+        None): nothing sent, the book the same."""
         before, n = self.book(coin), len(self.sent)
         said = act()
         now = self.book(coin)
@@ -156,7 +174,8 @@ class Trial:
             self.pause(1)
             now = self.book(coin)
         rows = lambda xs: [{k: o.get(k) for k in KEYS} for o in xs]                                     # noqa: E731
-        ok = said == want and (after(before, now) if after else self.sent[n:] == [] and rows(before) == rows(now))
+        ok = said == want and (after(before, now) if after else self.sent[n:] == [] and rows(before) == rows(now)) \
+            and (one is None or [x["action"]["type"] for x in self.sent[n:]] == [one])
         say(step=name, coin=coin, ok=bool(ok), says=said, expected=want, sent=self.sent[n:], position=self.held(coin),
             before=rows(before), after=rows(now))
         if not ok:
@@ -191,17 +210,26 @@ class Trial:
         if not lot < big or small == big or big >= 2 * lot:
             raise Refused(f"{coin}: its sizes are too coarse for this trial")
         stop = {k: px(v, not long) for k, v in FAR.items()}
-        target = {k: px(FAR[k], long) for k in ("first", "moved")}
+        target = {k: px(FAR[k], long) for k in ("first", "moved", "again", "limit", "its limit")}
         text = lambda x: f"{x.normalize():f}"                                                           # noqa: E731
 
         def trigger(kind, at, sz, limit=None):
             return A.orders([A.trigger_order(a, is_buy=not long, size=sz, trigger_px=at, tpsl=kind, limit_px=limit)],
                             expires_after=until())
 
-        def market(buy, sz, reduce=False):
+        def market(buy, sz, reduce=False, past=WIDER[0]):
             now = self.tr._facts(self.account, coin)["mark"] or mark
-            return A.orders([A.limit_order(a, is_buy=buy, size=sz, limit_px=px(D("0.03"), buy, now), tif="Ioc",
+            return A.orders([A.limit_order(a, is_buy=buy, size=sz, limit_px=px(past, buy, now), tif="Ioc",
                                            reduce_only=reduce)], expires_after=until())
+
+        def close(held, past):
+            #: ITS WHOLE SIZE IN EQUAL PARTS OF $20 AT MOST: none under Hyperliquid's $10
+            now = self.tr._facts(self.account, coin)["mark"] or mark
+            parts = (abs(held) * px(past, held < 0, now) / CAP).to_integral_value(rounding=ROUND_CEILING)
+            part = (abs(held) / parts).quantize(D(1).scaleb(-szd), rounding=ROUND_UP)
+            if part * px(past, held < 0, now) > CAP:
+                part -= D(1).scaleb(-szd)
+            return market(held < 0, part, True, past)
         at = lambda xs, p, sz=None: [o for o in xs if D(str(o["triggerPx"])) == p                       # noqa: E731
                                      and (sz is None or D(str(o["sz"])) == sz) and o["reduceOnly"] and not o["isPositionTpsl"]]
         others = lambda xs, oid: {o["oid"]: (o["triggerPx"], o["sz"]) for o in xs if o["oid"] != oid}   # noqa: E731
@@ -221,29 +249,31 @@ class Trial:
                 at(n, stop["first"])) == 2 and len(at(n, target["first"], lot)) == 1 and not any(o.get("cloid") for o in n))
 
             def moved(shown, to):
-                #: THE OTHERS AS THEY WERE, AND ONE AT `to`, OF ITS OWN SIZE
-                return lambda b, n: any(others(n, o["oid"]) == others(b, shown["oid"]) for o in at(n, to, D(shown["sz"])))
+                #: THE OTHERS AS THEY WERE, AND ONE AT `to`, OF ITS OWN SIZE, ITS TYPE AND ITS SIDE AS THEY WERE
+                kind = lambda xs, oid: next(((x["orderType"], x["side"]) for x in xs if x["oid"] == oid), None)   # noqa: E731
+                return lambda b, n: any(others(n, o["oid"]) == others(b, shown["oid"]) and kind(n, o["oid"]) == kind(b, shown["oid"])
+                                        for o in at(n, to, D(shown["sz"])))
             seen = self.page(coin)["stop_shown"]
             self.step(f"{side} 1 · the stop shown moved", coin, lambda: self.press(
-                coin, "move_stop", price=text(stop["moved"]), shown=seen), S.MOVED["stop"][0], moved(seen, stop["moved"]))
+                coin, "move_stop", price=text(stop["moved"]), shown=seen), S.MOVED["stop"][0], moved(seen, stop["moved"]), "batchModify")
             self.step(f"{side} 2 · pressed again from the page not drawn", coin, lambda: self.press(
                 coin, "move_stop", price=text(stop["again"]), shown=seen), S.CHANGED["stop"], None)
             seen_t = self.page(coin)["target_shown"]
             self.step(f"{side} 3 · the Target moved", coin, lambda: self.press(
                 coin, "move_target", price=text(target["moved"]), shown=seen_t), S.MOVED["target"][0],
-                moved(seen_t, target["moved"]))
+                moved(seen_t, target["moved"]), "batchModify")
             (o,) = at(self.book(coin), stop["first"])
             old = RL.order_shown(o)
             self.step(f"{side} 4a · that stop moved elsewhere", coin, lambda: self.must(A.modify(int(o["oid"]), A.trigger_order(
                 a, is_buy=not long, size=D(str(o["sz"])), trigger_px=stop["elsewhere"], tpsl="sl"), expires_after=until())),
-                None, moved(old, stop["elsewhere"]))
+                None, moved(old, stop["elsewhere"]), "batchModify")
             self.step(f"{side} 4b · pressed from the page before", coin, lambda: self.press(
                 coin, "move_stop", price=text(stop["again"]), shown=old), S.CHANGED["stop"], None)
             self.step(f"{side} 5a · reduced below a stop's size", coin, lambda: self.must(market(not long, lot, True)), None,
                       lambda _b, n: abs(self.held(coin)) == lot and any(D(str(x["sz"])) == big for x in n))
             large = RL.order_shown(next(x for x in self.book(coin) if D(str(x["sz"])) == big))
             self.step(f"{side} 5b · that stop moved, its own size", coin, lambda: self.press(
-                coin, "move_stop", price=text(stop["again"]), shown=large), S.MOVED["stop"][0], moved(large, stop["again"]))
+                coin, "move_stop", price=text(stop["again"]), shown=large), S.MOVED["stop"][0], moved(large, stop["again"]), "batchModify")
             self.step(f"{side} 6a · a Stop Limit", coin, lambda: self.must(trigger("sl", stop["limit"], small,
                       stop["its limit"])), None, lambda _b, n: [x["orderType"] for x in at(n, stop["limit"])] == ["Stop Limit"])
             lim = RL.order_shown(at(self.book(coin), stop["limit"])[0])
@@ -251,29 +281,53 @@ class Trial:
                 coin, "move_stop", price=text(stop["first"]), shown=lim), S.MOVED["stop"][1], None)
             gone = lambda oid: lambda b, n: others(n, None) == others(b, oid)                           # noqa: E731
             self.step(f"{side} 6c · removed", coin, lambda: self.press(
-                coin, "remove_stop", price=lim["px"], shown=lim), S.REMOVED["stop"], gone(lim["oid"]))
+                coin, "remove_stop", price=lim["px"], shown=lim), S.REMOVED["stop"], gone(lim["oid"]), "cancel")
+            self.step(f"{side} 6d · a Take Profit Limit", coin, lambda: self.must(trigger("tp", target["limit"], small,
+                      target["its limit"])), None, lambda _b, n: [x["orderType"] for x in at(n, target["limit"])] == ["Take Profit Limit"])
+            lim_t = RL.order_shown(at(self.book(coin), target["limit"])[0])
+            self.step(f"{side} 6e · its move refused", coin, lambda: self.press(
+                coin, "move_target", price=text(target["again"]), shown=lim_t), S.MOVED["target"][1], None)
+            self.step(f"{side} 6f · removed", coin, lambda: self.press(
+                coin, "remove_target", price=lim_t["px"], shown=lim_t), S.REMOVED["target"], gone(lim_t["oid"]), "cancel")
             twin = next(x for x in self.book(coin) if D(str(x["sz"])) == big)
             self.step(f"{side} 7a · its like beside it", coin, lambda: self.must(trigger("sl", D(str(twin["triggerPx"])), big)),
                       None, lambda _b, n: len(at(n, D(str(twin["triggerPx"])), big)) == 2)
             last = RL.order_shown(max(at(self.book(coin), D(str(twin["triggerPx"])), big), key=lambda x: x["oid"]))
             self.step(f"{side} 7b · the one shown removed", coin, lambda: self.press(
-                coin, "remove_stop", price=last["px"], shown=last), S.REMOVED["stop"], gone(last["oid"]))
+                coin, "remove_stop", price=last["px"], shown=last), S.REMOVED["stop"], gone(last["oid"]), "cancel")
         finally:
-            self.clean(coin, a, lambda buy, sz: market(buy, sz, True), until)
+            self.clean(coin, a, close, until)
 
     def clean(self, coin, asset, close, until) -> None:
-        """THE MARKET'S ORDERS CANCELLED, ITS POSITION CLOSED REDUCE-ONLY, three tries, each read again: it was empty before
-        the first send. A failure said, never raised over what stopped the trial; the end reads it once more (`left`)."""
+        """THE POSITION CLOSED REDUCE-ONLY, READ AT ZERO, THEN THE MARKET'S ORDERS CANCELLED: it was empty before the first
+        send. Not closed: again, wider (`WIDER`); a position left, or not read, keeps its stops — said. A failure said,
+        never raised over what stopped the trial; the end reads it all once more (`left`)."""
         from openinterests.orders import actions as A
+        held = None
+        for past in WIDER:
+            try:
+                held = self.held(coin)
+                while held:
+                    self.send(close(held, past))
+                    self.pause(1)
+                    was, held = held, self.held(coin)
+                    if held == was:
+                        break                               # nothing filled: wider
+                if held == 0:
+                    break
+            except Exception as exc:                        # noqa: BLE001 — not read is not flat: tried again
+                held = None
+                say(closing=coin, error=type(exc).__name__)
+            self.pause(1)
         for _ in range(3):
             try:
-                oids, held = [int(o["oid"]) for o in self.book(coin)], self.held(coin)
-                if not oids and not held:
+                oids = [int(o["oid"]) for o in self.book(coin)]
+                if held != 0:
+                    say(not_closed=coin, position=held, resting=len(oids), orders="left as they are")
                     return
-                if held:
-                    self.send(close(held < 0, abs(held)))
-                if oids:
-                    self.send(A.cancel(asset, oids, expires_after=until()))
+                if not oids:
+                    return
+                self.send(A.cancel(asset, oids, expires_after=until()))
             except Exception as exc:                        # noqa: BLE001 — tried again, then read at the end
                 say(cleaning=coin, error=type(exc).__name__)
             self.pause(2)
@@ -315,6 +369,7 @@ def main(argv=None) -> int:
     parser.add_argument("--coin", default="AVAX")
     parser.add_argument("--builder", default="xyz:MSTR")
     parser.add_argument("--send", action="store_true")
+    parser.add_argument("--log", default=None)
     args = parser.parse_args(argv)
     if os.environ.get("OI_NETWORK", NETWORK) != NETWORK:
         say(refused="OI_NETWORK is not testnet")
@@ -337,7 +392,18 @@ def main(argv=None) -> int:
 
     def sign(action, nonce, expires):
         return sign_l1_action(wallet, action, None, nonce, expires, False)
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))   # stopped from outside: cleaned as any end
+    global LOG
+    LOG = args.log or str(Path(tempfile.gettempdir()) / f"testnet-moves-{datetime.datetime.now(datetime.timezone.utc):%Y%m%dT%H%M%SZ}.jsonl")
+    say(log=LOG)
+
+    def stop(*_):
+        #: STOPPED FROM OUTSIDE: cleaned as any end, a second signal never cutting the cleaning
+        for s in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(s, signal.SIG_IGN)
+        sys.exit(1)
+    for s in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(s, stop)
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)            # the terminal lost: the trial goes on, its lines in the file
     with tempfile.TemporaryDirectory(prefix="oi-moves-") as at:
         #: ITS AGENT THE TRADER'S KEY, recorded in this folder only: no approval asked, none sent
         State(Path(at), account, NETWORK).set_agent({"address": wallet.address.lower(),

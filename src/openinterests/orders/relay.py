@@ -75,8 +75,6 @@ APPROVAL_MS = 300_000
 ASKED_WAIT_S, ASKED_EVERY_MS = 2.0, 15_000
 #: AN ANSWER UNREAD IS DECIDED ON WHAT HYPERLIQUID HOLDS ONLY THIS LONG AFTER THE ACTION'S OWN EXPIRY
 GRACE_MS = 1_000
-#: AN ACCEPTED MOVE NOT LISTED YET (`sequences.unlisted`): looked for again this long after
-LATE_MS = 1_000
 #: HOW LONG A SIGNED ACTION'S ANSWER IS WAITED FOR: an entry's, as before; AN EXIT'S OR A PROTECTION'S, A SHORT WHILE
 #: (mandate §11.4, the five seconds — track P2 of the analysis, `57-beta-mainnet-cadrage/SEUIL-5S-ANALYSE.md`; simulated
 #: load on 025d6e10, 2026-11-22: an answer kept back cost a close 12.7 s, 10 of them waited here). Past it, the exit is
@@ -538,7 +536,7 @@ def order_shown(o: "dict | None") -> "dict | None":
     trigger and its size as Hyperliquid lists them (`o`, a row of `frontendOpenOrders`); `limit`, one never moved
     (`at_limit`)."""
     return {"oid": int(o["oid"]), "px": str(o["triggerPx"]), "sz": str(o["sz"]),
-            **({"limit": True} if at_limit(o) else {})} if o and "oid" in o else None
+            **({"limit": True} if at_limit(o) else {})} if o and o.get("oid") is not None else None
 
 
 def line_gestures(rec: "dict | None", book: list, coin: "str | None" = None) -> dict:
@@ -2253,8 +2251,12 @@ class Trading:
         e, s, t = (S.find(f, r, rest["cloids"]["entry"]) for r in ("entry", "stop", "target"))
         #: A LIMIT ENTERED WITHOUT A STOP (framing 74, lot 4B, R8) has none to find; one entered with a stop and none
         #: resting now is not modified, as before
-        if e is None or s is None and rest.get("stop") or any(x and x[1].get("limit") for x in (s, t)):
-            return None, S.MOVED["order"][1]                    # one of the limit kind (`at_limit`): never sent again
+        if e is None or s is None and rest.get("stop") or any(o.get("limit") and o.get("cloid") and o["cloid"] in (
+                rest["cloids"].get("stop"), rest["cloids"].get("target")) for o in f["listed"].values()):
+            #: ITS OWN LEVEL OF THE LIMIT KIND (`at_limit`): never sent again as one at market
+            return None, S.MOVED["order"][1]
+        #: ONE OF THE LIMIT KIND PLACED ELSEWHERE ON THE MARKET IS NOT ITS TARGET (`find` gives it only when there is no other)
+        t = None if t and t[1].get("limit") else t
         lim, qty, stop = D(e[1]["px"]), D(e[1]["sz"]), (D(s[1]["px"]) if s else None)
         risk = D(str(rest.get("risk") or qty * abs(lim - stop))) if stop is not None else None
         #: ITS TARGET AS IT RESTS, ELSE ITS RECORD'S — NONE WHEN IT CARRIES NONE (lot 4A)
@@ -2339,6 +2341,7 @@ class Trading:
         """« CANCEL », THEN THE LIMIT PLACED AGAIN AT `figures` — the checks of « Place order » first, nothing cancelled
         before they pass."""
         from openinterests.execution import margin
+        from openinterests.execution.testnet import ONE_PER_MARKET
         from . import moves
         from .revision import stop_optional
         if figures["stop"] is None and not stop_optional():
@@ -2383,6 +2386,10 @@ class Trading:
             return None, f"Beyond the liquidation at the order's {lev}× leverage — cancel the order and place a new one."
         if self.paused(account):
             return None, PAUSED
+        if any(o.get("cloid") not in rest["cloids"].values() for o in f["listed"].values()):
+            #: AN ORDER PLACED ELSEWHERE ON ITS MARKET: its placement would be refused (`_begin`, one trade per market) once
+            #: its limit is cancelled, the limit lost — refused before, in the same words
+            return None, f"{ONE_PER_MARKET} · an order is live on {coin}"
         #: ITS IDEA KEPT (adversarial review of these gestures, finding 2: re-placed, a strategy's order lost its idea —
         #: its stop then removable, R8 §1.2)
         plan = dict(figures, long=long, leverage=lev, gtc=True, quote=None,
@@ -2406,7 +2413,7 @@ class Trading:
                 #: NEVER A WAIT OF 0 (the page reads 0 as no wait, and would sign a step it was not given)
                 return offer or (200, {"wait": max(seq["until"] + GRACE_MS - now, 1)}, [])
             status, out, _h = self._decide(account, seq, own)[0]
-            if status != 200 or out.get("done") or out.get("wait"):
+            if status != 200 or out.get("done"):
                 return status, out, []
             return self._step(key, account, mine, coin, gesture, quote, own, gid)   # the recovered state, dispatched anew
         elif seq and not self.live(seq) and seq.get("then") and seq["step"] == S.UNPROTECT:
@@ -2553,8 +2560,6 @@ class Trading:
         with self._low(seq, back=True):
             f = self._facts(account, seq["coin"], urgent=True)
             self._attribute(account, seq, None, f)
-            if seq.get("accepted") and S.unlisted(seq, None, f) and self._ms() <= int(seq["until"]) + GRACE_MS:
-                return (200, {"wait": LATE_MS}, []), None           # its listing late still (`_relay_step`)
             new, say = S.after(seq, None, f)
         if seq["kind"] == "entry" and seq["step"] == S.ENTRY:
             #: AN ENTRY DECIDED PAST ITS EXPIRY — refused at its relay for any reason, its answer lost, posted by its page
@@ -3139,6 +3144,25 @@ class Trading:
             open_ += [o for o in listed if isinstance(o, dict) and o.get("cloid") in unsure]
         return self._listed(open_, coin)
 
+    def _replaced_by(self, account: str, coin: str, seq: dict, oid: "int | None", f: dict) -> None:
+        """A STOP OR A TARGET WITHOUT A CLOID, MOVED, ACCEPTED: what `sequences.after` decides on (`f["listed"]`), read in
+        this request, never waited for. The order that replaces it BY THE ID ITS ANSWER GIVES (`oid`; `orderStatus`, 2);
+        no id, or not open under it yet: the orders listed, and, still as they were (`sequences.unlisted`), ONE MORE LOOK
+        (`frontendOpenOrders`, 20) as `_stops` takes; as they were still, the answer itself: Hyperliquid took the change
+        and replaces the order at once — never « not updated » on an old listing, never a later one waited for."""
+        by_id = self._stops(account, coin, [oid]) if oid is not None else None
+        if by_id:
+            f["listed"] = by_id
+        elif S.unlisted(seq, f):
+            body, memo = {"type": "frontendOpenOrders", "user": account, **_on(dex_of(coin))}, getattr(self._tl, "memo", None)
+            if memo is not None:
+                memo.pop(json.dumps(body, sort_keys=True), None)
+            f["listed"] = self._listed(self._read([body], urgent=True)()[0], coin)
+            if S.unlisted(seq, f):
+                m, was = seq["mods"][seq["i"]], seq["stop_was"]["oid"]
+                o = f["listed"][was]
+                f["listed"] = {**f["listed"], was: dict(o, px=m["px"], sz=m["sz"] or o["sz"])}
+
     def _confirmed(self, account: str, p, seq) -> str:
         """"" when the step acts on what its press confirmed, read now; else why not. A CLOSE: the position its order
         was sized on, side and size (`clearinghouseState`) — flat, "Changed.": the next step decided on that read
@@ -3293,11 +3317,8 @@ class Trading:
                 #: A STOP MOVED READ BACK BY ITS CLOID (`orderStatus`, 2; Hyperliquid may give the modified order another
                 #: oid, never another cloid) — what `after` decides on: that stop, at its new trigger
                 f["listed"] = self._stops(account, p["coin"], [cloid])
-            elif S.unlisted(sent, got, f):
-                #: ACCEPTED, STILL LISTED AS IT WAS, NO CLOID TO ASK IT BY: the listing late (`_stops`' stale answer), never
-                #: said « not updated » on it. Its nonce spent, the answer says it: kept, looked for again (`_decide`)
-                own.put(dict(seq, signed=dict(seq.get("signed") or {}, spent=True), accepted=True), was=seq)
-                return 200, {"next": True, "wait": LATE_MS}, []
+            elif S.moving_stop(sent) and got and got[0]["outcome"] == "accepted":
+                self._replaced_by(account, p["coin"], sent, got[0].get("oid"), f)
             elif sent["kind"] == "entry" and p["step"] == S.PROTECT:
                 #: AN ENTRY'S PROTECTIONS READ BACK BY THEIR CLOIDS (`orderStatus`, 2 each, its answer the order whole —
                 #: `isPositionTpsl` among it, Hyperliquid's « info endpoint »; the architecture review, G-d): what `after`
@@ -3325,7 +3346,8 @@ class Trading:
         """What a relay's read-back reads beside its facts (`_stops`, `_continuous`), known before them."""
         cloid = (sent.get("stop_was") or {}).get("cloid") if S.moving_stop(sent) else None
         ids = [cloid] if cloid else [sent["cloids"][k] for k in S.guard(sent)] if (
-            sent["kind"] == "entry" and p["step"] == S.PROTECT) else []
+            sent["kind"] == "entry" and p["step"] == S.PROTECT) else [got[0]["oid"]] if (
+            S.moving_stop(sent) and got and got[0].get("oid") is not None) else []
         bodies = [{"type": "orderStatus", "user": account, "oid": i} for i in ids]
         if sent["kind"] == "entry" and p["step"] == S.LEVERAGE:
             bodies.append({"type": "activeAssetData", "user": account, "coin": sent["coin"]})   # what `after` reads

@@ -44,10 +44,10 @@ class Orders(list):
 
 
 def levels(p: dict, book: list) -> dict:
-    """THE ORDERS A POSITION'S STOP AND ITS TARGET ARE, `{"stop": {"orders": [(price, size)], "move": bool}}`: each its own
-    line, never a sum; `size` None for an order of the position itself, which covers it whole. First the one the relay
-    would move, BY ITS OWN CHOICE ON THE SAME LISTING (`sequences.find`), never a copy of its rule; `move` False where that
-    choice is none of them (a stop of a fixed size) or cannot be known (an order without its id): no size said then."""
+    """THE ORDERS A POSITION'S STOP AND ITS TARGET ARE, `{"stop": {"orders": [(price, size, shown)]}}`: each its own line, never
+    a sum; `size` None for an order of the position itself, which covers it whole; `shown` what its button names
+    (`relay.order_shown`). First the one the relay would move, BY ITS OWN CHOICE ON THE SAME LISTING (`sequences.find`), never
+    a copy of its rule, else the oldest; `unread` where it cannot be known (an order without its id): no size said then."""
     from openinterests.orders import protections as P, relay, sequences
     q, coin, out = p["size"] if p["long"] else -p["size"], p["coin"], {}
     rests = {"stop": P.stops(coin, q, book), "target": [o for o in book if o.get("coin") == coin and relay._tp(o)
@@ -56,26 +56,27 @@ def levels(p: dict, book: list) -> dict:
         if p.get(k) in (None, WAIT) or not xs:
             continue
         try:
-            at = {int(o["oid"]): (D(str(o["triggerPx"])), None if o.get("isPositionTpsl") else D(str(o["sz"])) or None) for o in xs}
+            at = {int(o["oid"]): (D(str(o["triggerPx"])), None if o.get("isPositionTpsl") else D(str(o["sz"])) or None,
+                                  relay.order_shown(o)) for o in xs}
             got = sequences.find({"listed": relay.Trading._listed(book, coin)}, k)
         except (TypeError, KeyError, ValueError, ArithmeticError):
-            out[k] = {"orders": [(p[k], None)], "move": False, "unread": True}
+            out[k] = {"orders": [(p[k], None, None)], "unread": True}
             continue
-        move = got is not None and got[0] in at
-        first = got[0] if move else min(at)
-        out[k] = {"orders": [at[i] for i in [first, *sorted(set(at) - {first})]], "move": move}
+        first = got[0] if got is not None and got[0] in at else min(at)
+        out[k] = {"orders": [at[i] for i in [first, *sorted(set(at) - {first})]]}
     return out
 
 
 def leveled(p: dict, got: dict) -> dict:
-    """`p` with its levels (`levels`), its stop and its Target the first order of each."""
-    return dict(p, levels=got, **{k: x["orders"][0][0] for k, x in got.items()})
+    """`p` with its levels (`levels`), its stop and its Target — price and order named — the first of each."""
+    return dict(p, levels=got, **{k: x["orders"][0][0] for k, x in got.items()},
+                **{f"{k}_shown": x["orders"][0][2] for k, x in got.items()})
 
 
 def _said(p: dict, k: str, i: int = 0) -> "D | None":
     """THE SIZE SAID BESIDE ORDER `i` OF A LEVEL: a fixed stop's always, a Target's when it covers less than the position,
     each one's when they are several; None: the position, whole. AT MOST WHAT IS OPEN, as a reduce-only order closes."""
-    xs = ((p.get("levels") or {}).get(k) or {}).get("orders") or [(None, None)]
+    xs = ((p.get("levels") or {}).get(k) or {}).get("orders") or [(None, None, None)]
     if p.get("size") in (None, WAIT):
         return None
     sz = xs[i][1] if xs[i][1] is None else min(xs[i][1], p["size"])
@@ -195,16 +196,22 @@ def _price_button(gesture: str, word: str, x) -> str:
             f'{_px(x)}{PEN}</button>')
 
 
-def _at_limit(p: dict, key: str) -> bool:
-    """ITS STOP OR ITS TARGET OF THE LIMIT KIND (`relay.order_shown`, `limit`): its price no button, never moved; its
-    « Remove » in the line's menu (`_unmoved`), no window holding it."""
+def _read_only(p: dict, key: str) -> bool:
+    """ITS STOP OR ITS TARGET OF THE LIMIT KIND (`relay.order_shown`, `limit`), never moved: its price opens the window that
+    reads it and removes it (`price_window`, `fix`), where the relay takes « Remove »."""
     return bool((p.get(f"{key}_shown") or {}).get("limit"))
 
 
-def _unmoved(p: dict) -> str:
-    return "".join(f'<button type="button" class="lgb" data-lg="remove_{k}">{w}</button>'
-                   for k, w in (("stop", "Remove stop"), ("target", "Remove Target"))
-                   if _at_limit(p, k) and (p.get("may") or {}).get(f"remove_{k}"))
+def _opens(p: dict, key: str) -> bool:
+    """WHETHER ITS PRICE IS A BUTTON: « Move » permitted; one never moved, its « Remove »."""
+    if _read_only(p, key):
+        return bool((p.get("may") or {}).get(f"remove_{key}"))
+    return key == "target" or _may(p)["move_stop"]
+
+
+def _word(p: dict, key: str) -> str:
+    name = {"stop": "stop", "target": "Target"}[key]
+    return name.capitalize() if _read_only(p, key) else f"Move {name}"
 
 
 def _stop(p: dict) -> str:
@@ -213,15 +220,14 @@ def _stop(p: dict) -> str:
     without being one (a position opened elsewhere: no risk recorded here, R7 §1.2)."""
     if p["stop"] is None:
         return _icon("stop", "Set stop", "setstp")
-    return _price_button("move_stop", "Move stop", p["stop"]) if _may(p)["move_stop"] and not _at_limit(p, "stop") \
-        else _px(p["stop"])
+    return _price_button("move_stop", _word(p, "stop"), p["stop"]) if _opens(p, "stop") else _px(p["stop"])
 
 
 def _target(p: dict) -> str:
     """ITS TARGET, A BUTTON (« Move Target », its price window); none, « Set Target » in amber as « Set stop » (framing
     74, §4.3, its mockup), the same price window — « — » while its limit still fills (its Target attached to it)."""
     if p["target"] is not None:
-        return _px(p["target"]) if _at_limit(p, "target") else _price_button("move_target", "Move Target", p["target"])
+        return _price_button("move_target", _word(p, "target"), p["target"]) if _opens(p, "target") else _px(p["target"])
     return _icon("target", "Set Target", "setstp") if _may(p)["set_target"] else "—"
 
 
@@ -235,7 +241,7 @@ def _acts(p: dict, levels: bool = False) -> str:
     #: design review: a position never closed in one click by a « × » like the windows')
     return (f'<details class="lgm"><summary class="lgk" title="{word}">'
             f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{ICON["exit"]}"></path></svg>'
-            f'<span class="lgs">{word}</span></summary><div class="lgmn">{_levels(p) if levels else ""}{_unmoved(p)}'
+            f'<span class="lgs">{word}</span></summary><div class="lgmn">{_levels(p) if levels else ""}'
             f'<button type="button" class="lgb" data-lg="reduce"{off}>Reduce</button>'
             '<button type="button" class="lgb lgc" data-lg="close">Close</button></div></details>')
 
@@ -247,10 +253,11 @@ def _levels(p: dict) -> str:
     may, out = _may(p), ""
     if p["stop"] is None:
         out += '<button type="button" class="lgb setstp" data-lg="stop">Set stop</button>'
-    elif may["move_stop"] and not _at_limit(p, "stop"):
-        out += f'<button type="button" class="lgb" data-lg="move_stop" data-v="{ui.h(p["stop"])}">Move stop</button>'
+    elif _opens(p, "stop"):
+        out += f'<button type="button" class="lgb" data-lg="move_stop" data-v="{ui.h(p["stop"])}">{_word(p, "stop")}</button>'
     if p["target"] is not None:
-        out += "" if _at_limit(p, "target") else f'<button type="button" class="lgb" data-lg="move_target" data-v="{ui.h(p["target"])}">Move Target</button>'
+        out += f'<button type="button" class="lgb" data-lg="move_target" data-v="{ui.h(p["target"])}">{_word(p, "target")}</button>' \
+            if _opens(p, "target") else ""
     elif may["set_target"]:
         out += '<button type="button" class="lgb setstp" data-lg="target">Set Target</button>'
     return out
@@ -452,7 +459,7 @@ def _level(p: dict, k: str, acts: bool) -> str:
     xs = ((p.get("levels") or {}).get(k) or {}).get("orders") or []
     if len(xs) < 2:
         return _level_at(p, k) + _pf_level(p, k, acts)
-    rows = [_level_at(p, k) + _pf_level(p, k, acts)] + [_level_at(p, k, i) + f"<span>{_px(xs[i][0])}</span>" for i in range(1, len(xs))]
+    rows = [_level_at(p, k, i) + _pf_level(p, k, acts, i) for i in range(len(xs))]
     return '<span class="lvs">' + "".join(f'<span class="lvo">{x}</span>' for x in rows) + "</span>"
 
 
@@ -473,13 +480,10 @@ def _unread(p: dict, k: str) -> bool:
     return bool(((p.get("levels") or {}).get(k) or {}).get("unread"))
 
 
-def _fixed(p: dict) -> list:
-    return [k for k, x in (p.get("levels") or {}).items() if not x["move"]]
-
-
-def _pf_level(p: dict, k: str, acts: bool) -> str:
+def _pf_level(p: dict, k: str, acts: bool, i: int = 0) -> str:
     """ITS STOP OR ITS TARGET, by the rules of the table's cells (`_stop`, `_target`): its price, a button where its gesture is
-    permitted; none, the amber button that sets it — a « + » on a computer, its words on a phone — where it is."""
+    permitted; none, the amber button that sets it — a « + » on a computer, its words on a phone — where it is. ORDER `i` OF
+    SEVERAL: each its own button, which names it (`relay.order_shown`) and says the size it covers."""
     name = {"stop": "stop", "target": "Target"}[k]
     if p[k] is WAIT:
         return ui.skeleton("span")
@@ -488,14 +492,18 @@ def _pf_level(p: dict, k: str, acts: bool) -> str:
             return ""
         return (f'<button type="button" class="pfpk set" data-lg="{k}" title="Set {name}" aria-label="Set {name}">{PLUS}'
                 f'<span>Set {name}</span></button>')
-    #: AN ORDER THE RELAY WOULD NOT MOVE (`levels`): its window without « Move », to read it and remove it; neither, its price
-    if acts and k in _fixed(p):
-        return (f'<button type="button" class="pfpk" data-lg="move_{k}" data-v="{ui.h(p[k])}" aria-label="{name[:1].upper() + name[1:]}">'
-                f'{_px(p[k])}{CHEV}</button>') if (p.get("may") or {}).get(f"remove_{k}") else f"<span>{_px(p[k])}</span>"
-    if acts and (k == "target" or _may(p)["move_stop"]):
-        return (f'<button type="button" class="pfpk" data-lg="move_{k}" data-v="{ui.h(p[k])}" aria-label="Move {name}">'
-                f'{_px(p[k])}{CHEV}</button>')
-    return f"<span>{_px(p[k])}</span>"
+    px, own, order = (((p.get("levels") or {}).get(k) or {}).get("orders") or [(p[k], None, None)])[i]
+    one = dict(p, **{f"{k}_shown": order})
+    #: WHICH ORDER IT IS NOT KNOWN (`levels`, `unread`): its window without « Move », as one's of the limit kind
+    blind = _unread(p, k)
+    if not acts or not (_opens(one, k) if not blind else (p.get("may") or {}).get(f"remove_{k}")):
+        return f"<span>{_px(px)}</span>"
+    import json
+    said = _said(p, k, i)
+    cover = "N/A" if blind else said if said is not None and (said != p["size"] or k == "stop" and own is not None) else None
+    return (f'<button type="button" class="pfpk" data-lg="move_{k}" data-v="{ui.h(px)}"'
+            + (f' data-shown="{ui.h(json.dumps(order))}"' if order else "") + (f' data-cover="{ui.h(cover)}"' if cover is not None else "")
+            + (" data-fix" if blind else "") + f' aria-label="{name.capitalize() if blind else _word(one, k)}">{_px(px)}{CHEV}</button>')
 
 
 def _estimates(p: dict) -> str:
@@ -522,11 +530,7 @@ def pf_row(p: dict, *, net: str, acts: bool, by: str = "", seen: str = "") -> st
     #: ITS P&L FOLLOWS THE PRICE even while its orders are not read: no level then, and no gesture made of one
     live = _live({**p, **{k: None for k in ("stop", "target", "liq") if p[k] is WAIT}}, net) if known else ""
     if acts and known:
-        live += _estimates(p) + "".join(
-            f' data-cover-{k}="{ui.h(_said(p, k))}"' for k in p.get("levels") or {}
-            if _said(p, k) is not None and (_said(p, k) != p["size"] or k in _fixed(p)))
-        live += "".join(f' data-cover-{k}="N/A"' for k in ("stop", "target") if _unread(p, k))
-        live += f' data-fix="{" ".join(_fixed(p))}"' if _fixed(p) else ""
+        live += _estimates(p)
     pnl = _fig(p["pnl"], lambda x: _usd(x, sign=True), f' class="{_tone(p["pnl"]) if p["pnl"] is not WAIT else ""}" data-pnl data-tone')
     roe = "" if p["roe"] is None or p["pnl"] is None else _fig(
         p["roe"], lambda x: ui.h(ui.signed_pct(x * 100)), f' class="{_tone(p["roe"]) if p["roe"] is not WAIT else ""}" data-pct data-tone')

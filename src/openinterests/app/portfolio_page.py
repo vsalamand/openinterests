@@ -898,7 +898,7 @@ html[data-pfm=pnl] .pbal{display:none}html[data-pfm=pnl] .pchg{margin-left:0}htm
 .pfscrim{position:fixed;inset:0;z-index:50;background:var(--oi-scrim)}.pfscrim.calm{background:none}
 .pfrow.open>.pfd{position:fixed;z-index:51;left:0;right:0;bottom:0;display:flex;flex-direction:column;max-height:92vh;overflow-y:auto;padding:0 16px calc(16px + env(safe-area-inset-bottom,0px));
  border-top:1px solid var(--oi-line2);border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0;background:var(--oi-panel);box-shadow:var(--oi-shadow);font-size:var(--oi-fs-ph)}
-.pfd::before{content:"";flex:none;width:36px;height:4px;margin:6px auto 2px;border-radius:2px;background:var(--oi-field)}.pfd h2,.pfw h3,.wz.pf h3{display:flex;align-items:center;gap:5px}.cvr{color:var(--oi-sub)}.pfd>.c:has(.lvs){height:auto;padding-top:4px;padding-bottom:4px}.lvs{display:flex;flex-direction:column;align-items:flex-end}.lvo{display:flex;align-items:center;gap:12px;min-height:36px}.pfw.fix :is(.pfield,.pgo,.plv,.plb){display:none!important}.pfd h2{flex:none;margin:0;font-size:var(--oi-fs-ph);font-weight:600;line-height:48px}
+.pfd::before{content:"";flex:none;width:36px;height:4px;margin:6px auto 2px;border-radius:2px;background:var(--oi-field)}.pfd h2,.pfw h3,.wz.pf h3{display:flex;align-items:center;gap:5px}.cvr{color:var(--oi-sub)}.pfd>.c:has(.lvs){height:auto;padding-top:4px;padding-bottom:4px}.lvs{display:flex;flex-direction:column;align-items:flex-end}@media(max-width:899px){.lvs:has(button){gap:8px}}.lvo{display:flex;align-items:center;gap:12px;min-height:36px}.pfw.fix :is(.pfield,.pgo,.plv,.plb){display:none!important}.pfd h2{flex:none;margin:0;font-size:var(--oi-fs-ph);font-weight:600;line-height:48px}
 .pfd>.c{display:flex;flex:none;align-items:center;gap:12px;height:44px;border-bottom:1px solid var(--oi-line)}.pfd>.c::before{content:attr(data-l);margin-right:auto;color:var(--oi-sub)}
 .pfd>.mk,.pfd>.cp,.pfd>.mn{display:none}.pfd>.sn{color:var(--oi-amber)}.pfd>.sn::before{content:none}.pfd>.sn span+span{margin-left:auto}
 .pfd>.o1{order:1;font-size:18px;font-weight:600}.pfd>.o1::before{font-size:var(--oi-fs-ph);font-weight:500}.pfd>.o2{order:2}.pfd>.o3{order:3}.pfd>.o4{order:4}.pfd>.o5{order:5}.pfd>.o6{order:6}.pfd>.o7{order:7}
@@ -1058,11 +1058,11 @@ setInterval(function(){if(SK)SK();},5000);
 //: stop or its target gives now, how far it lies from the mark, the RR; a price on the wrong side of the mark or past the
 //: liquidation price says so at a place kept for it: a word, never a lock — the server judges what is sent. Every word sent, every wait and every hold are the window's
 var SK=null;
-window.oiPfSkin=function(L,lg,cx){var W=window.oiPriceWindow,k=/stop$/.test(lg)?"stop":"target",sh=L.dataset.dir==="short",has=L.dataset[k]||"",E=W.esc,
+window.oiPfSkin=function(L,lg,cx){var W=window.oiPriceWindow,k=/stop$/.test(lg)?"stop":"target",sh=L.dataset.dir==="short",has=cx.px,E=W.esc,
     N={stop:["Stop","Set stop","Move stop"],target:["Target","Set Target","Move Target"]}[k],below=(k==="stop")!==sh,liq=+L.dataset.liq||0,
-    other=L.dataset[k==="stop"?"target":"stop"],size=Math.abs(+L.dataset.size),cov=L.dataset[k==="stop"?"coverStop":"coverTarget"],part=has&&+cov||0,nm=L.dataset.coin.split(":").pop(),
-    //: AN ORDER THE RELAY WOULD NOT MOVE (`data-fix`, `account_bar.levels`): read, removed, never moved from here
-    fix=(" "+(L.dataset.fix||"")+" ").indexOf(" "+k+" ")>=0;
+    other=L.dataset[k==="stop"?"target":"stop"],size=Math.abs(+L.dataset.size),cov=cx.cover,part=has&&+cov||0,nm=L.dataset.coin.split(":").pop(),
+    //: AN ORDER THE RELAY WOULD NOT MOVE (`cx.fix`): read, removed, never moved from here
+    fix=cx.fix;
   //: THE MARK IS THE LAST KNOWN, the stream's or the one its line carries as last read, WITH ITS OWN AGE: the line read
   //: again without one, or gone, leaves the mark of the opening as old as it is; past LATE ms, it says so
   function read(){var pp=document.querySelector('.posx>[data-ptab="pos"]');return pp&&pp.oiAt||0;}
@@ -1072,8 +1072,8 @@ window.oiPfSkin=function(L,lg,cx){var W=window.oiPriceWindow,k=/stop$/.test(lg)?
   function late(){return Date.now()-known().t>LATE;}
   function num(x){return x.toLocaleString("en-US",{maximumFractionDigits:8});}
   function mark(){return known().m||null;}
-  //: WHAT ITS ORDER GIVES, for the size it covers
-  function hat(v){if(cov==="N/A")return '<i class="hat na">N/A</i>';var x=cx.pnl(+v,k);if(x!==null&&part)x*=part/size;return x===null?"":'<i class="hat '+(x>0?"pos":x<0?"neg":"")+'">'+E(W.money(x))+"</i>";}
+  //: WHAT ITS ORDER GIVES, for the size it covers (`cx.pnl`)
+  function hat(v){if(cov==="N/A")return '<i class="hat na">N/A</i>';var x=cx.pnl(+v,k);return x===null?"":'<i class="hat '+(x>0?"pos":x<0?"neg":"")+'">'+E(W.money(x))+"</i>";}
   function rr(v){return k==="stop"?W.rr(L.dataset.entry,v,other):W.rr(L.dataset.entry,other,v);}
   function line(n,b,c){return '<div class="pwr '+(c||"")+'"><span class="k">'+n+"</span>"+b+"</div>";}
   //: BEHIND IT, THE PAGE DIMMED AND OUT OF REACH: a press there closes the window (`price_window`, `outside`), nothing else

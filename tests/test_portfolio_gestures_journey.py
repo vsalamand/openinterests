@@ -62,6 +62,15 @@ def _sizes(p, line, name):
     return p.locator(f'{line} [data-l="{name}"] .cvr').all_text_contents()
 
 
+def _own(p, line, oid):
+    """The button of the order `oid`, on its own line of the row; a phone's sheet opened first."""
+    if p.evaluate("innerWidth") < 900 and not p.query_selector(f"{line}.open"):
+        p.click(f"{line} .pf1")
+        p.wait_for_timeout(400)
+    p.click(f"""{line} [data-shown*='"oid": {oid},']:visible""")
+    p.wait_for_selector(".pfw .prm:not([disabled])")
+
+
 def _row(p, name):
     return " ".join(p.locator(".pfw .pwr", has=p.locator(f'.k:text-is("{name}")')).inner_text().split())
 
@@ -96,9 +105,82 @@ def test_two_targets_at_one_price_are_two_orders_and_the_window_says_the_one_tha
 
 
 @pytest.mark.parametrize("width", WIDTHS)
-def test_a_stop_of_a_fixed_size_is_read_and_removed_never_offered_to_move(stack, browser, width, r8):
+def test_a_stop_of_a_fixed_size_is_moved_at_its_size_as_any_other(stack, browser, width, r8):
     p = _held(stack, browser, width=width)
     _resting(stack, "sl").update(pos=False, sz="1")
+    line = _four(p, stack)
+    assert _sizes(p, line, "Stop") == ["1 AVAX"]
+    _lg(p, line, "move_stop")
+    p.wait_for_selector(".pfw .pin")
+    assert _row(p, "Size") == "Size 1 of 4 AVAX"
+    entry = D(p.get_attribute(line, "data-entry"))
+    p.fill(".pfw .pin", "10.2")
+    p.wait_for_function("document.querySelector('.pfw .lv .fg s')", timeout=5000)
+    assert [D(x.strip().replace("−$", "-").replace("+$", "")) for x in p.locator(".pfw .lv .fg .hat").all_text_contents()] == [
+        D("10") - entry, D("10.2") - entry]                                  # on its one AVAX, never on the four
+    p.click(".pfw .pgo")
+    _toast(p, "Stop updated")
+    (sent,) = _sent(stack)
+    (mod,) = sent["modifies"]
+    assert D(mod["order"]["s"]) == 1 and mod["order"]["t"]["trigger"]["triggerPx"] == "10.2"
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_each_of_two_stops_is_moved_and_removed_from_its_own_line(stack, browser, width, r8):
+    """Four AVAX, a stop of two and one of one: each line's own button opens the window on its order, sent by its own id."""
+    p = _held(stack, browser, width=width)
+    sl = _resting(stack, "sl")
+    sl.update(pos=False, sz="2")
+    first = next(i for i, o in stack.hl.resting.items() if o is sl)
+    _twin(stack, sl, 9001, sz="1", px="9.5")
+    line = _four(p, stack)
+    assert _sizes(p, line, "Stop") == ["2 AVAX", "1 AVAX"]
+    if width < 900:                                                          # each button a finger's, over no other
+        p.click(line + " .pf1")
+        p.wait_for_timeout(400)
+        a, b = (p.locator(f'{line} [data-lg="move_stop"]').nth(i).bounding_box() for i in (0, 1))
+        assert a["y"] + a["height"] + 8 <= b["y"]
+        p.keyboard.press("Escape")
+    _own(p, line, 9001)
+    assert _row(p, "Size") == "Size 1 of 4 AVAX" and p.input_value(".pfw .pin") == "9.5000"
+    p.fill(".pfw .pin", "9.8")
+    p.click(".pfw .pgo")
+    _toast(p, "Stop updated")
+    (sent,) = _sent(stack)
+    (mod,) = sent["modifies"]
+    assert (mod["oid"], D(mod["order"]["s"]), mod["order"]["t"]["trigger"]["triggerPx"]) == (9001, 1, "9.8")
+    assert D(stack.hl.resting[first]["px"]) == 10
+    p.wait_for_function(f"(t => t.includes('$10.000') && t.includes('$9.8000'))(document.querySelector({json.dumps(line)}).textContent)",
+                        timeout=20000)
+    _again(p, stack)
+    moved = next(i for i, o in stack.hl.resting.items() if D(o["px"]) == D("9.8"))
+    _own(p, line, moved)
+    p.click(".pfw .prm")
+    _toast(p, "Stop removed")
+    assert [x["cancels"][0]["o"] for x in _sent(stack)] == [moved] and first in stack.hl.resting
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_the_window_of_one_of_two_stops_gone_elsewhere_never_acts_on_the_other(stack, browser, width, r8):
+    p = _held(stack, browser, width=width)
+    sl = _resting(stack, "sl")
+    sl.update(pos=False, sz="2")
+    _twin(stack, sl, 9001, sz="1", px="9.5")
+    _twin(stack, sl, 9002, sz="1", px="9.4")
+    line = _four(p, stack)
+    _own(p, line, 9001)
+    p.fill(".pfw .pin", "9.8")
+    del stack.hl.resting[9001]
+    _forget(stack)
+    p.evaluate("void window.oiAccountRead()")
+    p.wait_for_selector(".pfw .phold:not([hidden])", timeout=15000)
+    assert "No longer available" in p.inner_text(".pfw .phold") and p.is_disabled(".pfw .pgo") and stack.hl.sent == []
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_a_stop_limit_is_read_and_removed_never_offered_to_move(stack, browser, width, r8):
+    p = _held(stack, browser, width=width)
+    _resting(stack, "sl").update(pos=False, sz="1", lim="9.9")
     line = _four(p, stack)
     assert _sizes(p, line, "Stop") == ["1 AVAX"]
     _lg(p, line, "move_stop")
@@ -132,6 +214,9 @@ def test_a_fixed_stop_beside_the_position_s_the_window_says_the_one_that_moves(s
     (sent,) = _sent(stack)
     (mod,) = sent["modifies"]
     assert mod["oid"] != 1 and D(mod["order"]["s"]) == 0 and D(stack.hl.resting[1]["px"]) == D("9.9")
+    _again(p, stack)
+    _own(p, line, 1)                                                         # the fixed one, from its own line
+    assert _row(p, "Size") == "Size 1 of 4 AVAX" and p.input_value(".pfw .pin") == "9.9000"
 
 
 @pytest.mark.parametrize("width", WIDTHS)
