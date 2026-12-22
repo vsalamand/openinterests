@@ -164,6 +164,31 @@ def test_released_the_move_stop_window_opens_on_the_price_dragged_nothing_sent(s
     assert sent == [] and stack.hl.sent == []
 
 
+@pytest.mark.parametrize("width", (1280, 400))
+def test_dragged_in_fullscreen_the_window_and_its_confirm_are_seen_fullscreen_left(stack, browser, width):
+    """The review of #1818 (framing 106, lot 2): the chart fullscreen — the browser's own on a computer, the chart's
+    overlay on an iPhone —, a stop dragged opened its window out of sight, the price proposed drawn and nothing to
+    confirm it. Released, fullscreen is left and « Move stop »'s window is seen, its Confirm on top; nothing sent."""
+    p = _position(stack, browser, width)
+    if width < 900:                                             # an iPhone: no element fullscreen, the chart's overlay
+        p.evaluate("Element.prototype.requestFullscreen = undefined; Element.prototype.webkitRequestFullscreen = undefined")
+    p.click(".tvb [data-full]")
+    p.wait_for_function("!!(document.fullscreenElement || document.querySelector('.chartcard.oifull'))", timeout=5000)
+    assert p.evaluate("!!document.fullscreenElement") == (width >= 900)
+    p.wait_for_timeout(600)                                     # the chart laid out fullscreen
+    sent = _prepares(p)
+    want = _drag(p, to=_y(p, UNDER_ENTRY), touch=width < 900)
+    p.wait_for_function("!document.fullscreenElement && !document.querySelector('.chartcard.oifull')", timeout=5000)
+    p.wait_for_selector(".pm .pin", state="visible", timeout=5000)
+    assert p.input_value(".pm .pin") == _field(want)
+    go = p.locator(".pm .pgo")
+    go.scroll_into_view_if_needed()
+    assert go.is_visible() and p.evaluate("""() => { const b = document.querySelector('.pm .pgo'),
+        r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2,
+        r.top + r.height / 2)); }""")
+    assert sent == [] and stack.hl.sent == []
+
+
 @pytest.mark.parametrize("how,width", (("escape", 1280), ("close", 1280), ("close", 400)))
 def test_cancel_or_escape_takes_the_price_proposed_away_the_stop_in_force_untouched(stack, browser, how, width):
     """§6 « cancel leaves the stop in force »: the editor closed by Escape or its Cancel, the price proposed gone, the
