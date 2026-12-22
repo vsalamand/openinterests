@@ -6,7 +6,7 @@
   "rec-trade-page-conditions": "e2e90a2b7aa331a1fad536981056f3a43d101d8f9202c90ba04e147c312466c9",
   "rec-trade-page-thesis-exit": "12099e2fd94ec6945f4e38cef417c1bdabf2ac54529e5a979446e5c630a404e8",
   "rec-trade-page-time-exit": "24273c12b76118aa2bc784f148bcb77c19e120fa077ec16930a7a3f4c40d7350",
-  "rec-trade-page": "772a4647e885cbf432e9cb49982317414e078d193fbbc553d64404fd63408b8f"
+  "rec-trade-page": "18d5ef9e932bcfbc6e25bc6d4417f86f0c19e7551fcffa439c41fa23d53fbbe7"
  },
  "validated": {
   "by": "Vincent",
@@ -784,5 +784,16 @@
   "from": "framing 93 (openinterests-reviews/93-markets-levels/validation-2c-5/DECISION-2C.md): the repaired column menu and every Levels column within 1 % of its level, the row in percent; the review's fixes of 817a2ece in the menu's script",
   "head": "8951fcc9b4888214e67df61d6fc33fb6fb15f2f8",
   "status": "validated by Vincent, 2026-12-14"
+ },
+ "spotting-s4-every-user-menu": {
+  "at": "2026-12-21",
+  "by": "Vincent",
+  "words": "« oui je valide? Laisse les emojis, je n'ai pas envie de repasser 1h à attendre une petite modification »",
+  "pages": [
+   "rec-trade-page"
+  ],
+  "from": "story 7.4 (framing 95-spotting-notifications, reviews e39426f9, screens menu-account-1280-menu and menu-account-400-menu): Notifications row in the account menu",
+  "head": "62c7b3e4adb00fd1c06fce4bd6d05ab8b53055d4",
+  "status": "validated by Vincent, 2026-12-21"
  }
 }
