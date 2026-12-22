@@ -110,6 +110,9 @@ def test_a_line_says_its_dex_and_its_mark_small_and_fits(width):
     fig["orders"] = [{"coin": "xyz:BRENTOIL", "long": False, "kind": "Limit", "px": columns.D("92.4")}]
     with sync_playwright() as pw:
         b, p = _page(pw, width, _files())
+        #: THE SAME WIDTHS ON EVERY MACHINE: Inter is not reached here, and Linux's own fallback is wider (full proof of
+        #: 83a579a6); with Inter itself the usual row is whole at 390 (measured 2026-12-22)
+        p.add_style_tag(content=":root{--oi-font:Arial,'Liberation Sans',sans-serif}")
         p.evaluate("a=>window.oiAccountDraw(a)", account_bar.payload(fig))
         p.click(".posb")
         assert p.locator(".cpop .apl .oi-sk[data-px]").count() == 1
