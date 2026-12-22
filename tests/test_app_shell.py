@@ -83,7 +83,8 @@ def test_the_positions_and_the_account_open_from_the_bar(width):
         assert p.locator(".cpop .aplh").all_inner_texts() == ["Positions", "Open orders"]
         p.keyboard.press("Escape")
         p.click(".achip")
-        assert [x.strip() for x in p.locator(".cpop .srow").all_inner_texts()][-2:] == ["Set my risk", "Settings"]
+        assert [x.strip() for x in p.locator(".cpop .srow").all_inner_texts()][-3:] == [
+            "Set my risk", "Notifications", "Settings"]
         b.close()
 
 
