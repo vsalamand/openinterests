@@ -126,3 +126,21 @@ def test_settings_notifications_never_the_risk_nor_the_account_menu_s_address_an
     assert 'href="profile/notifications/"' in page and 'class="btabs pnav"' not in page   # the account menu's page
     for gone in ("Risk", "Trading capital", "Usable", "Max loss"):
         assert gone not in page.split('<div class="pfo')[1]                            # the body
+
+
+# -- signed out (framing 107) --------------------------------------------------------------------------------------------
+
+def test_signed_out_the_page_at_zero_waits_inert_until_nobody_is_known_to_be_signed_in():
+    """One file is every personal address's without a session, and a signed-in person arriving by a link gets it too: its
+    zeros lie in a template, put on the page by `LIVE_JS` only once the server said nobody is signed in — a session asked
+    and not answered (an error, a server away) draws nothing, never a zero."""
+    from openinterests.app import policy, ui
+    page = ui.connect_page()
+    shown, inert = page.split('<template id="oizero">')
+    assert "$0.00" not in shown and '<b class="pbal">$0.00</b>' in inert and "data-oi-arrive" in shown
+    drawn = re.sub(r"<(script|style)\b.*?</\1>", "", inert.split("</template>")[0], flags=re.S)
+    assert "N/A" not in drawn and "No open positions" in drawn and "<details" not in drawn
+    assert page == ui.connect_page()                                       # one file, whatever the minute
+    assert "'unsafe-inline'" not in policy.scripts(page).split("script-src")[1].split(";")[0]
+    js = ui.LIVE_JS
+    assert '{no:r.status!==401}' in js and 'var z=!j.address&&!j.no&&gen().charAt(0)!=="s"&&location.pathname==="/portfolio/"' in js

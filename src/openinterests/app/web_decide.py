@@ -5681,8 +5681,12 @@ def _handler(desk: Desk):
                 return self._reply(409, {"say": "Not available."}, [])
             if method == "POST" and url.path != ORDER_REGISTER_PATH and not routes._ours(self.headers, desk.signin.uri):
                 return self._reply(403, {"say": "Refused."}, [])
-            return self._reply(*desk.trading.answer(method, url.path, q, body or {}, self.headers,
-                                                    request.store(desk.service._momentum)))
+            status, out, more = desk.trading.answer(method, url.path, q, body or {}, self.headers,
+                                                    request.store(desk.service._momentum))
+            #: THE ACCOUNT'S LINES SAY WHOSE THEY ARE (framing 107): a page drawn for another draws none of them
+            if url.path == NOSTOP_PATH:
+                out = dict(out, who=account_files.named())
+            return self._reply(status, out, more)
 
         def _reply(self, status, out, headers):
             data = b"" if out is None else json.dumps(out).encode()

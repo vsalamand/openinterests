@@ -183,6 +183,45 @@ def test_an_order_on_xyz_without_a_position_is_read_in_the_bar_s_one_round(s):  
         {"coin": "xyz:GOOGL", "long": True, "kind": "Limit", "px": D("172.5")}]
 
 
+@pytest.mark.parametrize("flags, dollars, said, fixed", [
+    ({"sz": "0.0", "isPositionTpsl": True, "oid": 7}, "−$20.00", None, False),
+    ({"sz": "2", "isPositionTpsl": False, "oid": 7}, "−$20.00", "2", True),
+    ({"sz": "0.5", "isPositionTpsl": False, "oid": 7}, "−$5.00", "0.5", True),
+    #: WHICH ONE THE RELAY WOULD MOVE NOT KNOWN (an order without its id): no size said, no « Move »
+    ({"sz": "0.5", "isPositionTpsl": False, "oid": None}, "N/A", None, True)])
+def test_a_stop_s_dollars_are_for_the_size_its_order_covers(flags, dollars, said, fixed):
+    """The position's own stop: its dollars alone. A stop of a fixed size: that size and its dollars, never offered to move."""
+    eth = {"coin": "ETH", "long": True, "size": D("2"), "value": D("3600"), "entry": D("1800"), "mark": D("1800"), "pnl": D(0),
+           "roe": D(0), "liq": None, "lev": 5, "stop": D("1790"), "target": None,
+           "may": {k: True for k in ("move_stop", "reduce", "set_target", "managed", "remove_stop", "remove_target")}}
+    book = [dict(_stop("ETH", "1790"), reduceOnly=True, isTrigger=True, **flags)]
+    fig = account_bar.figures([eth], {}, "default", SPOT, orders=account_bar.pending(book))
+    row = account_bar.payload(fig)["pf"]
+    cell = re.search(r'data-l="Stop">(.*?)data-l="Target"', row).group(1)
+    assert dollars in cell and ("ETH</span>" in cell) == bool(said) and (not said or f">{said} ETH<" in cell)
+    assert (re.search(r'data-cover-stop="([^"]+)"', row) or [None, None])[1] == (said or ("N/A" if dollars == "N/A" else None))
+    assert dollars != "N/A" or "$20.00" not in cell
+    assert ('data-fix="stop"' in row) == fixed and ("Move stop" in cell) != fixed
+
+
+@pytest.mark.parametrize("long", (True, False))
+@pytest.mark.parametrize("k", ("stop", "target"))
+@pytest.mark.parametrize("sizes, said, dollars", [(["10"], ["5"], ["25"]), (["10", "8"], ["5", "5"], ["25", "25"]), (["10", "2"], ["5", "2"], ["25", "10"])])
+def test_an_order_larger_than_the_position_says_what_is_open(long, k, sizes, said, dollars):
+    """Five held, an order resting for ten: it closes five at most, as reduce-only does (`trades.covered`)."""
+    px, sign = "105" if (k == "target") == long else "95", "+" if k == "target" else "−"
+    p = {"coin": "ETH", "long": long, "size": D(5), "value": D(500), "entry": D(100), "mark": D(100), "pnl": D(0), "roe": D(0), "liq": None,
+         "lev": 5, "stop": None, "target": None, k: D(px), "may": {x: True for x in ("move_stop", "reduce", "managed", "remove_stop", "remove_target")}}
+    kind = _stop if k == "stop" else _tp
+    book = [dict(kind("ETH", px), reduceOnly=True, isTrigger=True, isPositionTpsl=False, sz=z, oid=i) for i, z in enumerate(sizes, 1)]
+    row = account_bar.payload(account_bar.figures([p], {}, "default", SPOT, orders=account_bar.pending(book)))["pf"]
+    cell = re.search(rf'data-l="{k.capitalize()}">(.*?)<(?:span role="cell"|button type="button" class="pfb")', row).group(1)
+    assert re.findall(r'class="hat \w+">([^<]+)<', cell) == [f"{sign}${x}.00" for x in dollars]
+    whole = k == "target" and len(sizes) == 1                       # a Target of the whole position: its dollars alone
+    assert re.findall(r'class="cvr">([\d.]+) ETH<', cell) == ([] if whole else said)
+    assert (re.search(rf'data-cover-{k}="([^"]+)"', row) or [None, None])[1] == ("5" if k == "stop" else None)
+
+
 def test_an_order_on_xyz_found_by_the_discovery_is_one_order_and_a_spot_order_none(s):  # noqa: F811
     """Review of 73fa44c1: on Testnet (more builders' dexes than DEXES_READ, found by the account's fills and funding),
     xyz read first for the bar's orders AND found by a recent fill was read again and its order counted twice —

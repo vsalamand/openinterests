@@ -16,6 +16,7 @@ from openinterests.app import asset_page, trades, ui, web_decide
 from openinterests.orders import prepared
 from openinterests.app import columns
 from openinterests.ideas.strategies import ideas_page
+from tests.portfolio_figures import orders
 
 WORD = "On the book"
 
@@ -92,14 +93,17 @@ def _order(state):
 
 def test_portfolio_s_order_row_and_pill_draw_no_word_for_an_order_resting():
     html = trades.orders_section([_order(prepared.RESTING)])
-    assert '<div class="fig osz"></div>' in html and "opill" not in html
+    [row] = orders(html)
+    assert row["sa"] == "" and row["mk"] == "AVAX Long Limit" and (row["sz"], row["rk"]) == ("2", "$0.40")
     assert WORD not in html and "Resting" not in html and "Pending<" not in html
 
 
 def test_an_order_placed_elsewhere_says_not_managed_alone():
     o = {"coin": "AVAX", "side": "B", "limitPx": "10.2", "sz": "2", "origSz": "2", "orderType": "Limit"}
     html = trades.orders_section([{"elsewhere": o, "state": prepared.RESTING}])
-    assert '<div class="fig osz"></div>' in html and WORD not in html and ">Not managed<" in html
+    [row] = orders(html)
+    assert row["mk"].endswith("Not managed") and row["sa"] == "" and WORD not in html
+    assert (row["sl"], row["tg"], row["rk"]) == ("", "", "")                    # no level of ours, nothing said
 
 
 def test_markets_and_ideas_tags_draw_nothing_for_an_order_resting():
@@ -113,8 +117,7 @@ def test_portfolio_s_pill_says_a_state_never_on_the_book(state, word):
     """Codex review of 4b78bbff: an entry waiting for its trigger, being placed or sent says its state; resting, nothing;
     a part filled, « Partly filled »."""
     html = trades.orders_section([_order(state)])
-    m = re.search(r'<span class="pill tag opill">([^<]*)</span>', html)
-    assert (m.group(1) if m else None) == word, html
+    assert orders(html)[0]["sa"] == (word or ""), html
 
 
 # -- the position card follows its own network's price ------------------------------------------------------------

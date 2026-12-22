@@ -58,14 +58,14 @@ def test_balances_per_platform_and_their_sum_is_portfolio_s_value(monkeypatch):
     figures read on 2026-11-13, framing 61)."""
     book = trades.book(None, ADDR, now_ms=NOW, post=_post(), funds=True)
     _given(monkeypatch, SPOT=SPOT)
-    _given(monkeypatch, HEAD=pf.head(_value_doc("960.15"), {"open": True}, now_ms=NOW))
+    _given(monkeypatch, HEAD=pf.head(_value_doc("960.15"), now_ms=NOW))
     html = pf.frame("Portfolio", "<div class=\"posx\">positions</div>", book=book)
-    card = re.search(r'<section class="pcard2 pbals">(.*?)</section>', html).group(1)
-    lines = re.findall(r'<div class="srow bal"><span>([^<]+)</span><b>(\$[\d,.]+)(?:<small> · (\$[\d,.]+) available</small>)?</b>',
-                       card)
-    assert lines == [("Hyperliquid perps", "$61.15", "$54.39"), ("XYZ perps", "$0.00", ""), ("Spot USDC", "$899.00", "")]
+    card = re.search(r'<aside class="pfside">(.*?)</aside>', html, re.S).group(1)
+    rows = re.findall(r'<div class="pfbr"><span>([^<]+)</span><b[^>]*>([^<]*)</b><b[^>]*>([^<]*)</b>', card)
+    assert rows == [("Hyperliquid perps", "$54.39", "$61.15"), ("XYZ perps", "$0.00", "$0.00"), ("Spot USDC", "", "$899.00")]
+    lines = [(n, v, f) for n, f, v in rows]
     total = sum(D(v[1:].replace(",", "")) for _l, v, _f in lines)
-    value = re.search(r'<div class="pbal">\$([\d,.]+)</div>', html).group(1)
+    value = re.search(r'<b class="pbal">\$([\d,.]+)</b>', html).group(1)
     assert total == D(value.replace(",", "")) == D("960.15")
 
 
@@ -73,9 +73,9 @@ def test_a_phone_s_balances_one_row_under_the_positions_its_platforms_in_a_sheet
     book = trades.book(None, ADDR, now_ms=NOW, post=_post(), funds=True)
     _given(monkeypatch, SPOT=SPOT)
     html = pf.frame("Portfolio", '<div class="posx">positions</div>', book=book)
-    row = '<button type="button" class="pbrow" data-sheet="oibals"><span>Balances</span><b>$54.39 available to trade</b>'
+    row = '<button type="button" class="pbrow" data-sheet="oibals"><span>Balances</span><i>Available</i><b>$54.39</b>'
     assert row in html and html.index('class="posx"') < html.index(row)          # positions first (Vincent)
-    assert '<template id="oibals" data-title="Balances"><div class="bals">' in html
+    assert '<template id="oibals" data-title="Balances"><div class="pfbr h">' in html
 
 
 def test_a_platform_not_read_is_unknown_never_zero_and_no_free_total_is_guessed(monkeypatch):
@@ -83,9 +83,10 @@ def test_a_platform_not_read_is_unknown_never_zero_and_no_free_total_is_guessed(
     rows = pf.balances(book, None)
     assert rows == [("Hyperliquid perps", D("61.15"), D("54.39")), ("XYZ perps", None, None), ("Spot USDC", None, None)]
     assert pf.free_to_trade(rows) is None
-    assert '<span>XYZ perps</span><b>—</b>' in pf.balances_list(rows) and "<b>—</b>" in pf.balances_row(rows)
+    assert '<span>XYZ perps</span><b class="na">N/A</b><b class="na">N/A</b>' in pf.balances_list(rows)
+    assert '<i>Available</i><b class="na">N/A</b>' in pf.phone_rows(rows)
     #: without a book (no account, no read): loading, never a figure
-    assert "oi-sk" in pf.balances_list(None) and "oi-sk" in pf.balances_row(None)
+    assert "oi-sk" in pf.balances_list(None) and "oi-sk" in pf.phone_rows(None)
 
 
 def test_the_spot_is_read_once_a_minute_read_only_its_last_answer_kept(tmp_path):
@@ -337,21 +338,14 @@ def test_risk_on_a_phone_keeps_the_validated_mockup_the_desktop_says_free_margin
     assert re.findall(r'<span class="opt[^"]*">([^<]+)', page) == ["Available to trade ", "Above the account value "]
 
 
-def test_other_spot_tokens_are_said_not_read_never_left_out_and_the_reads_instant():
+def test_other_spot_tokens_are_said_not_read_never_left_out():
     book = trades.book(None, ADDR, now_ms=NOW, post=_post(), funds=True)
     spot = {"balances": [{"coin": "USDC", "total": "899.0"}, {"coin": "HYPE", "total": "2.5"},
                          {"coin": "PURR", "total": "40"}, {"coin": "JEFF", "total": "0.0"}], "at_ms": NOW}
     rows = pf.balances(book, spot)
     #: WHAT IT HOLDS, NAMED (second review of lot 3); its value « — », never an approximated difference
     assert rows[-2:] == [("Spot USDC", D("899.0"), None), ("Other spot · HYPE, PURR", None, None)]
-    assert '<span>Other spot · HYPE, PURR</span><b>—</b>' in pf.balances_list(rows) and pf.free_to_trade(rows) == D("54.39")
+    assert '<span>Other spot · HYPE, PURR</span><b></b><b class="na">N/A</b>' in pf.balances_list(rows) and pf.free_to_trade(rows) == D("54.39")
     assert not any(r[0].startswith("Other spot") for r in pf.balances(book, SPOT))       # none held: no line
-    #: one instant: nothing said; reads a minute apart: the card says when it was read, the oldest
-    assert pf.read_at(book, spot) is None and "Updated" not in pf.balances_list(rows, pf.read_at(book, spot))
-    late = dict(spot, at_ms=NOW + 120_000)
-    assert pf.read_at(book, late) == NOW
     #: NO « UPDATED » TIME, whatever the reads' ages (framing 88, C12, Vincent 2026-12-08)
-    assert "Updated" not in pf.balances_list(rows, pf.read_at(book, late), NOW + 120_000)
-    day = 86_400_000
-    assert "Updated" not in pf.balances_list(rows, NOW - day, NOW)
-    assert 'data-f="dhm"' in pf.when_words(NOW - day, NOW) and 'data-f="hm"' in pf.when_words(NOW, NOW + 60_000)
+    assert "Updated" not in pf.balances_list(rows)
