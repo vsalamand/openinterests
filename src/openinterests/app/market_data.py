@@ -173,11 +173,18 @@ def absent(coin: str, f: dict, books: "str | None" = None) -> set:
 #: (Vincent, 2026-12-22: « Le rsi divergence est important. Et c'est quelque chose que je regarde pour confirmer un
 #: trade »)
 ALERT_TILES = ("act", "cvs", "prs", "pos", "fund", "vol", "rsi")
-#: THE RSI UNITS AN ALERT'S PERIOD READS ITS DIVERGENCE ON (`markets_facts.RSI_DIV`): the closed hour its 1h; 24 hours
-#: (Swing, a funding flip) its 4h or its Daily, either one said once
-RSI_UNITS = {"1h": ("1h",), "4h": ("4h",), "24h": ("4h", "1D"), "7d": ("1D",)}
-#: AN ALERT SAYS NO SIDE (round 2 of its copy): a regular RSI divergence, in an alert, is « RSI divergence »
-ALERT_DIVERGENCE = "RSI divergence"
+#: THE RSI UNITS AN ALERT'S PERIOD READS ITS DIVERGENCE ON (`markets_facts.RSI_DIV`), the first that stands said: the
+#: closed hour its 1h; 24 hours (Swing, a funding flip) the Daily, then the 4h, the higher unit first as the ticket's
+#: swing horizon says it (round 29, PRD 4.7 rule 7)
+RSI_UNITS = {"1h": ("1h",), "4h": ("4h",), "24h": ("1D", "4h"), "7d": ("1D",)}
+#: A REGULAR RSI DIVERGENCE IN AN ALERT (round 29, Vincent's « ok » of 2026-12-22, in place of round 2's « RSI
+#: divergence »): the ticket's name, its side and its unit, « Bullish RSI div 1h »; SP-REQ-14 exempts these two names only
+ALERT_DIVERGENCE = {1: "Bullish RSI div {unit}", -1: "Bearish RSI div {unit}"}
+
+
+def alert_divergence(side: int, unit: str) -> str:
+    """« Bullish RSI div <unit> » (`side` 1) or « Bearish RSI div <unit> » (−1)."""
+    return ALERT_DIVERGENCE[1 if side > 0 else -1].format(unit=unit)
 
 
 def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
@@ -185,8 +192,8 @@ def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
     shares with it (Volume perps, CVD spot, CVD perps, Open interest, Funding) by the same rules and as the page shows
     them not usual (`hot`), then Volatility and RSI 14, which the page no longer shows, by their own rules
     (`readings.volatility`, `readings.rsi`): Volatility when hot, the RSI only on a regular divergence on one of the
-    period's units (`RSI_UNITS`), said once « RSI divergence », no unit, never its Overbought or Oversold zone. In that
-    order; a reading not read is left
+    period's units (`RSI_UNITS`), said once by its side and the first unit where it stands, « Bullish RSI div 4h », never
+    its Overbought or Oversold zone. In that order; a reading not read is left
     out. `funding` False: the Funding tile left out (a funding flip's own event)."""
     rules = {"act": lambda: readings.perps_activity(f, period), "cvs": lambda: readings.spot_pressure(f, period),
              "prs": lambda: readings.perps_pressure(f, period), "pos": lambda: readings.oi_quadrant(f, period),
@@ -199,7 +206,7 @@ def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
             for u in RSI_UNITS[period]:
                 zone, div = readings.rsi(f, u, divergence=False), readings.rsi(f, u)
                 if div["tone"] == readings.HOT and div["words"] != zone["words"]:
-                    out.append(ALERT_DIVERGENCE)
+                    out.append(alert_divergence(1 if div["words"].startswith("Bullish") else -1, u))
                     break
             continue
         r = rules[tile]()
