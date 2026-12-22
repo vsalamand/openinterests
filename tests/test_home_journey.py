@@ -1,12 +1,11 @@
-"""THE HOME IN A REAL BROWSER (framing `openinterests-reviews/90-home-watchlist/CADRAGE.md`, §4 point 4 and §5 lot 4;
-mock-ups v9 validated: « OK, c'est tout bon pour moi. »), through the dashboard, the common pages and the desk's real
-routes, two accounts and a visitor:
+"""THE HOME IN A REAL BROWSER (framing `openinterests-reviews/107-app-pages`, mock-ups validated by Vincent on
+2026-12-22), through the dashboard, the common pages and the desk's real routes, two accounts and a visitor:
 
-- the open interest's cards and the chart's last values say the same figure, at 1 280 and 400 px;
-- an account's watchlist in its order, its own period kept in the account; none for a visitor;
-- each card's first three rows are those Markets draws for the same account (its themes, its scope, its filters);
-- a card's title opens Markets on its theme with the account's types, nothing of its setting saved;
-- Markets' period chosen on the Home is Markets' own (`scope.tf`)."""
+- one period for the page, an account's being Markets' own (`scope.tf`);
+- an account's watchlist in its order, a star taking a market out; none for a visitor;
+- each list's first rows are those Markets draws for the same account (its themes, its scope, its filters); the list
+  chosen kept on the device, never a value the page does not know;
+- an arrow opens Markets on its list with the account's types, nothing of its setting saved."""
 from __future__ import annotations
 
 import functools
@@ -108,28 +107,45 @@ def _page(browser, base, width, now, cookie=None, height=900):
 
 def _home(p, base):
     p.goto(base + "/home/")
-    p.wait_for_function("() => !document.querySelector('#hmkc.hwait')"
-                        " && document.querySelectorAll('#hoic .hchip b').length === 4")
+    p.wait_for_selector("#hmkc:not(.hwait)")
 
 
-def _cards(p) -> dict:
-    """{theme: [[coin, …] per card]} as the Home draws them."""
-    return p.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#hmkc .hth')].map(t =>
-        [t.dataset.view, [...t.querySelectorAll('.hcard')].map(c => [...c.querySelectorAll('.hcr')].map(r => r.dataset.coin))]))""")
+def _lists(p) -> dict:
+    """{theme: {list: [coin, …]}}, every list of the page: the one open and those behind its title."""
+    return p.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#hmkc .hth')].map(t => [t.dataset.view,
+        Object.fromEntries([...t.querySelectorAll('[data-l]')].map(l => [l.dataset.l,
+            [...(l.content || l).querySelectorAll('.hr')].map(r => r.dataset.coin)]))]))""")
+
+
+def _open(p, view) -> str:
+    return p.locator(f'#hmkc .hth[data-view="{view}"] .hl').get_attribute("data-l")
+
+
+def _choose(p, view, key):
+    p.locator(f'#hmkc .hth[data-view="{view}"] .httl').click()
+    p.locator(f'.cpop [data-l="{key}"]').click()
+
+
+def _watched(p) -> list:
+    return p.evaluate("[...document.querySelectorAll('#hwl .hwr:not(.hsk)')].map(r => r.dataset.coin)")
 
 
 @pytest.mark.parametrize("width", (1280, 400))
-def test_the_four_tiles_say_the_open_interest_without_a_chart(browser, home_site, width):
-    """Framing 93, lot 3 (Vincent, 2026-12-14: « je suis d'accord pour enlever le chart, mais j'aimerais bien garder
-    pour l'instant au moins les vignettes »): the four tiles in dollars, no chart and no period menu."""
+def test_one_group_of_periods_shows_and_the_strip_follows_it(browser, home_site, width):
     s, base, _cookies = home_site
     p = _page(browser, base, width, s.now_ms())
     _home(p, base)
-    cards = p.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#hoic .hchip')].map(c =>
-        [c.dataset.s, c.querySelector('b').textContent]))""")
-    assert list(cards) == ["Total", "Crypto", "TradFi", "BTC"]
-    assert all(re.fullmatch(r"\$\d+\.\d\dB", x) for x in cards.values()), cards
-    assert p.locator("#hoichart, #hoi [data-menu='oi']").count() == 0
+    assert re.fullmatch(r"\$\d+\.\d\dB", p.locator("#hoi .tot").inner_text())
+    assert p.locator("main .htf:visible").count() == 1
+    seven = p.locator('main [data-tf="7d"]:visible')
+    with p.expect_response("**/api/home/markets?tf=7d"):
+        seven.click()
+    p.wait_for_selector("#hmkc:not(.hwait)")
+    assert seven.get_attribute("aria-pressed") == "true"
+    assert p.locator("#hoi em:visible").get_attribute("data-w") == "7d"
+    assert "7d" in p.locator('#hmkc [data-view="levels"] .hl .fh').inner_text()
+    #: NOTHING WIDER THAN THE SCREEN
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 @pytest.mark.parametrize("width", (1280, 400))
@@ -143,7 +159,7 @@ def test_the_account_s_part_arrives_blurred_in_its_place_and_nothing_moves(brows
     p.route("**/api/home/part", lambda r: held.append(r))
     p.reload()
     p.wait_for_function("document.querySelectorAll('#hwl .hwr.hsk').length === 2")
-    tops = "[...document.querySelectorAll('#hmk, #hmk .hcard')].slice(0, 3).map(e => e.getBoundingClientRect().top + scrollY)"
+    tops = "[...document.querySelectorAll('#hmk, #hmk .hth')].filter(e => e.offsetHeight).map(e => e.getBoundingClientRect().top + scrollY)"
     before = p.evaluate(tops)
     assert p.locator("#hmkc.hwait").count() == 1 and p.locator("#hwl.hwait").count() == 1 and held
     p.unroute("**/api/home/part")
@@ -181,8 +197,7 @@ def _live_event(s, coin, *, day=None):
 @pytest.mark.parametrize("width", (1280, 400))
 def test_a_watched_market_with_a_live_event_carries_its_emoji_and_close_and_no_row_grows(browser, home_site, width):
     """Spotting, story 7.6 (`home-event-1280`, `-400`, validated by Vincent on 2026-12-16): ETH swept at the last close
-    reads 🧹 and its close, named « Swept PDL » for screen readers; at 1 280 after the name, at 400 the emoji on the
-    logo's corner and the close under the 24h change; NVDA unmarked; both rows the same height; nothing moves once the
+    reads 🧹 and its close after its name (framing 107: at every width), named « Swept Prev day Low »; NVDA unmarked; both rows the same height; nothing moves once the
     watchlist shows; the marked row opens its asset page; nothing else for spotting on the Home."""
     from openinterests.spotting import texts
     s, base, cookies = home_site
@@ -191,33 +206,25 @@ def test_a_watched_market_with_a_live_event_carries_its_emoji_and_close_and_no_r
     _home(p, base)
     p.wait_for_function("document.querySelectorAll('#hwl .hwr:not(.hsk)').length === 2")
     eth, nvda = p.locator('#hwl .hwr[data-coin="ETH"]'), p.locator('#hwl .hwr[data-coin="xyz:NVDA"]')
-    mark = eth.get_by_role("img", name="Swept PDL")
-    assert mark.count() == 1 and mark.inner_text() == texts.EMOJI["reclaim"] and mark.is_visible()
-    assert nvda.locator(".hemo, .hevt, .hevt2").count() == 0
-    time_ = eth.locator(".hevt" if width == 1280 else ".hevt2")
-    assert time_.is_visible() and time_.inner_text() == texts.close_time(close)
-    assert eth.locator(".hevt2" if width == 1280 else ".hevt").is_visible() is False
+    mark = eth.get_by_role("button", name=f"Swept Prev day Low, {texts.close_time(close)}")
+    assert mark.is_visible() and mark.text_content() == texts.EMOJI["reclaim"] + texts.close_time(close)
+    assert nvda.locator(".hev").count() == 0
     box = lambda loc: loc.bounding_box()                                             # noqa: E731
     assert box(eth)["height"] == box(nvda)["height"]
-    if width == 1280:
-        #: AFTER THE NAME, ON ITS LINE
-        name = box(eth.locator(".name .tk"))
-        assert box(mark)["x"] > name["x"] + name["width"] - 1 and abs(box(mark)["y"] - name["y"]) < 4
-    else:
-        #: ON THE LOGO'S LOWER RIGHT CORNER; THE CLOSE UNDER THE 24H CHANGE
-        logo, change = box(eth.locator(".logo")), box(eth.locator(".hwm"))
-        m = box(mark)
-        assert logo["x"] < m["x"] + m["width"] / 2 < logo["x"] + logo["width"] + 4
-        assert logo["y"] + logo["height"] / 2 < m["y"] + m["height"] / 2
-        assert box(time_)["y"] > change["y"] and box(time_)["x"] + box(time_)["width"] <= change["x"] + change["width"] + 1
+    #: AFTER THE NAME, ON ITS LINE
+    name, m = box(eth.locator(".tk")), box(mark)
+    assert m["x"] > name["x"] + name["width"] - 1 and abs(m["y"] + m["height"] / 2 - name["y"] - name["height"] / 2) < 4
+    #: ITS WORDS AT A TAP, on the page still
+    mark.click()
+    assert p.get_by_role("tooltip").inner_text() == "Swept Prev day Low" and "/home/" in p.url
     #: NOTHING MOVES ONCE THE WATCHLIST SHOWS; NOTHING ELSE ON THE HOME FOR SPOTTING
     tops = "[...document.querySelectorAll('#hwl .hwr, #hmk')].map(e => e.getBoundingClientRect().top + scrollY)"
     before = p.evaluate(tops)
     p.wait_for_timeout(300)
     assert p.evaluate(tops) == before
-    assert p.locator("main .hemo").count() == 1 and p.locator(".spban, .oi-banner, [data-spotting]").count() == 0
+    assert p.locator("main .hev").count() == 1 and p.locator(".spban, .oi-banner, [data-spotting]").count() == 0
     #: THE ROW OPENS THE ASSET PAGE, AS ANY ROW DOES
-    assert eth.get_attribute("href") == ui.asset_href("ETH")
+    assert eth.locator("a").get_attribute("href") == ui.asset_href("ETH")
 
 
 @pytest.mark.parametrize("width, day", ((1280, "quiet"), (400, "quiet"), (1280, "held")))
@@ -228,31 +235,130 @@ def test_no_row_is_marked_while_spotting_is_quiet_or_held(browser, home_site, wi
     p = _page(browser, base, width, s.now_ms(), cookies["B"])
     _home(p, base)
     p.wait_for_function("document.querySelectorAll('#hwl .hwr:not(.hsk)').length === 2")
-    assert p.locator("#hwl .hemo, #hwl .hevt, #hwl .hevt2").count() == 0
+    assert p.locator("#hwl .hev").count() == 0
     assert "No alerts" not in p.locator("main").inner_text()
 
 
-def test_the_account_s_watchlist_and_markets_are_markets_own(browser, home_site):
+def test_the_account_s_watchlist_and_lists_are_markets_own(browser, home_site):
     s, base, cookies = home_site
     p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
     _home(p, base)
-    assert p.evaluate("[...document.querySelectorAll('#hwl .hwr')].map(r => r.dataset.coin)") == ["ETH", "xyz:NVDA"]
-    #: « — » WITHOUT A SPOT MARKET (NVDA), its curve drawn by the browser
-    nvda = p.locator('#hwl .hwr[data-coin="xyz:NVDA"] .hwc')
-    assert nvda.nth(5).inner_text().strip() == "—"
+    assert _watched(p) == ["ETH", "xyz:NVDA"]
+    #: NOTHING WITHOUT A SPOT MARKET (NVDA), its curve drawn by the browser
+    assert p.locator('#hwl .hwr[data-coin="xyz:NVDA"] .ws').inner_text().strip() == ""
     p.wait_for_function("document.querySelectorAll('#hwl .hsp polyline').length === 2")
-    home = _cards(p)
+    home = {v: [c for k, c in ls.items() if k != "all"] for v, ls in _lists(p).items()}
     assert list(home) == [v for v, _ in columns.VIEWS] and sum(len(c) for cs in home.values() for c in cs) >= 10, home
-    #: EACH CARD'S FIRST THREE ARE MARKETS' FIRST THREE, THEME BY THEME, FOR THE SAME ACCOUNT (its Crypto filter)
+    #: EACH LIST IS MARKETS' OWN, THEME BY THEME, FOR THE SAME ACCOUNT (its Crypto filter)
     m = _page(browser, base, 1280, s.now_ms(), cookies["B"])
     m.goto(base + "/markets/")
     for view, got in home.items():
         m.click(f'#oithemes [data-view="{view}"]')
         m.wait_for_selector(f'#oithemes [data-view="{view}"].on')
         want = m.evaluate("""() => [...document.querySelectorAll('.board [data-col]')].map(c =>
-            [...c.querySelectorAll('.row[data-coin]')].slice(0, 3).map(r => r.dataset.coin))""")
+            [...c.querySelectorAll('.row[data-coin]')].slice(0, 7).map(r => r.dataset.coin))""")
         assert got == want, view
     assert "xyz:NVDA" not in json.dumps(home)                  # Crypto only, as B's Markets
+
+
+def test_no_curve_is_asked_where_none_is_drawn(browser, home_site):
+    s, base, cookies = home_site
+    p = _page(browser, base, 400, s.now_ms(), cookies["B"])
+    asked = []
+    p.on("request", lambda r: asked.append(r.url) if "hyperliquid.xyz/info" in r.url else None)
+    _home(p, base)
+    p.wait_for_timeout(300)
+    assert _watched(p) and not asked
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+def test_a_star_takes_its_market_out_and_the_last_one_takes_the_block(browser, home_site, width):
+    s, base, cookies = home_site
+    p = _page(browser, base, width, s.now_ms(), cookies["B"])
+    _home(p, base)
+    if width == 400:
+        #: A PHONE'S ROW CARRIES NO STAR (the drawing): the asset page's
+        assert p.locator("#hwl .hst:visible").count() == 0
+        return
+    #: TWO IN A ROW, FASTER THAN THE SERVER ANSWERS: each saved on the version the last returned
+    p.locator('#hwl [data-star="ETH"]').click()
+    assert _watched(p) == ["xyz:NVDA"] and p.evaluate("document.activeElement.dataset.star") == "xyz:NVDA"
+    p.keyboard.press("Enter")
+    assert p.locator("#hwl").is_hidden() and p.evaluate("document.querySelector('#hm.w')") is None
+    for _ in range(50):
+        with af.account(B):
+            kept = watchlist.load(s.root)["coins"]
+        if not kept:
+            break
+        p.wait_for_timeout(100)
+    assert kept == []
+
+
+def test_a_star_refused_puts_the_list_back_as_kept_and_says_so(browser, home_site):
+    s, base, cookies = home_site
+    p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
+    _home(p, base)
+    p.route("**/api/watchlist", lambda r: r.fulfill(status=503, json={"ok": False, "say": "Not saved"}))
+    with p.expect_response("**/api/home/part"):
+        p.locator('#hwl [data-star="ETH"]').click()
+    p.wait_for_function("document.querySelectorAll('#hwl .hwr').length === 2")
+    assert _watched(p) == ["ETH", "xyz:NVDA"] and p.get_by_text("Not saved").count() == 1
+
+
+def test_a_list_chosen_is_kept_on_the_device_and_no_unknown_value_is_taken(browser, home_site):
+    s, base, _cookies = home_site
+    p = _page(browser, base, 1280, s.now_ms())
+    _home(p, base)
+    first = _open(p, "positioning")
+    _choose(p, "positioning", "shorts-pay")
+    assert _open(p, "positioning") == "shorts-pay" and p.locator(".cpop").count() == 0
+    assert p.evaluate("document.activeElement.textContent") == "Shorts pay"
+    p.reload()
+    p.wait_for_selector("#hmkc:not(.hwait)")
+    assert _open(p, "positioning") == "shorts-pay"
+    #: ITS ARROW FOLLOWS IT
+    assert "col=shorts-pay" in p.locator('#hmkc [data-view="positioning"] .hl .hct').get_attribute("href")
+    #: A VALUE THE PAGE DOES NOT HOLD, ANOTHER SESSION'S: the page's own list, no error
+    errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    for kept in ('{"g":"v","l":{"positioning":"\\"><img src=x>","nope":"x","levels":7}}', '{"g":"other","l":{"positioning":"shorts-pay"}}',
+                 '{"g":"v","l":null}', "[", "7"):
+        p.evaluate("k => { localStorage.setItem('oi.home.l', k); sessionStorage.setItem('oi.home.t', k); }", kept)
+        p.reload()
+        p.wait_for_selector("#hmkc:not(.hwait)")
+        assert _open(p, "positioning") == first, kept
+        assert p.locator("#hmkc").get_attribute("data-t") == "levels"
+    assert not errors
+
+
+def test_the_minute_s_version_keeps_the_choice_and_waits_for_the_pointer_to_leave(browser, home_site):
+    s, base, cookies = home_site
+    p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
+    _home(p, base)
+    _choose(p, "flows", "spot-selling")
+    parts = []
+    p.on("request", lambda r: parts.append(r.url) if r.url.endswith("/api/home/part") else None)
+    p.locator("#hwl .hwr").first.hover()
+    again = "() => fetch('/home/').then(r => r.text()).then(t => window.oiInPlace(new DOMParser().parseFromString(t, 'text/html')))"
+    assert p.evaluate(again) is True
+    p.wait_for_timeout(700)
+    assert not parts
+    with p.expect_response("**/api/home/part"):
+        p.mouse.move(2, 2)
+    p.wait_for_timeout(200)
+    assert _open(p, "flows") == "spot-selling" and _watched(p) == ["ETH", "xyz:NVDA"]
+
+
+def test_a_phone_shows_one_theme_at_a_time(browser, home_site):
+    s, base, _cookies = home_site
+    p = _page(browser, base, 400, s.now_ms())
+    _home(p, base)
+    assert p.locator("#hmkc .hth:visible").count() == 1
+    p.get_by_role("tab", name="Flows").click()
+    assert p.locator("#hmkc .hth:visible").get_attribute("data-view") == "flows"
+    p.reload()
+    p.wait_for_selector("#hmkc:not(.hwait)")
+    assert p.get_by_role("tab", name="Flows").get_attribute("aria-selected") == "true"
 
 
 @pytest.mark.parametrize("width", (1280, 400))
@@ -287,16 +393,18 @@ def test_a_visitor_sees_no_watchlist_and_the_product_s_setting(browser, home_sit
     p = _page(browser, base, 400, s.now_ms())
     _home(p, base)
     assert p.locator("#hwl").is_hidden() and p.locator("#hwl .hwr").count() == 0
-    assert "xyz:NVDA" in json.dumps(_cards(p))                 # every type, the product's setting
+    assert "xyz:NVDA" in json.dumps(_lists(p))                 # every type, the product's setting
 
 
-def test_a_card_title_opens_markets_on_its_theme_with_the_account_s_types(browser, home_site):
+def test_an_arrow_opens_markets_on_its_list_with_the_account_s_types(browser, home_site):
     s, base, cookies = home_site
     with af.account(B):
         before = columns.load(s.root)
     p = _page(browser, base, 400, s.now_ms(), cookies["B"])
     _home(p, base)
-    p.locator('#hmkc .hth[data-view="movers"] .hcard[data-col="losers"] .hct').click()
+    p.get_by_role("tab", name="Movers").click()
+    _choose(p, "movers", "losers")
+    p.locator('#hmkc .hth[data-view="movers"] .hl .hct').click()
     p.wait_for_selector('#oithemes [data-view="movers"].on')
     p.wait_for_function("document.documentElement.dataset.oiPart !== 'wait'")
     assert p.evaluate("oiColumns.config().scope.types") == ["Crypto"]
@@ -316,22 +424,17 @@ def test_a_card_title_opens_markets_on_its_theme_with_the_account_s_types(browse
     assert got == want
 
 
-def test_markets_period_chosen_on_the_home_is_markets_own_and_the_watchlist_keeps_its_own(browser, home_site):
+def test_an_account_s_period_is_markets_own_for_the_whole_page(browser, home_site):
     s, base, cookies = home_site
     p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
     _home(p, base)
     with p.expect_response("**/api/home/part"):
-        p.click('#hmk [data-menu="mtf"] .dd')
-        p.click('#hmk [data-menu="mtf"] [data-k="4h"]')
-    p.wait_for_function("!document.querySelector('#hmkc.hwait')")
-    with p.expect_response("**/api/home/part"):
-        p.click('#hwl [data-menu="wtf"] .dd')
-        p.click('#hwl [data-menu="wtf"] [data-k="7d"]')
-    p.wait_for_function("document.querySelector('#hwl .hwh span:nth-child(2)').textContent === '7d'")
+        p.locator('main [data-tf="4h"]:visible').click()
+    p.wait_for_selector("#hmkc:not(.hwait)")
     with af.account(B):
-        assert columns.load(s.root)["scope"]["tf"] == "4h" and watchlist.period(s.root) == "7d"
+        assert columns.load(s.root)["scope"]["tf"] == "4h" and columns.load(s.root)["scope"]["types"] == ["Crypto"]
         assert watchlist.load(s.root)["coins"] == ["ETH", "xyz:NVDA"]
     p.reload()
-    _home(p, base)
-    assert p.locator('#hmk [data-menu="mtf"] .dd').inner_text().strip() == "4h"
-    assert p.locator('#hwl [data-menu="wtf"] .dd').inner_text().strip() == "7d"
+    p.wait_for_selector("#hmkc:not(.hwait)")
+    assert p.locator('main [aria-pressed="true"][data-tf]:visible').inner_text() == "4h"
+    assert "4h" in p.locator('#hmkc [data-view="movers"] .hl .fh').inner_text()
