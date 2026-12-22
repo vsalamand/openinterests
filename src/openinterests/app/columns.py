@@ -1686,13 +1686,18 @@ GAUGE_CSS = """.oigauge{position:relative;display:block;width:100%;max-width:260
 
 def scoped(css: str, *roots: str) -> str:
     """A PAGE'S RULES UNDER ITS OWN ROOTS (review of 19065e315): the common sheet goes to every page, and a short class of
-    Markets (`.mk`, `.rng`) moved the journal's rows and the asset page's range. Each selector that names no root is put
-    under one, at no weight (`:where`), so that the rules keep their order among themselves."""
-    under = f":where({','.join(roots)}) "
+    Markets (`.mk`, `.rng`) moved the journal's rows and the asset page's range. A selector that names no root holds from a
+    root itself down (`.cpop .mmm`: the menu is its own root), at no weight (`:where`), so that the rules keep their order
+    among themselves."""
+    under = ":where(" + ",".join(f"{r},{r} *" for r in roots) + ")"
+
+    def one(x):
+        first = re.match(r"\*|[.#]?[\w-]+", x)
+        at = first.end() if first else 0
+        return x if any(r in x for r in roots) else x[:at] + under + x[at:]
 
     def rule(m):
-        sels = re.split(r",(?![^(]*\))", m[1].strip())
-        return ",".join(x if any(r in x for r in roots) else under + x.strip() for x in sels) + m[2]
+        return ",".join(one(x.strip()) for x in re.split(r",(?![^(]*\))", m[1].strip())) + m[2]
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     frames = re.findall(r"@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*\}", css)
     css = re.sub(r"@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*\}", "", css)
@@ -1708,8 +1713,8 @@ CSS += GAUGE_CSS + scoped("""
 .oi-markets{max-width:1440px;margin:0 auto;padding-top:16px;font-size:var(--oi-fs-xs);--u:clamp(1px,calc(100vw/1280),1.125px)}
 .oi-markets button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
 .mi{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.oi-markets .lab,.mpop .lab{color:var(--oi-sub)}.oi-markets .na{color:var(--oi-dim)}.oi-markets .grow{flex:1}
-.mlb.oi-part,.mtop.oi-part,.mcb.oi-part,.mtw.oi-part{filter:none}.mtw.oi-part tbody,.mtw.oi-part .mfoot{filter:blur(4px)}.mlb.oi-part b,.mcb.oi-part b{visibility:hidden}
+.oi-markets .lab{color:var(--oi-sub)}.oi-markets .na{color:var(--oi-dim)}.oi-markets .grow{flex:1}
+.mlb.oi-part,.mtop.oi-part,.mcb.oi-part,.mtw.oi-part{filter:none}.mtw.oi-part tbody,.mtw.oi-part .mfoot{filter:blur(4px)}.mlb.oi-part b{visibility:hidden}
 .mtop{height:40px;display:flex;align-items:stretch;padding:0 12px 0 20px;border-bottom:1px solid var(--oi-line)}
 .mtabs{display:flex;gap:20px}
 .mtabs button{position:relative;padding:0;color:var(--oi-sub);white-space:nowrap;font-feature-settings:"tnum" 0,"ss01" 1}
@@ -1759,7 +1764,7 @@ CSS += GAUGE_CSS + scoped("""
 .flw::before{content:"";position:absolute;left:50%;top:1px;width:1px;height:10px;background:var(--oi-check)}
 .flw i{position:absolute;top:4px;height:4px;border-radius:1px}.flw .pos{left:calc(50% + 2px);background:var(--oi-up)}.flw .neg{right:calc(50% + 1px);background:var(--oi-down)}
 .wt{filter:blur(4px);opacity:.5;user-select:none}.mt .no td{height:44px;padding-left:48px;border-top:0;text-align:left;color:var(--oi-sub)}
-.mnone{display:flex;align-items:center;gap:0 28px}.mnone b,.mfoot b{font-weight:500;color:var(--oi-text);margin-right:4px}
+.mnone{display:flex;align-items:center;gap:0 28px}.mfoot b{font-weight:500;color:var(--oi-text);margin-right:4px}
 .oi-markets .mbtn{height:32px;margin-left:-16px;padding:0 14px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-sm);color:var(--oi-text)}
 .oi-markets .mmore{display:block;width:100%;height:44px;border-top:1px solid var(--oi-line)}.oi-markets .mmore:hover{background:var(--oi-raise)}
 .mfoot{display:flex;gap:28px;padding:14px 20px 24px 48px;border-top:1px solid var(--oi-line);color:var(--oi-sub)}
@@ -1797,7 +1802,7 @@ CSS += GAUGE_CSS + scoped("""
  .mt td.m-dr{grid-area:1/4/3/5}.mt.levels td.m-rg:not(.po):not(.mo){grid-area:2/4/3/5;padding-right:14px}
  .mt td.fa{grid-area:1/5/2/6;margin:0;font-size:var(--oi-fs-ph);line-height:20px}.mt td.fb{grid-area:2/5/3/6;margin:0}.mt td.fb::before{content:attr(data-n) " ";color:var(--oi-sub)}
  .mt td.fa,.mt td.fb,.mt td.m-lv{text-align:right}.mt .wait td.m-oc{display:block;grid-area:1/5/2/6;height:auto;border:0;padding:0}
- .mt tr.no{display:block;height:auto;min-height:60px;padding:12px 16px}.mt .no td{display:block;height:auto;padding:0}.mnone{flex-wrap:wrap;gap:6px 12px}.mnone span{width:100%}.mnone b,.mfoot b{display:block}
+ .mt tr.no{display:block;height:auto;min-height:60px;padding:12px 16px}.mt .no td{display:block;height:auto;padding:0}.mnone{flex-wrap:wrap;gap:6px 12px}.mnone span{width:100%}.mfoot b{display:block}
  .oi-markets .mbtn{height:36px;margin:0}.oi-markets .mmore{border-top:0;border-bottom:1px solid var(--oi-line)}.mfoot{flex-direction:column;gap:6px;padding:14px 16px 24px;border-top:0}
 }
 @media(max-width:374px){.mcb{overflow-x:auto;scrollbar-width:none}.mcb .mtf button{padding:0 6px}.mcb .micb{min-width:28px;padding:0 5px}}
