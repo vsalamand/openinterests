@@ -144,7 +144,8 @@ def test_r8_portfolio_s_pill_never_says_paused_for_an_account_history_unread(r8)
     """The second adversarial pass on correction 2: Portfolio's value history unread (`known` false) is no pause — R8 has
     none."""
     from openinterests.app import portfolio_page
-    assert "New orders paused" not in portfolio_page.head(None, state={"open": True}, now_ms=1)
+    assert portfolio_page.account_line({"open": True}, known=False) == ""
+    assert "New orders paused" not in portfolio_page.head(None, now_ms=1)
 
 
 def test_r8_an_unreadable_profile_is_never_no_trading_capital(t, r8, monkeypatch):  # noqa: F811
