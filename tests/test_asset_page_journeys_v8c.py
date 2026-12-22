@@ -80,8 +80,9 @@ def test_c8_the_rsi_pane_has_its_scale_70_50_30_written_at_their_level(tmp_path,
 @pytest.mark.journey
 def test_c14_an_order_s_name_stays_on_its_line_at_the_right_edge_the_legend_open(tmp_path, monkeypatch, sdk_types,
                                                                                  browser):
-    """C14 (the mock-up `v8c-1440-c13-c14`): « Target », « Entry », « Stop loss » at the right edge, each on its line —
-    the legend, open on the left, never pushes one down (the review of 9661b0df: « Target » 74 px under its line)."""
+    """C14 (the mock-up `v8c-1440-c13-c14`), the lines' names now their tags beside the axis (framing 106, lot 6b):
+    « Target +$x » and « Stop −$x » at the right edge, each at its axis tag's height — the legend, open on the left,
+    never pushes one down (the review of 9661b0df: « Target » 74 px under its line)."""
     from tests.test_asset_chart_in_place import _candles
     from tests.test_portfolio_trade_block import prepared
     s = prepared(tmp_path, monkeypatch, vol=None)              # Target 12, Entry 10.2, Stop 10
@@ -91,9 +92,10 @@ def test_c14_an_order_s_name_stays_on_its_line_at_the_right_edge_the_legend_open
     p.click("#oichart .ohlc .olgc")
     assert _legend_open(p) == "true"
     p.wait_for_timeout(300)
-    got = p.evaluate("""() => { const c = document.getElementById('oichart').oiChart;
-        return (c.oiItems || []).filter(i => i.kind === 'held' && !i.el.hidden && i.el.offsetParent).map(i => {
-          const y = c.oiSeries.priceToCoordinate(i.price), t = i.el.offsetTop, b = t + i.el.offsetHeight;
-          return [i.el.textContent.trim(), y === null ? 999 : Math.round(Math.min(Math.abs(y - b), Math.abs(y - t)))]; }); }""")
-    assert got and all(d <= 4 for _n, d in got), got
+    got = p.evaluate("""() => { const c = document.getElementById('oichart').oiChart, el = c.chartElement().parentElement;
+        const at = {}; (c.oiTagPrim ? c.oiTagPrim.items : []).forEach(x => { at[x.key] = x.at; });
+        return [...document.querySelectorAll('#oichart > .oitag')].filter(n => !n.hidden).map(n => {
+          const y = at[n.dataset.k]; return [n.textContent.trim(),
+            y === null || y === undefined ? 999 : Math.round(Math.abs(n.offsetTop + n.offsetHeight / 2 - y))]; }); }""")
+    assert {"Stop", "Target"} <= {n.split(" ")[0] for n, _d in got} and all(d <= 4 for _n, d in got), got
     srv.server.shutdown()

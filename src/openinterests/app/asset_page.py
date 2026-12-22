@@ -2696,7 +2696,10 @@ if(window.MutationObserver){new MutationObserver(regrip).observe(P,{childList:tr
 //: it —, then pending once confirmed (`armed`: its Confirm pressed, the gesture under way): « Move stop » on a position,
 //: « Modify order » on an order (`oiGestureEnd`'s gesture)
 var PROP=null;
-function unpropose(){PROP=null;if(window.oiPropose)oiPropose(null);}
+//: A PHONE'S SHEET A DRAGGED STOP OPENED (lot 6b, `offer`) CLOSED WITH ITS PROPOSAL, OR WITH « MOVE STOP »'S WINDOW: the chart
+//: seen again, the stop in force or the one pending on it
+var SHEETBY=false;function unsheet(){if(SHEETBY){SHEETBY=false;if(sheetOn())tsheet(false);}}
+function unpropose(){PROP=null;if(window.oiPropose)oiPropose(null);unsheet();}
 //: ITS CONDITIONS READ AGAIN AT THE RELEASE (adversarial review of framing 84, finding 4: a view drawn during the drag)
 //: FULLSCREEN LEFT FIRST, ITS WINDOW AND CONFIRM ALWAYS SEEN (review of #1818, `oiFullLeave`)
 function propose(k,v){if(window.oiFullLeave&&oiFullLeave(function(){propose(k,v);}))return;
@@ -2708,7 +2711,7 @@ function propose(k,v){if(window.oiFullLeave&&oiFullLeave(function(){propose(k,v)
     //: CLOSED: ITS CONFIRM PRESSED AND THE GESTURE UNDER WAY ON ITS PRICE'S ROW (`run`, its row carrying the wait), THE
     //: PRICE SENT PENDING; ANY OTHER CLOSE (×, Escape, a tap outside, another window, « Remove stop ») ITS PROPOSAL GONE
     closed:function(m){var f=m&&m.querySelector(".pin"),sent=f?+(window.oiPlain||String)(f.value.trim()):NaN,armed=me.armed;
-      setTimeout(function(){if(PROP!==me)return;
+      setTimeout(function(){unsheet();if(PROP!==me)return;
         if(armed&&sent>0&&document.documentElement.hasAttribute("data-oi-gesture")&&P.querySelector('[data-row="'+k+'"] .oiwait')){
           me.pending=true;return oiPropose(sent,true,me.role);}
         unpropose();},0);}});
@@ -2770,7 +2773,7 @@ function offer(v){if(window.oiFullLeave&&oiFullLeave(function(){offer(v);}))retu
   var b=stopBtn();if(!b||!mayDrag("stop"))return keep();
   PROP={v:v,k:"stop",role:"Stop",gesture:"move_stop",block:true,was:+b.dataset.v};
   oiPropose(v,false,"Stop");paintOffer();
-  if(window.innerWidth<900&&PB&&!sheetOn())tsheet(true);}
+  if(window.innerWidth<900&&PB&&!sheetOn()){tsheet(true);SHEETBY=true;}}
 document.addEventListener("click",function(e){var m=e.target.closest&&e.target.closest("[data-oi-move],[data-oi-keep],#oiprep.oiof [data-menu=\"stop\"]");
   if(!m||!P.contains(m))return;e.preventDefault();e.stopPropagation();var me=PROP;if(!me||!me.block)return;
   if(m.hasAttribute("data-oi-keep"))return keep();if(m.disabled)return;
