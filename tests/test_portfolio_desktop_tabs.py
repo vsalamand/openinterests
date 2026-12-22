@@ -49,7 +49,7 @@ def test_a_position_its_size_value_entry_mark_p_and_l_roe_liquidation_stop_and_t
     got = row(body(tmp_path, lev=10, roe="0.4", liq="91.5"))
     assert {k: got[k] for k in ("Value", "Entry", "Mark", "P&L", "Liq. price", "Target")} == {
         "Value": "$1,040.00", "Entry": "$100.00", "Mark": "$104.00", "P&L": "+$40.00 +40.0%", "Liq. price": "$91.500", "Target": ""}
-    assert got["Stop"] == "−$50.00 $95.000" and got["Size"].startswith("10 ")
+    assert got["Stop"] == "10 COINA −$50.00 $95.000" and got["Size"].startswith("10 ")
     assert got["row"] == "COINA Long 10 10× isolated Momentum Breakout Swing +$40.00 +40.0%" and 'data-lev="10"' in got["attrs"]
 
 

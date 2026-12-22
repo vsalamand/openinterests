@@ -71,7 +71,7 @@ def test_each_position_its_size_tp_sl_value_at_the_price_now_and_p_and_l(tmp_pat
     #: COINA long 10 from 100 at 104: $1,040.00, +$40.00 · AVAX short 389 from 3.4431 at 3.40: $1,322.60, +$16.77
     assert [(rows[c]["Value"], rows[c]["P&L"]) for c in ("COINA", "AVAX")] == [("$1,040.00", "+$40.00"), ("$1,322.60", "+$16.77")]
     #: AN APP TRADE'S TP AND SL AS POSED (independent review of UX-P2): COINA's stop rests at 95, no Target sale rests
-    assert rows["COINA"]["row"].startswith("COINA Long 10 ") and (rows["COINA"]["Stop"], rows["COINA"]["Target"]) == ("−$50.00 $95.000", "")
+    assert rows["COINA"]["row"].startswith("COINA Long 10 ") and (rows["COINA"]["Stop"], rows["COINA"]["Target"]) == ("10 COINA −$50.00 $95.000", "")
     #: ONE LIST (Vincent on the real screens, 2026-11-10): the app's positions, then those opened outside it, labelled
     assert "Opened outside the app" not in body and body.index('data-coin="COINA"') < body.index('data-coin="DOGE"')
     assert rows["DOGE"]["row"].startswith("DOGE Short Not managed") and "Not managed" not in rows["COINA"]["row"]
@@ -81,7 +81,7 @@ def test_outside_the_app_its_tp_and_sl_read_a_side_without_one_says_so(tmp_path)
     _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
     rows = positions(body)
     #: DOGE short 1 000 from 0.16 at 0.15: $150.00, +$10.00; its TP 0.14 and SL 0.18 rest · LINK none rests
-    assert [rows["DOGE"][k] for k in ("Value", "P&L", "Stop", "Target")] == ["$150.00", "+$10.00", "−$20.00 $0.18000", "+$20.00 $0.14000"]
+    assert [rows["DOGE"][k] for k in ("Value", "P&L", "Stop", "Target")] == ["$150.00", "+$10.00", "1,000 DOGE −$20.00 $0.18000", "+$20.00 $0.14000"]
     assert (rows["LINK"]["Stop"], rows["LINK"]["Target"], rows["LINK"]["P&L"]) == ("", "", "−$10.00")
 
 
@@ -157,7 +157,7 @@ def test_an_app_trade_s_stop_moved_or_never_posed_shows_what_protects_never_the_
         b = trades.book(tmp_path, ADDRESS, coins=["COINA"], now_ms=NOW, post=post)
         got = positions(trades.positions_body(held, marks={"COINA": D("104")}, capture=None, book=b))["COINA"]
         return got["Stop"], got["Target"]
-    assert body({"COINA": ("99", "10")}, sale="112") == ("−$10.00 $99.000", "5 COINA +$60.00 $112.00")   # half sold there: that half's dollars
+    assert body({"COINA": ("99", "10")}, sale="112") == ("10 COINA −$10.00 $99.000", "5 COINA +$60.00 $112.00")   # half sold there: that half's dollars
     assert body({}) == ("", "")
 
 
