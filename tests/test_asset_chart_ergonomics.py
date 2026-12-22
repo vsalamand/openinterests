@@ -147,10 +147,12 @@ IDEA = [{"price": 0.10495, "title": "Level", "color": "#8B8B93", "idea": True, "
 # -- 6. the EMAs' colours (Vincent, 2026-12-01, on the validation page: « couleurs des EMA: 20 rouge, 50 bleu foncé, 200
 #: jaune »), one palette for the lines, the legend and the menu ------------------------------------------------------
 
-def test_the_ema_colours_are_red_dark_blue_and_yellow_everywhere_they_are_said():
-    assert chart.EMA_COLOURS == {20: "#EF5350", 50: "#2196F3", 200: "#F0C541"}
+#: CHANGED BY FRAMING 106 (rule 5 of the axis, Vincent 2026-12-21: « j'adore, bravo. Je valide ! »): no indicator colour
+#: reuses a meaning — 20 sky, 50 blue, 200 light grey
+def test_the_ema_colours_are_sky_blue_and_light_grey_everywhere_they_are_said():
+    assert chart.EMA_COLOURS == {20: "#7FD4FF", 50: "#3B6EF5", 200: "#C9CDD4"}
     js = chart.library()
-    assert 'var OI_EMAS = [[20, "#EF5350"], [50, "#2196F3"], [200, "#F0C541"]];' in js
+    assert 'var OI_EMAS = [[20, "#7FD4FF"], [50, "#3B6EF5"], [200, "#C9CDD4"]];' in js
     menu = market.chart_html(_payload(_bars(), []))
     for n, colour in chart.EMA_COLOURS.items():
         assert f'data-ema="{n}" aria-pressed="false"><span style="color:{colour}">EMA {n}</span>' in menu

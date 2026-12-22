@@ -186,7 +186,11 @@ def _open(browser, width, height, short=False, plan=None, hourly=False, rest=Non
                         " && !document.querySelector('.dside[inert]')", timeout=8000)
     p.wait_for_timeout(300)
     if hourly:
-        p.locator('#oitf [data-tf="1h"]').click()
+        if p.locator('#oitf [data-tf="1h"]').is_visible():
+            p.locator('#oitf [data-tf="1h"]').click()
+        else:                                                   # a phone: the interval's one button, then its menu
+            p.click('.tvb .tfdd')
+            p.click('.cpop [data-tfl="1h"]')
         p.wait_for_function("document.querySelector('#oichart')?.oiChart?.oiTfS === 3600", timeout=8000)
         p.wait_for_timeout(600)
     return p, data

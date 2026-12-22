@@ -206,8 +206,9 @@ function oiFineRead(c, iv, fromS) {
   OI_FINE3[key] = {from: fromS, at: now, p: p};
   p.catch(function () { if (OI_FINE3[key] && OI_FINE3[key].p === p) delete OI_FINE3[key]; });
   return p; }
-function oiI3Get(n) { try { var k = JSON.parse(localStorage.getItem(n)); if (k && typeof k === "object") return k; } catch (e) {} return {}; }
-function oiI3Put(n, o) { try { localStorage.setItem(n, JSON.stringify(o)); } catch (e) {} }
+//: KEPT IN THE CHART'S ONE STORE (`chart.DRAW_JS`, `oiStoreGet`; framing 106, lot 2): `oi.ind3` is its `ind3`
+function oiI3Get(n) { var k = oiStoreGet(n.replace(/^oi\./, ""), null); return k && typeof k === "object" ? k : {}; }
+function oiI3Put(n, o) { oiStoreSet(n.replace(/^oi\./, ""), o); }
 function oiI3On() { return oiI3Get("oi.ind3"); }
 function oiI3Hid() { return oiI3Get("oi.ind3h"); }
 function oiI3Count() { var on = oiI3On(); return OI_I3.filter(function (x) { return on[x[0]]; }).length; }
