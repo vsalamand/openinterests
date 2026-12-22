@@ -2026,13 +2026,15 @@ function framed(){return !!(window.matchMedia&&window.matchMedia("(min-width:900
     var was=D.classList.contains("open");
     if(b.classList.contains("bfold")){e.stopPropagation();return open(!was);}
     if(was&&b.classList.contains("on")){e.stopPropagation();e.preventDefault();return open(false);}open(true);},true);
-  window.addEventListener("keydown",function(e){if(e.key!=="Escape"||e.defaultPrevented||!framed()||!D.classList.contains("open"))return;
-    if(document.querySelector(".pm,.wz,.cpop,.sheet[open],.i3d,.lgm[open]"))return;open(false);});
+  //: ESCAPE CLOSES ONE THING, THE TOP ONE (build rule 2): what was open is read before anyone closes it
+  window.addEventListener("keydown",function(e){if(e.key==="Escape")window.oiEscBusy=!!window.oiProposal||!!document.querySelector(".pm,.wz,.cpop,.sheet[open],.i3d,.lgm[open]");},true);
+  window.addEventListener("keydown",function(e){if(e.key!=="Escape"||e.defaultPrevented||window.oiEscBusy||!framed()||!D.classList.contains("open"))return;open(false);});
   window.oiDock=open;
   //: THE POSITION'S P&L BESIDE « Positions », the table's own live figure (`data-pnl`), so that it is read with the table
-  //: closed; none without a position on this market
+  //: closed: this market's row alone, the table holding every position of the account; none without one on this market
   var panel=D.querySelector('.bpanel[data-panel="Positions"]'),tab=T.querySelector('[data-tab="Positions"]');
-  function pnl(){var q=panel&&panel.querySelector("[data-pnl]"),t=q?q.textContent.trim():"",s=tab.querySelector(".bpnl");
+  function pnl(){var m=document.getElementById("oiprep"),q=m&&[].filter.call(panel.querySelectorAll("[data-pnl]"),function(x){var r=x.closest("[data-coin]");
+      return r&&r.dataset.coin===m.dataset.coin;})[0],t=q?q.textContent.trim():"",s=tab.querySelector(".bpnl");
     if(!/\d/.test(t)){if(s)s.remove();return;}
     if(!s){s=document.createElement("span");s.className="bpnl";tab.appendChild(s);}
     if(s.textContent!==t)s.textContent=t;s.className="bpnl "+(/^[+]/.test(t)?"pos":/^[-\u2212]/.test(t)?"neg":"");}
@@ -2667,7 +2669,7 @@ function onLine(c,e,k,ly,tol){var r=c.chartElement().getBoundingClientRect();
   return dx<=30&&dy<=22?dy:null;}
 //: THE LONG / SHORT POSITION TOOL'S PRESS IS ITS OWN (framing 88, lot 4, A2 and B4): selected, no real line is taken;
 //: unselected, a press within 5 px of it neither
-function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld||window.oiToolOwns&&oiToolOwns(e))return null;
+function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld||window.oiPriceHid&&oiPriceHid(c)||window.oiToolOwns&&oiToolOwns(e))return null;
   var r=c.chartElement().getBoundingClientRect(),ax=0;try{ax=c.priceScale("right").width();}catch(x){}
   if(e.clientX>=r.right-ax)return null;
   var tol=5,best=null;

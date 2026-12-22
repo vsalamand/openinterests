@@ -116,6 +116,35 @@ def test_the_stop_dragged_down_is_the_ticket_s_price_its_figures_as_typed(tmp_pa
 
 
 
+def test_a_curve_enlarged_over_the_price_no_line_of_the_ticket_is_taken_unseen(tmp_path, sdk_types, browser):
+    """Review of the fixed frame (2026-12-22): RSI enlarged hides the price and its lines, whose heights the library keeps;
+    pulling the curve where the Stop's line or its word was changed the ticket's Stop, unseen. Its price shown again, it
+    is dragged as before."""
+    s = scene(tmp_path)
+    srv, p = _open(s, tmp_path, browser)
+    p.evaluate("oiI3Set('rsi', true)")
+    p.wait_for_function(f"() => {CHART}.panes().length === 2 && {CHART}.oiRsi", timeout=10_000)
+    p.wait_for_timeout(500)
+    y = p.evaluate(LINE_Y, "Stop")
+    word = p.locator('#oichart > .oitag[data-k="Stop"]').bounding_box()
+    before = str(manual.draft(s.root, "AVAX")["stop"])
+    p.evaluate(f"oiP5Max({CHART}, 1)")
+    p.wait_for_timeout(400)
+    for x, at in ((_x(p), y), (word["x"] + word["width"] / 2, word["y"] + word["height"] / 2)):
+        p.mouse.move(x, at)
+        p.mouse.down()
+        p.mouse.move(x, at + 25, steps=5)
+        p.mouse.up()
+        p.wait_for_timeout(300)
+        p.wait_for_function(IDLE)
+    assert str(manual.draft(s.root, "AVAX")["stop"]) == before
+    p.keyboard.press("Escape")
+    p.wait_for_timeout(400)
+    want, _ = _drag(p, "Stop", 12)
+    _saved(p, s, "stop", want)
+    srv.server.shutdown()
+
+
 def _figures(p) -> str:
     """THE TICKET'S FIGURES, its live « Testnet price » aside: the order network's stream may tick between two reads
     (CI reached Testnet's, 2026-11-14: the row a skeleton, then $7.0779) — what the drag and the typed price must agree

@@ -186,6 +186,16 @@ def test_at_1280_by_680_the_chart_and_the_tabs_fit_the_window_under_a_one_line_h
                          " d.querySelector('b').getBoundingClientRect().top - d.querySelector('em').getBoundingClientRect().bottom)")
     assert len(figures) == 5 and all(g >= 0 for g in figures), figures
     assert p.locator(".dh.pf .kst > div").nth(1).is_visible() and not p.locator(".kfold").is_visible()
+    #: UNDER 600 PX THE HEADER FOLDED AS BEFORE; UNFOLDED, EACH FIGURE ITS LABEL OVER ITS VALUE, THE CHEVRON KEPT ON THE
+    #: ASSET'S LINE (Vincent, 2026-12-09: « si je déplie le haut, les informations au-dessus du market, c'est trop moche »)
+    p.set_viewport_size({"width": 1280, "height": 580})
+    p.click(".kfold")
+    open_ = p.evaluate("(() => { const r = e => e.getBoundingClientRect(), f = r(document.querySelector('.kfold')),"
+                       " n = r(document.querySelector('.dh.pf .hrow .logo'));"
+                       " return {fold: Math.abs((f.top + f.bottom - n.top - n.bottom) / 2),"
+                       " figures: [...document.querySelectorAll('.dh.pf .kst > div:not(:first-child)')].map(d =>"
+                       " r(d.querySelector('b')).top - r(d.querySelector('em')).bottom)}; })()")
+    assert open_["fold"] <= 2 and len(open_["figures"]) == 5 and all(g >= 0 for g in open_["figures"]), open_
     assert not errors, errors
     srv.server.shutdown()
 
