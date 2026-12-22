@@ -292,9 +292,10 @@ def _rr(entry_px, stop_px, target_px) -> "str | None":
     """A TRADE'S RR, ONE DECIMAL, HALF UP — as the window's field writes it (independent review: 1.25 read « 1.2 » on its
     row, « 1.3 » in the field)."""
     from decimal import ROUND_HALF_UP
-    if None in (entry_px, stop_px, target_px) or entry_px == stop_px:
+    #: NONE ONCE THE STOP IS AT OR PAST THE ENTRY: nothing is risked any more (the window's `rrw`, the same rule)
+    if None in (entry_px, stop_px, target_px) or (target_px - entry_px) * (entry_px - stop_px) <= 0:
         return None
-    return str(((target_px - entry_px) / (entry_px - stop_px)).copy_abs().quantize(D("0.1"), rounding=ROUND_HALF_UP))
+    return str(((target_px - entry_px) / (entry_px - stop_px)).quantize(D("0.1"), rounding=ROUND_HALF_UP))
 
 
 def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: "list | str", *, unit: str,
