@@ -89,12 +89,10 @@ def test_on_a_computer_the_ticket_s_column_scrolls_alone_and_the_chart_takes_the
     assert 'grid-template-areas:"head head side" "chart md side" "pos pos side"' in css
     assert ".tri .v6 .dright{overflow:auto}" in css
     assert ".dright{display:contents}" in css, "on a phone the wrapper is no box: its order unchanged"
-    #: panes open, the candles keep the height they had above the tabs' former row; the frame its whole height, the
-    #: freed height the panes' (review of bd317f9c, I2)
-    assert "clamp(190px,30vh,250px)" not in css.split(".tri.oipg .v6 .dgrid", 1)[1].split("}", 1)[0]
-    js = chart_indicators.IND_JS
-    assert "Math.min(250, Math.max(190, window.innerHeight * .3))" in js
-    assert "Math.max(term ? el.oiH0 : 0, tall)" in js and "(c.oiP5Hx || oiP5H(n)) - 1" in js
+    #: THE FIXED FRAME (Vincent, 2026-12-22, `106-asset-page/mockup/fit.html`: « oui je valdie »): panes open, the chart
+    #: keeps the frame's height and shares it; the tabs one line of 36 px at the window's foot, from 600 px high
+    assert "grid-template-rows:auto minmax(0,1fr) 36px" in css and "min-height:760px" not in css
+    assert "(min-width:900px) and (min-height:600px)" in chart_indicators.IND_JS
 
 
 def _positions():

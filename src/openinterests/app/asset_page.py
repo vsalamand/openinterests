@@ -262,7 +262,8 @@ def tabs(panels: dict, *, active: str = "Positions", counts=None) -> str:
     body = "".join(f'<div class="bpanel" data-panel="{t}"'
                    + (f' data-empty="{EMPTY[t]}"' if t in EMPTY else "")
                    + f'{"" if t == active else " hidden"}>{panels.get(t, "")}</div>' for t in TABS)
-    return f'<div class="btabs">{bar}</div>{body}'
+    fold = '<button type="button" class="bfold" aria-label="Open"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>'
+    return f'<div class="btabs">{bar}{fold}</div>{body}'
 
 
 #: THE PHONE'S THREE TABS UNDER THE HEADER (framing 106, DIRECTION §1.2, Hyperliquid's Chart · Order Book · Trades): the
@@ -452,10 +453,13 @@ def size_field(state: dict, fig: dict, d: dict, limit: bool, est: bool = False) 
         attrs = (f' data-spx="{h(format(px.normalize(), "f"))}"' if px else "") + f' data-coin="{h(ui.short(coin))}"'
     mx = (fig.get("risk_max") or "").lstrip("$").replace(",", "")
     off = " disabled" if state.get("visitor") else ""
+    #: A VISITOR'S FIELD EMPTY, NO « 0 » IN IT (framing 106, `signedout-1280`; Vincent, 2026-12-22: « il y a un bug au
+    #: niveau du champs Size non ? »): nothing to type there before Connect
+    hint = "" if off else ' placeholder="0"'
     #: THE SIZE QUOTED, EXACT, KEPT WITH THE VALUE SHOWN until it is edited (Codex adversarial: a value rounded read back as
     #: another size at the first unit switch)
     kept = f' data-q="{h(shown)}" data-qv="{h(shown)}"' if shown else ""
-    field = (f'<input id="oiszi" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Size" '
+    field = (f'<input id="oiszi" inputmode="decimal" autocomplete="off"{hint} aria-label="Size" '
              f'value="{h(shown)}" data-v0="{h(shown)}"{kept} data-max="{h(mx)}" data-u="coin"{attrs}{off}>'
              f'<em class="szv">{h(value)}</em>'
              f'<span class="szus"><button type="button" class="szu2" data-u="coin" aria-pressed="true"{off}>'
@@ -474,9 +478,9 @@ def size_gauge(fig: dict, d: dict, state: dict) -> str:
     `sizing.size_at` unforced, bounded by the margin). Moved, it types the size (`SCRIPT`, `sgSet`): never a bound of its
     own, the quote judges that size as any size typed. ALWAYS THERE, NO ⓘ (framing 88, C17, Vincent 2026-12-08: « Ça, ça
     doit être toujours le même bloc » ; « il y a encore le i à côté de la barre de max size »): without a 100 % served —
-    the free margin unread, a dex whose collateral is not USDC —, drawn at 0 %, disabled; never a 100 % made up."""
-    if state.get("visitor"):
-        return ""
+    the free margin unread, a dex whose collateral is not USDC —, drawn at 0 %, disabled; never a 100 % made up. A
+    VISITOR'S TOO (framing 106, `signedout-1280`; Vincent, 2026-12-22: « je ne vois pas le slider »): no account, no
+    100 %, the same drawing at 0 %."""
     top = fig.get("size_max")
     #: HYPERLIQUID'S FIVE STOPS (framing 106, lot 6, `ticket-review-1280`): 0, 25, 50, 75 and 100 %
     if not top:
@@ -2024,14 +2028,40 @@ window.oiPtab=ptab;
 //: A TAB NEVER MAKES THE PAGE JUMP (Vincent, 2026-11-10: « c'est comme si la page sautait et remontait tout en haut »):
 //: the tabs' area keeps the tallest height it showed, so a shorter panel never shortens the page under the reader
 document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventListener("click",function(){
-  var ps=document.querySelectorAll("[data-panel]"),box=ps.length?ps[0].parentNode:null;
+  var ps=document.querySelectorAll("[data-panel]"),box=ps.length?ps[0].parentNode:null;if(framed())box=null;
   if(box)box.style.minHeight=Math.max(box.offsetHeight,parseFloat(box.style.minHeight)||0)+"px";
   document.querySelectorAll(".btabs [data-tab]").forEach(function(x){x.classList.toggle("on",x===b);});
   ps.forEach(function(p){p.hidden=p.dataset.panel!==b.dataset.tab;});});});
+//: THE TABS AT THE WINDOW'S FOOT (the fixed frame, Vincent, 2026-12-22): closed as the page opens; a tab opens its table
+//: over the chart's foot, pressed again, the chevron or Escape closes it; nothing under it moves
+function framed(){return !!(window.matchMedia&&window.matchMedia("(min-width:900px) and (min-height:600px)").matches);}
+(function(){var D=document.querySelector(".dpos"),T=D&&D.querySelector(".btabs");if(!T)return;
+  function open(on){D.classList.toggle("open",on);var f=T.querySelector(".bfold");if(f){f.setAttribute("aria-expanded",on?"true":"false");f.setAttribute("aria-label",on?"Close":"Open");}
+    [].forEach.call(T.querySelectorAll("[data-tab]"),function(b){b.setAttribute("aria-expanded",on&&b.classList.contains("on")?"true":"false");});}
+  T.addEventListener("click",function(e){var b=e.target.closest("[data-tab],.bfold");if(!b||!framed())return;
+    var was=D.classList.contains("open");
+    if(b.classList.contains("bfold")){e.stopPropagation();return open(!was);}
+    if(was&&b.classList.contains("on")){e.stopPropagation();e.preventDefault();return open(false);}open(true);},true);
+  //: ESCAPE CLOSES ONE THING, THE TOP ONE (build rule 2): what was open is read before anyone closes it
+  window.addEventListener("keydown",function(e){if(e.key==="Escape")window.oiEscBusy=!!window.oiProposal||!!document.querySelector(".pm,.wz,.cpop,.sheet[open],.i3d,.lgm[open]");},true);
+  window.addEventListener("keydown",function(e){if(e.key!=="Escape"||e.defaultPrevented||window.oiEscBusy||!framed()||!D.classList.contains("open"))return;open(false);});
+  window.oiDock=open;
+  //: THE POSITION'S P&L BESIDE « Positions », the table's own live figure (`data-pnl`), so that it is read with the table
+  //: closed: this market's row alone, the table holding every position of the account; none without one on this market
+  var panel=D.querySelector('.bpanel[data-panel="Positions"]'),tab=T.querySelector('[data-tab="Positions"]');
+  function pnl(){var m=document.getElementById("oiprep"),q=m&&[].filter.call(panel.querySelectorAll("[data-pnl]"),function(x){var r=x.closest("[data-coin]");
+      return r&&r.dataset.coin===m.dataset.coin;})[0],t=q?q.textContent.trim():"",s=tab.querySelector(".bpnl");
+    if(!/\d/.test(t)){if(s)s.remove();return;}
+    if(!s){s=document.createElement("span");s.className="bpnl";tab.appendChild(s);}
+    if(s.textContent!==t)s.textContent=t;s.className="bpnl "+(/^[+]/.test(t)?"pos":/^[-\u2212]/.test(t)?"neg":"");}
+  if(panel&&tab){pnl();new MutationObserver(pnl).observe(panel,{subtree:true,childList:true,characterData:true});}
+  open(false);})();
 //: OPENED ON A CLOSED TRADE, THE PAGE SHOWS IT (independent review of 989672ec: on a laptop it sat under the fold): its
 //: row in History brought into view — a phone already shows History first; THE ONE SHOWN, the table's or the right
 //: column's (framing 90, C26, second review of 7f424033)
-function toClosed(){var q=new URLSearchParams(location.search),r=[].filter.call(document.querySelectorAll('.bpanel[data-panel="History"]:not([hidden]) .td.sel,.bpanel[data-panel="History"]:not([hidden]) .crow[aria-current]'),function(e){return e.offsetParent;})[0];
+//: — AT THE WINDOW'S FOOT, ITS TABLE OPENED FIRST (the fixed frame): closed, the trade the address names would be unseen
+function toClosed(){var q=new URLSearchParams(location.search);if((q.get("closed")||q.get("trade"))&&framed()&&window.oiDock&&document.querySelector('.bpanel[data-panel="History"]:not([hidden])'))oiDock(true);
+  var r=[].filter.call(document.querySelectorAll('.bpanel[data-panel="History"]:not([hidden]) .td.sel,.bpanel[data-panel="History"]:not([hidden]) .crow[aria-current]'),function(e){return e.offsetParent;})[0];
   if(r&&(q.get("closed")||q.get("trade"))&&!(window.matchMedia&&window.matchMedia("(max-width:899px)").matches))
     r.scrollIntoView({block:"center"});}
 //: THE PAGE FOR NOBODY WAITS FOR ITS ACCOUNT'S VIEW (plan A3, lot 3: `<html data-oi-view>`): both run once it is in
@@ -2647,12 +2677,16 @@ function rowV(k){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');retu
 //: the left beside its name (`market.chart`, `oigrip`, `oiGripAt`), 44 px high — the rest of the line pans the chart
 function prepping(){return P.matches(".prep:not(.conf):not(.sumr):not(.off)");}
 function onLine(c,e,k,ly,tol){var r=c.chartElement().getBoundingClientRect();
-  if(e.pointerType==="mouse")return Math.abs(ly-(e.clientY-r.top))<=tol?Math.abs(ly-(e.clientY-r.top)):null;
+  //: A MOUSE TAKES IT BY ITS WORD TOO (« Stop −$25.35 », the fixed frame, Vincent, 2026-12-22), pushed off its line or not:
+  //: before any line under it; never by the price scale, where the scale is dragged
+  if(e.pointerType==="mouse"){var w=c.oiEl&&c.oiEl.querySelector('.oitag[data-k="'+(PROP?"Proposed":RN[k])+'"]:not([hidden])'),b=w&&w.getBoundingClientRect();
+    if(b&&b.width&&e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom)return -1;
+    return Math.abs(ly-(e.clientY-r.top))<=tol?Math.abs(ly-(e.clientY-r.top)):null;}
   var g=c.oiGripAt&&c.oiGripAt(RN[k]);if(!g)return null;var dx=Math.abs(e.clientX-r.left-g.x),dy=Math.abs(e.clientY-r.top-g.y);
   return dx<=30&&dy<=22?dy:null;}
 //: THE LONG / SHORT POSITION TOOL'S PRESS IS ITS OWN (framing 88, lot 4, A2 and B4): selected, no real line is taken;
 //: unselected, a press within 5 px of it neither
-function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld||window.oiToolOwns&&oiToolOwns(e))return null;
+function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld||window.oiPriceHid&&oiPriceHid(c)||window.oiToolOwns&&oiToolOwns(e))return null;
   var r=c.chartElement().getBoundingClientRect(),ax=0;try{ax=c.priceScale("right").width();}catch(x){}
   if(e.clientX>=r.right-ax)return null;
   var tol=5,best=null;
@@ -2842,11 +2876,13 @@ function dragTo(k,v){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');
     x.forEach(function(q){if(q&&q.a&&q.a.requestUpdate)q.a.requestUpdate();});});
   if(window.oiHeldLine)oiHeldLine(RN[k],v);}
 if(CH){CH.addEventListener("pointerdown",function(e){var g=e.button===0&&grabAt(e);if(!g)return;
+    //: TAKEN BY ITS WORD, THE LINE KEEPS ITS DISTANCE TO THE POINTER: it moves by what the hand moves, never jumps to it
+    if(g.d<0)g.dy=e.clientY-g.c.chartElement().getBoundingClientRect().top-g.c.oiSeries.priceToCoordinate(g.v0);
     e.preventDefault();e.stopPropagation();DG=g;g.id=e.pointerId;try{CH.setPointerCapture(e.pointerId);}catch(x){}uncross(g);},true);
   CH.addEventListener("pointermove",function(e){
     if(!DG){if(e.pointerType==="mouse")CH.classList.toggle("oigrab",!e.buttons&&!!grabAt(e));return;}
     if(e.pointerId!==DG.id)return;e.preventDefault();e.stopPropagation();
-    var px=DG.c.oiSeries.coordinateToPrice(e.clientY-DG.c.chartElement().getBoundingClientRect().top);
+    var px=DG.c.oiSeries.coordinateToPrice(e.clientY-DG.c.chartElement().getBoundingClientRect().top-(DG.dy||0));
     if(px===null||!(px>0))return;var v=+String(pxw(px)).replace(/[$,]/g,"");
     if(v!==DG.v){DG.v=v;if(DG.k==="held")oiPropose(v,false,RN[DG.key]);else dragTo(DG.k,v);}},true);
   //: CANCELLED OR UNMOVED, BACK TO THE TICKET'S PRICE — the one it holds now, an answer come during the drag included
@@ -3480,17 +3516,33 @@ FRAME_CSS = """
   border-left:1px solid var(--oi-line)}
  body:has(.page.tri) .oitoast{left:calc((100vw - 304px) / 2)}
 }
-/* THE WINDOW'S HEIGHT, EACH PART SCROLLING IN ITSELF (the terminal, framing 74): the tabs a fixed 148 px under the chart,
-   which takes the rest; while a pane is open the page grows and scrolls, as before (`.oipg`) */
-@media (min-width:900px) and (min-height:760px){
- .tri .v6 .dgrid{grid-template-rows:auto minmax(0,1fr) 148px}
- .tri .v6 .dpos{min-height:0;overflow:auto}
- .tri .v6 .dpos .btabs{position:sticky;top:0;z-index:2}
+/* THE FIXED FRAME (Vincent, 2026-12-22, on the live mock-up `106-asset-page/mockup/fit.html`: « oui je valdie »): nothing
+   scrolls in the chart, its curves share its height (`chart_indicators.oiP5Hp`); Positions, Orders and History one line of
+   36 px at the window's foot, always in view, the one pressed opened over the chart's foot (`.open`, `dock` in SCRIPT) */
+@media (min-width:900px) and (min-height:600px){
+ .tri .v6 .dgrid{grid-template-rows:auto minmax(0,1fr) 36px}
+ .tri .dh.pf{margin-top:0}.tri .v6 .dchart .chartcard{margin-top:0}
+ .tri .v6 #oimd::after{content:"";position:sticky;bottom:0;display:block;height:20px;pointer-events:none;background:linear-gradient(transparent,var(--oi-bg))}
+ .tri .tvb{height:40px;padding:0}.tri .tvb .tfbar{padding:0 0 0 5px;align-items:center}.tri .tvb .tfbar button,.tri .tvb .indb{height:28px;min-height:0}
+ .tri .v6 .dpos{position:relative;z-index:8;min-height:0;background:var(--oi-bg)}
+ .tri .v6 .dpos .btabs{position:static;height:35px;border-bottom:0}
+ .tri .v6 .dpos .bpanel{position:absolute;left:0;right:0;bottom:35px;max-height:148px;overflow:auto;background:var(--oi-panel);
+  border-top:1px solid var(--oi-line2);border-bottom:1px solid var(--oi-line);box-shadow:0 -12px 28px rgba(0,0,0,.45)}
+ .tri .v6 .dpos .bpanel[data-panel="Market data"]{max-height:min(420px,60vh)}
+ .tri .v6 .dpos:not(.open) .bpanel{display:none}
+ .tri .v6 .dpos .bpanel thead th{position:sticky;top:0;background:var(--oi-panel)}
+ .tri .v6 .dpos .bpanel:empty::before{padding:12px 0}
+ .tri .v6 .dpos:not(.open) .btabs button.on{color:var(--oi-sub)}
+ .tri .v6 .dpos:not(.open) .btabs button.on::after{display:none}
+ .tri .v6 .dpos .btabs .bfold{display:inline-flex;align-items:center;margin-left:auto}
  .tri .v6 .dright{overflow:auto}
 }
-@media (min-width:900px) and (max-height:759px){
+@media (min-width:900px) and (max-height:599px){
  .tri .dh.pf .hrow{min-height:44px}
 }
+.btabs .bfold{display:none}.bfold svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;transform:rotate(180deg)}
+.dpos.open .bfold svg{transform:none}.btabs .bpnl{margin-left:6px;font-size:var(--oi-fs-xs)}.btabs .bpnl.pos{color:var(--oi-up)}
+.btabs .bpnl.neg{color:var(--oi-down)}@media (max-width:899px){.btabs .bpnl{display:none}}
 /* THE PHONE (DIRECTION §1.2): the header, the three tabs, the part shown, then the ticket as before */
 @media (max-width:899px){
  .tri .v6 .dtop{display:contents}
@@ -3519,7 +3571,7 @@ FRAME_CSS = """
    foot at the column's end */
 .tri .v6 .dside{display:flex;flex-direction:column}
 .tri .v6 .dside>*{order:1}.tri .v6 .dside>.ideas{order:2;margin:12px 0 0}.tri .v6 .dside>.tfoot{order:3}
-@media (min-width:900px) and (min-height:760px){.tri .v6 .dside{min-height:100%}.tri .v6 .dside>.tfoot{margin-top:auto}}
+@media (min-width:900px) and (min-height:600px){.tri .v6 .dside{min-height:100%}.tri .v6 .dside>.tfoot{margin-top:auto}}
 .tfoot{margin-top:12px;padding:10px 0 2px;border-top:1px solid var(--oi-line)}
 .tfoot .acc{display:flex;align-items:center;justify-content:space-between;height:26px;font-size:var(--oi-fs-xs)}
 .tfoot .acc span{color:var(--oi-sub)}.tfoot .acc b{font-weight:500;color:var(--oi-text);font-variant-numeric:tabular-nums}
@@ -3545,9 +3597,10 @@ FRAME_CSS = """
 .tb.sumr .hr.big{min-height:52px}.tb.sumr .hr.big>b{font-size:var(--oi-fs-lg);font-weight:600}
 .tb .hr i.gap{display:inline-block;width:12px}
 .tb .hr>b.neg{color:var(--oi-down)}
-/* THE TICKET'S ROWS WITHOUT HAIRLINES UNTIL THE FIGURES GROUP; THE LEVERAGE PLAIN TEXT AND ITS CHEVRON; THE SIZE'S BOX
+/* THE TICKET'S ROWS WITHOUT HAIRLINES UNTIL THE FIGURES GROUP, THE SIZE'S BOX KEEPING ITS BOTTOM EDGE (Vincent,
+   2026-12-22: « il y a un bug au niveau du champs Size non ? »); THE LEVERAGE PLAIN TEXT AND ITS CHEVRON; THE SIZE'S BOX
    AND THE PRICES' PILLS RADIUS 8 AND 6; THE GAUGE'S FIGURE TIGHT, « 23% » */
-.tri .v6 .tb.prep:not(.sumr) .hr{border-bottom:0}
+.tri .v6 .tb.prep:not(.sumr) .hr:not(.szr){border-bottom:0}
 .tri .v6 .tb.prep:not(.sumr) .hr:not(.g):has(+.hr.g){border-bottom:1px solid var(--oi-line);padding-bottom:10px}
 .tri .v6 .tb.prep [data-row="lev"] .eb{border:0;background:none;padding:0 2px 0 0;min-height:0;font-weight:500}
 .tri .v6 .tb.prep .hr.szr{border-radius:8px;padding:4px 6px 4px 12px;background:none}
@@ -3592,7 +3645,7 @@ FRAME_CSS = """
 }
 /* UNDER 760 PX OF HEIGHT, THE STICKY TOP BAR IS COUNTED WHEN THE PRICE WINDOW SCROLLS ITSELF INTO VIEW (BUILD-NOTES,
    « Known limits », #1817) */
-@media (max-height:759px){html:has(.page.tri){scroll-padding-top:calc(var(--oi-nav) + 16px)}}
+@media (max-height:599px){html:has(.page.tri){scroll-padding-top:calc(var(--oi-nav) + 16px)}}
 """
 
 
@@ -4130,6 +4183,16 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
    inserts every pane before the axis; only the order they are drawn in changes (`.oiax`, `chart_indicators.oiP5Size`) */
 .oiax table{display:flex;flex-direction:column}.oiax table>tr{order:2}
 .oiax table>tr:first-child{order:0}.oiax table>tr:last-child{order:1}
+/* THE LINE BETWEEN TWO PANES TAKEN OVER THE CHART'S WHOLE WIDTH: in a flex column its cell had none (0 px, 2026-12-22) */
+.oiax table>tr{display:flex}.oiax table>tr>td[colspan]{flex:1}
+/* ONE PANE ENLARGED (`oiP5Max`): its dates under it; a curve's hides what belongs to the price */
+.oiax.oimx table>tr:last-child{order:3}
+.oimx:not(.oimx0)>.ohlc:not(.p5lg):not(.rlg),.oimx:not(.oimx0)>.oitag,.oimx:not(.oimx0)>.oibox,.oimx:not(.oimx0)>.oipt,
+.oimx:not(.oimx0) .oiheld,.oimx:not(.oimx0) .oiaim,.oimx:not(.oimx0) .oigrip,.oimx .oip5off{visibility:hidden!important}
+.oimxb{position:absolute;z-index:7;display:flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;
+ border-radius:4px;background:rgba(11,12,14,.8);color:var(--oi-sub);cursor:pointer}.oimxb:hover{background:var(--oi-chip);color:var(--oi-text)}
+.oimxb svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8}
+@media (min-width:900px){.ohlc.p5lg .ilg{flex-wrap:nowrap;overflow:hidden}}
 .ohlc.p5lg{left:12px;max-width:calc(100% - 84px);font-family:var(--oi-font)}
 .ohlc.p5lg .ilg{flex-wrap:wrap;row-gap:0;margin-top:0}.ohlc .ilg em.na{color:var(--oi-sub)}
 /* ON A PHONE A PANE'S LEGEND HOLDS ON ONE LINE OVER ITS CURVE'S TOP (v9b-390): the width of the pane, its remove kept, show and
@@ -4146,7 +4209,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .v6 .dpos .btabs .tc{margin:0 0 0 6px}
  .tri .v6 .dpos .bpanel:empty::before{content:attr(data-empty);display:block;padding:14px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 }
-@media (min-width:900px){
+@media (min-width:900px) and (max-height:599px){
  html:has(.page.tri.oipg),body:has(.page.tri.oipg){height:auto;overflow:visible}
  .wrap:has(.page.tri.oipg){height:auto}.page.tri.oipg>div[data-net]{height:auto}.tri.oipg .v6{height:auto}
  .tri.oipg .v6 .dgrid{height:auto;grid-template-rows:auto}
@@ -4179,7 +4242,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
    right — and each panel scrolls in itself; the page never does. A window under 760 px high scrolls as before (the
    chart would fall under 280 px — measured 2026-12-06 at 1280 × 680: a 145 px chart, its pane 116 px; the tabs keep
    250 px of a tall window, 30 % of a shorter one) */
-@media (min-width:900px) and (min-height:760px){
+@media (min-width:900px) and (min-height:600px){
  html:has(.page.tri),body:has(.page.tri){height:100%;overflow:hidden}
  body:has(.page.tri){padding-bottom:0}
  .wrap:has(.page.tri){height:100%;display:flex;flex-direction:column}
@@ -4211,7 +4274,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  /* A TOAST NEVER OVER « PLACE ORDER » NOR A LINE'S GESTURE (criterion 8): at the top of the chart, centred */
  body:has(.page.tri) .oitoast{right:auto;left:calc((100vw - 312px) / 2);bottom:auto;top:72px;transform:translateX(-50%)}
 }
-@media (min-width:1180px) and (min-height:760px){
+@media (min-width:1180px) and (min-height:600px){
  .page.tri{grid-template-columns:280px minmax(0,1fr)}
  body:has(.page.tri) .oitoast{left:calc(280px + (100vw - 280px - 312px) / 2)}
  .tri .lp{position:static;max-height:none;height:100%;min-height:0}
@@ -4274,7 +4337,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .kfold{display:none;flex:none;width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--oi-sub);cursor:pointer}
 .kfold svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;transition:transform .15s}
 .dh.kopen .kfold svg{transform:rotate(180deg)}
-@media (max-width:899px),(min-width:900px) and (max-height:759px){
+@media (max-width:899px),(min-width:900px) and (max-height:599px){
  .kfold{display:inline-flex;align-items:center;justify-content:center}
  .tri .dh.pf .hrow{flex-wrap:nowrap;align-items:center;gap:10px;--hg:10px}
  .tri .dh.pf .kst{display:flex;flex:1;justify-content:flex-end;min-width:0;gap:4px 16px;grid-template-columns:none}
@@ -4305,7 +4368,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 }
 /* AT 1 280 × 680 THE CHART TAKES THE FRAME'S HEIGHT (« donner plus de hauteur, plus de place au chart »): 488 px, the
    tabs under it reached by scrolling, the column scrolling alone */
-@media (min-width:1180px) and (max-height:759px){
+@media (min-width:1180px) and (max-height:599px){
  .tri .chartbox{height:max(280px,calc(100vh - 192px))}
  .tri .dh.pf{padding:6px 0}
 }

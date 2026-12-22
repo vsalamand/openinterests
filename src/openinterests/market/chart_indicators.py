@@ -354,7 +354,7 @@ function oiI3RsiLeg(c, v) {
   var el = c.oiEl; if (!el || !c.oiRsi) return;
   var lg = el.querySelector(".rlg:not(.p5lg)"), x = OI_I3.filter(function (q) { return q[0] === "rsi"; })[0];
   if (!lg) { lg = document.createElement("div"); lg.className = "ohlc rlg"; el.appendChild(lg); }
-  lg.style.top = (oiP5Top(c, "rsi") + 5) + "px";
+  oiP5LegAt(c, "rsi", lg);
   var val = v === null || v === undefined ? c.oiRsiLast : v;
   lg.innerHTML = oiI3Line(x, null, !!oiI3Hid().rsi, val === undefined ? "" : '<em class="rv" style="color:#7E57C2">' + val.toFixed(2) + "</em>"); }
 function oiI3RsiData(c) { if (!c.oiRsi) return;
@@ -483,49 +483,103 @@ function oiP5Drop(c, k) { var s = c.oiPS && c.oiPS[k];
   oiP5TileNa(k, false);
   oiP5Clean(c);
   var l = c.oiEl && c.oiEl.querySelector('.p5lg[data-pk="' + k + '"]'); if (l) l.remove(); }
-//: THE PRICE KEEPS ITS HEIGHT, HALF THE CHART AT LEAST, EACH PANE ADDS ITS OWN UNDER IT (v9b-volets.md, v8c C8: a pane
-//: alone 104 px, several 90 px each, the RSI's too), the chart growing beyond and the page scrolling; a phone's pane
-//: 100 px under a price of 256 (v9b §1, measured: the time axis above the bottom tabs)
-function oiP5H(n) { return n === 1 ? 104 : 90; }
-function oiP5Size(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phone(), page = document.querySelector(".page.tri");
+//: THE PRICE AND ITS CURVES SHARE ONE HEIGHT (the fixed frame, Vincent, 2026-12-22: « oui je valdie », in place of the page
+//: that grew with each pane, his tabs pushed under it): on a computer the chart keeps its frame; a pane 36 px at least and
+//: 90 at most, the price what is left — 234 px where it can, half the chart where there is room. A window under 600 px
+//: scrolls: the price keeps its height there, each pane adds its own. A phone's pane 100 px under a price of 256 (v9b §1)
+var OI_P5_MIN = 36, OI_P5_MAX = 90, OI_P5_PRICE = 234, OI_P5_AXIS = 28;
+function oiP5Term() { return !oiP5Phone() && !!(window.matchMedia && window.matchMedia("(min-width:900px) and (min-height:600px)").matches); }
+function oiP5H(n, H) { return Math.max(OI_P5_MIN, Math.min(OI_P5_MAX, Math.floor(Math.min(H / 2, H - OI_P5_PRICE) / n))); }
+function oiP5Size(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phone(), term = oiP5Term(), page = document.querySelector(".page.tri");
   if (!el) return;
-  //: the price's own height, read with no pane under it (the frame's, kept while panes are open)
-  if (!el.oiH0 || !n || ph) { el.style.height = ""; el.style.minHeight = ""; if (page) page.classList.remove("oipg"); el.oiH0 = el.clientHeight || 0; }
-  //: PANES OPEN, THE CANDLES KEEP THE HEIGHT THEY HAD BEFORE THE TABS LEFT FOR THE RIGHT COLUMN (framing 90, C26 and
-  //: the second review's finding B): the height the tabs' row took (`clamp(190px,30vh,250px)`) is not the candles';
-  //: the frame keeps its whole height, never an empty band under it, and that height is the panes' (review of bd317f9c,
-  //: I2) — each its own at least; with no pane the chart takes it all
-  var term = !ph && window.matchMedia && window.matchMedia("(min-width:900px) and (min-height:760px)").matches,
-      base = term && n ? Math.max(280, el.oiH0 - Math.min(250, Math.max(190, window.innerHeight * .3))) : el.oiH0;
-  var add = n * oiP5H(n), price = base - 29, tall = base + add + Math.max(0, add - price);
-  c.oiP5Hx = term && n ? Math.max(oiP5H(n), Math.floor((Math.max(el.oiH0, tall) - tall + add) / n)) : 0;
-  el.style.height = ph && n ? "384px" : !ph && n && el.oiH0 ? Math.max(term ? el.oiH0 : 0, tall) + "px" : "";
-  if (page) page.classList.toggle("oipg", !ph && n > 0);
+  //: THE WINDOW GONE FROM ONE RULE TO THE OTHER (600 px high): the chart's own height read again
+  if (el.oiTm !== undefined && el.oiTm !== term) el.oiH0 = 0;
+  el.oiTm = term;
+  if (term || !el.oiH0 || !n || ph) { el.style.height = ""; el.style.minHeight = ""; if (page) page.classList.remove("oipg"); el.oiH0 = el.clientHeight || 0; }
+  if (ph && n) el.style.height = "384px";
+  else if (!term && n && el.oiH0) { el.style.height = (el.oiH0 + n * OI_P5_MAX) + "px"; if (page) page.classList.add("oipg"); }
   //: THE DATES UNDER THE PRICE, ABOVE THE FIRST PANE, while one is open (Vincent, 2026-12-14; the asset page's `.oiax`)
   el.classList.toggle("oiax", n > 0);
-  //: AND AGAIN AT EACH SIZE THE CHART TAKES (the library spreads a new height over every pane): the panes keep theirs
-  if (!c.oiPRO && window.ResizeObserver) { c.oiPRO = new ResizeObserver(function () { requestAnimationFrame(function () { oiP5Hp(c); }); });
+  if (!n) oiP5Unmax(c);
+  //: HIS OWN HEIGHTS, KEPT ON THE ELEMENT: the chart is made again at each unit, the panes the same — other panes, none
+  c.oiPU = el.oiPU && el.oiPU.k === (c.oiPK || []).join() ? el.oiPU.h : null;
+  //: AND AGAIN AT EACH SIZE THE CHART TAKES (the library spreads a new height over every pane)
+  if (!c.oiPRO && window.ResizeObserver) { c.oiPRO = new ResizeObserver(function () { requestAnimationFrame(function () {
+      if (el.oiTm !== oiP5Term() && (window.oiCharts || []).indexOf(c) >= 0) oiP5Size(c); else oiP5Hp(c); }); });
     c.oiPRO.observe(el); }
-  requestAnimationFrame(function () { oiP5Hp(c); }); }
+  oiP5Hands(c);
+  //: THE PANE ENLARGED STAYS SO when the chart is made again (a unit, its whole history read)
+  requestAnimationFrame(function () { oiP5Hp(c); var k = el.oiMxK, i; if (!k || c.oiMax || (window.oiCharts || []).indexOf(c) < 0) return;
+    i = k === "price" ? 0 : (c.oiPK || []).indexOf(k) + 1; if (n && (i || k === "price")) oiP5Max(c, i); else el.oiMxK = null; }); }
 function oiP5Hp(c) { var el = c.oiEl, n = (c.oiPK || []).length, ph = oiP5Phone(), ps;
   if ((window.oiCharts || []).indexOf(c) < 0) { if (c.oiPRO) c.oiPRO.disconnect(); return; }
   try { ps = c.panes(); } catch (e) { return; }
-  var hp = ph ? 100 : (c.oiP5Hx || oiP5H(n)) - 1;
-  //: THE LIBRARY SHARES THE HEIGHT BY STRETCH FACTORS: the price the rest, each pane its own
-  var all = ps.reduce(function (a, x) { return a + x.getHeight(); }, 0), i;
-  if (ps.length > 1 && ps.some(function (x, j) { return j && Math.abs(x.getHeight() - hp) > 1; })) {
-    if (ps[0].setStretchFactor) { ps[0].setStretchFactor(Math.max(1, all - hp * (ps.length - 1)));
-      for (i = 1; i < ps.length; i++) ps[i].setStretchFactor(hp); }
-    else for (i = 1; i < ps.length; i++) try { ps[i].setHeight(hp); } catch (e) {} }
+  //: THE LIBRARY SHARES THE HEIGHT BY STRETCH FACTORS: his own heights once he moved a line between two panes (`oiPU`)
+  var all = Math.max(1, el.clientHeight - OI_P5_AXIS - n), hp = ph ? 100 : oiP5Term() ? oiP5H(n || 1, all) : OI_P5_MAX;
+  if (!c.oiMax && ps.length > 1 && ps[0].setStretchFactor) {
+    var want = c.oiPU && c.oiPU.length === ps.length ? c.oiPU : [Math.max(1, all - hp * n)]; for (var i = want.length; i < ps.length; i++) want.push(hp);
+    if (ps.some(function (x, k) { return Math.abs(x.getStretchFactor() - want[k]) > .5; }))
+      ps.forEach(function (x, k) { x.setStretchFactor(want[k]); }); }
   //: THE LIBRARY'S MARK STAYS IN THE PRICE'S PANE, bottom left (v9b), never on the last pane where the library puts it
   //: (lifted from the cell it lives in: moved out of it, the library could no longer remove it)
-  requestAnimationFrame(function () { oiP5Legs(c, null); oiI3RsiLeg(c, null);
-    try { var g = el.querySelector("#tv-attr-logo"), b0 = c.panes()[0].getHTMLElement().getBoundingClientRect().bottom;
-      if (g) { g.style.bottom = ""; if (c.panes().length > 1) g.style.bottom = (g.getBoundingClientRect().bottom - b0 + 20) + "px"; } } catch (e) {} }); }
+  requestAnimationFrame(function () { oiP5Quiet(c); oiP5Legs(c, null); oiI3RsiLeg(c, null); oiP5MaxAt(c);
+    try { var g = el.querySelector("#tv-attr-logo"), e0 = c.panes()[0].getHTMLElement(), b0 = e0 && e0.getBoundingClientRect().height ? e0.getBoundingClientRect().bottom : 0;
+      if (g) { g.style.bottom = ""; if (b0 && c.panes().length > 1) g.style.bottom = (g.getBoundingClientRect().bottom - b0 + 20) + "px"; } } catch (e) {} }); }
+function oiP5S(c, k) { return k === "rsi" ? c.oiRsi : c.oiPS && c.oiPS[k]; }
+//: A PANE UNDER 60 PX SHOWS ITS CURVE ALONE: its scale's figures would cover it; its value is its legend's, its scale one
+//: press away (`oiP5Max`)
+function oiP5Quiet(c) { (c.oiPK || []).forEach(function (k) { var s = oiP5S(c, k), small; if (!s) return;
+  try { small = s.getPane().getHeight() < 60; } catch (e) { return; }
+  if (s.oiSm === small) return; s.oiSm = small;
+  if (k === "oi" || k === "cvdp" || k === "cvds") s.applyOptions({lastValueVisible: !small});
+  try { s.priceLines().forEach(function (l) { l.applyOptions({axisLabelVisible: !small}); }); } catch (e) {} }); }
+//: THE LINE BETWEEN TWO PANES MOVED: from there the heights are his, kept at every size of the window until a pane opens
+//: or closes; 96 px left to the price and 24 to a pane
+function oiP5Hands(c) { var el = c.oiEl; if (el.oiHands) return; el.oiHands = 1;
+  el.addEventListener("pointerdown", function (e) { var td = e.target.closest && e.target.closest("td[colspan]"); if (!td) return;
+    var k = el.oiChart; if (!k || k.oiMax) return;
+    var hs = function () { return k.panes().map(function (p) { return p.getHeight(); }); }, was = hs().join();
+    function up() { window.removeEventListener("pointerup", up, true); window.removeEventListener("pointercancel", up, true);
+      requestAnimationFrame(function () { try { var now = hs(); if (now.join() === was) return;
+        k.oiPU = now.map(function (h, i) { return Math.max(i ? 24 : 96, h); });
+        el.oiPU = {k: (k.oiPK || []).join(), h: k.oiPU}; oiP5Hp(k); } catch (x) {} }); }
+    window.addEventListener("pointerup", up, true); window.addEventListener("pointercancel", up, true); }, true);
+  //: ONE BUTTON, IN THE PANE UNDER THE POINTER: it alone takes the chart's height; pressed again, or Escape, all are back
+  el.addEventListener("pointermove", function (e) { var k = el.oiChart; if (!k || e.pointerType !== "mouse" || e.buttons) return;
+    var y = e.clientY, at = null; try { k.panes().forEach(function (p, i) { var h = p.getHTMLElement(), r = h && h.getBoundingClientRect();
+      if (r && r.height && y >= r.top && y < r.bottom) at = i; }); } catch (x) {}
+    if (at !== k.oiHov) { k.oiHov = at; oiP5MaxAt(k); } });
+  el.addEventListener("pointerleave", function () { var k = el.oiChart; if (k) { k.oiHov = null; oiP5MaxAt(k); } });
+  document.addEventListener("keydown", function (e) { var k = el.oiChart; if (e.key !== "Escape" || e.defaultPrevented || !k || !k.oiMax) return;
+    if (window.oiEscBusy || document.querySelector(".pm,.wz,.cpop,.sheet[open],.i3d,.dpos.open")) return; oiP5Unmax(k); }); }
+var OI_MXI = ["M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7", "M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"];
+function oiP5MaxAt(c) { var el = c.oiEl, b = el && el.querySelector(".oimxb"), i = c.oiMax ? c.oiMax.at : c.oiHov, h, r;
+  if (!el) return;
+  try { h = (c.oiPK || []).length && !oiP5Phone() && i !== null && i !== undefined ? c.panes()[i].getHTMLElement() : null; } catch (e) { h = null; }
+  if (!h) { if (b) b.hidden = true; return; }
+  if (!b) { b = document.createElement("button"); b.type = "button"; b.className = "oimxb"; b.setAttribute("data-noshot", "");
+    b.addEventListener("click", function () { var k = el.oiChart; if (k.oiMax) oiP5Unmax(k); else oiP5Max(k, k.oiHov); }); el.appendChild(b); }
+  r = h.getBoundingClientRect(); var aw = 64; try { aw = c.priceScale("right").width(); } catch (e) {}
+  b.hidden = false; b.style.top = (r.top - el.getBoundingClientRect().top + 5) + "px"; b.style.right = (aw + 6) + "px";
+  var on = c.oiMax ? 1 : 0; if (b.oiOn !== on) { b.oiOn = on; b.setAttribute("aria-label", on ? "Restore" : "Maximize");
+    b.innerHTML = '<svg viewBox="0 0 24 24"><path d="' + OI_MXI[on] + '"/></svg>'; } }
+function oiP5Max(c, i) { if (i === null || i === undefined || c.oiMax) return; var ps = c.panes();
+  if (i >= ps.length) return;
+  c.oiEl.oiMxK = i ? c.oiPK[i - 1] : "price";
+  c.oiMax = {at: i, was: ps.map(function (p) { return p.getStretchFactor(); })};
+  ps.forEach(function (p, k) { p.setVisible(k === i); });
+  c.oiEl.classList.add("oimx"); c.oiEl.classList.toggle("oimx0", i === 0); oiP5Hp(c); }
+function oiP5Unmax(c) { var m = c.oiMax; if (!m) return; c.oiMax = null; c.oiEl.oiMxK = null; c.oiEl.classList.remove("oimx", "oimx0");
+  try { var ps = c.panes(); ps.forEach(function (p, k) { p.setVisible(true); if (ps.length === m.was.length) p.setStretchFactor(m.was[k]); }); } catch (e) {}
+  oiP5Hp(c); }
+//: THE PRICE'S PANE HIDDEN BEHIND A CURVE ENLARGED: its lines keep their coordinates in the library, none may be taken
+window.oiPriceHid = function (c) { return !!(c && c.oiMax && c.oiMax.at); };
 //: A PANE OPENED OR CLOSED: the panes laid again in their order, each read at the chart's unit
 function oiP5(c) {
+  if (!c.oiMax && c.oiEl) c.oiEl.classList.remove("oimx", "oimx0");
   var want = oiP5Want(c), had = c.oiPK || [], hid = oiI3Hid();
   if (want.join() !== had.join()) {
+    oiP5Unmax(c);
     had.slice().reverse().forEach(function (k) { if (k === "rsi") oiI3Rsi(c, false); else oiP5Drop(c, k); });
     c.oiPK = [];
     want.forEach(function (k, i) { if (k === "rsi") oiI3Rsi(c, true, i + 1); else oiP5Make(c, k, i + 1); c.oiPK.push(k); });
@@ -634,7 +688,11 @@ function oiP5Legs(c, t) { var el = c.oiEl; if (!el) return;
   (c.oiPK || []).forEach(function (k) { if (k === "rsi") return;
     var lg = el.querySelector('.p5lg[data-pk="' + k + '"]');
     if (!lg) { lg = document.createElement("div"); lg.className = "ohlc rlg p5lg"; lg.dataset.pk = k; el.appendChild(lg); }
-    lg.style.top = (oiP5Top(c, k) + 5) + "px"; lg.innerHTML = oiP5Leg(c, k, t); }); }
+    oiP5LegAt(c, k, lg); lg.innerHTML = oiP5Leg(c, k, t); }); }
+//: A LEGEND ON ITS PANE'S TOP, higher in a small one; hidden with its pane while another is enlarged
+function oiP5LegAt(c, k, lg) { var h = 0; try { h = oiP5S(c, k).getPane().getHeight(); } catch (e) {}
+  lg.classList.toggle("oip5off", !!c.oiMax && c.panes()[c.oiMax.at] !== oiP5S(c, k).getPane());
+  lg.style.top = (oiP5Top(c, k) + (h && h < 60 ? 0 : 5)) + "px"; }
 //: THE TILE OF A PANE ON, MARKED; ITS NAME IN INDICATORS CHECKED (`oiI3Menu`)
 function oiP5Tiles() { var on = oiI3On();
   Object.keys(OI_TILE).forEach(function (k) {

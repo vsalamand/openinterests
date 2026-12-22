@@ -573,6 +573,7 @@ def row_gesture(p, coin: str, lg: str) -> None:
 
 def test_each_row_s_menu_whole_its_close_pressed_on_its_own_row(browser):
     p, _ = _open(browser, 1280, 800)
+    p.click('.dpos [data-tab="Positions"]')                    # the tabs' line at the foot, its table opened (fixed frame)
     for i, coin in ((0, "ENA"), (1, "xyz:CL")):
         p.locator('.bpanel[data-panel=Positions] .pcmp .lgm summary').nth(i).click()
         p.wait_for_timeout(200)
@@ -685,6 +686,8 @@ def test_a_position_s_stop_from_its_positions_row_opens_the_ticket_s_editor_anot
         p.click('.dtabs3 [data-pt="pos"]')                     # the phone's Positions tab (framing 106)
         p.locator('.btabs [data-tab="Positions"]').first.click()
         p.wait_for_timeout(200)
+    else:
+        p.click('.dpos [data-tab="Positions"]')                # the tabs' line at the foot, its table opened (fixed frame)
     row_gesture(p, "ENA", "move_stop")
     p.wait_for_timeout(400)
     got = p.evaluate(INL)

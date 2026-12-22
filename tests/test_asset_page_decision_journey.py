@@ -165,28 +165,36 @@ def test_on_mainnet_the_24h_range_widens_to_the_streamed_mark(tmp_path, sdk_type
     srv.server.shutdown()
 
 
-def test_at_1280_by_680_the_chart_takes_488_px_under_a_one_line_header(tmp_path, sdk_types, browser):
+def test_at_1280_by_680_the_chart_and_the_tabs_fit_the_window_under_a_one_line_header(tmp_path, sdk_types, browser):
     s = scene(tmp_path)
     srv = Served(s, tmp_path)
     p, errors = _open(browser, srv, s.now_ms(), 1280, 680)
     got = _layout(p)
-    assert got["chart"] == 488 and got["head"] < 72 and got["column"] and got["sw"] == 1280, got
+    #: THE FIXED FRAME (Vincent, 2026-12-22, `106-asset-page/mockup/fit.html`: « oui je valdie »), from 600 px high, in
+    #: place of 488 px of chart with the tabs reached by scrolling: the tabs' line in the window, the page still
+    foot = p.evaluate("[document.querySelector('.dpos .btabs').getBoundingClientRect().bottom, document.documentElement.scrollHeight]")
+    assert max(foot) <= 680, foot
+    assert got["chart"] >= 400 and got["head"] < 72 and got["column"] and got["sw"] == 1280, got
     #: THE STAR BESIDE THE LOGO, NEVER ON IT (Vincent, 2026-12-09: « l'étoile, là, à côté du sigle. C'est trop moche »):
     #: its drawn star 8 to 12 px from the logo, centred on it
     gap = p.evaluate("(() => { const s = document.querySelector('.dh.pf .wstar svg').getBoundingClientRect(),"
                      " l = document.querySelector('.dh.pf .hrow .logo').getBoundingClientRect();"
                      " return [l.left - s.right, (s.top + s.bottom - l.top - l.bottom) / 2]; })()")
     assert 8 <= gap[0] <= 12 and abs(gap[1]) <= 1, gap
+    #: ITS FIVE FIGURES READ WITHOUT A PRESS, each label over its value
+    figures = p.evaluate("[...document.querySelectorAll('.dh.pf .kst > div:not(:first-child)')].map(d =>"
+                         " d.querySelector('b').getBoundingClientRect().top - d.querySelector('em').getBoundingClientRect().bottom)")
+    assert len(figures) == 5 and all(g >= 0 for g in figures), figures
+    assert p.locator(".dh.pf .kst > div").nth(1).is_visible() and not p.locator(".kfold").is_visible()
+    #: UNDER 600 PX THE HEADER FOLDED AS BEFORE; UNFOLDED, EACH FIGURE ITS LABEL OVER ITS VALUE, THE CHEVRON KEPT ON THE
+    #: ASSET'S LINE (Vincent, 2026-12-09: « si je déplie le haut, les informations au-dessus du market, c'est trop moche »)
+    p.set_viewport_size({"width": 1280, "height": 580})
     p.click(".kfold")
-    assert p.locator(".dh.pf .kst > div").nth(1).is_visible()
-    #: UNFOLDED, EACH FIGURE ITS LABEL OVER ITS VALUE, THE CHEVRON KEPT ON THE ASSET'S LINE (Vincent, 2026-12-09: « si je
-    #: déplie le haut, les informations au-dessus du market, c'est trop moche »: « 24h volume$16.7M », the chevron alone)
     open_ = p.evaluate("(() => { const r = e => e.getBoundingClientRect(), f = r(document.querySelector('.kfold')),"
                        " n = r(document.querySelector('.dh.pf .hrow .logo'));"
                        " return {fold: Math.abs((f.top + f.bottom - n.top - n.bottom) / 2),"
                        " figures: [...document.querySelectorAll('.dh.pf .kst > div:not(:first-child)')].map(d =>"
                        " r(d.querySelector('b')).top - r(d.querySelector('em')).bottom)}; })()")
-    #: FIVE FIGURES SINCE FRAMING 106: the 24h range after Next funding
     assert open_["fold"] <= 2 and len(open_["figures"]) == 5 and all(g >= 0 for g in open_["figures"]), open_
     assert not errors, errors
     srv.server.shutdown()

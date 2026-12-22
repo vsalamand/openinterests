@@ -1884,8 +1884,14 @@ def _ind_js() -> str:
 
 
 def library() -> str:
-    """`LIBRARY_FILE`: the library, then the drawing and the timeframe switch."""
-    return VENDOR.read_text(encoding="utf-8") + DRAW_JS + CVD_JS + SWITCH_JS + _ind_js()
+    """`LIBRARY_FILE`: the library, then the drawing and the timeframe switch — ours without its lines of comment: the
+    browser was sent 47 KB of them (2026-12-22; the page's weight, `tests/test_asset_page_load_budget.py`)."""
+    return VENDOR.read_text(encoding="utf-8") + shipped(DRAW_JS + CVD_JS + SWITCH_JS + _ind_js())
+
+
+def shipped(js: str) -> str:
+    """Our script without the lines that are only a comment; no string of ours runs over several lines."""
+    return "\n".join(x for x in js.split("\n") if not x.lstrip().startswith("//"))
 
 
 #: The library as the site serves it to the market pages.

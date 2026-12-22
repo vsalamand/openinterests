@@ -7,9 +7,11 @@ double, mid $10.5):
 - the account's foot says Hyperliquid's Available and Margin used once its account is read;
 - on a phone (build rule 13): Long and Short at the bottom while nothing is held, a press choosing that side by the
   ticket's own gesture and opening the ticket as a sheet — no order ever sent by the bar —, closed by Escape; a position
-  held, one « Position » button that opens its block as the sheet.
+  held, one « Position » button that opens its block as the sheet;
+- signed out, the ticket every visitor first meets: the Size box whole, its bottom edge drawn, the gauge under it
+  (Vincent, 2026-12-22: « il y a un bug au niveau du champs Size non ? en plus je ne vois pas le slider »).
 
-Behaviour only: the column's layout is seen on the captures (`scripts/test_impact_guard.py`)."""
+Behaviour only otherwise: the column's layout is seen on the captures (`scripts/test_impact_guard.py`)."""
 from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal as D
@@ -30,6 +32,50 @@ def _ready(p):
 def _text_is(p, sel, want, timeout=10000):
     p.wait_for_function("([s, w]) => { const e = document.querySelector(s); return e && e.textContent.trim() === w; }",
                         arg=[sel, want], timeout=timeout)
+
+
+#: THE SIZE BOX AND ITS GAUGE MEASURED IN THE PAGE: the box's four edges inside every box that clips it, the next row
+#: below its bottom border, the gauge drawn
+SIZE_BOX = """() => {
+  const r = document.querySelector('#oiprep .hr.szr'), g = document.querySelector('#oiprep .sgz');
+  if (!r) return {box: false};
+  const b = r.getBoundingClientRect(), cut = [];
+  for (let e = r.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+    const c = getComputedStyle(e), q = e.getBoundingClientRect();
+    if (c.overflowX !== 'visible' || c.overflowY !== 'visible' || c.clipPath !== 'none') {
+      if (b.bottom > q.bottom + 0.5 || b.top < q.top - 0.5 || b.left < q.left - 0.5 || b.right > q.right + 0.5)
+        cut.push(e.className.toString());
+    }
+  }
+  const n = r.nextElementSibling, nb = n ? n.getBoundingClientRect() : null;
+  const gb = g ? g.getBoundingClientRect() : null;
+  return {box: true, cut, under: nb ? nb.top - b.bottom : null,
+          border: getComputedStyle(r).borderBottomWidth,
+          gauge: !!gb && gb.height > 0 && getComputedStyle(g).visibility === 'visible'};
+}"""
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.parametrize("width", (1280, 400))
+def test_a_visitor_s_size_box_is_whole_its_gauge_under_it(stack, browser, width):
+    """Vincent, 2026-12-22, on the served page signed out: « il y a un bug au niveau du champs Size non ? en plus je ne
+    vois pas le slider »; `signedout-1280` (framing 106) draws the whole Size box, the gauge at 0 % under it. On a phone,
+    the ticket's sheet opened by Long."""
+    p = browser.new_page(viewport={"width": width, "height": 900})
+    p.goto(stack.origin + "/asset/avax/")
+    p.wait_for_function("() => { const b = document.querySelector('#oiprep .go'); "
+                        "return b && b.textContent === 'Connect to trade'; }", timeout=20000)
+    if width < 600:
+        p.click('.pbar [data-pb="long"]')
+        p.wait_for_function(SHEET)
+        p.wait_for_function("(() => { const r = document.querySelector('.tri .v6 .dright'); "
+                            "return r && r.getAnimations().length === 0; })()")
+    got = p.evaluate(SIZE_BOX)
+    assert got["box"] and got["border"] != "0px", f"the Size box's bottom edge: {got}"
+    assert not got["cut"], f"the Size box cut by {got['cut']}"
+    assert got["under"] is not None and got["under"] >= 0, f"the next row over the Size box's bottom: {got}"
+    assert got["gauge"], "the size gauge under Size"
 
 
 @pytest.mark.render

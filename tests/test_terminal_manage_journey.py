@@ -69,7 +69,8 @@ def _surface(p, stack, where):
     if where != "block":
         if p.is_visible('.dtabs3 [data-pt="pos"]'):            # a phone: its Positions tab first (framing 106)
             p.click('.dtabs3 [data-pt="pos"]')
-        p.click('.btabs [data-tab="Positions"]')               # the tab the page opened on: the account held nothing then
+        if not p.is_visible(_tab(p)):                          # pressed once: on a computer a second press closes its table
+            p.click('.btabs [data-tab="Positions"]')           # the tab the page opened on: the account held nothing then
         p.wait_for_selector(_tab(p), timeout=5000)
     return None if where == "block" else _tab(p)
 

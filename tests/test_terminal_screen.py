@@ -50,7 +50,7 @@ def _open(s, tmp_path, browser, width, height, *, path=None, storage=None):  # n
 
 
 @pytest.mark.parametrize("width,height", ((1280, 800), (400, 800)))
-def test_the_positions_tab_is_first_and_open_while_a_position_is_held(tmp_path, sdk_types, browser, width, height):
+def test_the_positions_tab_is_first_and_chosen_while_a_position_is_held(tmp_path, sdk_types, browser, width, height):
     """Criterion 3 and the inventory (§4.6): Positions · Orders · History, Market data first where the column has no
     room (framing 88, lot 2); open on a position, in the first screen at 1 280 × 800 without scrolling; on a phone the
     page opens on its chart (framing 106, validated 2026-12-21), Positions one tap away and shown there."""
@@ -65,6 +65,10 @@ def test_the_positions_tab_is_first_and_open_while_a_position_is_held(tmp_path, 
         assert p.get_attribute(".dgrid", "data-pt") == "chart"
         p.click('.dtabs3 [data-pt="pos"]')
     assert p.get_attribute('.btabs [data-tab="Positions"]', "class") == "on"
+    if width >= 900:
+        #: THE FIXED FRAME (Vincent, 2026-12-22: « oui je valdie »): its line at the window's foot, its table one press away
+        assert p.locator(".dpos .btabs").bounding_box()["y"] < height and not p.is_visible('.bpanel[data-panel="Positions"]')
+        p.click('.btabs [data-tab="Positions"]')
     #: ON A COMPUTER THE TWO-LINE ROWS, UNDER THE CHART SINCE FRAMING 106; ON A PHONE ITS LIST
     assert p.is_visible(f'.bpanel[data-panel="Positions"] {".pcmp" if width >= 900 else ".ptabm"}')
     if width >= 900:

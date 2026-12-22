@@ -404,6 +404,7 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_on_every_page_leadi
             assert p.query_selector(f'{row} .setstp[data-lg="stop"]')
     #: ON A COMPUTER THE RIGHT COLUMN'S ROW, ITS GESTURES BEHIND ITS « ⋯ » (framing 90, C26); ON A PHONE ITS CARD
     if width >= 900:
+        p.click('.btabs [data-tab="Positions"]')                # its table, closed at the window's foot (the fixed frame)
         p.click(f"{row} .lgm summary")
     p.click(f'{row} .setstp[data-lg="stop"]')
     p.wait_for_selector(".pm .pin", timeout=15000)              # its stop's window, open here, over the line
