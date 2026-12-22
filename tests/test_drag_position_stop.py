@@ -162,6 +162,34 @@ def _shot(p, name):
         p.screenshot(path=os.path.join(os.environ["OI_SHOTS"], name))
 
 
+def test_taken_by_its_word_the_stop_moves_by_what_the_hand_moves_and_never_by_the_price_scale(stack, browser):
+    """The fixed frame (Vincent, 2026-12-22, « oui je valdie »): the mouse takes the stop by « Stop −$… » beside the scale,
+    wherever its word was pressed; the line moves by the hand's own distance. The scale beside it takes nothing."""
+    p = _position(stack, browser)
+    sent = _prepares(p)
+    box = p.locator('#oichart > .oitag[data-k="Stop"]').bounding_box()
+    y0, x, y = p.evaluate(LINE_Y, "Stop"), box["x"] + box["width"] / 2, box["y"] + 2
+    right = p.evaluate(f"{CHART}.chartElement().getBoundingClientRect().right")
+    p.mouse.move(right - 8, y0)
+    p.mouse.down()
+    p.mouse.move(right - 8, y0 - 30, steps=4)
+    p.mouse.up()
+    assert p.evaluate(PROPOSED) is None and p.query_selector(MOVE) is None
+    p.mouse.dblclick(right - 8, y0)                             # the scale put back
+    p.wait_for_timeout(300)
+    box = p.locator('#oichart > .oitag[data-k="Stop"]').bounding_box()
+    y0, y = p.evaluate(LINE_Y, "Stop"), box["y"] + 2
+    raw = p.evaluate(PRICE_AT, y0 - 40)
+    p.mouse.move(x, y)
+    p.mouse.down()
+    p.mouse.move(x, y - 40, steps=6)
+    p.mouse.up()
+    p.wait_for_selector(MOVE, state="visible", timeout=5000)
+    got = p.evaluate(PROPOSED)
+    assert abs(got["price"] - round(raw, chart.price_decimals(D(str(raw))))) < 1e-9, (got, raw)
+    assert p.evaluate(IN_FORCE) == 10 and sent == [] and stack.hl.sent == []
+
+
 @pytest.mark.parametrize("width", (1280, 400))
 def test_released_the_move_stop_window_opens_on_the_price_dragged_nothing_sent(stack, browser, width):
     """§6 « nothing sent on release »: the stop line followed by a price proposed, its own line and tag — the stop in

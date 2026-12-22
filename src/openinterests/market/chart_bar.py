@@ -164,10 +164,22 @@ function oiShotName(c) { var d = new Date(), z = function (v) { return (v < 10 ?
   return String(p.coin || "chart").split(":").pop() + "_" + oiTfLabel(p.tf || "4H") + "_" + d.getUTCFullYear() + "-"
     + z(d.getUTCMonth() + 1) + "-" + z(d.getUTCDate()) + "_" + z(d.getUTCHours()) + "-" + z(d.getUTCMinutes()) + "-"
     + z(d.getUTCSeconds()) + ".png"; }
+//: THE PHOTO AS THE PAGE DRAWS IT: with a pane open the dates sit under the price (`.oiax`), the library's own picture puts
+//: them back at the foot, 28 px off every legend: its bands put where the page shows them
+function oiShotRows(c, el, cv, g, k) {
+  if (!el.classList.contains("oiax") || el.classList.contains("oimx")) return;
+  var t = el.querySelector("table"), p0 = c.panes()[0].getHTMLElement(); if (!t || !p0) return;
+  var ax = Math.round(t.lastElementChild.getBoundingClientRect().height * k), top = Math.round(p0.getBoundingClientRect().height * k),
+      mid = cv.height - ax - top; if (!ax || mid <= 0) return;
+  var from = document.createElement("canvas"); from.width = cv.width; from.height = cv.height; from.getContext("2d").drawImage(cv, 0, 0);
+  g.drawImage(from, 0, cv.height - ax, cv.width, ax, 0, top, cv.width, ax);
+  g.drawImage(from, 0, top, cv.width, mid, 0, top + ax, cv.width, mid);
+}
 function oiShotCanvas() {
   var el = document.getElementById("oichart"), c = el && el.oiChart; if (!c) return null;
   var cv = c.takeScreenshot(true, false), g = cv.getContext("2d"), r0 = el.getBoundingClientRect(),
       k = cv.width / (el.clientWidth || cv.width);
+  oiShotRows(c, el, cv, g, k);
   g.save(); g.scale(k, k);
   [].forEach.call(el.children, function (n) { if (!n.classList.contains("tv-lightweight-charts")) oiPaint(g, n, r0, 1); });
   g.restore(); cv.oiName = oiShotName(c); return cv;

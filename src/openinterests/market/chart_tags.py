@@ -123,7 +123,7 @@ function oiTagsRun(t) {
   var k = 0;
   t.items.forEach(function (x) { x.text = oiPrice(x.price, dec);
     if (!x.word) return;
-    var n = oiTagNode(el, "oitag", k++); n.hidden = false; n.dataset.k = x.key;
+    var n = oiTagNode(el, "oitag", k++); n.hidden = false; n.dataset.k = x.key; x.node = n;
     oiTagSet(n, x.word, "position:absolute;z-index:3;pointer-events:none;font-size:11px;line-height:16px;height:18px;" +
       "padding:1px 6px;box-sizing:border-box;border-radius:3px;white-space:nowrap;top:" + (x.at - 9) + "px;right:" + (aw + 4) +
       "px;" + (x.out ? "background:" + OI_TG.bg + ";color:" + x.col + ";border:1px solid " + x.col + ";padding:0 5px"
@@ -145,6 +145,13 @@ function OiTags(c, el) { this.c = c; this.el = el; this.items = []; }
 OiTags.prototype.attached = function (a) { this.a = a; };
 OiTags.prototype.detached = function () { this.a = null; };
 OiTags.prototype.updateAllViews = function () { try { oiTagsRun(this); } catch (e) {} };
+//: A WORD PUSHED OFF ITS LINE BY ITS NEIGHBOURS KEEPS A STROKE TO IT (the fixed frame, Vincent, 2026-12-22: four panes open,
+//: the price's pane is short and its tags close up); its width read again only when its word changes
+OiTags.prototype.paneViews = function () { var me = this; return [{zOrder: function () { return "top"; },
+  renderer: function () { return {draw: function (t) { t.useMediaCoordinateSpace(function (sc) { var g = sc.context, W = sc.mediaSize.width;
+    me.items.forEach(function (x) { var n = x.node; if (!n || n.hidden || x.y === undefined || Math.abs(x.at - x.y) <= 4) return;
+      if (n.oiW !== x.word) { n.oiW = x.word; n.oiWd = n.offsetWidth; }
+      var r = W - 4 - n.oiWd; g.strokeStyle = x.col; g.lineWidth = 1; g.beginPath(); g.moveTo(r, x.at); g.lineTo(r - 6, x.at); g.lineTo(r - 14, x.y); g.stroke(); }); }); }}; }}]; };
 OiTags.prototype.priceAxisViews = function () { return this.items.map(function (x) { return {
   coordinate: function () { return x.at; }, text: function () { return x.text; },
   textColor: function () { return x.out ? x.col : OI_TG.bg; }, backColor: function () { return x.out ? OI_TG.bg : x.col; },
