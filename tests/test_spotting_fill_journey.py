@@ -77,8 +77,11 @@ def _card(p, event_id, timeout=20000):
 def _tap(p, sel):
     """A finger's press where the button is drawn — never Playwright's `click`, which first scrolls the sheet to bring
     the button « into view », a move no tap makes, and the place measured under the card would be its own."""
-    box = p.locator(sel).bounding_box()
-    p.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    #: FOUND AND MEASURED IN ONE STEP: the ticket drawn again between the two (a view answered meanwhile), Playwright's
+    #: `bounding_box` measured the button replaced, and answered None (full proof 51171953162)
+    x, y = p.wait_for_function("""s => { const e = document.querySelector(s), r = e && e.getBoundingClientRect();
+        return r && r.width && r.height ? [r.x + r.width / 2, r.y + r.height / 2] : null; }""", arg=sel, timeout=15000).json_value()
+    p.mouse.click(x, y)
 
 
 def _top(p, sel):
