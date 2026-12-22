@@ -1,6 +1,6 @@
 """THE CLOSED HOUR'S READINGS (epic-spotting-notifications, S1; technical design AD-3, AD-15): spotting's merged row is
-the asset page's for one coin at one instant, the alert's readings are the page's not-usual pills in the tiles' order,
-and the page shows spotting's row when it is the newer."""
+the asset page's for one coin at one instant, the alert's readings are the page's not-usual pills in the tiles' order
+then Volatility and the RSI divergence by their own rules, and the page shows spotting's row when it is the newer."""
 from __future__ import annotations
 
 import json
@@ -68,23 +68,87 @@ def _hot_pills(html: str, period: str) -> list:
 
 def test_the_alert_s_readings_are_the_page_s_not_usual_pills_in_the_tiles_order(tmp_path):
     cap = _capture()
-    row = columns.facts(cap, {}, {"markets": {COIN: _got(rsi_div={"1h": "1"})}, "at": {COIN: NOW}}, now_ms=NOW)[COIN]
+    row = columns.facts(cap, {}, {"markets": {COIN: _got(rsi_div={"1h": "1"}, volatility_x={"90d": "3"})},
+                                  "at": {COIN: NOW}}, now_ms=NOW)[COIN]
     words = sf.readings(row, "reclaim")
-    #: EACH AS THE COLUMN'S ONE STATUS WORD SAYS IT (framing 106, `market_data.status`)
-    said = [market_data.status(w) for w in words]
+    #: THE TWO READINGS THE ALERT KEEPS BEYOND THE PAGE'S ROWS (framing 95, validated 2026-12-16; Vincent, 2026-12-22:
+    #: « Le rsi divergence est important »), LAST, IN THEIR ORDER, BY THEIR OWN RULES
+    assert words[-2:] == [readings.volatility(row)["words"], market_data.ALERT_DIVERGENCE] == \
+        ["Volatility expanding", "RSI divergence"]
+    #: THE REST, EACH AS THE COLUMN'S ONE STATUS WORD SAYS IT (framing 106, `market_data.status`): the page's hot pills
+    said = [market_data.status(w) for w in words[:-2]]
     page = _hot_pills(market_data.column(COIN, row, period="1h"), "1h")
-    assert words and said == [w for w in page if w in said]
+    assert said and said == [w for w in page if w in said]
     assert words[0] == "Heavy volume"
     #: Vol Spot is no alert reading; every hot pill of the other tiles is in the line, and nothing else
     assert set(page) - set(said) <= {market_data.status(w) for w in ("Heavy spot volume", readings.THIN_SPOT)}
 
 
-def test_no_reading_the_page_no_longer_shows_is_in_an_alert():
-    """Review of 24f4847d, finding 3: Volatility and RSI 14 left the column (framing 106), so an alert, which carries only
-    what the page shows, names neither: no zone, no divergence, no volatility."""
-    for f in ({"rsi": {"1h": D("75")}}, {"rsi": {"1h": D("25")}}, {"rsi": {"1h": D("75")}, "rsi_div": {"1h": "-1"}},
-              {"volatility_x": {"90d": D("3")}}, {"volatility_x": {"90d": D("0.5")}}):
-        assert market_data.alert_readings(f, "1h") == [], f
+def test_an_alert_says_rsi_divergence_on_a_regular_divergence_only_and_volatility_when_hot():
+    """Framing 95 (Vincent, 2026-12-16), restored after the asset page's lot 1 dropped them (Vincent, 2026-12-22: « Le rsi
+    divergence est important. Et c'est quelque chose que je regarde pour confirmer un trade »): a regular divergence of
+    RSI 14 at the period's unit is « RSI divergence », no side; its zone alone says nothing; Volatility its rule's words
+    when hot."""
+    assert market_data.alert_readings({"rsi": {"1h": D("75")}}, "1h") == []
+    assert market_data.alert_readings({"rsi": {"1h": D("25")}}, "1h") == []
+    assert market_data.alert_readings({"rsi": {"1h": D("55")}, "rsi_div": {"1h": "1"}}, "1h") == ["RSI divergence"]
+    assert market_data.alert_readings({"rsi": {"1h": D("75")}, "rsi_div": {"1h": "-1"}}, "1h") == ["RSI divergence"]
+    assert market_data.alert_readings({"rsi": {"1h": D("55")}, "rsi_div": {"1h": "0"}}, "1h") == []
+    assert market_data.alert_readings({"volatility_x": {"90d": D("3")}}, "1h") == ["Volatility expanding"]
+    assert market_data.alert_readings({"volatility_x": {"90d": D("0.5")}}, "1h") == ["Volatility compressed"]
+    assert market_data.alert_readings({"volatility_x": {"90d": D("1")}}, "1h") == []
+
+
+def _bearish_divergence(n=200):
+    """Closes whose last two confirmed highs make a regular bearish divergence: a steep rise to 130, a pullback, a choppy
+    grind to a higher high near 132 on a lower RSI 14, then a fall that confirms it."""
+    c = [100 + (i % 3) * 0.5 for i in range(n - 48)] + [100 + 3 * i for i in range(1, 11)]
+    c += [130 - 1.25 * i for i in range(1, 9)]
+    for i in range(20):
+        c.append(round(c[-1] + (2.0 if i % 2 == 0 else -0.9), 2))
+    return c + [c[-1] - 1.6 * i for i in range(1, 11)]
+
+
+def _steady(n=400):
+    """Closes that rise a little every candle: no pivot, so no divergence."""
+    return [100 + i * 0.05 for i in range(n)]
+
+
+def _merged_from_candles(root, divergent: set):
+    """Spotting's own row (`merged`: Markets' reading, its facts, the asset page's row) from real candles: the
+    intervals in `divergent` (« 4h », « 1d ») end on a regular bearish divergence, the other 4h and Daily candles have
+    none, the 1h candles are the facts pass tests' own."""
+    from openinterests.market import candles as cd
+    from tests.test_markets_facts import NOW as AT, Reader, perps_rows, spot_rows
+
+    class Candles(Reader):
+        def __call__(self, coin, interval, start, now, **_k):
+            if interval not in ("4h", "1d"):
+                return super().__call__(coin, interval, start, now)
+            closes = _bearish_divergence() if interval in divergent else _steady()
+            step = cd.INTERVAL_MS[interval]
+            last = now // step * step - step
+            ks = [{"t": last - (len(closes) - 1 - i) * step, "o": D(str(x)), "h": D(str(x)) + 1, "l": D(str(x)) - 1,
+                   "c": D(str(x)), "v": D(10)} for i, x in enumerate(closes)]
+            return [k for k in ks if k["t"] >= start]
+    read = Candles()
+    return sf.merged(root, COIN, now_ms=AT, capture=_capture(AT - 3 * 60_000), read=read, daily_read=read,
+                     spot_rows=spot_rows, perps_rows=perps_rows, markets_spot_rows=spot_rows, coinbase_rows=lambda c: {})
+
+
+@pytest.mark.parametrize("divergent, said", [({"4h"}, True), ({"1d"}, True), ({"4h", "1d"}, True), (set(), False)])
+def test_a_4h_or_daily_regular_divergence_through_the_facts_pass_is_in_a_24h_alert(tmp_path, divergent, said):
+    """Review of #1819: the facts pass wrote the divergence on the hour alone, so a 24-hour alert (Swing, the default
+    style; a funding flip) could never say « RSI divergence ». Vincent, 2026-12-22, « Et la divergence sur les bougies
+    4h ? »: from real candles, a regular divergence on the 4h or on the Daily is said, once, no unit; neither, nothing."""
+    got, row = _merged_from_candles(tmp_path, divergent)
+    assert got["rsi_div"]["4h"] == ("-1" if "4h" in divergent else "0")
+    assert got["rsi_div"]["1D"] == ("-1" if "1d" in divergent else "0")
+    assert row["rsi_div"]["4h"] == D(got["rsi_div"]["4h"]) and row["rsi_div"]["1D"] == D(got["rsi_div"]["1D"])
+    for words in (sf.readings(row, "reclaim", "24h"), sf.readings(row, "funding_flip")):
+        assert words.count(market_data.ALERT_DIVERGENCE) == (1 if said else 0), words
+    #: THE CLOSED HOUR READS ITS 1H ALONE: neither the 4h nor the Daily
+    assert (market_data.ALERT_DIVERGENCE in sf.readings(row, "reclaim")) == (row["rsi_div"]["1h"] != 0)
 
 
 def test_a_funding_flip_never_repeats_the_funding_reading():
