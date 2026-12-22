@@ -1200,11 +1200,22 @@ def common_pages(root, *, rendered_ms: int) -> dict:
         cap = capture.latest(root, now_ms=rendered_ms)
         bases, extra = columns.bases(root, cap), _markets_facts(root)
         got = ui.pages([], capture=cap, now_ms=rendered_ms, held={}, bases=bases,
-                       config=columns.default(), extra=extra, common=True)
+                       config=columns.default(), extra=dict(extra or {}, curves=_curves(root, cap, bases)), common=True)
         got[ui.HOME_FILE] = home(root, cap, bases, extra, now_ms=rendered_ms)
     #: THE CHART'S LIBRARY, everybody's (2026-11-18): a visitor's asset page draws its chart with it — refused to a
     #: visitor, the page's script stopped at « oiTimeframes is not defined », no ticket
     return dict(got, **{chart.LIBRARY_FILE: chart.library()})
+
+
+def _curves(root, cap, bases) -> dict:
+    """MARKETS' CURVES (`columns.curves`), from the captures on disk; not read, none: never a page unrendered."""
+    from openinterests.app import columns
+    try:
+        return columns.curves(root, cap, bases)
+    except Exception:                                   # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("markets' curves not read")
+        return {}
 
 
 def home(root, cap, bases, extra, *, now_ms: int) -> str:

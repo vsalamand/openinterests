@@ -2566,10 +2566,8 @@ def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, e
     from openinterests.app import columns
     words, hrefs = market_states(fiches, held=held)
     #: EVERY ROW OPENS ITS ASSET'S PAGE — a strategy's trade there too (arbitrages G and L): no other page from Markets
-    live, strategies, untraded = ideas or ([], [], frozenset())
     home = shell("Markets", "Markets", columns.board(capture, bases=bases, states=words, hrefs={}, config=config,
-                                                     now_ms=now_ms, extra=extra, ideas=live, strategies=strategies,
-                                                     untraded=untraded, common=common), wide=True, common=common)
+                                                     now_ms=now_ms, extra=extra, common=common), wide=True, common=common)
     #: A PERSONAL ADDRESS ASKED WITHOUT A SESSION, ITS PAGE (`connect_page`): the dashboard sends it with its 401
     return {**assets(), MARKETS_FILE: home, **({CONNECT_FILE: connect_page()} if common else {}),
             "search.html": shell("Search", "Search", search_body(fiches, capture=capture, now_ms=now_ms), common=common),
