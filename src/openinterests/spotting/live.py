@@ -107,18 +107,27 @@ def _read(path: Path) -> "dict | None":
     return doc
 
 
+def _fresh(root, now_ms: int) -> "dict | None":
+    """`live.json` when it reads and its close is not older than the last close but one; None otherwise."""
+    doc = _read(Path(root) / store.DIR / FILE)
+    try:
+        return doc if doc and int(doc.get("close_ms")) >= int(now_ms) // H * H - H else None
+    except (TypeError, ValueError):
+        return None
+
+
+def fresh(root, now_ms: int) -> bool:
+    """IS THE LIVE SET KNOWN NOW (agent watchlist, story 8.2, AD-5)? `live` answers `{}` both when no event is alive and
+    when a run was missed: the watchlist's pass removes nothing on the second."""
+    return _fresh(root, now_ms) is not None
+
+
 def live(root, now_ms: int) -> dict:
     """CONTRACT `live_events`: `{coin: {id, kind, close_ms}}` from `live.json` alone; `{}` when its close is older than
     the last close but one (a run missed: never a mark kept past its run); an entry dropped once `now_ms` reaches its
     close plus 24 hours (`detect.LIFE_MS`)."""
-    doc = _read(Path(root) / store.DIR / FILE)
-    if not doc:
-        return {}
-    try:
-        judged = int(doc.get("close_ms"))
-    except (TypeError, ValueError):
-        return {}
-    if judged < int(now_ms) // H * H - H:
+    doc = _fresh(root, now_ms)
+    if doc is None:
         return {}
     out = {}
     for coin, e in (doc.get("coins") or {}).items():

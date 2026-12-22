@@ -7,7 +7,8 @@ abandoned ones included, as the review's route writes them at a request). Per pe
 it does not name is a person of its own): the replays of every original still running and the register's new lines
 (`coach.outcomes`), the effects (`coach.effects`, in R and on the nets in dollars), the candidates (`coach.candidates`),
 the next catalogue version (`coach.versions`), and the week's and the month's files of the week and the month before
-(`coach.week`), written again each night while outcomes still end in them.
+(`coach.week`), written again each night while outcomes still end in them. Then, last, each account's watchlist
+(`app.watchlist_pass`, `app.watchlist_report`: the agent's pass, rehearsed only while it is off, and the month's report).
 
 Hyperliquid is read through `read` only (the insights pass's account reads, the 15-minute candles and the funding of
 the originals replayed), as the background reader « night » within the background's one ceiling, the other background
@@ -324,9 +325,32 @@ def files(person_dir, accounts: dict, *, now_ms: int, proposals=(), usd_effects=
 
 # -- the whole night ---------------------------------------------------------------------------------------------------
 
-def run(root, net: str, *, now_ms: int, read, person_path=None, insights_run=None, readers_of=None, log=print) -> dict:
-    """THE NIGHT ON `root`'s `net` FOLDER: every account with data, then every person. `{accounts: {address: said},
-    persons: {person: said}}`; an account or a person that fails is said, the others go on."""
+def watchlist_step(root, net: str, address: str, acc: dict, *, start_ms: int, now_ms: int, read) -> None:
+    """THE ACCOUNT'S WATCHLIST, THE NIGHT'S LAST STEP (agent watchlist, story 8.2, AD-4): the agent's pass where it keeps
+    the list, a rehearsal for the followed account while it is off, then the month's report. Results only from the
+    record this night completed. Said beside the account's; a failure is said, the others go on."""
+    from openinterests.account import files as account_files
+    from openinterests.app import watchlist_pass as wp, watchlist_report as wr
+    said = acc["said"]
+    trades = acc["rows"] if said.get("insights") == "complete" else None
+    try:
+        with account_files.account(address):
+            keeps = wp.kept_by_agent(root, address)
+            if keeps or wp.followed(root, address):
+                said["watchlist"] = wp.run(root, address, trades=trades, start_ms=start_ms, now_ms=now_ms, read=read,
+                                           rehearse=not keeps)
+            if trades is not None and (month := wr.write(root, address, trades, now_ms=now_ms)):
+                said["watchlist_month"] = month
+    except Exception as exc:                            # noqa: BLE001 — one account's list never stops the others'
+        said["watchlist_failed"] = f"{type(exc).__name__}: {exc}"[:200]
+
+
+def run(root, net: str, *, now_ms: int, read, person_path=None, insights_run=None, readers_of=None, log=print,
+        clock=None) -> dict:
+    """THE NIGHT ON `root`'s `net` FOLDER: every account with data, then every person, then each account's watchlist
+    (`watchlist_step`, at `clock`'s time; last, so that a read refused there costs nothing else of the night).
+    `{accounts: {address: said}, persons: {person: said}}`; an account or a person that fails is said, the others go
+    on."""
     from openinterests.account import files as account_files
     from openinterests.coach import person
     out = {"accounts": {}, "persons": {}}
@@ -337,6 +361,7 @@ def run(root, net: str, *, now_ms: int, read, person_path=None, insights_run=Non
     #: THE FILE'S PERSON FIRST, each person's accounts then its own part: a night cut short (its hour, a switch) has
     #: served Vincent's (adversarial review of b1193d08)
     first = (person.read(person_path) or {}).get("person")
+    done: dict = {}
     try:
         for name in sorted(by_person, key=lambda n: (n != first, n)):
             passes = {}
@@ -349,11 +374,15 @@ def run(root, net: str, *, now_ms: int, read, person_path=None, insights_run=Non
                     out["accounts"][address] = {"failed": f"{type(exc).__name__}: {exc}"[:200]}
             if not passes:
                 continue
+            done.update(passes)
             try:
                 out["persons"][name] = person_pass(Path(root) / net / person.COACH / name, passes, now_ms=now_ms,
                                                    read=read, readers_of=readers_of, spotting_root=root)
             except Exception as exc:                    # noqa: BLE001 — one person never stops the others
                 out["persons"][name] = {"failed": f"{type(exc).__name__}: {exc}"[:200]}
+        for address, acc in done.items():
+            watchlist_step(root, net, address, acc, start_ms=now_ms, read=read,
+                           now_ms=now_ms if clock is None else int(clock() * 1000))
     except Incomplete:
         #: A READ REFUSED (`paced`): THE NIGHT STOPS THERE, AS A KILL — the account it was reading left as far as its
         #: pass had written it (S1's record before its reads' end, the context's after; `join.carried` keeps G1's
@@ -377,6 +406,8 @@ def failures(got: dict) -> list:
     out = [f"incomplete, not read: {', '.join(unread)}"[:400]] if unread else []
     out += [f"account {a[:10]}: {s.get('failed') or s.get('insights')}" for a, s in got["accounts"].items()
             if s.get("failed") or not str(s.get("insights")).startswith(("complete", "pass "))]
+    out += [f"watchlist {a[:10]}: {s['watchlist_failed']}" for a, s in got["accounts"].items()
+            if s.get("watchlist_failed")]
     return out + [f"person {p}: {s['failed']}" for p, s in got["persons"].items() if "failed" in s]
 
 
