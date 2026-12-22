@@ -163,7 +163,8 @@ def test_the_job_reads_writes_and_sends_only_on_mainnet(tmp_path, net):
     [line] = ct.lines(folder, "2026-12-17")
     assert line["reached"] == ct.DAY_LOSS
     assert len(tg.calls) == (1 if net == "mainnet" else 0)
-    assert json.loads((tmp_path / "spotting" / "followed.json").read_text()) == {"address": ADDR}
+    #: THE S1 CHAT IN USE, WRITTEN FOR HIS CARD (story 7.4): the flag, never the chat
+    assert json.loads((tmp_path / "spotting" / "followed.json").read_text()) == {"address": ADDR, "s1": True}
     [run] = store._lines(tmp_path / "spotting" / "counters-runs-2026-12-17.jsonl")
     assert run["ok"] and run["net"] == net and ("notice" in run) == (net == "mainnet")
 
