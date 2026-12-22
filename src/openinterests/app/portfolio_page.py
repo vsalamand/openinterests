@@ -597,9 +597,10 @@ function ratio(x){var c=cents(x),n=c<NIL,a=(n?-c:c).toString().padStart(3,"0");r
 function tone(x){var c=cents(x);return c>NIL?"pos":c<NIL?"neg":"";}
 function many(n,w){return n.toLocaleString("en-US")+" "+w+(n===1?"":"s");}
 function sum(l,k){return l.reduce(function(a,t){return a===null||t[k]===null?null:a+t[k];},NIL);}
-//: BY THE EXACT NET, as the history's record and Portfolio count it: exactly zero is neither
-function win(t){return t.net!==null&&t.net>NIL;}
-function lost(t){return t.net!==null&&t.net<NIL;}
+//: BY THE NET SHOWN, to the cent, as the month's tile, « From alerts » and Trade history count it: $0.00 is neither.
+//: KNOWN GAP: « All trades » and the profiles count the exact net (`insights`), so a trade under half a cent may differ
+function win(t){return t.net!==null&&cents(t.net)>NIL;}
+function lost(t){return t.net!==null&&cents(t.net)<NIL;}
 function load(){ROOT=document.querySelector(".jn");SETS={};UNREAD=!!ROOT.querySelector(".jnb [aria-busy]");
   ROWS=all(".jnr[data-v]").map(function(e){var v=e.dataset.v.split(" "),d=new Date(+v[0]);
     return {e:e,closed:+v[0],held:v[1]==="-"?-1:v[0]-v[1],net:big(v[2]),fees:big(v[3]),r:big(v[4]),slug:e.dataset.m,side:e.dataset.s,by:e.dataset.w||"",
@@ -622,7 +623,7 @@ function read(){var q=new URLSearchParams(location.search),f=q.get("f")||"",m=(q
   if(has(FIRST,s[0])&&S.sort===s[0]&&(s[1]==="asc"||s[1]==="desc"))S.way=s[1]==="asc"?1:-1;settle();}
 //: A VALUE IS DROPPED ONLY AGAINST A LIST REALLY READ: the trades or the history unread (one read of the account failed), the
 //: filter waits, its place loading and its address kept — a month is known by the trades alone
-function waits(k){return !!S[k]&&(k==="f"?!has(SETS,S.f)&&(UNREAD||NOSETS&&S.f.indexOf("m-")!==0):UNREAD&&(k==="market"||k==="origin"||k==="strategies"));}
+function waits(k){return !!S[k]&&(k==="f"?!has(SETS,S.f)&&(UNREAD||NOSETS&&!!ROWS.length&&S.f.indexOf("m-")!==0):UNREAD&&(k==="market"||k==="origin"||k==="strategies"));}
 function settle(){if(S.f&&!has(SETS,S.f)&&!waits("f"))S.f="";if(UNREAD)return;
   if(!ROWS.some(function(t){return t.slug===S.market;}))S.market="";if(!ROWS.some(function(t){return t.by===S.origin;}))S.origin="";
   if(S.origin||!ROWS.some(function(t){return t.by;}))S.strategies="";}
