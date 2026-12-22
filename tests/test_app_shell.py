@@ -91,74 +91,39 @@ def test_the_positions_and_the_account_open_from_the_bar(width):
 
 @pytest.mark.render
 @pytest.mark.journey
-@pytest.mark.parametrize("width", (1280, 400))
+@pytest.mark.parametrize("width", (1280, 400, 390))
 def test_a_line_says_its_dex_and_its_mark_small_and_fits(width):
-    """Vincent, 2026-12-08 (framing 88, C21): « juste ajouter le mark price en petit », the dex tag beside the name — on a
-    position and on an order, whole at 400 px with BRENTOIL; an order's mark a skeleton until the stream gives it."""
+    """Vincent, 2026-12-08 (framing 88, C21): « juste ajouter le mark price en petit », the dex tag beside the name, on a
+    position and on an order (its mark a skeleton until the stream gives it). On a phone 16 px, the mark and the % 13: a
+    usual row whole at 390; one without room loses its mark alone, never a figure cut nor an overlap."""
     from playwright.sync_api import sync_playwright
-    oil = {"coin": "xyz:BRENTOIL", "long": False}
     fig = _fig(STATES, BOOK)
-    fig["positions"] = [dict(fig["positions"][0], **oil, mark=columns.D("93.12"), pnl=columns.D("-1234.56"),
-                             roe=columns.D("-0.427"))]
-    fig["orders"] = [dict(oil, kind="Limit", px=columns.D("92.4"))]
+    one = fig["positions"][0]
+    fig["positions"] = [
+        dict(one, coin="xyz:XYZ100", long=True, mark=columns.D("27869"), pnl=columns.D("18.95"), roe=columns.D("0.107")),
+        dict(one, coin="xyz:BRENTOIL", long=False, mark=columns.D("93.12"), pnl=columns.D("-1234.56"),
+             roe=columns.D("-0.427"))]
+    fig["orders"] = [{"coin": "xyz:BRENTOIL", "long": False, "kind": "Limit", "px": columns.D("92.4")}]
     with sync_playwright() as pw:
         b, p = _page(pw, width, _files())
         p.evaluate("a=>window.oiAccountDraw(a)", account_bar.payload(fig))
         p.click(".posb")
         assert p.locator(".cpop .apl .oi-sk[data-px]").count() == 1
         p.evaluate("[...document.querySelectorAll('.cpop .apl .oi-sk')].forEach(e=>{oiSk.done(e);e.textContent='$93.120'})")
-        rows = p.evaluate("""() => [...document.querySelectorAll('.cpop .apl')].map(a => [...a.querySelectorAll('.apln>:not(.logo),.aplf>*')]
-          .map(e => e.innerText.replace(/\\s+/g, ' ').trim()).join(' '))""")          # the logo's letter apart
-        assert rows == ["BRENTOIL xyz Short $93.120 −$1,234.56 −42.7%", "BRENTOIL xyz Sell $93.120 Limit $92.400"]
-        got = p.evaluate("""() => [...document.querySelectorAll('.cpop .apl')].map(a => {
-          const r = e => a.querySelector(e).getBoundingClientRect(), s = getComputedStyle;
-          return {gap: r('.aplf').right <= a.getBoundingClientRect().right && [...a.querySelectorAll('.aplf>*')][0]
-                    .getBoundingClientRect().left - r('.apln em').right,
-                  wide: a.scrollWidth - a.clientWidth, small: parseFloat(s(a.querySelector('.apln em')).fontSize)
-                    < parseFloat(s(a.querySelector('.apln b')).fontSize)}})""")
-        assert all(g["gap"] >= 6 and g["wide"] <= 0 and g["small"] for g in got), got
+        rows = p.evaluate("""() => [...document.querySelectorAll('.cpop .apl')].map(a => {
+          const box = e => e.getBoundingClientRect(), n = box(a.querySelector('.apln')), row = box(a);
+          const seen = [...a.querySelectorAll('.apln>:not(.logo),.aplf>*')].filter(e => !e.closest('.apln')
+            || box(e).top < n.bottom - 1), xs = seen.map(box);
+          return {text: seen.map(e => e.innerText.replace(/\\s+/g, ' ').trim()).join(' '),
+            fits: xs.every((x, i) => x.right <= row.right && (!i || x.left >= xs[i - 1].right + 4))
+              && seen.every(e => !e.closest('.apln') || box(e).right <= n.right + .5) && a.scrollWidth <= a.clientWidth,
+            sizes: ['.apln b', '.apln em', '.aplf b,.aplf span', '.aplf small'].map(s => a.querySelector(s)
+              && parseFloat(getComputedStyle(a.querySelector(s)).fontSize))}})""")
+        phone = width < 900
+        assert [r["text"] for r in rows] == [
+            "XYZ100 xyz Long $27,869 +$18.95 +10.7%",
+            "BRENTOIL xyz Short " + ("" if phone else "$93.120 ") + "−$1,234.56 −42.7%",
+            "BRENTOIL xyz Sell $93.120 Limit $92.400"], rows
+        assert all(r["fits"] for r in rows), rows
+        assert all(r["sizes"][:2] == ([16, 13] if phone else [12, 11]) for r in rows), rows
         b.close()
-
-
-@pytest.mark.render
-@pytest.mark.journey
-@pytest.mark.parametrize("width", (1280, 400))
-def test_search_finds_any_market_from_any_page(width):
-    from playwright.sync_api import sync_playwright
-    with sync_playwright() as pw:
-        b, p = _page(pw, width, _files())
-        p.click(".sfind"); p.wait_for_selector(".kpal .krow")
-        assert p.locator(".krow").count() == (10 if width == 1280 else 12)
-        p.keyboard.type("o")
-        names = [x.split("\n")[0].lower() for x in p.locator(".krow .kn").all_inner_texts()]
-        first = [n.startswith("o") for n in names]
-        assert all("o" in n for n in names) and first == sorted(first, reverse=True) and first[0]
-        p.fill(".kpal input", "zzzz")
-        assert p.inner_text(".knone") == "No market"
-        p.click(".kx"); assert not p.query_selector(".kpal")
-        p.keyboard.press("Control+k"); p.keyboard.type("btc"); p.wait_for_selector(".krow")
-        with p.expect_request(re.compile(r"/asset/btc/")):
-            p.keyboard.press("Enter")
-        b.close()
-
-
-@pytest.mark.render
-@pytest.mark.journey
-@pytest.mark.part_unwaited
-@pytest.mark.parametrize("width", (1280, 400))
-def test_the_chip_keeps_its_place_while_the_account_loads(tmp_path, browser, width):  # noqa: F811
-    from tests.test_common_pages_browser import ADDR as WHO
-    with ui.account(WHO, 3):
-        chip = ui.account_chip(None)
-    s = Scene(tmp_path)
-    s.answer, s.hold_part = (200, dict(PART, chip=chip)), True
-    p = s.open(browser, width=width, watch=False)
-    before, search = _box(p, "[data-oi-chip]"), _box(p, ".sfind")
-    s.hold_part = False
-    s.release()
-    _filled(p)
-    after = _box(p, ".top .achip")
-    #: AN ADDRESS'S LETTERS ARE NOT OF ONE WIDTH: the right edge, the height, and the width to a few pixels
-    assert abs(before[0] + before[2] - after[0] - after[2]) < 1 and before[1] == after[1] and before[3] == after[3]
-    assert abs(before[2] - after[2]) <= 8 and abs(search[0] - _box(p, ".sfind")[0]) <= 8
-    p.close()

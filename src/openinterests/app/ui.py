@@ -678,8 +678,12 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 /* THE SHELL'S SHEETS, THEIR HANDLE: drawn by the sheet itself, never by its lines redrawn */
 .cpop.sheet[data-of=oipos]::before,.cpop.sheet[data-of=oiacct]::before{content:"";display:block;width:36px;height:4px;border-radius:2px;
  background:var(--oi-field);margin:8px auto 4px}
-.sheet .aplh{padding:14px 16px 6px;font-size:var(--oi-fs-sm);line-height:18px}.sheet .apl{height:48px;padding:0 16px;gap:8px;font-size:var(--oi-fs-phsm)}
-.sheet .apln,.sheet .apln b{gap:6px}.sheet .apln .logo{width:20px;height:20px}.sheet .aplf{gap:6px}.sheet .apln em{font-size:var(--oi-fs-xs)}.sheet .aplf small,.sheet .aplf i+b{min-width:0}.sheet .aplf small{min-width:44px;font-size:var(--oi-fs-xs)}
+.sheet .aplh{padding:14px 16px 6px;font-size:var(--oi-fs-sm);line-height:18px}.sheet .apl{height:48px;padding:0 16px;gap:6px}
+/* a phone's row, 16 px: the mark alone leaves when it has no room (it wraps under a box one line high), no figure cut */
+.sheet .apln{flex:1 1 0;flex-wrap:wrap;gap:0 5px;height:24px;line-height:24px;overflow:hidden}.sheet .apln b{gap:5px}
+.sheet .apln .dex{padding:0 3px;font-size:var(--oi-fs-xxs)}
+.sheet .apln .logo{width:24px;height:24px}.sheet .apln em,.sheet .aplf small{font-size:var(--oi-fs-sm)}
+.sheet .aplf{flex:none;gap:5px}.sheet .aplf small{min-width:44px}.sheet .aplf i+b{min-width:0}
 @media (prefers-reduced-motion:no-preference){.kpal,.cpop[data-of=oipos],.cpop[data-of=oiacct]{animation:oirise .12s ease-out}
  .cpop.sheet[data-of=oipos],.cpop.sheet[data-of=oiacct]{animation:oislide .12s ease-out}}
 @keyframes oirise{from{opacity:0;transform:translateY(4px)}}@keyframes oislide{from{transform:translateY(100%)}}
