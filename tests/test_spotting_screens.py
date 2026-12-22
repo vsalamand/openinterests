@@ -7,6 +7,8 @@ import json
 import re
 from decimal import Decimal as D
 
+import pytest
+
 from openinterests.account import files as af
 from openinterests.app import limits_view as lv
 from openinterests.app import profile_page as pp
@@ -92,6 +94,34 @@ def test_the_trades_limit_reached_marks_its_own_block(tmp_path, monkeypatch):
     html = _risk(tmp_path, DAY + 14 * H + MIN, monkeypatch)
     assert _today(html)[lv.TRADES] == "5 Limit 5 Reached 14:00 UTC" and "Left $183.60" in _today(html)[lv.LOSS]
     assert "<i>Trades per day</i>" in html
+
+
+@pytest.mark.parametrize("reads, loss, trades", [
+    #: TRADES FIRST, THEN THE LOSS: the day's record names the trades alone; the loss is over its own limit, without an hour
+    ([(10, "-50.00", 5, ct.TRADES), (12, "-215.00", 5, ct.DAY_LOSS)], "Reached", "Reached 10:00 UTC"),
+    #: THE LOSS FIRST, THEN THE TRADES
+    ([(10, "-215.00", 2, ct.DAY_LOSS), (12, "-230.00", 6, ct.DAY_LOSS)], "Reached 10:00 UTC", "Reached"),
+    #: BOTH IN ONE READ: `counters.judge` names the loss
+    ([(11, "-215.00", 5, ct.DAY_LOSS)], "Reached 11:00 UTC", "Reached"),
+    #: AT ITS LIMIT, NOT YET JUDGED (lowered since the read): reached all the same
+    ([(12, "-200.00", 1, None)], "Reached", "Left 4")])
+def test_each_limit_is_reached_by_its_own_figures_never_with_the_other_s_hour(tmp_path, monkeypatch, reads, loss, trades):
+    _scene(tmp_path, lines=[_read(DAY + h * H, pnl, "1.00", n, hit, pnl, "0.00") for h, pnl, n, hit in reads])
+    html = _risk(tmp_path, DAY + reads[-1][0] * H + MIN, monkeypatch)
+    got = _today(html)
+    assert got[lv.LOSS].endswith("Open $0.00 " + loss) and got[lv.TRADES].endswith("Limit 5 " + trades)
+    assert html.count('class="rklim hit"') == 2 - trades.startswith("Left")
+
+
+def test_the_share_is_on_the_capital_of_the_limit_beside_it(tmp_path, monkeypatch):
+    """The capital lowered after the last read: the read's own share, on the former capital, would contradict the bar."""
+    folder = _scene(tmp_path, lines=[_read(DAY + 11 * H, "-50.00", "0.50", 1, None, "-50.00", "0.00")])
+    doc = json.loads((folder / "profile.json").read_text())
+    doc["allocated_history"].append({"at_ms": DAY + 11 * H + MIN, "usd": "5000"})
+    (folder / "profile.json").write_text(json.dumps(dict(doc, allocated_usd="5000")))
+    html = _risk(tmp_path, DAY + 11 * H + 2 * MIN, monkeypatch)
+    assert _today(html)[lv.LOSS] == "−$50.00 1.00% Limit 2% $100.00 Realized −$50.00 Open $0.00 Left $50.00"
+    assert _bars(html)[0] == "50% of the limit"
 
 
 def test_a_raise_waits_for_00_00_beside_the_limit_in_force(tmp_path, monkeypatch):

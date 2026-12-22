@@ -10,7 +10,7 @@ limit less it, both to the cent as shown."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from . import ui
 
@@ -60,7 +60,8 @@ def view_of(root, address, now_ms: int) -> "dict | None":
 
 
 def _limit_usd(capital, pct) -> "D | None":
-    return (capital * pct / 100).quantize(CENT, ROUND_HALF_UP) if capital and pct is not None else None
+    """To the cent, by `usd`'s own rounding: the limit, what is left of it and the dialog's say one cent."""
+    return (capital * pct / 100).quantize(CENT) if capital and pct is not None else None
 
 
 def _limit_words(capital, pct) -> list:
@@ -73,36 +74,44 @@ def _limit_words(capital, pct) -> list:
 def figures(v: dict, latest_capital=None) -> list:
     """EACH LIMIT AGAINST ITS DAY, from the last successful read: `figure` the day's amount (None: not read — never a
     zero), `tone`, `share` its part of the capital; `limit` the words of the limit in force; `bar` 0 to 1 (None: no limit
-    or not read); `left` what is left, or `reached` the hour in its place; `parts` the words under the bar — realized and
+    or not read); `left` what is left, or `reached` in its place; `parts` the words under the bar — realized and
     open, the read's hour once it is no longer now's, the raise waiting for 00:00."""
     from openinterests.spotting import counters as ct
     limits, capital, last, reached = v["limits"], v["capital"], v["last"], v["reached"]
     hit = reached.get("reached") if reached else None
-    at = f"Reached {utc(reached['t_ms'])} UTC" if reached else ""
+
+    def said(key, over) -> str:
+        """REACHED, EACH LIMIT BY ITS OWN FIGURES: the day's record names the first one alone (`counters.view`), and its
+        hour is that one's, never the other's. Recorded, it stays reached for the day whatever the P&L becomes."""
+        return f"Reached {utc(reached['t_ms'])} UTC" if hit == key else "Reached" if over else ""
     #: A READ THAT NO LONGER SERVES SAYS ITS HOUR, whatever the state: once a limit is reached it stays « quiet » all day,
     #: its counters read or not
     old = bool(last) and (v["state"] == ct.HELD or v.get("now_ms") is not None
                           and v["now_ms"] - last["t_ms"] >= ct.SERVES_MS)
     asof = [(f"{utc(last['t_ms'])} UTC", [])] if old else []
 
-    def one(key, name, tip, value, *, figure, tone, share, limit, ratio, left, parts, wait):
-        said = key if hit == key else ""
+    def one(key, name, tip, value, *, figure, tone, share, limit, ratio, left, over, parts, wait):
+        at = said(key, over)
         return {"key": key, "name": name, "tip": f"{name}\n{tip}", "figure": figure, "tone": tone, "share": share,
-                "limit": limit, "bar": ratio, "left": "" if said else left, "reached": at if said else "",
+                "limit": limit, "bar": ratio, "left": "" if at else left, "reached": at,
                 "parts": parts + (asof if figure is not None else []) + ([(FROM, wait)] if wait else []), "value": value}
     pct = limits.get("day_loss_pct")
     pnl_now = D(str(last["day_pnl_usd"])) if last and last.get("day_pnl_usd") is not None else None
     cap_usd = _limit_usd(capital, pct)
     loss = None if pnl_now is None else max(D(0), -pnl_now)
     ready = loss is not None and cap_usd is not None
+    #: THE SHARE ON THE CAPITAL IN FORCE, the limit's and « Left »'s beside it (the read's own was on the day's capital at
+    #: its time), by the counters' own rule, which judges the limit on it
+    share = None if pnl_now is None else ct.loss_pct(pnl_now, capital or None)
     parts = ([("Realized", [pnl(last["realized_usd"])]), ("Open", [pnl(last["open_usd"])])]
              if pnl_now is not None and last.get("realized_usd") is not None and last.get("open_usd") is not None else [])
     wait = v["waiting"]
     out = [one("day_loss", LOSS, LOSS_I, pct, figure=None if pnl_now is None else pnl(pnl_now),
                tone="" if not pnl_now else "neg" if pnl_now < 0 else "pos",
-               share=f'{last["day_loss_pct"]}%' if loss and last.get("day_loss_pct") is not None else "",
+               share=f"{share}%" if loss and share is not None else "",
                limit=_limit_words(capital, pct), ratio=(min(loss / cap_usd, D(1)) if cap_usd else D(1)) if ready else None,
-               left=usd(max(D(0), cap_usd - loss)) if ready else "", parts=parts,
+               left=usd(max(D(0), cap_usd - loss)) if ready else "",
+               over=ready and (share >= pct or loss >= cap_usd), parts=parts,
                wait=_limit_words(latest_capital if latest_capital is not None else capital, wait["day_loss_pct"])
                if "day_loss_pct" in wait else None)]
     n = limits.get("trades_per_day")
@@ -110,7 +119,7 @@ def figures(v: dict, latest_capital=None) -> list:
     ready = n is not None and count is not None
     out.append(one("trades", TRADES, TRADES_I, n, figure=None if count is None else str(count), tone="", share="",
                    limit=[OFF if n is None else str(n)], ratio=min(D(count) / n, D(1)) if ready else None,
-                   left=str(max(0, n - count)) if ready else "", parts=[],
+                   left=str(max(0, n - count)) if ready else "", over=ready and count >= n, parts=[],
                    wait=[OFF if wait["trades_per_day"] is None else str(wait["trades_per_day"])]
                    if "trades_per_day" in wait else None))
     return out
