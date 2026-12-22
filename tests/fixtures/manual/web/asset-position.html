@@ -68,10 +68,13 @@ function tsheet(on,popped){var R=document.querySelector(".tri .v6 .dright"),H=do
   if(!sheetOn())return;H.classList.remove("oisheet");if(S)S.remove();
   if(!popped){try{if(history.state&&history.state.oisheet)history.back();}catch(x){}}}
 document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest(".phandle"))tsheet(false);});
-//: « ORDER » FOR AN ORDER RESTING ONLY (rule 13; review of c66b352d, finding 6): the Confirm step or a send under way
-//: keep Long and Short
+//: LONG AND SHORT ONLY WHILE THE TICKET'S OWN SIDE BUTTONS ARE LIVE (rule 13; adversarial review of 97ce57ad, finding
+//: A: a « Short » pressed at the Confirm step or on a gesture under review opened a one-press send of the other side):
+//: otherwise one button, « Position » for a position held (`data-held`, drawn by the server), else « Order »
 function pbar(){if(!PB)return;
-  var k=P.querySelector('[data-go="close"],[data-wz="reduce"]')?"Position":P.querySelector('[data-go="cancel-order"]')?"Order":"ls";
+  var ls=P.classList.contains("prep")&&!P.classList.contains("conf")&&!P.classList.contains("sumr")
+      &&P.querySelectorAll('.lsx [data-set="direction"]:not([disabled])').length===2,
+    k=ls?"ls":P.dataset.held==="position"?"Position":"Order";
   if(PB.dataset.k!==k){PB.dataset.k=k;
     PB.innerHTML=k==="ls"?'<button type="button" class="l" data-pb="long">Long</button><button type="button" class="s" data-pb="short">Short</button>'
       :'<button type="button" class="n" data-pb="open">'+k+'</button>';}
@@ -327,8 +330,11 @@ var LIVE=false,HELD=false,SAID={},POLL=false;
 //: Margin used, from the view's own reads (`account_bar.payload`'s `foot`); an account not trading here, or a figure not
 //: read: no foot, never a figure guessed
 function foot(a){var f=document.getElementById("oiacc");if(!f)return;var x=a&&a.foot;
-  if(!x||x.available==null||x.used==null){f.hidden=true;return;}
-  f.querySelector("[data-av]").textContent=x.available;f.querySelector("[data-mu]").textContent=x.used;f.hidden=false;}
+  //: ONCE SHOWN, ITS PLACE KEPT (adversarial review of 97ce57ad, finding B: hidden, the sheet's buttons moved 77 px
+  //: under a finger): its figures withdrawn, never its height
+  if(!x||x.available==null||x.used==null){if(f.hidden)return;f.style.visibility="hidden";return;}
+  f.querySelector("[data-av]").textContent=x.available;f.querySelector("[data-mu]").textContent=x.used;
+  f.style.visibility="";f.hidden=false;}
 function live(j){var s=j.state||{};LIVE=!!(s.signed&&(s.panel==="filled"||s.on_book));HELD=!!(s.signed&&s.panel==="filled"&&s.guarded);
   if(j.nostop&&window.oiNoStopDraw)window.oiNoStopDraw(j.nostop);
   //: THE ACCOUNT'S POSITIONS AND AVAILABLE, FROM THE SAME READS (framing 74, lot 1): the top bar and the Positions tab
@@ -508,7 +514,10 @@ var BASE=P.dataset.rev||"0";
 function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;c.page=true;
   //: A BLANK TICKET ON ITS IDEA'S SIDE (Vincent, 2026-11-21: `data-side`): its first gesture saves that side, never the
   //: desk's default Long
-  if(P.dataset.side&&!("direction" in c))c.direction=P.dataset.side;
+  //: THE SIDE CHOSEN SINCE, NOT THE IDEA'S (adversarial review of 97ce57ad, finding D: Long tapped, then Limit before the
+  //: desk answered, sent Short): the side buttons say the last choice at once (`choose`)
+  if(P.dataset.side&&!("direction" in c)){var cs=P.querySelector('.lsx [data-set="direction"].s,.lsx [data-set="direction"].l');
+    c.direction=cs?cs.dataset.v:P.dataset.side;}
   fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify(SPOT?{coin:coin,changes:c,spot:SPOT}:{coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
     //: THE REVISION THE DESK NOW HOLDS: the next change names it, even before the panel is drawn again
