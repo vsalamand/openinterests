@@ -77,7 +77,8 @@ def _calls(browser, stack, gesture, case) -> list:  # noqa: F811
                 break
             p.wait_for_timeout(100)
         p.wait_for_timeout(500)
-    saw = []
+    saw, said = [], []
+    p.on("console", lambda m: said.append(m.text))
     p.context.expose_function("oiSaw", lambda line: saw.append(_same(line)))
     p.context.add_init_script(WATCH)
     p.goto(stack.origin + {"connect": "/markets/", "enable": "/asset/avax/"}.get(gesture, "/portfolio/settings/"))
@@ -114,6 +115,7 @@ def _calls(browser, stack, gesture, case) -> list:  # noqa: F811
     p.wait_for_timeout(1200)
     got = mine()
     if case != "refused":
+        assert any(END[gesture] in c for c in got), (p.url, got, said)  # what was asked, when its end is not reached
         got = got[:next(i for i, c in enumerate(got) if END[gesture] in c) + 1]
         assert sum(END[gesture] in c for c in mine()) == 1            # its last call made once
     p.context.close()
