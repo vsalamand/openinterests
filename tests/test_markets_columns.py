@@ -12,7 +12,9 @@ import pytest
 
 from openinterests.app import columns
 from openinterests.app import ui
+from tests import markets_table as tb
 from tests.account_scene import mine
+from tests.markets_table import alone
 
 #: [open interest (contracts), mark, oracle, hourly funding, 24h notional volume]
 CAP = {"t_ms": 1_793_000_000_000, "ctx": {
@@ -127,113 +129,77 @@ def test_a_column_ranks_both_ways_by_its_window():
     assert [c for c, _ in rows] == ["SUI"] and "BTC" in unknown
 
 
-def test_the_default_set_open_interest_first_each_title_its_unit_and_window():
-    page = board(now_ms=CAP["t_ms"] + 139_000)
-    heads = re.findall(r'<span class="ctn">([^<]+)</span>.*?(?:class="dd" data-act="window">([^<]*)<|<span class="grow">)', page)
-    assert [x[0] for x in heads] == ["Open interest $", "Volume %", "Open interest %", "Funding rate %"]
-    #: NO TIMEFRAME IN A HEADER, the bar's (global filters, Vincent 2026-11-09): Funding's unit alone
-    assert [x[1] for x in heads] == ["", "", "", "%/yr"]
-    assert page.count('aria-label="Lowest first"') == 1 and page.count('aria-label="Highest first"') == 3
-    assert "Updated" not in page and "nextcap" not in page                 # framing 88, C12, Vincent 2026-12-08
-    #: FOUR COLUMNS AT MOST (M2): « + Column » only under them
-    assert page.count('data-act="add"') == 0
+def test_a_kept_set_of_figures_its_lists_named_by_their_figure_the_ranked_one_marked():
+    for i, spec in enumerate(columns.DEFAULT):
+        page = board(config=alone(spec))
+        assert [n for _i, n, _c in tb.lists(page)] == [columns.FIGURES[spec["metric"]]]
+    #: ITS OWN COLUMN, after the change, when none of the table's holds the figure; the figure sorted says its order
+    assert tb.heads(board(config=alone(columns.DEFAULT[1]))) == [
+        "Market", "Price", "Change", "Volume %", "", "Volume", "Open interest", "OI %", "Funding APR"]
+    page = board(config=alone(columns.DEFAULT[3]))
+    assert "Volume %" not in tb.heads(page) and re.findall(r"aria-sort=(\w+)", page) == ["ascending"]
+    assert 'class="m-fd sorted"' in page
 
 
-def test_the_open_interest_column_lists_every_market_its_share_under_and_its_type_keeps_its_own():
-    page = board()
-    first = page.split('data-col="1"')[0]
-    assert re.findall(r'data-coin="([^"]+)"', first) == ["BTC", "SUI", "WIF", "JUP", "xyz:GOLD"]
-    assert "5 markets" in text(first) and "Hyperliquid" not in text(first)
-    total = sum(D(v[0]) * D(v[1]) for v in CAP["ctx"].values())
-    assert columns.pct(D("30000") * D("100000") / total * 100) in first
-    gold = board(config=theme([{"metric": "oi", "order": "highest", "type": "Commodities"}]))
-    assert re.findall(r'data-coin="([^"]+)"', gold.split('<script id="oidata"')[0]) == ["xyz:GOLD"]
+def test_a_list_by_open_interest_holds_every_market_its_type_keeps_its_own():
+    page = board(config=alone(columns.DEFAULT[0]))
+    assert tb.coins(page) == ["BTC", "SUI", "WIF", "JUP", "xyz:GOLD"] and tb.lists(page) == [(0, "Open interest", 5)]
+    gold = board(config=alone({"metric": "oi", "order": "highest", "type": "Commodities"}))
+    assert tb.coins(gold) == ["xyz:GOLD"] and tb.conditions(gold) == ["Commodities"]
 
 
 def test_figures_as_the_market_shows_them_no_space_before_percent():
-    page = board()
-    funding = page.split('data-col="3"')[1].split('<script')[0]
-    #: the phone's « 4/4 » beside the title is no figure
-    assert "−18.4%" in funding and not re.search(r"\d %", text(re.sub(r'<span class="nth">[^<]*</span>', "", funding)))
-    volume = page.split('data-col="1"')[1].split('data-col="2"')[0]
+    page = board(config=alone(columns.DEFAULT[3]))
+    assert tb.cell(page, "WIF", "m-fd") == ("−18.4%", "") and not re.search(r"\d %", tb.words(tb.drawn(page)))
     #: SIGNED, NEVER AN ARROW (Vincent, 2026-11-14: « les variations signées partout (« −3.2% », « +3.2% »), plutôt que les flèches »)
-    assert "+82.5%" in volume and "$73.0M" in volume
+    page = board(config=alone(columns.DEFAULT[1]))
+    assert tb.cell(page, "WIF", "m-ex") == ("+82.5%", "") and tb.cell(page, "WIF", "m-vo") == ("$73.0M", "")
+    #: NOT READ, « N/A »; NOTHING WHERE A MARKET HAS NO SPOT
+    assert tb.cell(board(config=alone(columns.DEFAULT[0])), "JUP", "m-oc") == ("N/A", "")
 
 
-def test_a_named_column_says_its_name_and_its_metric_under_it():
-    page = board(config=theme([SQUEEZE]))
-    assert '<span class="ctn">Squeeze watch</span>' in page
-    assert '<div class="chd2"><span class="cmeta">Volume %</span>' in page
-    assert '<button type="button" class="cbtn" data-act="edit" aria-label="Column conditions"' in page
-    assert '<span class="fn">1 market</span>' in page.split('<script id="oidata"')[0]
-
-
-def test_the_header_s_funnel_opens_the_column_s_conditions_the_same_on_every_column():
-    """FRAMING 93, LOT 2C (Vincent, 2026-12-14: « le menu de la colonne […] il est tout pété »): the header's funnel
-    opens the column's editor on its conditions (« Column conditions »), never a filter menu of its own; the same neutral
-    funnel whatever the column holds (ergonomics review of fb9353ca: a lit icon read as a state it is not; simulated
-    traders, two of three: a pencil read as « rename the column »)."""
-    want = f'<button type="button" class="cbtn" data-act="edit" aria-label="Column conditions">{columns.FUNNEL}</button>'
-    plain = columns.column({}, dict(columns.DEFAULT[1]), states={}, hrefs={})
-    assert want in plain and 'data-act="filter"' not in plain
-    for cond in ({"where": [{"metric": "price_change", "op": "above", "v": ["0"], "window": "24h"}]}, {"trend": "up"},
-                 {"type": "Crypto"}, {"level": "day", "pct": "1"}):
-        held = columns.column({}, dict(columns.DEFAULT[1], **cond), states={}, hrefs={})
-        assert want in held, cond
-    assert ('<button type="button" class="cbtn" data-act="edit" aria-label="Column conditions">\'+FUN+' in columns.SCRIPT
-            and columns.FUNNEL in columns.SCRIPT and "cbtn on" not in columns.SCRIPT)
+def test_a_named_list_says_its_name_its_figure_and_every_condition():
+    page = board(config=alone(SQUEEZE))
+    assert tb.lists(page) == [(0, "Squeeze watch", 1)] and tb.coins(page) == ["WIF"]
+    assert "Volume %" in tb.heads(page)
+    #: THE FILTER ON ITS OWN FIGURE AMONG THEM, funding per year as every figure of the page
+    assert tb.conditions(page) == ["Volume % above 50%", "Funding APR below 0%", "OI below $300M"]
 
 
 def test_a_reading_given_a_level_keeps_it_and_its_conditions_and_is_no_longer_the_reading():
-    """FRAMING 93, LOT 2C (ergonomics review of fb9353ca: choosing « Heavy volume » on Previous day dropped its level,
-    its share and « Open interest $ at least $20M », while a measure kept them): the menu keeps them across a reading as
-    across a measure; kept, a reading carries no level nor other condition (`_same_reading`) — the column ranks as the
-    reading, its level, share and conditions kept, its name the user's own, a reading's or a theme's giving way to its rule."""
+    """FRAMING 93, LOT 2C: a list given a level keeps its conditions and is no longer the reading. ITS NAME (framing 107):
+    « Heavy volume » stays while its volume is as heavy; « Previous day » on another figure stays while it is that day's."""
     reading = columns.clean_columns({"columns": [columns._rc("Heavy volume")]})["columns"][0]
     oi = {"metric": "oi", "op": "at_least", "v": ["20M"]}
-    for name, kept in (("Previous day", None), ("Heavy volume", None), ("Near the day, heavy", "Near the day, heavy")):
+    for name in ("Previous day", "Heavy volume", "Near the day, heavy"):
         col = columns.clean_columns({"columns": [dict(reading, level="day", pct="0.5", name=name,
                                                       where=reading["where"] + [oi])]})["columns"][0]
         assert "reading" not in col and col["metric"] == "volume_x" and (col["level"], col["pct"]) == ("day", "0.5")
-        assert col["where"] == reading["where"] + [oi] and col.get("name") == kept, name
-    #: THE MENU'S RULE, THE SAME FOR A READING AND A MEASURE: the level and its share kept, the column's conditions after
-    #: the reading's, the column's own name; a level makes the column no longer the reading on Save
-    menu = columns.SCRIPT.split("function menu(", 1)[1].split("\nB.addEventListener", 1)[0]
-    pick = menu.split('var rc=t.closest("[data-r]")', 1)[1].split("paint();return;}", 1)[0]
-    assert "if(kl){s.level=kl;s.pct=kp;}" in pick and "kw.forEach(" in pick and "s.name=kn" in pick
-    assert "||s.trend||s.level||" in menu
+        assert col["where"] == reading["where"] + [oi] and col.get("name") == name
+    #: NO LONGER HEAVY, NO LONGER THAT DAY: the product's name gives way
+    light = [dict(reading["where"][0], v=["1"])]
+    for name, level in (("Heavy volume", "day"), ("Previous day", "week")):
+        col = columns.clean_columns({"columns": [dict(reading, level=level, pct="1", name=name, where=light)]})["columns"][0]
+        assert col.get("name") != name
 
 
-def test_the_column_menu_says_its_ranking_first_the_readings_apart_save_at_its_foot():
-    """FRAMING 93, LOT 2C (measured 2026-12-14: 1,456 px tall, Save 750 px under an 800 px window): the editor the script
-    draws — its ranking first, the measures, the Readings after them, its conditions, its name —; a body that scrolls,
-    Cancel and Save outside it; the pencil opens it on its conditions; no filter menu of its own left."""
-    menu = columns.SCRIPT.split("function menu(", 1)[1].split("\nB.addEventListener", 1)[0]
-    #: THE RANKING ON ITS LABEL'S LINE, PLAIN TEXT (ergonomics review of fb9353ca: one green pill, the measure's in the list)
-    marks = [">Ranked by<", '<b class="pnow">', "famChips(", "<span>Readings</span>", ">Conditions<", ">Column name<"]
-    at = [menu.find(m) for m in marks]
-    assert -1 not in at and at == sorted(at), dict(zip(marks, at))
-    assert '<div class="pbody">' in menu and '<div class="pact">\'+foot()' in menu and '"cmenu"' in menu
-    assert 'if(a==="edit")return menu(b,i,null,"cond")' in columns.SCRIPT
-    assert "filterMenu" not in columns.SCRIPT and 'data-act="filter"' not in columns.SCRIPT
-    assert re.search(r"\.cmenu \.pbody\{[^}]*overflow-y:auto", columns.POP_CSS)
-    assert re.search(r"\.cmenu \.pact\{flex:none", columns.POP_CSS)
-
-
-def test_fifty_rows_at_most_the_count_beside():
+def test_fifty_rows_at_most_then_show_more():
     ctx = {f"C{i:03d}": [str(100 + i), "1", "1", "0.00001", "1000"] for i in range(60)}
-    page = columns.board({"t_ms": 1, "ctx": ctx}, config=theme([columns.DEFAULT[0]])).split("<script")[0]
-    assert page.count('class="row cr"') == 50 and '<div class="rfoot"><span class="fm">50 of 60</span></div>' in page
+    page = columns.board({"t_ms": 1, "ctx": ctx}, config=alone(columns.DEFAULT[0]))
+    assert len(tb.coins(page)) == 50 and tb.lists(page) == [(0, "Open interest", 60)]
+    assert '<button type="button" class="mmore" data-g="more">Show 10 more</button>' in page
 
 
 def test_each_row_its_state_as_a_tag_its_trade_page_and_its_live_price():
-    page = board(states={"SUI": "Limit", "WIF": "Short"}, hrefs={"SUI": "/trade/7-sui"})
-    sui = re.search(r'<a class="row cr" href="/trade/7-sui" data-net="main" data-coin="SUI">.*?</a>', page).group(0)
-    assert '<span class="pill side">Limit</span>' in sui and '<div class="sub cp" data-px>$3.4475</div>' in sui
-    assert '<span class="pill side short">Short</span>' in page
-    #: every other row opens its asset's page, its column the left pane (lot 2)
-    assert '<a class="row cr" href="/asset/btc/?from=0" data-net="main" data-coin="BTC">' in page
-    assert '<a class="row cr" href="/asset/btc/?from=1" data-net="main" data-coin="BTC">' in page
+    page = board(config=alone(columns.DEFAULT[0]), states={"SUI": "Limit", "WIF": "Short"}, hrefs={"SUI": "/trade/7-sui"})
+    sui = tb.row(page, "SUI")
+    assert '<a class="lk" href="/trade/7-sui">' in sui and '<span class="pill side">Limit</span>' in sui
+    assert '<td class="m-px" data-px>$3.4475</td>' in sui
+    assert '<span class="pill side short">Short</span>' in tb.row(page, "WIF")
+    #: every other row opens its asset's page, its list the one it came from
+    assert '<a class="lk" href="/asset/btc/?from=0">' in tb.row(page, "BTC")
+    #: from « All », a view of the lists, none
+    assert '<a class="lk" href="/asset/btc/">' in tb.row(board(), "BTC")
 
 
 def test_the_page_carries_its_facts_and_configuration_for_its_script():
@@ -243,12 +209,14 @@ def test_the_page_carries_its_facts_and_configuration_for_its_script():
     assert doc["config"] == columns.default() and doc["states"] == {"SUI": "Limit"}
     wif = doc["facts"]["WIF"]
     assert wif["v"]["volume_change|24h"] == pytest.approx(82.5) and wif["t"]["volume_change|24h"] == "+82.5%"
-    assert wif["u"]["volume_change"] == "$73.0M" and wif["px"] == "$0.81500" and doc["facts"]["JUP"]["v"]["oi_change|24h"] is None
+    assert wif["px"] == "$0.81500" and doc["facts"]["JUP"]["v"]["oi_change|24h"] is None
 
 
 def test_nothing_captured_a_placeholder_and_no_row():
-    page = columns.board(None).split("<script")[0]
-    assert 'class="row cr"' not in page and "oi-sk" in page and "Updated" not in page
+    page = columns.board(None)
+    assert tb.coins(page) == [] and 'class="wait"' in tb.drawn(page) and "Data delayed" not in tb.drawn(page)
+    #: UNKNOWN IS NEVER FLAT: no list counts « 0 »
+    assert [c for _i, _n, c in tb.lists(page)] == [None] * 5
 
 
 # -- the configuration, kept on the server ---------------------------------------------------------------------------
@@ -307,10 +275,10 @@ def test_market_states_say_a_position_or_a_limit_never_a_preparation():
     assert ui.market_states([dict(plan, prepared_state="resting")])[0]["ENA"] == "On the book"
 
 
-def test_markets_is_the_columns_wide_without_a_plan_a_scan_or_watching():
+def test_markets_is_one_wide_table_without_a_plan_a_scan_or_watching():
     files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES, extra=FACTS)
     home = files["markets/index.html"]
-    assert '<div class="page wide">' in home and home.split('<script id="oidata"')[0].count('<section class="rd') == 4
+    assert '<div class="page wide">' in home and tb.drawn(home).count('<table class="mt ') == 1
     for gone in ("Last scan", "Next scan", "Watching", "RR "):
         assert gone not in home
     assert "screener.html" not in files and "index.html" not in files      # Markets at /markets/ (2026-11-18)
@@ -324,21 +292,18 @@ def test_the_capture_reads_hyperliquid_s_categories_and_none_unread():
     assert capture.categories(down) == {}
 
 
-def test_the_facts_pass_s_metrics_their_unit_their_tone_their_source():
-    cols = [{"metric": "rsi", "order": "highest", "window": "4h"}, {"metric": "spot_cvd", "order": "highest", "window": "24h"}]
-    rsi = board(config=theme(cols, {"tf": "4h", "types": [], "where": []})).split('data-col="1"')[0]
-    page = board(config=theme(cols))
-    assert re.search(r'data-coin="BTC">.*?<div class="px cv">61.2</div>', rsi) and '<span class="fn">1 market</span>' in rsi
-    cvd = page.split('data-col="1"')[1]
-    assert '<div class="px cv pos">+$1.2M</div>' in cvd and '<div class="px cv neg">−$2.1M</div>' in cvd
-    #: NO VENUE IN CLEAR AT A FOOT (Vincent, 2026-12-01: « cache les toujours derrière des i »)
-    assert '<div class="rfoot"><span class="fn">2 markets</span></div>' in cvd
+def test_the_facts_pass_s_metrics_their_unit_their_tone():
+    rsi = board(config=alone({"metric": "rsi", "order": "highest", "window": "4h"}, scope={"tf": "4h", "types": [], "where": []}))
+    assert "RSI 4h" in tb.heads(rsi) and tb.cell(rsi, "BTC", "m-ex") == ("61.2", "") and tb.lists(rsi)[0][2] == 1
+    cvd = board(config=alone({"metric": "spot_cvd", "order": "highest", "window": "24h"}))
+    assert tb.cell(cvd, "SUI", "m-ex") == ("+$1.2M", "pos") and tb.cell(cvd, "WIF", "m-ex") == ("−$2.1M", "neg")
+    assert tb.lists(cvd)[0][2] == 2
 
 
 
-def test_a_column_s_source_is_kept_and_its_values_are_that_source_s_its_foot_names_none():
-    """§0quinquies.12: a source that gives the metric is chosen and kept; its values are the facts pass's read of it —
-    no level under them, Hyperliquid's not being theirs; a source that does not give the metric is refused."""
+def test_a_list_s_source_is_kept_and_its_values_are_that_source_s():
+    """§0quinquies.12: a source that gives the metric is chosen and kept; its values are the facts pass's read of it; a
+    source that does not give the metric is refused."""
     spec = columns.clean({"columns": [{"metric": "funding", "source": "Binance", "window": "%/yr"}], "phone": 0})
     assert spec["columns"][0]["source"] == "Binance"
     assert "source" not in columns.clean({"columns": [{"metric": "funding", "source": "Hyperliquid"}]})["columns"][0]
@@ -347,8 +312,5 @@ def test_a_column_s_source_is_kept_and_its_values_are_that_source_s_its_foot_nam
     t = columns.facts(CAP, BASES, FACTS)
     assert columns.value(t["WIF"], "funding", "%/yr", "Binance") == D("0.00003") * 8760 * 100
     assert columns.value(t["SUI"], "funding", "%/yr", "Binance") is None             # not read there: absent
-    page = board(config=theme([dict(spec["columns"][0], order="highest")]))
-    #: ITS FOOT NAMES NO VENUE; THE MARKETS THAT SOURCE DOES NOT READ COUNTED (M2: « not read » at every column's foot)
-    assert re.findall(r'data-coin="([^"]+)"', page) == ["WIF", "BTC"]
-    assert '<div class="rfoot"><span class="fn">2 markets</span><span class="fu">3 not read</span></div>' in page
-    assert '<div class="px cv pos">26.3%</div>' in page                     # the figure alone (2026-12-01)
+    page = board(config=alone(dict(spec["columns"][0], order="highest")))
+    assert tb.coins(page) == ["WIF", "BTC"] and tb.cell(page, "WIF", "m-fd") == ("26.3%", "")

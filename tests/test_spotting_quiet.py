@@ -198,6 +198,50 @@ def test_the_hourly_run_reads_the_counters_before_its_message_and_is_quieted(tmp
     assert reads == [tr.OP] and tg2.calls == []
 
 
+@pytest.mark.parametrize("limit", (True, False))
+def test_a_ticket_filled_before_the_hourly_run_s_message_is_sent_once(tmp_path, limit):
+    """Adversarial review of 9034205d, D1 (story 7.3): the account's `filled` logged before the run's message — with a
+    limit, the counters still read before it (never « dropped counters_unread »); without, no read. Sent once either
+    way; a rerun in the window sends nothing."""
+    from tests import test_spotting_run as tr
+    folder = tmp_path / "mainnet" / "accounts" / tr.OP
+    folder.mkdir(parents=True)
+    if limit:
+        (folder / "profile.json").write_text(json.dumps({
+            "allocated_usd": "10000", "allocated_history": [{"at_ms": 0, "usd": "10000"}],
+            "spotting": {"limits": [{"at_ms": tr.MONDAY - H, "day_loss_pct": None, "trades_per_day": 3}]}}))
+    reads = []
+
+    def counters(address, account_dir):
+        reads.append(address)
+        line = {"t_ms": tr.CLOSE + 4 * MIN, "ok": True, "day": "2026-12-14", "trades": 0, "reached": None,
+                "limits_effective": {"trades_per_day": 3}}
+        ct.write(account_dir, line)
+        return line
+
+    def chat_after_a_press(x):
+        chat = x.chat
+
+        def pressed(address):
+            #: THE PRESS AT :04, ITS LINE LOGGED BEFORE THE RUN'S MESSAGE (the events written, the send to come)
+            if address == tr.OP:
+                for e in store.events_at(tmp_path, tr.CLOSE):
+                    if not store.fates(folder, e["id"], tr.CLOSE):
+                        store.log(folder, {"t_ms": tr.CLOSE + 4 * MIN, "event_id": e["id"], "fate": sd.FILLED,
+                                           "coin": e["coin"], "kind": e["kind"], "direction": "long"})
+            return chat(address)
+        x.chat = pressed
+        return x
+    x, tg, _ = tr._inputs(tmp_path, counters=counters)
+    got = tr.sr.run(tmp_path, chat_after_a_press(x), net="mainnet", base=tr.BASE)
+    assert len(tg.calls) == 1 and got["sent"] == 1 and reads == ([tr.OP] if limit else [])
+    [e] = store.events_at(tmp_path, tr.CLOSE)
+    assert [x_["fate"] for x_ in store.fates(folder, e["id"], tr.CLOSE)] == [sd.FILLED, sd.SENDING, sd.SENT]
+    x2, tg2, _ = tr._inputs(tmp_path, at=tr.CLOSE + 7 * MIN, counters=counters)
+    tr.sr.run(tmp_path, x2, net="mainnet", base=tr.BASE)
+    assert tg2.calls == [] and reads == ([tr.OP] if limit else [])
+
+
 def test_the_hourly_run_without_a_limit_reads_no_counters(tmp_path):
     from tests import test_spotting_run as tr
     reads = []

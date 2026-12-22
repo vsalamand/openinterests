@@ -32,9 +32,9 @@ DOUBLE = ".part.json"
 WAITING = "document.documentElement.getAttribute('data-oi-part')==='wait'"
 #: THE MENUS A PAGE OFFERS, EACH SHOT OPEN — the first one visible at the width; a column's on Markets (an asset's left
 #: pane opens its menu once the whole facts are read from the desk, `columns.PANE_SCRIPT`: no double holds them)
-#: ON A PHONE, A COLUMN'S EDITOR IS ITS OPEN CHIP'S ▾ (Markets M2): the first visible of the two
-MENUS = (("chip", ".achip"), ("filters", "#oifilters button"),
-         ("column", '.gfh ~ .board [data-act="menu"], #oichips button.on'))
+#: ON A PHONE, MARKETS' FILTERS ARE BEHIND THEIR ICON (framing 107): the first visible of the two
+MENUS = (("chip", ".achip"), ("filters", '#oifilters button, .mcb [data-g="sheet"]'),
+         ("column", '.mls [aria-pressed="true"]'))
 #: A MENU OPEN: the app's one menu and sheet (`.cpop`: the chip's sheet, the filters', a column's)
 OPEN = ".cpop"
 #: THE RUN'S RECORD, beside its images: complete or not, the images it took — `diff` compares complete runs only

@@ -389,8 +389,42 @@ def _size_text(fig: dict, coin: str) -> str:
 
 #: THE TICKET'S ROWS AFTER ITS ENTRY, IN ITS ORDER (framing 74, lot 4, §4.4; framing 88 §6: the leverage first, before
 #: the entry, no Risk row — the risk beside the stop): the size, the stop and the Target, the figures, the estimated
-#: liquidation last before the button
-TICKET_ROWS = ("Size", "Stop", "Target", "RR", "Funding", "Liq. price")
+#: liquidation; THEN THE MARGIN AND HYPERLIQUID'S FEES (framing 106, lot 6, `ticket-review-1280`: Hyperliquid's own two
+#: rows), last before the button
+TICKET_ROWS = ("Size", "Stop", "Target", "RR", "Funding", "Liq. price", "Margin", "Fees")
+#: THE ORDER'S TWO KINDS, ONE WORD EACH (framing 106, DIRECTION §4.2 and §7: « Market buy » and « Limit buy » become
+#: « Market » and « Limit », the side said one line above)
+KINDS = ("Market", "Limit")
+#: A FIGURE NOT VALUED YET, HYPERLIQUID'S WORD (framing 106, lot 6, round 3: `N/A` in the ticket's figures)
+NA = '<span class="dash">N/A</span>'
+#: HYPERLIQUID'S MAKER FEE ON ITS OWN DEX (verified 2026-08-31, CLAUDE.md: taker 0.045 %, maker 0.015 %); the taker's is
+#: `orders.fees.BASE_TAKER`
+MAKER = Decimal("0.00015")
+
+
+def fees_text(coin: str) -> str:
+    """THE FEES ROW (framing 106, lot 6, `ticket-review-1280`: « 0.045% / 0.015% », Hyperliquid's taker and maker):
+    Hyperliquid's own dex's rates; a builder's dex (`dex:COIN`) has its own, not read here: `N/A`, never the base rate
+    said as its own."""
+    from openinterests.orders.fees import BASE_TAKER
+    if ":" in (coin or ""):
+        return NA
+    pct = lambda r: f"{(r * 100).normalize():f}%"                                    # noqa: E731
+    return f"{pct(BASE_TAKER)} / {pct(MAKER)}"
+
+
+def margin_text(fig: dict) -> str:
+    """THE MARGIN THE ORDER HOLDS (framing 106, lot 6, `ticket-review-1280`: « $225.72 » = 0.050 × $45,143 ÷ 10): its
+    size × the ticket's price ÷ the leverage in force, to the cent; `N/A` without a size, a price or a leverage. It
+    follows the size as it is typed (`data-mg`, `SCRIPT`'s `szShow`)."""
+    from decimal import ROUND_HALF_UP
+    try:
+        qty, at, lev = D(str(fig["qty"])), D(str(fig["at"])), int(fig["lev"])
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return NA
+    if lev <= 0:
+        return NA
+    return f"${(qty * at / lev).quantize(D('0.01'), ROUND_HALF_UP):,}"
 
 
 def size_field(state: dict, fig: dict, d: dict, limit: bool, est: bool = False) -> str:
@@ -444,20 +478,39 @@ def size_gauge(fig: dict, d: dict, state: dict) -> str:
     if state.get("visitor"):
         return ""
     top = fig.get("size_max")
+    #: HYPERLIQUID'S FIVE STOPS (framing 106, lot 6, `ticket-review-1280`): 0, 25, 50, 75 and 100 %
     if not top:
-        marks = "".join(f'<b class="sgk" style="left:{k}%"></b>' for k in (25, 50, 75, 100))
+        marks = "".join(f'<b class="sgk" style="left:{k}%"></b>' for k in (0, 25, 50, 75, 100))
         return (f'<div class="sgz off"><div class="sgt" style="--p:0%"><i class="sgf"></i>{marks}<span class="sgh"></span>'
                 '<input type="range" class="sgr" min="0" max="100" step="1" value="0" disabled '
-                'aria-label="Size, share of the largest accepted"></div><span class="sgp"><b>0</b> %</span></div>')
+                'aria-label="Size, share of the largest accepted"></div><span class="sgp"><b>0</b>%</span></div>')
     pct = int(fig.get("size_pct") or 0)
-    marks = "".join(f'<b class="sgk{" on" if pct >= k else ""}" style="left:{k}%"></b>' for k in (25, 50, 75, 100))
+    #: THE FIGURE NEVER STOPS AT 100 % (framing 106, round 3: « Slider says 100 % for 113 % » — dev 3, copy 5, PM 5): a
+    #: size over the largest accepted says its own share, « 113% » in `down`; the knob stops at the end
+    said = over_pct(fig) or pct
+    marks = "".join(f'<b class="sgk{" on" if pct >= k else ""}" style="left:{k}%"></b>' for k in (0, 25, 50, 75, 100))
     coin = ui.short(state["coin"])
     auto = ' data-sauto="1"' if fig.get("size_max_auto") else ""
-    return (f'<div class="sgz" data-smax="{h(top)}" data-sby="{h(fig.get("size_max_by") or "")}"{auto}>'
+    return (f'<div class="sgz{" over" if said > 100 else ""}" data-smax="{h(top)}" data-sby="{h(fig.get("size_max_by") or "")}"{auto}>'
             f'<div class="sgt" style="--p:{pct}%"><i class="sgf"></i>{marks}<span class="sgh"></span>'
             f'<input type="range" class="sgr" min="0" max="100" step="1" value="{pct}" '
-            f'aria-label="Size, share of the largest accepted" aria-valuetext="{pct}% · max {h(top)} {h(coin)}"></div>'
-            f'<span class="sgp"><b>{pct}</b> %</span></div>')
+            f'aria-label="Size, share of the largest accepted" aria-valuetext="{said}% · max {h(top)} {h(coin)}"></div>'
+            f'<span class="sgp"><b>{said}</b>%</span></div>')
+
+
+def over_pct(fig: dict) -> "int | None":
+    """A SIZE OVER THE GAUGE'S 100 %, ITS OWN SHARE (framing 106, round 3: « the figure says `113%` in `down`, the knob
+    stops at the end »): the size × 100 ÷ the largest accepted, rounded half up as the gauge's (`web_decide._gauge`, which
+    stops at 100); None at 100 % or under, or without both figures."""
+    from decimal import ROUND_HALF_UP
+    try:
+        qty, top = D(str(fig["qty"])), D(str(fig["size_max"]))
+    except (KeyError, TypeError, ArithmeticError):
+        return None
+    if top <= 0:
+        return None
+    raw = int((qty * 100 / top).to_integral_value(rounding=ROUND_HALF_UP))
+    return raw if raw > 100 else None
 
 
 def _stop_risk(fig: dict, d: dict, state: dict) -> str:
@@ -527,6 +580,15 @@ def _hr(k: str, v: str, cls: str = "", attrs: str = "", tip: str = "") -> str:
     return f'<div class="hr"{attrs}><span>{k}{ui.info(tip) if tip else ""}</span><b class="{cls}">{v}</b></div>'
 
 
+#: THE TICKET'S FIGURES GROUP (framing 106, DIRECTION §4.2, 5): its rows, values only, no hairline between them
+FIGURES = ("RR", "Funding", "Liq. price", "Margin", "Fees")
+
+
+def _gr(k: str, v: str, cls: str = "", attrs: str = "") -> str:
+    """A ROW OF THE FIGURES GROUP (`FIGURES`): a row as `_hr`'s, marked `g`."""
+    return _hr(k, v, cls, attrs).replace('class="hr"', 'class="hr g"', 1)
+
+
 #: A FIGURE ESTIMATED, SAID BESIDE ITS NAME, NEVER BY A SIGN BEFORE IT (Vincent, 2026-12-01, GO of review 85: « supprimer
 #: les symboles ≈ du ticket tout en conservant une distinction explicite entre valeurs estimées et certaines »): a
 #: Market's RR and value, a limit's figures at the price it already reaches — read at the price now
@@ -552,18 +614,49 @@ def funding_row(rate, fig: dict, direction) -> str:
     short a negative one. ALWAYS ITS ROW (framing 88, C17: the same lines in every state): « — » without the rate or a
     size."""
     if rate is None or not fig.get("qty") or not fig.get("value"):
-        return _hr("Funding", DASH)
+        return _gr("Funding", NA)
     value = D(str(fig["value"]).replace("$", "").replace(",", ""))
     day = D(str(rate)) * 24 * value
     pays = (day > 0) == (direction == "long") and day != 0
     usd = abs(day).quantize(D("0.01"))
     #: « FUNDING » ON BOTH NETWORKS (Vincent, 2026-11-22: « Le champ Mainnet Funding doit s'appeler seulement Funding »)
-    return _hr("Funding", f'{"−" if pays else "+"}${usd:,}/day', "neg" if pays else "pos")
+    return _gr("Funding", f'{"−" if pays else "+"}${usd:,}/day', "neg" if pays else "pos")
 
 
 #: THE ⓘ OF A LIMIT BORN FROM AN IDEA (framing 61 §5.2, §5.7, C1): its written limits, in the ticket
 IDEA_ORDER_TIP = "Cancelled at the end of the idea · not while the app is stopped"
 IDEA_STOP_TIP = "With the order · a partial fill is protected by the app, not while it is stopped"
+
+
+#: `asset.ticket.no_target`'s ⓘ (COPY.md §2, round 5): why the Target a press left empty is « None above » or « below »
+NO_TARGET_TIP = "No previous day, week or month high or low"
+
+
+def spot_card(spot: "dict | None") -> str:
+    """THE LIVE EVENT'S CARD ABOVE LONG / SHORT (epic-spotting-notifications, story 7.3; COPY.md `asset.chip`,
+    `asset.ticket.set`, `asset.chip.ended`; framing 106's rows, BUILD-NOTES « Build order and spotting 7.3 »): the
+    event's line and its close time UTC, then « Set Long stop & target » in the side's colour — the side the ticket's
+    own; hidden once a press set this side. Ended: « Ended » with its end, no button and no text in its place; after a
+    press found it ended, the button's place kept empty at its height (`spot-ended-at-press`). Nothing on the chart."""
+    if not spot:
+        return ""
+    side = spot.get("side")
+    coin = spot.get("coin")
+    who = f'{ui.logo(coin)}<b class="spn">{ui.name(coin)}</b>' if coin else ""
+    head = (f'<div class="spr"><span class="spw">{who}</span><span class="spt">{h(spot["time"])}</span></div>'
+            f'<div class="spl">{h(spot["line"])}</div>')
+    if spot.get("ended"):
+        act = '<span class="spb gap" aria-hidden="true"></span>' if spot.get("gap") else ""
+    elif side not in ("long", "short"):
+        #: NO SIDE KNOWN (a funding flip on a ticket that draws none): no button, never a side made up
+        act = ""
+    else:
+        #: THE SIDE THE BUTTON SAYS IS THE SIDE ITS PRESS WRITES (`data-side`, review of 9a06df9a)
+        word = "Short" if side == "short" else "Long"
+        act = (f'<button type="button" class="spb {"s" if side == "short" else "l"}" data-side="{side}" data-spotfill'
+               f'{" hidden" if spot.get("set") else ""}>Set {word} stop &amp; target</button>')
+    return (f'<div class="spc{" ended" if spot.get("ended") else ""}" data-spot="{h(spot["id"])}">'
+            f'{head}{act}</div>')
 
 
 def prepare_panel(state: dict) -> str:
@@ -573,7 +666,9 @@ def prepare_panel(state: dict) -> str:
     disabled with its reason until the order can be proposed."""
     d = state.get("draft") or {}
     short, limit = d.get("direction") == "short", d.get("kind") == "limit"
-    a, b = ("Market sell", "Limit sell") if short else ("Market buy", "Limit buy")
+    #: « MARKET » AND « LIMIT » (framing 106, DIRECTION §4.2 and §7: « Market buy » and « Limit buy » become « Market » and
+    #: « Limit »; the side is said one line above)
+    a, b = KINDS
     side = (f'<div class="lsx"><button type="button" data-set="direction" data-v="long" class="{"" if short else "l"}">Long</button>'
             f'<button type="button" data-set="direction" data-v="short" class="{"s" if short else ""}">Short</button></div>')
     kind = (f'<div class="side{" sh" if short else ""}"><button type="button" data-set="kind" data-v="market" '
@@ -594,14 +689,14 @@ def prepare_panel(state: dict) -> str:
         from openinterests.execution import network
         shut = lambda x: x.replace('<button type="button" data-set', '<button type="button" disabled data-set')  # noqa: E731
         #: ITS GAUGE UNDER ITS SIZE, DISABLED (framing 88, C17: the same lines in every state)
-        rows = "".join(_hr(k, DASH) + (size_gauge({}, d, state) if k == "Size" else "")
-                       for k in ("Leverage",) + (("Entry",) if limit else ()) + TICKET_ROWS)
+        rows = "".join((_gr(k, NA) if k in FIGURES else _hr(k, DASH)) + (size_gauge({}, d, state) if k == "Size" else "")
+                       for k in ("Leverage",) + (("Price",) if limit else ()) + TICKET_ROWS)
         return (f'<div class="tb prep off" id="oiprep" data-coin="{h(state["coin"])}">{shut(side)}{shut(kind)}{rows}'
                 f'<div class="bact"><div class="decide"><div class="row2"><button type="button" class="go" disabled>'
                 f'Not traded on {h(network.where())}</button></div></div></div></div>')
     fig = state.get("figures") or {}
     q = fig.get("quote") or {}
-    out = side + kind
+    out = spot_card(state.get("spot")) + side + kind
     #: THE TICKET SAYS WHERE IT EXECUTES (Vincent, 2026-11-14: « le contexte d'exécution Testnet du graphique et du
     #: ticket »): on Testnet, the order network's price, live — an idea's above it is Mainnet's (`idea_card`, « Mainnet
     #: price »); on Mainnet nothing is named
@@ -628,8 +723,9 @@ def prepare_panel(state: dict) -> str:
         out += _hr("Leverage", lev, attrs=' data-row="lev"')
     #: A MARKET HAS NO ENTRY LINE (Vincent on the C2 page, 2026-11-05: « on dit juste qu'on achète au prix actuel »):
     #: Market buy says it; its fill is the book's at the press. A LIMIT'S, WITHOUT A ⓘ (framing 88 §6)
+    #: ITS ROW NAMED « PRICE » (framing 106, DIRECTION §4.2: « Price, Limit only »), Hyperliquid's word
     if limit:
-        out += _hr("Entry", menu("entry", d.get("entry")), attrs=' data-row="entry"').replace('class="hr"', 'class="hr ef"', 1)
+        out += _hr("Price", menu("entry", d.get("entry")), attrs=' data-row="entry"').replace('class="hr"', 'class="hr ef"', 1)
     #: THE SIZE, TYPED IN PLACE (framing 74, lot 4, §4.4: Hyperliquid's order — « la taille et le prix d'entrée
     #: d'abord »); the Size sheet's field, its unit switch and its value now the row itself
     #: ITS VALUE'S ⓘ WITH A VALUE SHOWN ONLY (independent review of lot 2, second pass: an ⓘ beside an empty field)
@@ -656,17 +752,33 @@ def prepare_panel(state: dict) -> str:
     tip = LIMIT_TIP if signed_limit else IDEA_STOP_TIP if idea_end else ""
     out += _hr("Stop", _stop_risk(fig, d, state) + menu("stop", d.get("stop")),
                "hwb", attrs=' data-row="stop"', tip=tip).replace('class="hr"', 'class="hr ef"', 1)
-    out += _hr("Target", _target_gain(fig, d) + menu("target", d.get("target")), "hwb",
+    #: A TARGET A PRESS LEFT EMPTY (spotting story 7.3, SP-REQ-29; COPY.md `asset.ticket.no_target`): « None above » or
+    #: « None below » in its row, with its ⓘ — never a lone dash; its menu as « Set › »'s
+    none = (state.get("spot") or {}).get("none")
+    target = (f'<button type="button" class="set" data-menu="target">{h(none)}<i>›</i></button>{ui.info(NO_TARGET_TIP)}'
+              if none and not d.get("target") else menu("target", d.get("target")))
+    out += _hr("Target", _target_gain(fig, d) + target, "hwb",
                attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
+    #: THE ORDER'S FIGURES, ONE GROUP UNDER THE PRICES (framing 106, DIRECTION §4.2, 5: « a second group, values only »;
+    #: `ticket-review-1280`): RR, Funding, Liq. price, Margin and Fees, `N/A` while not valued (Hyperliquid's word)
     rr = fig.get("rr") and fig.get("rr") != "—"
-    out += _hr("RR", h(fig.get("rr")) if rr else DASH)
+    #: NO RR ROW WHILE A TICKET SIZED ON ITS STOP ALONE HAS NO TARGET (spotting story 7.3, SP-REQ-29, AD-16; Vincent,
+    #: 2026-12-17, `spot-manual-no-target`): Funding, Liq. price and the button one row higher; the trader's ticket,
+    #: never sized without its Target, keeps its row
+    if not (d.get("stop") and not d.get("target") and fig.get("qty")):
+        out += _gr("RR", h(fig.get("rr")) if rr else NA)
     #: FUNDING, BEFORE « PLACE ORDER » (Trade Ideas mandate §5.3): to pay or receive, per day of an open position at the
     #: rate read and the size proposed — a rate read, no forecast, no total
     out += funding_row(state.get("funding_rate"), fig, d.get("direction"))
     #: « LIQ. PRICE », THE ONE ROW ADDED (framing 74, lot 4, §4.4): the estimated liquidation at the leverage in force —
-    #: without a stop the one bound, seen before the button; « — » without a leverage
+    #: without a stop the one bound, seen before the button; `N/A` without a leverage
     #: A MARKET'S, AT THE BOOK'S ESTIMATE: said beside its name, as its other figures
-    out += _hr("Liq. price", h(fig["liq"]) if fig.get("liq") else DASH, attrs=' data-row="liq"')
+    out += _gr("Liq. price", h(fig["liq"]) if fig.get("liq") else NA, attrs=' data-row="liq"')
+    #: THE MARGIN IT HOLDS AND HYPERLIQUID'S FEES (framing 106, lot 6): the margin follows the size as it is typed
+    lev_at = (f' data-lev="{int(fig["lev"])}" data-at="{h(format(D(str(fig["at"])).normalize(), "f"))}"'
+              if fig.get("lev") and fig.get("at") else "")
+    out += _gr("Margin", f'<span data-mg>{margin_text(fig)}</span>', attrs=f' data-row="margin"{lev_at}')
+    out += _gr("Fees", fees_text(state["coin"]), attrs=' data-row="fees"')
     why = state.get("why")
     #: « SET A SIZE » WHILE THERE IS NO SIZE, ONE WORDING WHATEVER THE ACCOUNT (framing 88, C17): never a greyed
     #: « Place order » on the trader's ticket and « Set a size » on a signed one for the same blank ticket; a level still
@@ -851,7 +963,7 @@ def _confirm_block(state: dict, m: dict, q: dict) -> str:
           + '<button type="button" class="pcancel" data-go="cancel">Cancel</button></div></div>')
     limit = m.get("kind") == "limit"
     mark = ' data-signed="1"' if signed else ""
-    mk, lk = ("Market sell", "Limit sell") if short else ("Market buy", "Limit buy")
+    mk, lk = KINDS
     side = (f'<div class="lsx"><button type="button" class="{"" if short else "l"}" disabled>Long</button>'
             f'<button type="button" class="{"s" if short else ""}" disabled>Short</button></div>'
             f'<div class="side{" sh" if short else ""}"><button type="button" aria-pressed="{"false" if limit else "true"}" '
@@ -907,14 +1019,6 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     #: NO ORANGE WORD IN THE BLOCK (framing 88, C18, Vincent 2026-12-08: « ces messages orange-là à propos de mon stop
     #: et de ma liquidation, et tout ce genre de messages, tu les enlèves »): each line its plain value — « not
     #: resting », « N of M », « covers … », « after the full fill » said nowhere
-    def to_stop(q, at):
-        if at is None:
-            return DASH
-        if mark is None:
-            return ui.skeleton("span")                  # the price not read: unknown, never « no stop »
-        x = sign * q * (at - mark)
-        return f"{_usd(x)} · {r_of(x)}"
-
     pend = state.get("pending") or {}
     kind, value = pend.get("kind"), pend.get("value")
     new_stop = D(value) if kind == "stop" else stop
@@ -926,22 +1030,31 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         v = pnl[1]
         if part and mark is not None and "<span data-r></span>" in v:
             v = v.replace("<span data-r></span>", f"<span data-r>{h(r_of(sign * size * (mark - entry)))}</span>")
-        out += f'<div class="hr"><span>P&amp;L</span><b class="{pnl[3]}">{v}</b></div>'
+        #: THE BLOCK'S FIRST FIGURE, LARGER (framing 106, `position-open-1280`)
+        out += f'<div class="hr big"><span>P&amp;L</span><b class="{pnl[3]}">{v}</b></div>'
     #: ITS FEES AND FUNDING APART, UNDER ITS P&L (D1, Vincent, 2026-11-13: « funding et frais restent séparés »;
     #: independent review of 989672ec: nothing showed them here any more) — « — » while unread, never 0 nor « unknown »
-    #: (framing 88, C18)
+    #: (framing 88, C18). TWO ROWS (framing 106, round 3: « Fees and Funding on two rows », `position-open-1280`)
     ff = rows_by.get("Fees · Funding")
     if ff:
-        out += _hr("Fees · Funding", ff[1])
-    if kind in ("stop", "reduce"):
-        out += (f'<div class="hr chg"><span>To the stop</span><b><s>{to_stop(size, stop)}</s>'
-                f'{to_stop(new_size, new_stop)}</b></div>')
+        fees, _sep, fund = ff[1].partition(" · ")
+        out += _hr("Fees", fees) + _hr("Funding", fund or fees)
     out += _hr("Entry", h(ui.price_text(entry)))
     #: SIGNED, FILLED IN PART (lot L3; UX-B1 09): its stop waits for the entry's end, its Target for the full fill — its
     #: stop and « Reduce » closed until then (lot L4, §6.3), its Target open to « Move target »
     wait = bool(state.get("signed") and part)
     _eb_ = (lambda key, v, w: w) if wait else _eb
-    if kind == "stop":
+    #: EVERY STOP FIGURE FROM THE ENTRY, NO « TO THE STOP » (framing 106, round 3: « One stop, two losses »; Vincent,
+    #: 2026-11-10: « le champ To the stop est inutile, il faut le supprimer »): a stop moved or a reduce says the Stop's
+    #: P&L before, struck, and after, beside the price proposed — the same figure as the chart's tag
+    #: NOT PROTECTED, A REDUCE REVIEWED (review of c66b352d, finding 5): « Set stop » kept, never the plan's stop shown
+    #: as if it rested
+    bare = bool(state.get("signed") and not own)
+    if kind in ("stop", "reduce") and stop is not None and new_stop is not None and not (kind == "reduce" and bare):
+        was, now = level_hat(size, entry, stop, short=short), level_hat(new_size, entry, new_stop, short=short)
+        out += _ehr("Stop", _eb("stop", new_stop, h(ui.price_text(new_stop))) if kind == "stop" else _eb_("stop", stop, h(ui.price_text(stop))),
+                    "chg", hat=f"<s>{was}</s>{now}")
+    elif kind == "stop":
         out += _ehr("Stop", _eb("stop", new_stop, f"<s>{h(ui.price_text(stop))}</s>{h(ui.price_text(new_stop))}"), "chg")
     elif state.get("signed") and not own:
         #: NOT PROTECTED, NO STOP RESTING (§6.5, §6.6; UX-B1 10): its one gesture in the stop's place, by its price window
@@ -961,13 +1074,16 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
                     hat=level_hat(size, entry, target, short=short) if target is not None else "")
     out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
     #: NO RISK ROW (framing 88, C17-C20, « une chose, un seul endroit »): the loss at the stop is the Stop's P&L beside
-    #: it, as in the ticket; a move of the stop or a reduce says it on « To the stop »
+    #: it, as in the ticket; a move of the stop or a reduce says it there
+    #: ITS SIZE AND ITS VALUE SET APART, NO DOT JOINING THEM (framing 106, round 3: « `0.050 BTC  $2,245` set 12 px apart »)
     planned = f" of {_sized(D(part['qty']))}" if part else ""
-    size_text = lambda q: f"{_sized(q)}{planned} {coin} · ${(q * entry).quantize(D(1)):,}"     # noqa: E731
-    out += _chg_hr("Size", size_text(new_size), size_text(size) if kind == "reduce" else None)
-    #: THE LEVERAGE HYPERLIQUID HOLDS (§0octies), never the preparation's; not read, the placeholder
-    out += _hr("Leverage", h(f'{b["leverage"]}× {"cross" if b.get("cross") else "isolated"}') if b.get("leverage")
-               else ui.skeleton("span"))
+    size_text = lambda q: f'{_sized(q)}{planned} {coin}<i class="gap"></i>${(q * entry).quantize(D(1)):,}'     # noqa: E731
+    sz = _hr("Size", size_text(new_size))
+    if kind == "reduce":
+        sz = f'<div class="hr chg"><span>Size</span><b><s>{size_text(size)}</s>{size_text(new_size)}</b></div>'
+    out += sz
+    #: THE LEVERAGE HYPERLIQUID HOLDS (§0octies), never the preparation's: on the block's head (framing 106,
+    #: `position-open-1280`: « 10× isolated » beside the side), `position_head`
     #: ITS LIQUIDATION, READ ONLY, AT EVERY WIDTH (decision 6, Vincent, 2026-11-21: « Oui »): Hyperliquid's
     #: `liquidationPx` as the position is read — « — » when it states none; Hyperliquid not read (no leverage read with
     #: it), loading, as the Position tab (`position_tab`)
@@ -1028,8 +1144,10 @@ def _block_on_book(state: dict) -> "tuple[str, str]":
     out = price("entry", "Entry", t.get("limit")) + price("stop", "Stop", t.get("stop"))
     out += price("target", "Target", t.get("target"))
     out += _hr("RR", h(t.get("rr") or "—"))
-    out += _hr("Risk", h(state.get("risk") or "—"))
-    out += _hr("Size", h(state.get("size") or "—"), attrs=' data-row="osize"')
+    #: ITS RISK A LOSS, IN `down` (framing 106, `order-resting-1280`), its size and value set apart (round 3)
+    risk = state.get("risk")
+    out += _hr("Risk", ("−" + h(risk).lstrip("−-")) if risk else "—", "neg" if risk else "")
+    out += _hr("Size", h(state.get("size") or "—").replace(" · ", '<i class="gap"></i>'), attrs=' data-row="osize"')
     lev = state.get("lev")
     out += _hr("Leverage", f"{int(lev)}× isolated" if lev else DASH)
     if "cancelling" in (state.get("head") or ""):
@@ -1083,14 +1201,24 @@ def side_summary(state: dict) -> str:
     side, panel = _side_word(state), state.get("panel")
     plan = h(state.get("plan_id") or "")
     out, acts, last = "", [], ""
+    head = None
     if panel == "prepared" and not state.get("is_strategy"):
         #: « LONG · LIMIT » (Vincent, 2026-11-21: « on s'en fout de on the book »): an order, named as the chart's line
         title = f"{side} · Limit"
         out, last = _block_on_book(state)
+        #: ITS HEAD (framing 106, `order-resting-1280`): the market, `Long` in its colour, `Limit`; NO « ON THE BOOK »
+        #: (Vincent, 2026-11-21: « je veux pas avoir marqué on the book, on s'en fout de on the book » — his own words kept
+        #: over the mock-up's word, `tests/test_on_the_book_and_liquidation.py`)
+        head = (title, "")
     elif panel == "filled" and state.get("held") and not state.get("is_strategy"):
         partial = state["held"].get("partial")
         title = f"{side} · partly filled" if partial else side
         out, acts, last = _block_position(state)
+        #: ITS HEAD (framing 106, `position-open-1280`): the market, its side in its colour, the leverage Hyperliquid holds
+        #: (§0octies) on the right — not read, the placeholder
+        b = state["held"].get("block") or {}
+        head = (title, h(f'{b["leverage"]}× {"cross" if b.get("cross") else "isolated"}') if b.get("leverage")
+                else ui.skeleton("span"))
     elif panel == "prepared":
         cancelling = "cancelling" in (state.get("head") or "")
         title = f"{side} · limit order"
@@ -1172,12 +1300,26 @@ def side_summary(state: dict) -> str:
         data = (f' data-order="1" data-dir="{h(trade.get("direction") or "long")}" data-entry="{h(trade["limit"])}"'
                 f' data-stop="{h(trade.get("stop") or "")}" data-target="{h(trade.get("target") or "")}"')
     return (f'<div class="tb prep sumr" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{plan}"{data}'
-            + (' data-signed="1"' if state.get("signed") else "") + '>'
-            f'<div class="sumh">{h(title)}</div>'
+            + (' data-signed="1"' if state.get("signed") else "")
+            #: WHAT THE BLOCK HOLDS, FOR THE PHONE'S BAR (adversarial review of 97ce57ad, finding A): « Position » or « Order »
+            + f' data-held="{"position" if held.get("held") else "order"}">'
+            + (block_head(state["coin"], *head) if head else f'<div class="sumh">{h(title)}</div>')
             #: ITS ORIGIN, the idea it was prepared from (Trade Ideas mandate §5.3, §7): its order and its position say it
             + (_hr("Origin", h(state["origin"])) if state.get("origin") else "")
             + out + (f'<div class="acts">{lst}</div>' if lst else "")
             + (f'<div class="row2">{last}</div>' if last else "") + "</div>")
+
+
+def block_head(coin: str, title: str, right: str) -> str:
+    """THE HEAD OF A POSITION'S OR AN ORDER'S BLOCK (framing 106, `position-open-1280`, `order-resting-1280`): the
+    market's logo and pair, its title — its side in its colour (« Long », « Short »), then what follows it in the label's
+    colour (« Limit », « partly filled ») — and, on the right, `right` (HTML): a position's leverage held. The
+    title's words stay whole in `.sumh` (« Long · Limit »), the dot set apart for the eye only."""
+    side, _sep, rest = title.partition(" · ")
+    tone = "neg" if side == "Short" else "pos"
+    words = f'<em class="{tone}">{h(side)}</em>' + (f'<i> · </i><span>{h(rest)}</span>' if rest else "")
+    return (f'<div class="phd">{ui.logo(coin)}<b class="phn">{h(ui.short(coin))}-USD</b>'
+            f'<span class="sumh">{words}</span><span class="phr">{right}</span></div>')
 
 
 def panes_of(coin: str, url: str) -> dict:
@@ -1648,6 +1790,12 @@ def waiting(coin: str) -> str:
             + "".join(f'<div class="hr">{ui.skeleton("span")}{ui.skeleton("b")}</div>' for _ in range(8)) + "</div>")
 
 
+#: THE TICKET'S FOOT (framing 106, lot 6, round 3: « the account foot (Available, Margin used) »): hidden until the
+#: account's view gives both figures (`SCRIPT`'s `foot`); never for a visitor nor an account not trading here
+FOOT = ('<div class="tfoot" id="oiacc" hidden><div class="acc"><span>Available</span><b data-av></b></div>'
+        '<div class="acc"><span>Margin used</span><b data-mu></b></div></div>')
+
+
 def ticket(state: dict, row: "dict | None") -> str:
     """THE TICKET AS THE PAGE AND ITS IN-PLACE REDRAW BOTH DRAW IT (served a77eac4f, 2026-11-14: the redraw lost its
     « Funding » row): the panel, with the asset's funding rate from its capture row."""
@@ -1752,12 +1900,19 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
             + left
             + f'<div class="dpos{wait}">{below}</div>'
             #: THE TICKET'S COLUMN (framing 106): the ideas and the ticket, one scroll of its own on a computer
-            f'<div class="dright"><div class="dside{wait}">{block}{side_ticket}</div></div>'
+            #: THE IDEA AND THE ACCOUNT AT THE COLUMN'S FOOT, UNDER THE TICKET (framing 106, lot 6, round 3: « the idea row
+            #: moved to the column's foot », « the account foot (Available, Margin used) »): the ideas stay first in the
+            #: page's order (their script inserts them there), the column's style puts them after the ticket
+            f'<div class="dright"><div class="dside{wait}">{block}{side_ticket}{FOOT}</div></div>'
             '</div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
             #: A NAVIGATION, NEVER THE SEND (§0octies, A): it brings the block back on screen
             + '<div class="adock" hidden><button type="button" class="go nav">Go to order ↑</button></div>'
+            #: THE PHONE'S BAR (framing 106, DIRECTION §1.2; build rule 13): Long and Short while no position and no order
+            #: rests on this coin, else one neutral button, « Position » or « Order »; a press opens the ticket's column
+            #: as a sheet (`SCRIPT`'s `pbar`), a side pressed chosen first by the ticket's own gesture
+            + '<div class="pbar" hidden></div>'
             + f"<script>{SCRIPT}</script>")
     #: OPENED FROM IDEAS, THE WATCHLIST LIT (§5.1)
     #: THE TAB'S TITLE, THE HEADER'S PRICE IN IT (framing 88, C20): the order network's mid the header shows at once, else
@@ -1818,7 +1973,49 @@ window.oiIdeaShown=function(){var c=document.querySelector("#oiideas .idea:not(.
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea:not(.shut) button.ih");if(!b)return;
   var c=b.closest(".idea");fold(c,!c.classList.contains("used"));});
 var P=document.getElementById("oiprep");if(!P)return;var coin=P.dataset.coin;
-var G=P.querySelector(".go"),K=document.querySelector(".adock"),KB=K&&K.querySelector("button"),IO=null;
+var G=P.querySelector(".go"),K=document.querySelector(".adock"),KB=K&&K.querySelector("button"),IO=null,
+  PB=document.querySelector(".pbar");
+//: THE PHONE'S BAR (framing 106, DIRECTION §1.2; build rule 13, `default-400`, `ticket-sheet-400`, `position-sheet-400`):
+//: while the ticket prepares, Long and Short — a press chooses that side by the ticket's own gesture (`data-set`, its
+//: save, never another), then opens the ticket's column as a sheet; a position or an order on this coin, one neutral
+//: button, « Position » or « Order », that opens its block as the sheet. The sheet closes on its handle, outside it,
+//: Escape or the system's back (rule 7); nothing is sent by the bar
+function sheetOn(){return document.documentElement.classList.contains("oisheet");}
+//: A DOUBLE TAP NEVER PRESSES THE SHEET (review of c66b352d, finding 1: the sheet opened under the finger, its « Place
+//: order » or « Cancel order » under the bar's band): for 400 ms after it opens, the sheet takes no pointer and a tap
+//: on its backdrop is ignored — the second tap of a double tap lands on nothing
+var PGUARD=0;
+function tsheet(on,popped){var R=document.querySelector(".tri .v6 .dright"),H=document.documentElement;if(!R)return;
+  var S=document.querySelector(".pscrim");
+  if(on){if(!S){S=document.createElement("div");S.className="pscrim";
+      S.addEventListener("click",function(){if(Date.now()<PGUARD)return;tsheet(false);});
+      document.body.appendChild(S);}
+    if(!sheetOn()){PGUARD=Date.now()+400;R.classList.add("pguard");
+      setTimeout(function(){R.classList.remove("pguard");},400);}
+    if(!R.querySelector(".phandle"))R.insertAdjacentHTML("afterbegin",'<button type="button" class="phandle" aria-label="Close"></button>');
+    if(!sheetOn()){H.classList.add("oisheet");try{history.pushState({oisheet:1},"");}catch(x){}}
+    R.scrollTop=0;return;}
+  if(!sheetOn())return;H.classList.remove("oisheet");if(S)S.remove();
+  if(!popped){try{if(history.state&&history.state.oisheet)history.back();}catch(x){}}}
+document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest(".phandle"))tsheet(false);});
+//: LONG AND SHORT ONLY WHILE THE TICKET'S OWN SIDE BUTTONS ARE LIVE (rule 13; adversarial review of 97ce57ad, finding
+//: A: a « Short » pressed at the Confirm step or on a gesture under review opened a one-press send of the other side):
+//: otherwise one button, « Position » for a position held (`data-held`, drawn by the server), else « Order »
+function pbar(){if(!PB)return;
+  var ls=P.classList.contains("prep")&&!P.classList.contains("conf")&&!P.classList.contains("sumr")
+      &&P.querySelectorAll('.lsx [data-set="direction"]:not([disabled])').length===2,
+    k=ls?"ls":P.dataset.held==="position"?"Position":"Order";
+  if(PB.dataset.k!==k){PB.dataset.k=k;
+    PB.innerHTML=k==="ls"?'<button type="button" class="l" data-pb="long">Long</button><button type="button" class="s" data-pb="short">Short</button>'
+      :'<button type="button" class="n" data-pb="open">'+k+'</button>';}
+  PB.hidden=false;}
+//: THE SIDE LAST ASKED, NOT THE SIDE DRAWN (review of c66b352d, finding 2: Short then Long before the desk answered left
+//: Short): the ticket's side buttons say the last choice at once (`choose`), the panel only once the desk answers
+if(PB)PB.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-pb]");if(!b)return;
+  var w=b.dataset.pb;if(w!=="open"){var s=P.querySelector('.lsx [data-set="direction"][data-v="'+w+'"]'),
+      cur=P.querySelector('.lsx [data-set="direction"][data-v="short"].s')?"short":"long";
+    if(s&&cur!==w&&!s.disabled)s.click();}
+  tsheet(true);});
 //: THE PREPARATION ANSWERS IN PLACE (Vincent's screen recording, 2026-11-03): the tap busy at once, then the desk's panel
 //: and the chart's prices redrawn — never the page reloaded. ONE CHANGE IN FLIGHT AT A TIME (review of #1185): the taps
 //: made meanwhile are merged, the last winning, and sent next — the desk applies them in order, so its preparation ends
@@ -1848,7 +2045,7 @@ function swap(html){var t=document.createElement("div");t.innerHTML=html;var n=t
       var tail=document.createDocumentFragment();while(nr.nextSibling)tail.appendChild(nr.nextSibling);
       P.insertBefore(fr,ed);P.appendChild(tail);kept=true;}
     else{while(fr.firstChild)n.appendChild(fr.firstChild);}}
-  if(!kept)P.innerHTML=n.innerHTML;G=P.querySelector(".go");szBack(sk);dock();if(window.oiRepaint)window.oiRepaint();
+  if(!kept)P.innerHTML=n.innerHTML;G=P.querySelector(".go");szBack(sk);dock();pbar();if(window.oiRepaint)window.oiRepaint();
   if(ed){place(ed,window.innerWidth<900,null);if(fa)try{fa.focus({preventScroll:true});if(fs&&fs[0]!==null)fa.setSelectionRange(fs[0],fs[1]);}catch(x){}}
   //: A PRICE'S WINDOW OPEN OVER THE BLOCK DRAWN AGAIN: what it acts on read again (`price_window`, `check`)
   if(window.oiPriceWindow)oiPriceWindow.check();
@@ -2020,7 +2217,9 @@ function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
     +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")
     //: THE IDEA THE PAGE WAS OPENED FROM, ITS FIRST VIEW TOO (Vincent, 2026-11-21): a blank ticket on its side
-    +(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")+(!FILLED?"":"&ideas=1"
+    +(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")
+    //: THE ALERT THE PAGE WAS OPENED FROM (story 7.3): its event's card, read by its id
+    +(SPOT?"&spot="+SPOT:"")+(!FILLED?"":"&ideas=1"
     +(document.getElementById("oilist")?"&list=1":""));
   var my=++gen;return (window.oiOwnRead||fetch)("/api/asset/view?coin="+encodeURIComponent(coin)+k+(HELD?"&held=1":""),
     {cache:"no-store"})
@@ -2046,6 +2245,7 @@ function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight
   .catch(function(){
     //: A VIEW NOT READ, ITS ACCOUNT'S LINES NEITHER (framing 74, lot 3, criterion 9): greyed until one is drawn
     if(FILLED&&!NOBODY&&my===gen&&window.oiAccountUnread)window.oiAccountUnread();
+    if(FILLED&&!NOBODY&&my===gen)foot(null);
     //: AND A PRICE'S WINDOW OPEN ON A POSITION OR AN ORDER OF THE BLOCK (`VFAIL`, `stateOf`): its Confirm held until a
     //: view is drawn, its draft kept (Vincent, 2026-12-06: « focus et brouillon stables même si lecture compte échoue »)
     if(FILLED&&!NOBODY&&my===gen){VFAIL=true;if(window.oiPriceWindow)oiPriceWindow.check();}
@@ -2056,10 +2256,21 @@ function after(){if(later){later=false;view();}}
 //: ONE AT A TIME (Codex's review of 7c09d8e8: a read slower than five seconds outnumbered by the next, none ever drawn);
 //: A POSITION IT FOLLOWED WITH ITS STOP ACTIVE (`HELD`): the next view asks whether that stop triggered, once
 var LIVE=false,HELD=false,SAID={},POLL=false;
+//: THE TICKET'S FOOT (framing 106, lot 6, `ticket-review-1280`, `position-open-1280`): the account's Available and its
+//: Margin used, from the view's own reads (`account_bar.payload`'s `foot`); an account not trading here, or a figure not
+//: read: no foot, never a figure guessed
+function foot(a){var f=document.getElementById("oiacc");if(!f)return;var x=a&&a.foot;
+  //: ONCE SHOWN, ITS PLACE KEPT (adversarial review of 97ce57ad, finding B: hidden, the sheet's buttons moved 77 px
+  //: under a finger): its figures withdrawn, never its height
+  if(!x||x.available==null||x.used==null){if(f.hidden)return;f.style.visibility="hidden";return;}
+  f.querySelector("[data-av]").textContent=x.available;f.querySelector("[data-mu]").textContent=x.used;
+  f.style.visibility="";f.hidden=false;}
 function live(j){var s=j.state||{};LIVE=!!(s.signed&&(s.panel==="filled"||s.on_book));HELD=!!(s.signed&&s.panel==="filled"&&s.guarded);
   if(j.nostop&&window.oiNoStopDraw)window.oiNoStopDraw(j.nostop);
   //: THE ACCOUNT'S POSITIONS AND AVAILABLE, FROM THE SAME READS (framing 74, lot 1): the top bar and the Positions tab
   if(j.account!==undefined&&window.oiAccountDraw)window.oiAccountDraw(j.account);
+  //: ITS ACCOUNT NOT READ, NO FOOT (review of c66b352d, finding 4): never the last figures kept sharp
+  if(j.account_unread)foot(null);else if(j.account!==undefined)foot(j.account);
   if(s.said&&!SAID[s.said.id]){SAID[s.said.id]=1;toast(false,s.said.title,s.said.line);}}
 //: THE ACCOUNT READ NOW ON THIS PAGE IS ITS VIEW (`ui.LIVE_JS`, `oiAccountRead`: the top bar's list opened, and while open)
 window.oiViewRead=function(){return view();};
@@ -2137,6 +2348,12 @@ function szShow(i){var v=P.querySelector(".szv"),u=szq(i),k=szk(i),px=dz(i.datas
   //: THE RISK BESIDE THE STOP AND THE GAIN BESIDE THE TARGET FOLLOW IT (framing 88 §6), the gauge its share (C15)
   var rv=P.querySelector("[data-rv]"),r=szr(i);if(rv&&r)rv.textContent="−"+usd(r);
   var tv=P.querySelector("[data-tv]"),t=dz(i.dataset.tdist),uq=szq(i);if(tv&&t&&uq!==null)tv.textContent="+"+usd([uq*t[0],k+t[1]]);
+  //: THE MARGIN IT HOLDS FOLLOWS IT (framing 106, lot 6): the size × the ticket's price ÷ the leverage, to the cent
+  var mr=P.querySelector('[data-row="margin"][data-lev][data-at]'),mg=mr&&mr.querySelector("[data-mg]"),
+    lv=mr?+mr.dataset.lev:0,ma=mr?dz(mr.dataset.at):null;
+  if(mg&&lv>0&&ma&&uq!==null&&uq>BigInt(0)){var n=uq*ma[0]*BigInt(100),dv=BigInt(lv)*p10(k+ma[1]);mg.textContent=usd([(n+dv/BigInt(2))/dv,2]);}
+  //: NO SIZE, NO MARGIN (review of c66b352d, finding 7): « N/A » again, never the former figure
+  else if(mg&&(uq===null||uq<=BigInt(0)))mg.innerHTML='<span class="dash">N/A</span>';
   sgShow(uq);szGate(i);}
 //: THE SIZE GAUGE (framing 88, C15): its share of the 100 % served (`data-smax`, `web_decide._gauge`), as typed; moved,
 //: it types the size — the 100 %'s exact figure, else that share rounded down to the asset's step, as `floor_size` —;
@@ -2144,9 +2361,11 @@ function szShow(i){var v=P.querySelector(".szv"),u=szq(i),k=szk(i),px=dz(i.datas
 //: the risk typed cleared: the Profile sizes it again at each quote, never a size a requote would refuse
 function sgShow(u){var g=P.querySelector(".sgz");if(!g)return;var m=dz(g.dataset.smax),i=document.getElementById("oiszi");
   if(!m||!i)return;var k=szk(i),M=szc(m,k),pc=u===null||M<=BigInt(0)?0:Number((u*BigInt(200)/M+BigInt(1))/BigInt(2));
-  pc=Math.max(0,Math.min(100,pc));sgDraw(g,pc);}
-function sgDraw(g,pc){var t=g.querySelector(".sgt"),r=g.querySelector(".sgr"),b=g.querySelector(".sgp b");
-  t.style.setProperty("--p",pc+"%");if(r&&document.activeElement!==r)r.value=pc;if(b)b.textContent=pc;
+  pc=Math.max(0,pc);sgDraw(g,Math.min(100,pc),pc);}
+//: THE KNOB STOPS AT THE END, THE FIGURE NEVER DOES (framing 106, round 3): « 113% » in `down` (`.over`)
+function sgDraw(g,pc,said){var t=g.querySelector(".sgt"),r=g.querySelector(".sgr"),b=g.querySelector(".sgp b");
+  if(said===undefined)said=pc;
+  t.style.setProperty("--p",pc+"%");if(r&&document.activeElement!==r)r.value=pc;if(b)b.textContent=said;g.classList.toggle("over",said>100);
   [].forEach.call(g.querySelectorAll(".sgk"),function(x){x.classList.toggle("on",parseFloat(x.style.left)<=pc);});}
 function sgSet(pc){var g=P.querySelector(".sgz"),i=document.getElementById("oiszi");if(!g||!i)return;
   var m=dz(g.dataset.smax),k=szk(i);if(!m)return;var M=szc(m,k),u=pc>=100?M:M*BigInt(pc)/BigInt(100);
@@ -2225,9 +2444,12 @@ var BASE=P.dataset.rev||"0";
 function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;c.page=true;
   //: A BLANK TICKET ON ITS IDEA'S SIDE (Vincent, 2026-11-21: `data-side`): its first gesture saves that side, never the
   //: desk's default Long
-  if(P.dataset.side&&!("direction" in c))c.direction=P.dataset.side;
+  //: THE SIDE CHOSEN SINCE, NOT THE IDEA'S (adversarial review of 97ce57ad, finding D: Long tapped, then Limit before the
+  //: desk answered, sent Short): the side buttons say the last choice at once (`choose`)
+  if(P.dataset.side&&!("direction" in c)){var cs=P.querySelector('.lsx [data-set="direction"].s,.lsx [data-set="direction"].l');
+    c.direction=cs?cs.dataset.v:P.dataset.side;}
   fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify({coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
+    body:JSON.stringify(SPOT?{coin:coin,changes:c,spot:SPOT}:{coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
     //: THE REVISION THE DESK NOW HOLDS: the next change names it, even before the panel is drawn again
     //: — SAID BY THE ANSWER ITSELF, DRAWN OR NOT (`rev`; Codex adversarial review of 72df03e2: a change saved and not
     //: drawn left the next one on its former revision, refused « changed in another page »)
@@ -2249,7 +2471,10 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;
   .catch(function(){inflight=false;pending={};dones=[];unheld(false);tell("Not saved");later=false;view();});}
 function choose(btn){var v=btn.dataset.v;
   //: A SHORT'S ORDER TYPE RED AT ONCE, never green until the desk answers (independent review of #1223)
-  if(btn.dataset.set==="direction"){var sd=P.querySelector(".side");if(sd)sd.classList.toggle("sh",v==="short");}
+  if(btn.dataset.set==="direction"){var sd=P.querySelector(".side");if(sd)sd.classList.toggle("sh",v==="short");
+    //: THE EVENT'S BUTTON SAYS THE SIDE NOW DRAWN (contract `ticket_fill`, the ticket's own side), at once
+    var sb=P.querySelector("[data-spotfill]");if(sb){sb.dataset.side=v;sb.className="spb "+(v==="short"?"s":"l");
+      sb.textContent="Set "+(v==="short"?"Short":"Long")+" stop & target";}}
   btn.parentNode.querySelectorAll("button").forEach(function(x){
   if(btn.dataset.set==="direction")x.className=x===btn?(v==="short"?"s":"l"):"";
   else x.setAttribute("aria-pressed",x===btn?"true":"false");});}
@@ -2581,6 +2806,30 @@ function menu(btn,key,extra){close();var held=P.dataset.kind==="held"&&!!P.datas
 function toast(ok,title,line){var t=document.createElement("div");t.className="oitoast"+(ok?"":" no");t.setAttribute("role","status");
   t.innerHTML='<i></i><div><b>'+esc(title)+'</b><span>'+esc(line||"")+'</span></div>';document.body.appendChild(t);
   setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},ok?4000:7000);}
+//: A NEUTRAL LINE (spotting story 7.3, COPY.md `asset.toast.stop_passed`, `asset.toast.no_stop`; Vincent, 2026-12-17:
+//: « ok »): its « i » mark, the reason as its one line, never red, nothing on the page moved
+function note(title){var t=document.createElement("div");t.className="oitoast info";t.setAttribute("role","status");
+  t.innerHTML='<i>i</i><div><b>'+esc(title)+'</b></div>';document.body.appendChild(t);
+  setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},5000);}
+//: THE TICKET FILLED FROM THE EVENT (story 7.3, AD-16): one press names the event and the ticket's revision; the answer
+//: is the ticket's own save's (`Desk.prepare`), drawn as a change's, or one refusal — `ended`: « Ended » with its end,
+//: the button's place kept empty at its height, no toast (`spot-ended-at-press`); the stop passed or no level against
+//: the side: one neutral line, the button kept; `changed`: as a change another page made. Never an order
+function spotFill(b){if(inflight||Object.keys(pending).length||b.disabled||!FILLED||NOBODY)return;
+  var card=b.closest(".spc"),id=card&&card.dataset.spot;if(!id)return;b.disabled=true;inflight=true;var my=++gen;
+  var body={coin:coin,event_id:id,base:+BASE,side:b.dataset.side};if(SPOT)body.spot=SPOT;
+  fetch("/api/asset/spotting-fill",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){inflight=false;
+    if(j.refused==="ended"){var tm=card.querySelector(".spt");if(tm&&j.end)tm.textContent=j.end;card.classList.add("ended");
+      var gap=document.createElement("span");gap.className="spb gap";gap.setAttribute("aria-hidden","true");b.replaceWith(gap);
+      return after();}
+    b.disabled=false;
+    if(j.refused==="stop_passed"||j.refused==="no_stop_level"){note(j.say||"");return after();}
+    if(j.refused==="changed"){tell("Changed in another page");later=false;return view();}
+    if(j.rev!=null)BASE=String(j.rev);
+    if(!j.ok){if(j.panel&&my===gen)apply(j);tell(j.say||"Not saved");return after();}
+    if(my===gen)apply(j);warm();after();})
+  .catch(function(){inflight=false;b.disabled=false;tell("Not saved");view();});}
 function moveNow(key,v,b){var name=key==="stop"?"Stop":"Target",mine=M;
   //: ONE CHANGE AT A TIME (§0decies, M3; independent review of #1225): the page's own, the desk's too
   if(window.oiMoving)return toast(false,name+" not updated","A change is under way.");
@@ -2751,6 +3000,8 @@ P.addEventListener("click",function(e){var t=e.target;if(!FILLED||NOBODY)return;
   if(window.oiUI)oiUI.close();e.stopPropagation();
   //: THE SIZE'S UNIT (framing 74, lot 4): the field says the same size in the other, nothing sent
   var su=t.closest(".szu2");if(su){e.preventDefault();return szUnit(su);}
+  //: « SET LONG STOP & TARGET » (story 7.3): the ticket's stop and target from the live event, nothing sent
+  var sp=t.closest("[data-spotfill]");if(sp)return spotFill(sp);
   var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
     if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
     //: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2): the quote named
@@ -2896,7 +3147,8 @@ function visitor(st){if(st===401&&window.oiVisitor)window.oiVisitor(true);
   if(S&&T)S.replaceWith(frag('<button type="button" class="achip aconn" data-oi-connect>Connect</button>'));
   else if(S)fetch("/api/account/part",{cache:"no-store"}).then(function(r){return r.ok?r.json():{};}).then(function(p){
     if(!p.chip)return S.remove();S.replaceWith(frag(p.chip));window.oiWatchMenu();}).catch(function(){S.remove();});
-  [].forEach.call(document.querySelectorAll((T?"":"#oiprep,")+".adock,[data-use]"),function(e){e.remove();});
+  [].forEach.call(document.querySelectorAll((T?"":"#oiprep,.pbar,")+".adock,[data-use]"),function(e){e.remove();});
+  if(!T)PB=null;
   [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){if(a.textContent.trim()==="Portfolio")a.remove();});
   unblur();ideasIn();}
 function again(){if(++TRIES<5)setTimeout(view,1500);}
@@ -2907,8 +3159,10 @@ if(K&&KB&&window.IntersectionObserver){
   //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not; set up whatever the
   //: page opens on, so that a later act (a new preparation after a position) brings it back
   //: A PREPARATION'S ONLY: on a position the block's gestures are where the trader chose them
-  IO=new IntersectionObserver(function(es){K.hidden=!G||G.disabled||P.classList.contains("sumr")||es[0].isIntersecting||window.innerWidth>=900;});dock();}
-document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
+  IO=new IntersectionObserver(function(es){K.hidden=!!PB||!G||G.disabled||P.classList.contains("sumr")||es[0].isIntersecting||window.innerWidth>=900;});dock();}
+document.addEventListener("keydown",function(e){if(e.key==="Escape"){close();if(sheetOn())tsheet(false);}});
+pbar();
+window.addEventListener("popstate",function(){if(sheetOn())tsheet(false,true);});
 //: THE BROWSER TAB'S TITLE FOLLOWS THE HEADER'S PRICE (framing 88, C20, as Hyperliquid's « 659.41 | META (xyz) |
 //: Hyperliquid »): « 659.41 | META (xyz) | Open Interests », the price as the header writes it, without « $ », each time
 //: the stream changes it; no price read (its skeleton, « — »), « META (xyz) | Open Interests » (`tab_title`)
@@ -2949,14 +3203,15 @@ FRAME_CSS = """
 #oimd .mdcb,#oimd .mdcb.pos,#oimd .mdcb.neg{margin:0;padding:10px 12px 9px;border-radius:0;background:none;color:var(--oi-text);
  border-bottom:1px solid var(--oi-line);font:500 var(--oi-fs-sm)/1.35 var(--oi-font)}
 #oimd .mdc:not(.itile){display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n s" "f w";align-items:center;
- column-gap:8px;row-gap:3px;min-height:52px;margin:0;padding:7px 12px;border:0;border-bottom:1px solid var(--oi-line);
+ column-gap:4px;row-gap:3px;min-height:52px;margin:0;padding:7px 12px;border:0;border-bottom:1px solid var(--oi-line);
  border-radius:0;background:none}
 #oimd .mdc:not(.itile) .mdr,#oimd .mdc:not(.itile) .mdb{display:contents}
 #oimd .mdc:not(.itile) .mdn{grid-area:n;display:flex;align-items:center;gap:2px;min-height:14px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
 #oimd .mdn .oii{width:16px;height:16px;margin:0}#oimd .mdn .oii svg{width:12px;height:12px}
 #oimd .mdc:not(.itile) .mdp{grid-area:w;justify-self:end;padding:0;border-radius:0;background:none;box-shadow:none;
  color:var(--oi-sub);font-size:var(--oi-fs-xs);font-weight:500}
-#oimd .mdc:not(.itile) .mdf{grid-area:f;display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
+/* Inter is wider than the former font: the figures a little tighter, never over the words beside (« Shorts pay ») */
+#oimd .mdc:not(.itile) .mdf{grid-area:f;display:flex;align-items:baseline;gap:4px;min-width:0;white-space:nowrap;letter-spacing:-.02em}
 .md .mdin .mdc .mdw{display:flex;align-items:baseline;gap:6px}
 /* A ROW WHOSE CURVE IS REFUSED SAYS « Not available » ALONE (`oiP5TileNa`), above the flex just set */
 .md .mdin .mdc.p5no .mdw{display:none}
@@ -2987,6 +3242,24 @@ FRAME_CSS = """
 .tri .v6 .tb .side button[aria-pressed=true],.tri .v6 .tb .side.sh button[aria-pressed=true]{background:none;color:var(--oi-text);font-weight:500}
 .tri .v6 .tb .side button[aria-pressed=true]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-text)}
 .tri .v6 .bact .decide .go{min-height:44px;border-radius:8px;color:var(--oi-bg)}
+/* THE LIVE EVENT'S CARD ABOVE LONG / SHORT (spotting story 7.3; validated `asset-event`, restyled in 106's rows): its line
+   and its time on one row, the button under it in the side's colour; ended, its place kept at the button's height after
+   a press (`spot-ended-at-press`) */
+.tri .v6 .spc{margin:0 0 12px;padding:12px 14px 14px;border:1px solid var(--oi-line);border-radius:12px}
+.tri .v6 .spc .spr{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:24px}
+.tri .v6 .spc .spw{display:flex;align-items:center;gap:8px;min-width:0}
+.tri .v6 .spc .spw .logo{width:22px;height:22px;border-radius:50%}
+.tri .v6 .spc .spn{color:var(--oi-text);font-size:var(--oi-fs-md);font-weight:600}
+.tri .v6 .spc .spl{margin:8px 0 0;color:var(--oi-text);font-size:var(--oi-fs-md);font-weight:400}
+.tri .v6 .spc .spt{flex:none;color:var(--oi-sub);font-size:var(--oi-fs-xs);font-variant-numeric:tabular-nums}
+.tri .v6 .spc .spb{display:block;box-sizing:border-box;width:100%;height:38px;margin:12px 0 0;border-radius:8px;
+ font:600 var(--oi-fs-md) var(--oi-font);cursor:pointer}
+.tri .v6 .spc .spb[hidden]{display:none}
+.tri .v6 .spc .spb.l{background:rgba(61,214,140,.12);border:1px solid rgba(61,214,140,.55);color:var(--oi-up)}
+.tri .v6 .spc .spb.s{background:rgba(240,97,109,.12);border:1px solid rgba(240,97,109,.55);color:var(--oi-down)}
+.tri .v6 .spc .spb:disabled{opacity:.6;cursor:default}
+.tri .v6 .spc .spb.gap{visibility:hidden;border:0}
+.tri .v6 [data-row="target"] .oii{margin-left:6px}
 /* THE PLAN ON A COMPUTER (DIRECTION §1.1): the header over the chart, the tabs under it, the ticket's column the whole
    height on the right; from 1 180 px Market data between the chart and the ticket — under it, its tab under the chart */
 @media (min-width:900px){
@@ -3054,6 +3327,85 @@ FRAME_CSS = """
  .tri .v6 .dpos .bpanel:empty::before{content:attr(data-empty);display:block;padding:12px 16px;color:var(--oi-sub);font-size:var(--oi-fs-md)}
 }
 .tri .btabs button.on{border-bottom-color:var(--oi-text)}
+/* FRAMING 106, LOT 6: THE TICKET'S COLUMN AS THE MOCK-UP DRAWS IT (`ticket-review-1280`, `position-open-1280`,
+   `order-resting-1280`; BUILD-NOTES « Lots, round 3 corrections »). The ticket first, then the idea, then the account's
+   foot at the column's end */
+.tri .v6 .dside{display:flex;flex-direction:column}
+.tri .v6 .dside>*{order:1}.tri .v6 .dside>.ideas{order:2;margin:12px 0 0}.tri .v6 .dside>.tfoot{order:3}
+@media (min-width:900px) and (min-height:760px){.tri .v6 .dside{min-height:100%}.tri .v6 .dside>.tfoot{margin-top:auto}}
+.tfoot{margin-top:12px;padding:10px 0 2px;border-top:1px solid var(--oi-line)}
+.tfoot .acc{display:flex;align-items:center;justify-content:space-between;height:26px;font-size:var(--oi-fs-xs)}
+.tfoot .acc span{color:var(--oi-sub)}.tfoot .acc b{font-weight:500;color:var(--oi-text);font-variant-numeric:tabular-nums}
+/* THE FIGURES GROUP: RR, Funding, Liq. price, Margin, Fees — compact rows, no hairline, label colour; « N/A » muted */
+.tb .hr.g{min-height:26px;padding:0;border-bottom:0;font-size:var(--oi-fs-xs)}
+.tb .hr.g>span{color:var(--oi-sub)}.tb .hr.g>b{font-weight:500}
+.tb .hr.g:first-of-type{margin-top:6px}
+.tb .hr:has(+.hr.g){border-bottom-color:var(--oi-line)}
+.tb .hr .dash{color:var(--oi-sub);font-weight:500}
+/* THE GAUGE OVER THE LARGEST SIZE: its figure in `down`, the knob held at the end */
+.tb.prep .sgz.over .sgp b{color:var(--oi-down)}
+/* PLACE ORDER NOT READY: Hyperliquid's neutral pill, green only once the order is ready */
+.tri .v6 .bact .decide .go:disabled{background:var(--oi-chip);border-color:var(--oi-chip);color:var(--oi-sub);opacity:1}
+/* THE POSITION'S AND THE ORDER'S BLOCK: its head (the pair, the side in its colour, the leverage), its P&L larger */
+.tb.sumr .phd{display:flex;align-items:center;gap:8px;min-height:44px;margin:0 0 4px;border-bottom:1px solid var(--oi-line);
+ font-size:var(--oi-fs-sm)}
+.tb.sumr .phd .logo{width:18px;height:18px;flex:none}
+.tb.sumr .phd .phn{font-weight:600}
+.tb.sumr .phd .sumh{flex:1;padding:0;font-size:var(--oi-fs-sm);font-weight:500}
+.tb.sumr .phd .sumh em{font-style:normal}.tb.sumr .phd .sumh em.pos{color:var(--oi-up)}.tb.sumr .phd .sumh em.neg{color:var(--oi-down)}
+.tb.sumr .phd .sumh i{font-size:0}.tb.sumr .phd .sumh span{margin-left:6px;color:var(--oi-sub)}
+.tb.sumr .phd .phr{color:var(--oi-sub);font-size:var(--oi-fs-xs)}
+.tb.sumr .hr.big{min-height:52px}.tb.sumr .hr.big>b{font-size:var(--oi-fs-lg);font-weight:600}
+.tb .hr i.gap{display:inline-block;width:12px}
+.tb .hr>b.neg{color:var(--oi-down)}
+/* THE TICKET'S ROWS WITHOUT HAIRLINES UNTIL THE FIGURES GROUP; THE LEVERAGE PLAIN TEXT AND ITS CHEVRON; THE SIZE'S BOX
+   AND THE PRICES' PILLS RADIUS 8 AND 6; THE GAUGE'S FIGURE TIGHT, « 23% » */
+.tri .v6 .tb.prep:not(.sumr) .hr{border-bottom:0}
+.tri .v6 .tb.prep:not(.sumr) .hr:not(.g):has(+.hr.g){border-bottom:1px solid var(--oi-line);padding-bottom:10px}
+.tri .v6 .tb.prep [data-row="lev"] .eb{border:0;background:none;padding:0 2px 0 0;min-height:0;font-weight:500}
+.tri .v6 .tb.prep .hr.szr{border-radius:8px;padding:4px 6px 4px 12px;background:none}
+.tri .v6 .tb.prep .eb{border-radius:6px}
+.tri .v6 .tb.prep .sgp{justify-content:flex-end;gap:0;min-width:64px}
+/* THE BLOCK'S GESTURES (`position-open-1280`): Reduce an outlined button, Close position a neutral pill */
+.tri .v6 .sumr .acts{flex-direction:row;gap:8px;margin:14px 0 0;border:0;border-radius:0;overflow:visible}
+.tri .v6 .sumr .act{flex:1;justify-content:center;min-height:40px;border:1px solid var(--oi-line2);border-radius:8px;
+ font-size:var(--oi-fs-sm)}
+.tri .v6 .sumr .act:last-child{border-bottom:1px solid var(--oi-line2)}.tri .v6 .sumr .act i{display:none}
+.tri .v6 .sumr .row2{margin-top:8px}
+.tri .v6 .sumr .row2 button{min-height:44px;border-radius:8px;font-size:var(--oi-fs-md)}
+.tri .v6 .sumr .row2 button.cl{background:var(--oi-chip);border-color:var(--oi-chip);color:var(--oi-text)}
+/* THE PHONE'S BAR AND SHEET (build rule 13; `default-400`, `ticket-sheet-400`, `position-sheet-400`) */
+.pbar{position:fixed;left:0;right:0;bottom:calc(63px + env(safe-area-inset-bottom));z-index:3;display:flex;gap:8px;
+ padding:10px 16px;background:var(--oi-bg);border-top:1px solid var(--oi-line)}
+.pbar button{flex:1;min-height:44px;border:0;border-radius:var(--oi-r-md);font:600 var(--oi-fs-md) var(--oi-font);cursor:pointer}
+.pbar .l{background:var(--oi-up);color:var(--oi-bg)}.pbar .s{background:var(--oi-down);color:var(--oi-bg)}
+.pbar .n{background:var(--oi-chip);color:var(--oi-text)}
+@media (max-width:899px){body:has(.pbar:not([hidden])){padding-bottom:calc(143px + env(safe-area-inset-bottom))}}
+@media (min-width:900px){.pbar{display:none!important}.phandle,.pscrim{display:none!important}}
+.phandle{display:none}
+@media (max-width:899px){
+ html.oisheet{overflow:hidden}
+ /* OUT OF THE SHEET, THE FOOT ON THE PAGE'S GUTTER */
+ html:not(.oisheet) .tfoot{padding-left:16px;padding-right:16px}
+ .oisheet .tri .v6 .dright{display:block;position:fixed;left:0;right:0;bottom:0;z-index:45;max-height:88vh;overflow:auto;
+  background:var(--oi-panel);border-top:1px solid var(--oi-line2);border-radius:var(--oi-r-xl) var(--oi-r-xl) 0 0;box-shadow:var(--oi-shadow);
+  padding-bottom:env(safe-area-inset-bottom)}
+ .oisheet .tri .v6 .dright .dside{display:flex!important;padding:0 16px 16px}
+ .oisheet .tri .v6 .dright .phandle{display:block;width:100%;height:20px;margin:0;padding:8px 0;border:0;background:none;cursor:pointer}
+ .oisheet .tri .v6 .dright .phandle::before{content:"";display:block;width:36px;height:4px;margin:0 auto;border-radius:2px;background:var(--oi-line2)}
+ .oisheet .pbar{display:none}
+ .oisheet .tri .v6 .dright .tb.prep{border:0;background:none;padding:0;margin:0}
+ /* THE PHONE'S TICKET WITHOUT MARGIN AND FEES (`ticket-sheet-400`) */
+ .tri .v6 .tb.prep [data-row="margin"],.tri .v6 .tb.prep [data-row="fees"]{display:none}
+ .pscrim{position:fixed;inset:0;z-index:44;background:var(--oi-scrim)}
+ /* A DOUBLE TAP NEVER PRESSES THE SHEET (review of c66b352d, finding 1): no pointer for 400 ms after it opens */
+ .oisheet .tri .v6 .dright.pguard{pointer-events:none}
+ /* THE LEVERAGE AND RISK SHEETS ABOVE THE TICKET'S SHEET (review of c66b352d, finding 3; `columns.POP_CSS` 40, 39) */
+ .oisheet .cpop{z-index:47}.oisheet .cscrim{z-index:46}
+}
+/* UNDER 760 PX OF HEIGHT, THE STICKY TOP BAR IS COUNTED WHEN THE PRICE WINDOW SCROLLS ITSELF INTO VIEW (BUILD-NOTES,
+   « Known limits », #1817) */
+@media (max-height:759px){html:has(.page.tri){scroll-padding-top:calc(var(--oi-nav) + 16px)}}
 """
 
 
@@ -3334,6 +3686,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .oitoast>i{flex:none;width:20px;height:20px;margin-top:1px;border-radius:50%;background:var(--oi-up) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.6 2.6L14 7.6' stroke='%230B0B0D' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px no-repeat}
 .oitoast.wait>i{background:none;box-sizing:border-box;border:2px solid var(--oi-sub);border-right-color:transparent;animation:oirot .8s linear infinite}
 .oitoast.no>i{background:#F87171 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 7l6 6M13 7l-6 6' stroke='%230B0B0D' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/20px no-repeat}
+.oitoast.info{align-items:center}.oitoast.info>i{background:var(--oi-line2);color:var(--oi-text);font:600 var(--oi-fs-xs)/20px var(--oi-font);font-style:normal;text-align:center}
 @media (max-width:899px){.oitoast{left:16px;right:16px;bottom:auto;top:calc(12px + env(safe-area-inset-top));width:auto}}
 @keyframes oirot{to{transform:rotate(360deg)}}.oisp{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;margin-right:8px;animation:oirot .8s linear infinite}
 /* A ROW CHANGED BY A SIGNED GESTURE (L3 + L4 scene, 2026-11-18): its value a spinner in its own place, its size kept */
@@ -3464,7 +3817,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .wz .wzl .o span{display:flex;flex-direction:column}.wz .wzl .o small{color:var(--oi-sub);font-size:var(--oi-fs-xs)}
 .wz .wzl .o.on{background:#1B2A20}.wz .wzl .o.off{opacity:.45;cursor:default}.wz .wzl .g{color:var(--oi-sub);font-size:var(--oi-fs-xs);
  text-transform:uppercase;letter-spacing:.04em;padding:4px 10px}
-.adock{position:fixed;left:0;right:0;bottom:calc(62px + env(safe-area-inset-bottom));z-index:3;padding:10px 16px;
+.adock{position:fixed;left:0;right:0;bottom:calc(63px + env(safe-area-inset-bottom));z-index:3;padding:10px 16px;
  background:var(--oi-bg);border-top:1px solid rgba(255,255,255,.09)}
 .adock .go{width:100%;min-height:48px;border:0;border-radius:12px;background:var(--oi-up);color:#06210F;
  font:600 var(--oi-fs-lg) var(--oi-font)}.adock .go:disabled{background:#1F1F23;color:var(--oi-dim)}

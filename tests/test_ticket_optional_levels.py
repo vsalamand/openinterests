@@ -395,9 +395,10 @@ def test_criterion_6_the_size_first_entry_before_it_every_row_of_today_kept(tmp_
     got = _labels(panel)
     #: THE LEVERAGE FIRST, THEN ENTRY AND SIZE, THEN STOP AND TARGET, THEN THE FIGURES, « LIQ. PRICE » LAST BEFORE THE
     #: BUTTON (framing 88 §6: no Risk row — the risk beside the Stop —, no Order row)
-    assert [x for x in got if x in ("Entry", "Size", "Leverage", "Stop", "Target", "RR", "Risk", "Liq. price")] == [
-        "Leverage", "Entry", "Size", "Stop", "Target", "RR", "Liq. price"]
-    assert got[0] == "Testnet price" and "Funding" in got and "Order" not in got and got[-1] == "Liq. price"
+    #: A LIMIT'S PRICE ROW « PRICE », MARGIN AND FEES AFTER « LIQ. PRICE » (framing 106, lot 6)
+    assert [x for x in got if x in ("Price", "Size", "Leverage", "Stop", "Target", "RR", "Risk", "Liq. price")] == [
+        "Leverage", "Price", "Size", "Stop", "Target", "RR", "Liq. price"]
+    assert got[0] == "Testnet price" and "Funding" in got and "Order" not in got and got[-3:] == ["Liq. price", "Margin", "Fees"]
     assert re.search(r'<span>Liq\. price</span><b class="">\$\d', panel)
 
 
@@ -408,7 +409,7 @@ def test_criterion_6_on_a_blank_ticket_the_size_field_takes_a_size(tmp_path, mon
     _s, panel, _st = _ticket(tmp_path, monkeypatch, {"kind": "market"})
     field = re.search(r'<input id="oiszi"[^>]*>', panel).group(0)
     assert "disabled" not in field and 'data-spx="10.5"' in field and _labels(panel)[1:3] == ["Leverage", "Size"]
-    assert re.search(r'<span>Liq\. price</span><b class=""><span class="dash">—</span>', panel)
+    assert re.search(r'<span>Liq\. price</span><b class=""><span class="dash">N/A</span>', panel)
 
 
 def test_4a_a_signed_market_with_its_stop_and_no_target_is_pressable(tmp_path, monkeypatch, sdk_types):
@@ -416,8 +417,9 @@ def test_4a_a_signed_market_with_its_stop_and_no_target_is_pressable(tmp_path, m
     s, panel, st = _ticket(tmp_path, monkeypatch, {"kind": "market", "stop": "10"})
     q = st["figures"]["quote"]
     assert _go_label(panel) == "Place order" and f'data-quote="{q["id"]}"' in panel and not st.get("why")
-    #: « ADD › » FOR THE TARGET, NO RR; « SET A TARGET » GONE
-    assert 'data-menu="target">Set<i>' in panel and rows(panel)["RR"] == "—" and "Set a target" not in panel
+    #: « ADD › » FOR THE TARGET, NO RR ROW while the Target is empty (Vincent, 2026-12-17, `spot-manual-no-target`,
+    #: framing 95-spotting-notifications); « SET A TARGET » GONE
+    assert 'data-menu="target">Set<i>' in panel and "RR" not in rows(panel) and "Set a target" not in panel
     plan, why = _as_b(s, s.desk.entry_plan, "AVAX", q["id"])
     assert why == "" and plan["target"] is None and plan["stop"] == "10"
 
@@ -453,7 +455,7 @@ def test_4b_r8_a_signed_market_without_a_stop_waits_for_its_size(tmp_path, monke
     assert rows(panel)["Leverage"].startswith("5× isolated") and "New orders paused" not in panel
     #: NO SIZE, NO LIQUIDATION (the built screens under R8: « Liq. price $8.8532 » beside a Size of 0): « — » until a
     #: size is typed — a liquidation is a position's, never one of nothing
-    assert rows(panel)["Liq. price"] == "—"
+    assert rows(panel)["Liq. price"] == "N/A"
 
 
 def test_4b_r8_a_signed_market_with_its_size_alone_is_pressable(tmp_path, monkeypatch, sdk_types, r8):
@@ -464,7 +466,7 @@ def test_4b_r8_a_signed_market_with_its_size_alone_is_pressable(tmp_path, monkey
     #: NO STOP: no risk, no RR — « — »; its value and its liquidation said
     assert q["stop"] is None and q["risk_usd"] is None and q["leverage"] == 5 and q["qty"] in ("3", "3.00")
     r = rows(panel)
-    assert r["RR"] == "—" and "Risk" not in r and "data-rv" not in panel and r["Liq. price"].startswith("$")
+    assert r["RR"] == "N/A" and "Risk" not in r and "data-rv" not in panel and r["Liq. price"].startswith("$")
     #: CRITERION 6 UNDER R8: the size typed, its value beside it
     assert re.search(r'<input id="oiszi"[^>]* value="3(\.00)?"', panel) and re.search(r'<em class="szv">\$3\d</em>', panel)
     #: never « ≈ » before it, and no ⓘ in the ticket (framing 88, C17, « Tu mets des i partout »)

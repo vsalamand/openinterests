@@ -11,6 +11,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import zlib
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -57,7 +58,9 @@ def _load(root, coin, interval) -> "dict | None":
             doc = json.load(f)
         doc["rows"] = [{k: (D(v) if k in "ohlcv" else v) for k, v in r.items()} for r in doc["rows"]]
         return doc
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, EOFError, zlib.error):
+        #: A FILE CUT SHORT OR CORRUPT (`EOFError`, `zlib.error`; security review of 8e09c3bc): unreadable, as one
+        #: missing — never a crash of its reader
         return None
 
 

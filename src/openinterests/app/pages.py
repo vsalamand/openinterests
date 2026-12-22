@@ -1199,6 +1199,7 @@ def common_pages(root, *, rendered_ms: int) -> dict:
     with account_files.common():
         cap = capture.latest(root, now_ms=rendered_ms)
         bases, extra = columns.bases(root, cap), _markets_facts(root)
+        extra = dict(extra or {}, curves=_curves(root, cap, bases))
         got = ui.pages([], capture=cap, now_ms=rendered_ms, held={}, bases=bases,
                        config=columns.default(), extra=extra, common=True)
         got[ui.HOME_FILE] = home(root, cap, bases, extra, now_ms=rendered_ms)
@@ -1207,24 +1208,44 @@ def common_pages(root, *, rendered_ms: int) -> dict:
     return dict(got, **{chart.LIBRARY_FILE: chart.library()})
 
 
+def _curves(root, cap, bases) -> dict:
+    """MARKETS' CURVES (`columns.curves`), from the captures on disk; not read, none: never a page unrendered."""
+    from openinterests.app import columns
+    try:
+        return columns.curves(root, cap, bases)
+    except Exception:                                   # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("markets' curves not read")
+        return {}
+
+
 def home(root, cap, bases, extra, *, now_ms: int) -> str:
-    """THE HOME (framing 90, lot 4, `app/home_page.py`), nobody's, from what the common pass holds: the open interest's
-    All period (`home_oi.window`, the capture's files) and Markets' facts at the minute, as Markets' own page ranks them
+    """THE HOME (framing 107, `app/home_page.py`), nobody's, from what the common pass holds: the open interest's last
+    hours (`home_oi.window`, the capture's files) and Markets' facts at the minute, as Markets' own page ranks them
     (`ui.pages`, `columns.board`) — the product's setting; the account's part put in place by the page. A capture late
-    or absent gives no figure: its cards « — », « Data delayed » beside Markets' period. Market Outlook and Trade
+    or absent gives no figure: their places blurred, « Data delayed » beside the period. Market Outlook and Trade
     Signals no longer on it (Vincent, 2026-12-09: « Oui, tout retirer »): their bricks still run, nothing here reads
     them."""
     from openinterests.app import columns, home_page
     from openinterests.market import home_oi
     late = columns.is_stale(cap, now_ms) or not cap
-    table = columns.facts(cap, bases, extra, now_ms=now_ms) if cap else {}
+    win, changes, oi_late, table, failed = {}, {}, False, {}, False
     try:
-        win = home_oi.window(root, "All")
-    except Exception:                                   # noqa: BLE001 — unread: an empty chart, never a page unrendered
+        table = columns.facts(cap, bases, extra, now_ms=now_ms) if cap else {}
+    except Exception:                                   # noqa: BLE001 — the lists say « Data delayed »
+        import logging
+        failed = True
+        logging.getLogger(__name__).exception("home facts not read")
+    try:
+        win = home_oi.window(root, "24H")
+        #: THE STRIP'S OWN AGE: its sums come from a file of their own, which can stop while the capture goes on
+        oi_late = bool(win) and columns.is_stale({"t_ms": win["t"][-1]}, now_ms)
+        changes = home_page.total_changes(cap, bases)
+    except Exception:                                   # noqa: BLE001 — unread: « N/A », never a page unrendered
         import logging
         logging.getLogger(__name__).exception("home open interest not read")
-        win = {}
-    return home_page.page(win, table, cats=columns.categories_read(cap), late=late, read=not late)
+    return home_page.page(win, table, cats=columns.categories_read(cap), late=late, read=bool(table) and not late, oi_late=oi_late,
+                          changes=changes, failed=failed)
 
 
 def outlook_doc(root) -> "dict | None":

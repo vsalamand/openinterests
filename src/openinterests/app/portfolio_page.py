@@ -723,14 +723,18 @@ SRC=plain(document.querySelector(".page"));load();read();draw();
 })();</script>"""
 
 
-#: WHAT PORTFOLIO'S PAGES SHARE (framing 107: SYSTEM.md's tokens, portfolio.css's measures): the tabs as drawn, the amber line,
-#: the ⓘ, one dialog — a sheet on a phone
-SHEET_CSS = """<style>
+#: THE TABS AS DRAWN (framing 107), the same on Portfolio, Risk and the Trade journal: they never move from one to another
+TABS_CSS = """
 .btabs.pnav{height:40px;margin:0;padding:0 16px;gap:20px;border-bottom:1px solid var(--oi-line);align-items:stretch}
 .btabs.pnav a{position:relative;display:flex;align-items:center;padding:0;border:0;font-size:var(--oi-fs-phsm)}
 .btabs.pnav a.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-text)}
 .btabs.pnav a .odot{position:static;width:6px;height:6px;margin-left:7px}
-.rkal{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 16px;border-bottom:1px solid var(--oi-line);
+@media(min-width:900px){.btabs.pnav{padding:0 12px 0 20px}.btabs.pnav a{font-size:var(--oi-fs-xs)}}
+"""
+
+#: WHAT PORTFOLIO'S PAGES SHARE (framing 107: SYSTEM.md's tokens, portfolio.css's measures): the tabs, the amber line,
+#: the ⓘ, one dialog — a sheet on a phone
+SHEET_CSS = "<style>" + TABS_CSS + """.rkal{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 16px;border-bottom:1px solid var(--oi-line);
  color:var(--oi-amber);font-size:var(--oi-fs-phsm);white-space:nowrap}
 .rkal>span{display:flex;flex-wrap:wrap;gap:2px 12px}.rkal i{font-style:normal;color:var(--oi-sub)}.rkal svg{width:14px;height:14px;margin-left:auto;flex:none;fill:none;stroke:var(--oi-text);stroke-width:1.5}
 .oitip{max-width:300px;white-space:pre-line;line-height:18px}.oitip::first-line{font-weight:600}
@@ -753,7 +757,6 @@ SHEET_CSS = """<style>
 .rkbf [data-go]:enabled{border-color:var(--oi-text);background:var(--oi-text);color:var(--oi-bg)}.rkbf button:disabled{color:var(--oi-dim);cursor:default}
 @media(max-width:899px){.oitoast{top:auto;bottom:calc(76px + env(safe-area-inset-bottom,0px))}}
 @media(min-width:900px){
- .btabs.pnav{padding:0 12px 0 20px}.btabs.pnav a{font-size:var(--oi-fs-xs)}
  .rkal{min-height:0;height:36px;padding:0 20px;font-size:var(--oi-fs-xs)}
  .rkfield{height:40px}.rkfield input{font-size:var(--oi-fs-sm)}.rkfield span,.rksay{font-size:var(--oi-fs-xs)}
  .rkbox{left:50%;right:auto;top:22vh;bottom:auto;width:400px;margin-left:-200px;padding:0;border-width:1px;border-radius:var(--oi-r-lg)}

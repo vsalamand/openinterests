@@ -72,6 +72,8 @@ DESK = {
     (POST, W.TOOL_PATH): R.OWN,
     #: THE PRE-ORDER REVIEW OF THE ACCOUNT'S OWN TICKET (epic-pre-order-review, S1.4)
     (POST, W.REVIEW_PATH): R.OWN,
+    #: THE TICKET FILLED FROM A LIVE EVENT, THE ACCOUNT'S OWN TICKET (epic-spotting-notifications, story 7.3, AD-16)
+    (POST, W.SPOTTING_FILL_PATH): R.OWN,
     **{(POST, "/api/" + g): R.TRADER for g in ("approve", "confirm", "reject", "again", "close", "close_confirm",
                                                "close_keep", "move_stop", "move_target", "reduce", "move_confirm",
                                                "move_keep", "cancel", "dismiss", "entry_price", "entry_use",
@@ -395,7 +397,7 @@ def test_usage_is_counted_in_its_own_account_s_file_never_a_visitor_s(desk_scene
 
 
 def test_the_home_part_is_its_own_account_s_and_a_visitor_reads_the_product_s_markets(desk_scene):
-    """Framing 90, lot 4: B's Home part says B's watchlist and B's Markets period, never A's; no session, refused; a
+    """Framing 90, lot 4: B's Home part says B's watchlist at B's Markets period (one period for the page), never A's; no session, refused; a
     visitor's Markets at another period, the product's setting."""
     from openinterests.app import columns, watchlist
     from openinterests.market import capture
@@ -411,7 +413,7 @@ def test_the_home_part_is_its_own_account_s_and_a_visitor_reads_the_product_s_ma
     assert _call(s.port, GET, W.HOME_PART_PATH)[0] == 401
     status, text = _call(s.port, GET, W.HOME_PART_PATH, cookie=s.cookies["B"])
     got = json.loads(text)
-    assert status == 200 and got["watch"]["tf"] == "24h" and got["watch"]["n"] == 1
+    assert status == 200 and got["watch"]["tf"] == "4h" and got["watch"]["n"] == 1
     assert 'data-coin="COINA"' in got["watch"]["html"] and 'data-coin="BTC"' not in got["watch"]["html"]
     assert got["markets"]["tf"] == "4h"
     status, text = _call(s.port, GET, W.HOME_MARKETS_PATH + "?tf=1h")

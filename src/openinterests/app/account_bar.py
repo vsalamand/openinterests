@@ -32,7 +32,8 @@ def figures(positions: list, states: dict, mode, spot, *, net: str = "test", ord
     positions = [dict(p, cover=got) if (got := covered(p, covers.get(p["coin"]))) else p for p in positions]
     return {"positions": positions, "available": available(states, mode, spot), "net": net, "orders": list(orders),
             #: EACH POSITION'S MARGIN MODE, as its dex's state says it (Portfolio's row, « 3× cross »); unread, not said
-            "modes": {c: k for c, k in kinds.items() if k in ("cross", "isolated")}}
+            "modes": {c: k for c, k in kinds.items() if k in ("cross", "isolated")},
+            "used": margin_used(states)}
 
 
 class Orders(list):
@@ -54,6 +55,19 @@ def covered(p: dict, orders) -> dict:
         if at and all(at) and sum(at) < p["size"]:
             out[k] = sum(at)
     return out
+
+
+def margin_used(states: dict) -> "D | None":
+    """THE MARGIN ITS POSITIONS HOLD (framing 106, lot 6, the ticket's foot: « Margin used », Hyperliquid's account
+    row): each dex's `marginSummary.totalMarginUsed` summed, as Hyperliquid states it; a dex unread or not stating it:
+    None, never a part said as the whole."""
+    total = D(0)
+    for st in states.values():
+        try:
+            total += D(str(st["marginSummary"]["totalMarginUsed"]))
+        except (KeyError, TypeError, ArithmeticError):
+            return None
+    return total if total.is_finite() else None
 
 
 def pending(book: list) -> list:
@@ -496,5 +510,9 @@ def pf_tab(fig: dict) -> str:
 def payload(fig: dict) -> dict:
     """WHAT THE PAGE PUTS IN PLACE (`ui.LIVE_JS`, `oiAccountDraw`): the bar's part, the button's list and its lines'
     count (`k`), the tab and its count (`n`), Portfolio's own table (`pf`)."""
+    free, used = fig.get("available"), fig.get("used")
     return {"n": len(fig.get("positions") or []), "k": len(fig.get("positions") or []) + len(fig.get("orders") or []),
-            "bar": bar(fig), "list": listing(fig), "tab": tab(fig), "pf": pf_tab(fig)}
+            "bar": bar(fig), "list": listing(fig), "tab": tab(fig), "pf": pf_tab(fig),
+            #: THE ASSET PAGE'S TICKET FOOT (framing 106, lot 6): Available and Margin used, to the cent; unread, None
+            "foot": {"available": _usd(free) if free is not None else None,
+                     "used": _usd(used) if used is not None else None}}

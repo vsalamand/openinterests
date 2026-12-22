@@ -59,7 +59,7 @@ def scene(root):
 
 
 def _rows(html):
-    return {c: row for c, row in re.findall(r'<a class="hwr[^"]*" [^>]*data-coin="([^"]+)">(.*?)</a>', html)}
+    return {re.search(r'data-coin="([^"]+)"', r).group(1): r for r in html.split('<div class="hwr"')[1:]}
 
 
 def _part(root, address, folder, now=NOW):
@@ -73,16 +73,22 @@ def test_the_operator_s_watched_markets_carry_their_latest_live_event(tmp_path):
     html = _part(tmp_path, OP, scene(tmp_path))
     rows = _rows(html)
     assert list(rows) == WATCH
-    sol, hype = rows["SOL"], rows["HYPE"]
-    assert '<span class="hemo" role="img" aria-label="Swept PDL" data-emoji-kept>🧹</span><span class="hevt">15:00</span>' in sol
-    assert '<span class="hemo" role="img" aria-label="Funding flipped positive" data-emoji-kept>🔄</span>' in hype
-    assert '<span class="hevt">13:00</span>' in hype and '<span class="hevt2">13:00</span>' in hype
-    assert '<span class="hevt2">15:00</span>' in sol
-    for coin in ("BTC", "ETH"):
-        assert "hemo" not in rows[coin] and "hevt" not in rows[coin]
-    assert re.findall(r'<a class="hwr hevm" [^>]*data-coin="([^"]+)"', html) == ["SOL", "HYPE"]
+    ev = lambda r: re.findall(r'<button type="button" class="hev" data-say="([^"]+)" aria-label="([^"]+)">'     # noqa: E731
+                              r'<span data-emoji-kept>([^<]+)</span>([^<]+)</button>', r)
+    #: ITS NAME IN THE PAGE'S WORDS (framing 107): « Prev day Low », never « PDL »
+    assert ev(rows["SOL"]) == [("Swept Prev day Low", "Swept Prev day Low, 15:00", "🧹", "15:00")]
+    assert ev(rows["HYPE"]) == [("Funding flipped positive", "Funding flipped positive, 13:00", "🔄", "13:00")]
+    assert not ev(rows["BTC"]) and not ev(rows["ETH"])
     #: NOTHING ELSE ON THE HOME FOR SPOTTING: no banner, block or dot
-    assert html.count("hemo") == 2 and "banner" not in html and "dot" not in html
+    assert html.count("data-emoji-kept") == 2 and "banner" not in html and "dot" not in html
+
+
+def test_a_late_capture_keeps_the_event_beside_its_name(tmp_path):
+    """An event is no figure of the capture: it stays while the figures' places are blurred."""
+    scene(tmp_path)
+    marks = {"SOL": ("🧹", "15:00", "Swept PDL")}
+    html = home_page.watch_block(S.rows(), WATCH, "24h", late=True, marks=marks)
+    assert "🧹" in _rows(html)["SOL"]
 
 
 @pytest.mark.parametrize("day", ("quiet", "held"))
@@ -102,14 +108,14 @@ def test_no_mark_while_spotting_is_quiet_or_held(tmp_path, day):
                           "limits_effective": {"day_loss_pct": "2"}})
     assert ct.state(folder, NOW) == day
     assert lv.marks(tmp_path, OP, folder, WATCH, NOW) == {}
-    assert "hemo" not in _part(tmp_path, OP, folder)
+    assert "hev" not in _part(tmp_path, OP, folder)
 
 
 def test_an_account_not_checked_has_no_mark(tmp_path):
     """SP-REQ-75 (AD-1): before S4, a second account watching SOL has no mark on its Home."""
     scene(tmp_path)
     assert lv.marks(tmp_path, OTHER, af.account_root(tmp_path, OTHER), ["SOL"], NOW) == {}
-    assert "hemo" not in _part(tmp_path, OTHER, af.account_root(tmp_path, OTHER))
+    assert "hev" not in _part(tmp_path, OTHER, af.account_root(tmp_path, OTHER))
 
 
 def test_the_operator_s_marks_show_with_no_chat_linked_and_with_spotting_off(tmp_path, monkeypatch):
@@ -128,7 +134,7 @@ def test_a_missed_run_leaves_no_row_marked(tmp_path):
 
 
 def test_each_row_s_funding_is_the_asset_page_header_s_apr(tmp_path):
-    """SP-REQ-73: « 10.5% APR » style, the header's own figure for each market of the capture."""
+    """SP-REQ-73: « APR 10.5% », the header's own figure for each market of the capture."""
     table = S.rows()
     coins = [c for c in table if table[c].get("funding") is not None][:60] + WATCH
     html = home_page.watch_block(table, coins, "24h")
@@ -136,9 +142,8 @@ def test_each_row_s_funding_is_the_asset_page_header_s_apr(tmp_path):
     for coin in coins:
         #: the asset page's own APR, Market data's Funding row since framing 106 (the header the rate alone)
         apr = asset_page.funding_text(table[coin]["funding"])[1]
-        cells = re.findall(r'<span class="hwc[^"]*">(.*?)</span>(?=<span|$)', rows[coin])
-        assert re.sub(r"<[^>]+>", "", cells[3]) == f"{apr} APR", coin
-        assert re.search(rf'<u>Funding</u> {re.escape(apr)} APR</small>', rows[coin]), coin
+        cell = re.search(r'<span class="wf" role="cell">(.*?)</span>(?=</div>)', rows[coin]).group(1)
+        assert re.sub(r"<[^>]+>", "", cell) == f"APR {apr}", coin
 
 
 def test_the_marks_ride_in_the_home_part_s_one_response(desk_scene_marks):
@@ -147,8 +152,8 @@ def test_the_marks_ride_in_the_home_part_s_one_response(desk_scene_marks):
     s = desk_scene_marks
     a = json.loads(_call(s.port, GET, W.HOME_PART_PATH, cookie=s.cookies["A"])[1])["watch"]["html"]
     b = json.loads(_call(s.port, GET, W.HOME_PART_PATH, cookie=s.cookies["B"])[1])["watch"]["html"]
-    assert '<span class="hemo" role="img" aria-label="Swept PDH" data-emoji-kept>🧹</span>' in a
-    assert 'data-coin="BTC"' in b and "hemo" not in b
+    assert 'data-say="Swept Prev day High"' in a and "🧹" in a
+    assert 'data-coin="BTC"' in b and "hev" not in b
     assert A != B
 
 

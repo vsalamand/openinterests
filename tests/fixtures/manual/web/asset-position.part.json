@@ -27,19 +27,19 @@
      "title": "Entry"
     },
     {
-     "color": "#FB7185",
+     "color": "#F0616D",
      "name": "Stop loss",
      "price": 10.0,
      "title": "Stop"
     },
     {
-     "color": "#4ADE80",
+     "color": "#3DD68C",
      "name": "Target",
      "price": 12.0,
      "title": "Target"
     },
     {
-     "color": "#F0A93B",
+     "color": "#E9B44C",
      "name": "Liquidation",
      "price": 9.663157894736843,
      "title": "Liquidation"
@@ -58,7 +58,7 @@
    "tf": "4H",
    "tf_s": 14400
   },
-  "chip": "<button type=\"button\" class=\"achip\" data-sheet=\"oiacct\" aria-haspopup=\"dialog\" aria-label=\"Account\"><span class=\"aad\">0xc3c3…c3c3</span><svg class=\"aic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"9\" r=\"3.5\"></circle><path d=\"M5.5 19c1.2-3.2 3.6-4.8 6.5-4.8s5.3 1.6 6.5 4.8\"></path></svg><svg class=\"ich\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 10l5 5 5-5\"></path></svg></button><template id=\"oiacct\" data-title=\"Account\"><div class=\"srow aaddr\"><span><small>Address</small><b>0xc3c3…c3c3</b></span><button type=\"button\" class=\"acopy\" data-copy=\"0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"8.5\" y=\"8.5\" width=\"11\" height=\"11\" rx=\"2\"></rect><path d=\"M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5\"></path></svg>Copy</button></div><div class=\"srow\"><span>Network</span><b class=\"anet\">Testnet</b></div><a class=\"srow anot\" href=\"profile/notifications/\"><span>Notifications</span><b>›</b></a><a class=\"srow aset\" href=\"portfolio/settings/\"><span>Settings</span><b>›</b></a></template>",
+  "chip": "<button type=\"button\" class=\"achip\" data-sheet=\"oiacct\" aria-haspopup=\"dialog\" aria-label=\"Account\"><span class=\"aad\">0xc3c3…c3c3</span><svg class=\"aic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"6.5\" width=\"17\" height=\"12\" rx=\"2\"></rect><path d=\"M15 12.5h2.5\"></path></svg><svg class=\"ich\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 10l5 5 5-5\"></path></svg></button><template id=\"oiacct\" data-title=\"Account\"><div class=\"srow aaddr\"><span>0xc3c3…c3c3</span><button type=\"button\" class=\"acopy\" data-copy=\"0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3\">Copy</button></div><div class=\"srow\"><span>Network</span><b class=\"anet\">Testnet</b></div><a class=\"srow anot\" href=\"profile/notifications/\"><span>Notifications</span></a><a class=\"srow aset\" href=\"portfolio/settings/\"><span>Settings</span></a></template>",
   "counts": {
    "History": 0,
    "Orders": 0,
@@ -70,7 +70,7 @@
   },
   "kept": false,
   "mine": "",
-  "panel": "<div class=\"tb prep sumr\" id=\"oiprep\" data-coin=\"AVAX\" data-plan=\"manual-AVAX-1790899251000\" data-net=\"test\" data-kind=\"held\" data-dir=\"long\" data-entry=\"10.2\" data-size=\"250.0\" data-risk=\"50.0\" data-lev=\"10\"><div class=\"sumh\">Long</div><div class=\"hr\"><span>P&amp;L</span><b class=\"\"><span data-pnl>$0.00</span> <span data-r>0.0R</span> · <span data-pct>0.0%</span></b></div><div class=\"hr\"><span>Fees · Funding</span><b class=\"\">—</b></div><div class=\"hr\"><span>Entry</span><b class=\"\">$10.200</b></div><div class=\"hr ef\" data-row=\"stop\"><span>Stop</span><b class=\"hwb\"><em class=\"hat neg\">−$50.00</em><button type=\"button\" class=\"eb\" data-menu=\"stop\" data-v=\"10.0\" aria-expanded=\"false\">$10.000<i><svg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" aria-hidden=\"true\"><path d=\"M3 4.5l3 3 3-3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></i></button></b></div><div class=\"hr ef\" data-row=\"target\"><span>Target</span><b class=\"hwb\"><em class=\"hat pos\">+$450.00</em><button type=\"button\" class=\"eb\" data-menu=\"target\" data-v=\"12\" aria-expanded=\"false\">$12.000<i><svg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" aria-hidden=\"true\"><path d=\"M3 4.5l3 3 3-3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></i></button></b></div><div class=\"hr\"><span>RR</span><b class=\"\">9.0</b></div><div class=\"hr\"><span>Size</span><b class=\"\">250 AVAX · $2,550</b></div><div class=\"hr\"><span>Leverage</span><b class=\"\">10× isolated</b></div><div class=\"hr\"><span>Liq. price</span><b class=\"\">$9.6632</b></div><div class=\"acts\"><button type=\"button\" class=\"act\" data-wz=\"reduce\">Reduce<i>›</i></button></div><div class=\"row2\"><button type=\"button\" class=\"cl\" data-go=\"close\">Close position</button></div></div>",
+  "panel": "<div class=\"tb prep sumr\" id=\"oiprep\" data-coin=\"AVAX\" data-plan=\"manual-AVAX-1790899251000\" data-net=\"test\" data-kind=\"held\" data-dir=\"long\" data-entry=\"10.2\" data-size=\"250.0\" data-risk=\"50.0\" data-lev=\"10\" data-held=\"position\"><div class=\"phd\"><img class=\"logo\" src=\"https://app.hyperliquid.xyz/coins/AVAX.svg\" alt=\"\" loading=\"lazy\" onerror=\"this.style.visibility='hidden'\"><b class=\"phn\">AVAX-USD</b><span class=\"sumh\"><em class=\"pos\">Long</em></span><span class=\"phr\">10× isolated</span></div><div class=\"hr big\"><span>P&amp;L</span><b class=\"\"><span data-pnl>$0.00</span> <span data-r>0.0R</span> · <span data-pct>0.0%</span></b></div><div class=\"hr\"><span>Fees</span><b class=\"\">—</b></div><div class=\"hr\"><span>Funding</span><b class=\"\">—</b></div><div class=\"hr\"><span>Entry</span><b class=\"\">$10.200</b></div><div class=\"hr ef\" data-row=\"stop\"><span>Stop</span><b class=\"hwb\"><em class=\"hat neg\">−$50.00</em><button type=\"button\" class=\"eb\" data-menu=\"stop\" data-v=\"10.0\" aria-expanded=\"false\">$10.000<i><svg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" aria-hidden=\"true\"><path d=\"M3 4.5l3 3 3-3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></i></button></b></div><div class=\"hr ef\" data-row=\"target\"><span>Target</span><b class=\"hwb\"><em class=\"hat pos\">+$450.00</em><button type=\"button\" class=\"eb\" data-menu=\"target\" data-v=\"12\" aria-expanded=\"false\">$12.000<i><svg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" aria-hidden=\"true\"><path d=\"M3 4.5l3 3 3-3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></i></button></b></div><div class=\"hr\"><span>RR</span><b class=\"\">9.0</b></div><div class=\"hr\"><span>Size</span><b class=\"\">250 AVAX<i class=\"gap\"></i>$2,550</b></div><div class=\"hr\"><span>Liq. price</span><b class=\"\">$9.6632</b></div><div class=\"acts\"><button type=\"button\" class=\"act\" data-wz=\"reduce\">Reduce<i>›</i></button></div><div class=\"row2\"><button type=\"button\" class=\"cl\" data-go=\"close\">Close position</button></div></div>",
   "panes": {
    "History": "",
    "Orders": "<div class=\"ptab\" style=\"--n:7\"><span class=\"th\">Time</span><span class=\"th\">Type</span><span class=\"th\">Entry</span><span class=\"th\">Stop</span><span class=\"th\">Target</span><span class=\"th\">Size</span><span class=\"th\">Status</span><span class=\"td\">2 Oct 02:00</span><span class=\"td\">Limit buy</span><span class=\"td\">$10.200</span><span class=\"td\">$10.000</span><span class=\"td\">$12.000</span><span class=\"td\">250 AVAX</span><span class=\"td\">Filled</span></div><div class=\"ptabm\"><div class=\"hcard\"><div class=\"hr\"><span>Time</span><b class=\"\">2 Oct 02:00</b></div><div class=\"hr\"><span>Type</span><b class=\"\">Limit buy</b></div><div class=\"hr\"><span>Entry</span><b class=\"\">$10.200</b></div><div class=\"hr\"><span>Stop</span><b class=\"\">$10.000</b></div><div class=\"hr\"><span>Target</span><b class=\"\">$12.000</b></div><div class=\"hr\"><span>Size</span><b class=\"\">250 AVAX</b></div><div class=\"hr\"><span>Status</span><b class=\"\">Filled</b></div></div></div><div class=\"pcmp\"><a class=\"crow\" href=\"/asset/avax/\"><span class=\"c1\"><span>AVAX · Limit buy 250</span><b class=\"\">$10.200</b></span><span class=\"c2\"><span>2 Oct 02:00 · Stop $10.000</span><span>Filled</span></span></a></div>",
@@ -116,17 +116,17 @@
       "title": "Entry"
      },
      {
-      "color": "#FB7185",
+      "color": "#F0616D",
       "price": 10.0,
       "title": "Stop"
      },
      {
-      "color": "#4ADE80",
+      "color": "#3DD68C",
       "price": 12.0,
       "title": "Target"
      },
      {
-      "color": "#F0A93B",
+      "color": "#E9B44C",
       "name": "Liquidation",
       "price": 9.663157894736843,
       "title": "Liquidation"
@@ -200,12 +200,12 @@
      "title": "Entry"
     },
     {
-     "color": "#FB7185",
+     "color": "#F0616D",
      "price": 10.0,
      "title": "Stop"
     },
     {
-     "color": "#4ADE80",
+     "color": "#3DD68C",
      "price": 12.0,
      "title": "Target"
     }

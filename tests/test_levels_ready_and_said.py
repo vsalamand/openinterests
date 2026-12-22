@@ -79,7 +79,7 @@ def test_a_market_testnet_does_not_trade_says_it_on_its_press(tmp_path, sdk_type
         panel = asset_page.panel(st)
         assert "data-menu" not in panel and "Not traded on Testnet</button>" in panel, panel
         assert 'disabled data-set="direction"' in panel and "Place order" not in panel
-        assert text(panel).count("—") >= 6
+        assert text(panel).count("—") + text(panel).count("N/A") >= 6      # the figures group « N/A » (framing 106)
     s.desk.service._testnet_info = real
     _listing(s)
     assert not s.desk.asset("AVAX").get("not_traded")

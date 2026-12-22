@@ -338,17 +338,17 @@ def _record(r="-5.19", se="6.10", r_trades=28, dollars="-17.87", trades=30, mont
 class Mainnet:
     """The machine's double: `cat` of the records it holds, in the order asked; a path it does not hold on stderr."""
 
-    def __init__(self, records):
-        self.records, self.asked = records, []
+    def __init__(self, records, reports=None):
+        self.records, self.reports, self.asked = records, reports or {}, []
 
     def __call__(self, cmd, **kw):
         self.asked.append((cmd, kw))
         out, err = [], []
-        for address in D.OPERATOR_ACCOUNTS:
-            path = D.MONTH_ENDS.format(address=address)
-            assert path in cmd
-            if address in self.records:
-                out.append(json.dumps(self.records[address]))
+        for path in cmd[cmd.index("cat") + 1:]:
+            address = next(a for a in D.OPERATOR_ACCOUNTS if a in path)
+            held = self.reports if "/spotting/report-" in path else self.records
+            if address in held:
+                out.append(json.dumps(held[address]))
             else:
                 err.append(f"cat: {path}: No such file or directory")
         return type("Got", (), {"stdout": "\n".join(out), "stderr": "\n".join(err),
@@ -366,9 +366,11 @@ def test_the_first_session_after_a_month_end_says_each_account_s_r_its_error_and
     assert out == ("Month ends on Mainnet:\n"
                    "  0x2e50…6ba7 last 30 trades at 1 Jan 2027: -5.19 R ± 6.10 over 28 trades with a stop known, -$17.87 over 30 trades\n"
                    "  0x8e99…cdd9 last 30 trades at 1 Jan 2027: not recorded yet (no view of the account since the month end)")
-    #: ONE `cat` OF THE TWO EXACT PATHS, judged by the real guard, 6 seconds in all
+    #: ONE `cat` OF THE EXACT PATHS, spotting's reports beside (VM-REQ-43), judged by the real guard, 6 seconds in all
     [(cmd, kw)] = machine.asked
-    assert cmd[-3:] == ["cat", D.MONTH_ENDS.format(address=A2E), D.MONTH_ENDS.format(address=A8E)]
+    assert cmd[-5:] == ["cat", D.MONTH_ENDS.format(address=A2E), D.MONTH_ENDS.format(address=A8E),
+                        D.SPOTTING_REPORT.format(address=A2E, month="2026-12"),
+                        D.SPOTTING_REPORT.format(address=A8E, month="2026-12")]
     assert "mnew" in cmd and kw["timeout"] == 6 and "*" not in " ".join(cmd)
     #: the next session within the day: no read, the month already said, only the missing account again
     again = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1 + dt.timedelta(hours=3))
@@ -418,7 +420,7 @@ def test_a_read_the_guard_asks_for_fails_or_times_out_says_why_and_no_figure(tmp
 
 
 def test_no_spotting_monthly_report_no_spotting_line_and_no_read_without_the_access_kit(tmp_path, monkeypatch):
-    """VM-REQ-43: spotting's monthly report does not exist yet (spotting story 7.5): no line in its place. A Mac without
+    """VM-REQ-43: no report of spotting for the month (spotting story 7.5): no line in its place. A Mac without
     the access kit, or a session given a fake runner for GitHub only, reads nothing on Mainnet."""
     machine = Mainnet({A2E: _record(), A8E: _record()})
     out = D.month_end_lines(run=machine, cache=tmp_path / "a.json", config=KIT, now=JAN1)
@@ -429,6 +431,56 @@ def test_no_spotting_monthly_report_no_spotting_line_and_no_read_without_the_acc
     monkeypatch.setattr(D.actions_minutes, "_load", lambda _c: {"runs": RUNS})
     D.said(dt.date(2026, 11, 27), lambda cmd, **kw: Got(json.dumps(PRS)))
     assert called == []
+
+
+def _spotting_report(month="2026-12", **over):
+    share = lambda n, of, pct: {"n": n, "of": of, "pct": pct}  # noqa: E731
+    alerts = {"sent": 40, "opened": share(10, 40, "25.0"), "traded": share(3, 40, "7.5")}
+    ours = {"trades": 3, "r_trades": 2, "mean_r": "0.35"}
+    return {"month": month, "alerts": alerts, "from_alerts": dict(ours, by_id=2),
+            "others": {"trades": 20, "r_trades": 20, "mean_r": "-0.10"}, "not_read": 0,
+            "by_event": {"reclaim": dict(alerts, trades=ours)},
+            "by_spot": {"not_agreeing": {"sent": 1, "opened": None, "traded": share(0, 1, "0.0"),
+                                         "trades": {"trades": 0, "r_trades": 0, "mean_r": None}}},
+            "month_pace": {"trades": 23, "per_day": "0.74", "under_1h": share(2, 23, "8.7")},
+            "before": {"trades": 45, "per_day": "1.50", "under_1h": share(9, 45, "20.0")}, **over}
+
+
+def test_spotting_s_monthly_report_is_said_beside_the_month_end_once_then_restated_with_the_former(tmp_path):
+    """VM-REQ-43, VM-REQ-42 (spotting story 7.5, C7): every figure with its sample; a line whose figures changed said
+    again with the former, the others not."""
+    machine = Mainnet({A2E: _record(), A8E: _record()}, {A2E: _spotting_report()})
+    cache = tmp_path / "read.json"
+    out = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1).splitlines()
+    head = "  0x2e50…6ba7 spotting, Dec 2026: "
+    assert out[1].startswith("  0x2e50…6ba7 last 30 trades") and out[-1].startswith("  0x8e99…cdd9 last 30 trades")
+    assert out[2:-1] == [
+        head + "40 alerts sent, 25 % opened within 1h (of 40), 7.5 % traded (of 40)",
+        head + "3 trades from alerts, 2 by the alert's id, mean 0.35 R over 2 trades; 20 trades not from alerts, "
+               "mean -0.10 R over 20 trades",
+        head + "swept: 40 alerts sent, 25 % opened within 1h (of 40), 7.5 % traded (of 40), mean 0.35 R over 2 trades",
+        head + "spot not agreeing: 1 alert sent, no share opened within 1h, 0 % traded (of 1), no mean R",
+        head + "0.74 trades a day, 8.7 % held under 1h (of 23); the 30 days before the first alert 1.5 trades a day, "
+               "20 % held under 1h (of 45)"]
+    assert D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1 + dt.timedelta(hours=1)) == ""
+    machine.reports[A2E] = _spotting_report(others={"trades": 21, "r_trades": 21, "mean_r": "-0.12"})
+    out = D.month_end_lines(run=machine, cache=cache, config=KIT, now=JAN1 + dt.timedelta(days=1))
+    ours = "3 trades from alerts, 2 by the alert's id, mean 0.35 R over 2 trades; "
+    assert out.splitlines()[1:] == [f"  0x2e50…6ba7 spotting, Dec 2026 restated: {ours}21 trades not from alerts, mean "
+                                    f"-0.12 R over 21 trades; was {ours}20 trades not from alerts, mean -0.10 R over "
+                                    "20 trades"]
+
+
+def test_a_spotting_report_unreadable_or_odd_never_hides_the_month_ends(tmp_path):
+    machine = Mainnet({A2E: _record(), A8E: _record()}, {A8E: {"month": "2026-12", "alerts": "x"}})
+
+    def denied(cmd, **kw):
+        got = machine(cmd, **kw)
+        got.stderr = got.stderr.replace("No such file or directory", "Permission denied")
+        return got
+    out = D.month_end_lines(run=denied, cache=tmp_path / "a.json", config=KIT, now=JAN1)
+    assert out.count("-5.19 R") == 2 and "0x2e50…6ba7 spotting, Dec 2026: not read (its report is unreadable)" in out
+    assert "0x8e99…cdd9 spotting, Dec 2026: not read (a report of an unexpected shape)" in out
 
 
 def test_the_read_fits_what_the_session_start_has_left_and_its_attempt_is_kept_before_it(tmp_path, monkeypatch):

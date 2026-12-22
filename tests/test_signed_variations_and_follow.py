@@ -61,10 +61,10 @@ def test_the_home_the_asset_header_and_market_data_say_the_change_of_the_price_s
 
 
 def test_markets_writes_its_changes_signed_on_the_board_and_in_its_script_s_texts():
-    from tests.test_markets_columns import BASES, CAP, FACTS, board
-    page = board()
-    volume = page.split('data-col="1"')[1].split('data-col="2"')[0]
-    assert "+82.5%" in volume and not ARROWED.search(page)
+    from tests import markets_table as tb
+    from tests.test_markets_columns import BASES, CAP, FACTS
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=tb.alone(columns.DEFAULT[1]))
+    assert "+82.5%" in tb.words(tb.row(page, "WIF")) and not ARROWED.search(page)
     full = columns.board(CAP, bases=BASES, extra=FACTS)
     doc = json.loads(re.search(r'<script id="oidata" type="application/json">(.*?)</script>', full).group(1))
     assert doc["facts"]["WIF"]["t"]["volume_change|24h"] == "+82.5%"
