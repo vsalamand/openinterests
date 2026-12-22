@@ -404,7 +404,7 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
 
 
 @pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
-                                       ("src/openinterests/app/asset_page.py", 101), (DELIVER, 8)])
+                                       ("src/openinterests/app/asset_page.py", 102), (DELIVER, 8)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
     rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
@@ -421,9 +421,10 @@ def test_the_local_selection_stays_targeted(path, most):
     screen's test; 97 with the typical order reviewed in spotting's run (S4.1, #1780), whose test reaches the asset page's
     readings; 98 with the chart bar of the asset page's redesign (framing 106, lot 2), its own test; 99 with spotting's
     chat linking (story 7.4), `spotting/link.py` reaching it through the limits, its one test
-    `tests/test_spotting_every_user.py`; 100 with the asset page's ticket (framing 106, lot 6), its own test; 101 with
-    its phone journeys (`tests/test_asset_page_106_ticket_journey.py`), which draw the bar's states by the page's own
-    `asset_page.panel`."""
+    `tests/test_spotting_every_user.py`; 100 with the monthly spotting report (story 7.5, #1830), its one test
+    `tests/test_spotting_report.py` running the account's insights pass; 101 with the asset page's ticket (framing 106,
+    lot 6), its own test; 102 with its phone journeys (`tests/test_asset_page_106_ticket_journey.py`), which draw the
+    bar's states by the page's own `asset_page.panel`."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
 

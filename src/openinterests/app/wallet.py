@@ -235,7 +235,8 @@ function sheet(){if(EM)return;EM=document.createElement("div");EM.className="psh
   [".scrim",".x",".ex"].forEach(function(s){EM.querySelector(s).onclick=unsheet;});
   EM.querySelector(".eg").onclick=enable;document.body.appendChild(EM);}
 function unsheet(){if(EM&&!EB){EM.remove();EM=null;}}
-//: « ENABLE TRADING »: A NEW KEY made in the signer, the one this browser held replaced (trading plan rev. 2 §3: a second
+//: « ENABLE TRADING »: A NEW KEY made in the signer, the one in use kept until the new agent is recorded (2026-12-22: a
+//: « Renew » refused left this browser unable to trade), then replaced (trading plan rev. 2 §3: a second
 //: browser enabling trading replaces the first one's agent, under the same name; an agent's address never approved again
 //: once replaced), its approval signed by the wallet, read back at Hyperliquid — then enabled, said at once (Codex
 //: adversarial review of 567ebbce: an approved agent is never hidden by what follows).
@@ -271,11 +272,11 @@ function first(){var id;post("/api/orders/prepare",{coin:COIN}).then(json)
 //: A GESTURE SIGNED HERE (trading plan, lot L2): the account's sequence until it ends — each step prepared by our
 //: server, its action fetched and checked by the signer, signed, relayed; an answer unread waits for its expiry. Its end
 //: said (« Not filled », « Closed »…), nothing when the position is open
-//: THIS BROWSER'S KEY, USABLE (trading plan rev. 2 §3; mandate §5: erasing it here never revokes it): the address of the
-//: key its signer holds for the account — asked, never made — and the agent the server records, read anew, never the
-//: one kept, are the same. None held, or another (another browser enabled since): false — « Enable trading »
+//: THIS BROWSER'S KEY, USABLE (trading plan rev. 2 §3; mandate §5: erasing it here never revokes it): the agent
+//: the server records — read anew, never the one kept — is one whose key its signer holds — asked, never made. None
+//: held, or another (another browser enabled since): false — « Enable trading »
 function keyed(){JP=null;return agent().then(function(j){var a=j.agent&&j.agent.address;if(!a)return false;
-  return ask({type:"address",account:j.account}).then(function(k){return !!k&&k===String(a).toLowerCase();});});}
+  a=String(a).toLowerCase();return ask({type:"address",account:j.account,agent:a}).then(function(k){return k===a;});});}
 //: A GESTURE WITHOUT A USABLE KEY: refused, the page offers « Enable trading » — never the signer's words
 function nokey(){var e=new Error("Enable trading");e.enable=true;return e;}
 //: WHAT THE PAGE MAY SAY OF A GESTURE'S FAILURE: the server's words (`say`), else « Not done » — never a developer's text

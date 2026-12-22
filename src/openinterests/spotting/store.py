@@ -5,7 +5,9 @@
   done), replaced atomically; a market no longer watched kept 40 days after its last close;
 - `<root>/spotting/runs-<YYYY-MM-DD>.jsonl`: one line per run, its duration, weight, served share, markets unread, late
   sends and drops, which the day's digest reads (AD-19);
-- `<account>/spotting/log-<YYYY-MM>.jsonl`: every fate of an event for that account, appended under a lock (AD-8)."""
+- `<account>/spotting/log-<YYYY-MM>.jsonl`: every fate of an event for that account, appended under a lock (AD-8);
+- `<root>/spotting/opened-since.jsonl`: the first instant an alert's opening was logged, for any account (S5), no address;
+- `<account>/spotting/report-<YYYY-MM>.json`: the account's monthly spotting report (S5, `spotting.report`)."""
 from __future__ import annotations
 
 import fcntl
@@ -238,3 +240,37 @@ def fates(account_dir, event_id: str, near_ms: int) -> list:
     for m in _months(near_ms):
         out += [x for x in _lines(Path(account_dir) / DIR / f"log-{m}.jsonl") if x.get("event_id") == event_id]
     return out
+
+
+def log_lines(account_dir) -> list:
+    """Every line of this account's log, all months, oldest first."""
+    out = []
+    for p in sorted((Path(account_dir) / DIR).glob("log-*.jsonl")):
+        out += [x for x in _lines(p) if isinstance(x, dict) and isinstance(x.get("t_ms"), int)]
+    return sorted(out, key=lambda x: x["t_ms"])
+
+
+@contextmanager
+def marking(account_dir):
+    """ONE PASS MARKS AN ACCOUNT'S TRADES AT A TIME: the night's and a view's, each in its own process, never log the
+    same trade twice (AD-8)."""
+    path = Path(account_dir) / DIR / "traded.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+def opened_since(root, seen_ms: "int | None" = None) -> "int | None":
+    """THE FIRST INSTANT AN `opened` LINE WAS LOGGED, for any account: an alert sent before it could not be seen opened
+    (SP-REQ-56). `seen_ms`, an account's own first one, is kept when it is earlier; None: none logged yet."""
+    path = Path(root) / DIR / "opened-since.jsonl"
+    first = min((x["t_ms"] for x in _lines(path) if isinstance(x, dict) and isinstance(x.get("t_ms"), int)),
+                default=None)
+    if seen_ms is not None and (first is None or seen_ms < first):
+        append(path, {"t_ms": seen_ms})
+        return seen_ms
+    return first

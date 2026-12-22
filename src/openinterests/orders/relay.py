@@ -35,6 +35,7 @@ import threading
 import time
 import urllib.request
 from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import TimeoutError as Unanswered
 from decimal import Decimal as D
 
 from openinterests.account import agent as A
@@ -69,6 +70,9 @@ _ADDRESS = re.compile(r"0x[0-9a-f]{40}")
 LIFE_MS = 25_000
 #: AN APPROVAL WAITS FOR THE WALLET'S POP-UP: five minutes, as a sign-in (`siwe.NONCE_S`)
 APPROVAL_MS = 300_000
+#: AN APPROVAL OF UNKNOWN OUTCOME ASKED AFTER (`_settled`): a key check waits this long for Hyperliquid's list, never more
+#: — the gesture goes on with the agent as recorded —, and the list is read once in this long an account
+ASKED_WAIT_S, ASKED_EVERY_MS = 2.0, 15_000
 #: AN ANSWER UNREAD IS DECIDED ON WHAT HYPERLIQUID HOLDS ONLY THIS LONG AFTER THE ACTION'S OWN EXPIRY
 GRACE_MS = 1_000
 #: HOW LONG A SIGNED ACTION'S ANSWER IS WAITED FOR: an entry's, as before; AN EXIT'S OR A PROTECTION'S, A SHORT WHILE
@@ -610,6 +614,8 @@ class Trading:
         self._approving = threading.Lock()
         #: EACH SESSION'S AGENT AS ITS SIGNER REGISTERED IT (`REGISTER_PATH`), until its approval asks it, five minutes
         self._registered = {}
+        #: EACH ACCOUNT'S LAST READ OF ITS APPROVALS IN DOUBT (`_settled`): when it began, and it
+        self._doubts = {}
         #: A REQUEST'S READS, KEPT FOR THAT REQUEST ONLY (`reading`) and forgotten at each send
         self._tl = threading.local()
         #: THE MACHINE'S ONE READ BUDGET (`orders.budget`), every request to Hyperliquid written in it; EACH ACCOUNT'S PAGE'S
@@ -1135,7 +1141,7 @@ class Trading:
                     out = {}
             return 200, self.said(got, out), []
         if method == "GET":
-            return 200, {"account": account, "signer": self.signer, "agent": own.agent(),
+            return 200, {"account": account, "signer": self.signer, "agent": self._settled(account, own),
                          "until": A.valid_until(self._ms()), "revoke": REVOKE[self.net]}, []
         if path in (APPROVAL_PATH, DISABLE_PATH):
             #: THE AGENT ITS SIGNER REGISTERED FOR THIS SESSION (I3), once — never an address the page sends; « DISABLE
@@ -1185,16 +1191,24 @@ class Trading:
         if self._recover_typed(a["typed"], sig) != account:
             return 401, {"say": "Not signed by this account."}, []
         agent = a["action"]["agentAddress"]
+        #: WRITTEN BEFORE IT IS SENT (`state.asking`): applied and never heard of, the next key check finds it. Unwritable:
+        #: not sent, the agent in use stays — « DISABLE TRADING » SENT ALL THE SAME, a stop never held back by our disk
+        with contextlib.suppress(*((OSError, ValueError) if a["off"] else ())):
+            own.ask({"agent": agent, "off": a["off"], "at": self._ms()})
         try:
             sent = self._exchange({"action": a["action"], "nonce": a["action"]["nonce"], "signature": sig,
                                      "vaultAddress": None, "expiresAfter": None}, account)
+        except B.Busy:                                   # not sent, or refused by a 429: nothing done, no doubt left
+            own.unask([agent])
+            raise
         except OSError:
             sent = None                                  # its answer lost: the listing says (Codex review of ae9a7ecd)
         if sent is not None and (not isinstance(sent, dict) or sent.get("status") != "ok"):
+            own.unask([agent])
             return 409, {"say": "Refused by Hyperliquid."}, []
         #: ACCEPTED BY HYPERLIQUID, THE AGENT IS APPROVED (Codex adversarial review of 7c67962d): its listing read back
         #: gives its end; unread or not yet listed, the end asked — an approval accepted is never said « not enabled ».
-        #: Its answer lost: approved if listed, else unknown — Enable trading again replaces it under the same name
+        #: Its answer lost: approved if listed, else unknown — asked after at each key check (`_settled`)
         try:
             read = A.read_back(self._info({"type": "extraAgents", "user": account}, urgent=True), agent)
         except (OSError, KeyError, TypeError):
@@ -1204,6 +1218,38 @@ class Trading:
         read = None if a["off"] else read or {"address": agent, "valid_until": A.valid_until(a["action"]["nonce"])}
         own.set_agent(read)
         return 200, {"agent": read}, []
+
+    def _settled(self, account, own) -> "dict | None":
+        """THE ACCOUNT'S AGENT, AN APPROVAL OF UNKNOWN OUTCOME SETTLED FIRST by Hyperliquid's list (2026-12-22: applied
+        there and its answer lost, the agent recorded was the one it had replaced). NEVER HOLDING THE GESTURE THAT ASKS
+        (ASKED_WAIT_S): the list late, the agent as recorded — it settles when it comes. One read an account at a time,
+        one every ASKED_EVERY_MS; no approval in doubt, none."""
+        if own.asking():
+            with self._lock:
+                at, job = self._doubts.get(account) or (None, None)
+                if job is None or job.done() and self._ms() - at >= ASKED_EVERY_MS:
+                    job = _READS.submit(self._settle_asked, account)
+                    self._doubts[account] = self._ms(), job
+            with contextlib.suppress(Unanswered):
+                job.result(timeout=ASKED_WAIT_S)
+        return own.agent()
+
+    def _settle_asked(self, account) -> None:
+        """Listed, an approval in doubt is the account's agent — none, for « Disable trading »'s —; not listed APPROVAL_MS
+        after it was sent, it never landed — an answer that is no list the same. Unread, asked again. ITS WEIGHT COUNTED,
+        ITS 429 KEPT TO ITSELF: never the other accounts' entries held back for it (`budget.hot`)."""
+        own, body, now = self._state(account), {"type": "extraAgents", "user": account}, self._ms()
+        try:
+            asking = own.asking()
+            self.budget.count(B.weight(body))
+            listed = self.hl.info(body)
+            found = next(((w, r) for w in reversed(asking) for r in [A.read_back(listed, w["agent"])] if r), None)
+            if found:
+                own.landed(found[0]["agent"], None if found[0]["off"] else found[1])
+            else:
+                own.unask([w["agent"] for w in asking if w["at"] + APPROVAL_MS <= now])
+        except Exception as exc:                        # noqa: BLE001 — the agent as recorded, never a gesture failed
+            _log.info("orders %s: approval in doubt not settled (%s)", account[:10], type(exc).__name__)
 
     def _leverage(self, account: str, coin: str, *, urgent: bool = False) -> "tuple[int, int, bool]":
         """(the market's index, its leverage, cross) as Hyperliquid holds them for the account — the first signed
