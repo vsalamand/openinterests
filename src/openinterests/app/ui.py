@@ -437,7 +437,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;padding:1px 5p
 .atop a{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;margin-left:-10px;border-radius:var(--oi-r-sm);color:var(--oi-sub)}
 .atop a:hover{background:var(--oi-raise);color:var(--oi-text)}
 .acol .ich,.anote .ich{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.arows{border-top:1px solid var(--oi-line)}.afor{margin:0;padding:0 16px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
+.arows{border-top:1px solid var(--oi-line)}
 .arow{display:flex;align-items:center;gap:12px;height:48px;padding:0 16px;border-bottom:1px solid var(--oi-line);color:var(--oi-text);
  font-size:var(--oi-fs-sm);white-space:nowrap}
 a.arow:hover{background:var(--oi-raise)}.arow[hidden]{display:none}.arow.two{height:60px}.arow>.k{display:inline-flex;align-items:center;gap:2px;min-width:0}
@@ -459,7 +459,7 @@ a.arow:hover{background:var(--oi-raise)}.arow[hidden]{display:none}.arow.two{hei
  font-size:var(--oi-fs-xs);white-space:nowrap}.anote i{font-style:normal;color:var(--oi-sub)}.anote .ich{margin-left:auto;color:var(--oi-text)}
 .cpop[data-of=nfirst]{width:300px;padding:12px;border-radius:var(--oi-r-md);background:var(--oi-panel);box-shadow:var(--oi-shadow);font-size:var(--oi-fs-xs);line-height:18px}
 .cpop[data-of=nfirst] .ph3{margin:0;padding:0;border:0;font-size:inherit;line-height:18px}.cpop[data-of=nfirst] p{margin:4px 0 0}
-@media(max-width:899px){.afor{padding-top:16px;font-size:var(--oi-fs-ph)}.acol{margin-top:16px;padding-bottom:24px}.atop{height:40px}.atop a{width:40px;height:40px;margin-left:-14px}
+@media(max-width:899px){.acol{margin-top:16px;padding-bottom:24px}.atop{height:40px}.atop a{width:40px;height:40px;margin-left:-14px}
  .arow{height:56px;font-size:var(--oi-fs-ph)}.arow.two{height:68px}.arow small{font-size:var(--oi-fs-phsm);line-height:17px}.arow b{line-height:20px}
  .arow .oii{width:36px;height:36px;margin-left:-8px}.arow .oii svg{width:16px;height:16px}.arow .tgn svg{width:24px;height:24px}
  .abt{height:36px;font-size:var(--oi-fs-phsm)}.asw{width:44px;height:26px;border-radius:13px}.asw::after{left:3px;top:3px;width:20px;height:20px}
@@ -2196,12 +2196,6 @@ def account_row(name: str, end: str = "", *, second: str = "", cls: str = "", hr
         tab = ' target="_blank" rel="noopener noreferrer"' if out else ""
         return f'<a class="{cls}" href="{h(href)}"{tab}>{k}<span class="e">{ICON_OUT if out else ICON_NEXT}</span></a>'
     return f'<div class="{cls}">{k}{end}</div>'
-
-
-def foreign_page(say: str) -> str:
-    """A PAGE THIS ACCOUNT HAS NOT (403), its words in the app's own frame (framing 107, group 3), the account's part put in
-    place by the page as on a common one."""
-    return shell("", "", f'<div class="acol"><p class="afor">{h(say)}</p></div>', common=True)
 
 
 def connect_page() -> str:

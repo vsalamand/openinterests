@@ -230,7 +230,7 @@ def test_every_script_written_in_the_code_is_listed():
 
 @pytest.mark.real_account
 def test_every_page_of_an_account_runs_its_scripts_under_the_policy_it_is_served_with(dashboard, desk_scene, editor,  # noqa: F811
-                                                                                      no_trader, tmp_path, monkeypatch):  # noqa: F811
+                                                                                      no_trader, tmp_path):  # noqa: F811
     """Asked of the shipped dashboard, before the real desk and the real strategy editor, by the operator (its recaps),
     by another account, by nobody: each page read with its own headers."""
     from openinterests.app import pages
@@ -252,13 +252,6 @@ def test_every_page_of_an_account_runs_its_scripts_under_the_policy_it_is_served
         assert [seen[path, w][0] for w in ("A", "B", None)] == [200, 200, 401], path
         assert "page of A" not in seen[path, "A"][1]
     assert 'id="nfal"' in seen["/profile/notifications/", "B"][1]
-    #: AN ADDRESS THIS ACCOUNT HAS NOT (403): its words in the app's frame, the scripts of any page (framing 107, group 3)
-    desk_scene.tn.sc.service.web.trading = None
-    monkeypatch.setattr("openinterests.app.web_decide.SIGNED_ROUTES", ("/api/page/risk",))
-    r = _get(dashboard.port, "/portfolio/settings/", {"Cookie": dashboard.cookies["B"]})
-    page = r.body.decode()
-    assert r.status == 403 and 'data-oi-part="wait"' in page and '<p class="afor">Not available for this account</p>' in page
-    assert _refused(page, "; ".join(r.headers.get_all("Content-Security-Policy"))) == []
 
 
 @pytest.mark.real_account
