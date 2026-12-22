@@ -29,8 +29,18 @@ TOKEN_ENV, CHAT_ENV = "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT"
 OPERATOR_ENV = "OI_SPOTTING_OPERATOR"
 _ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")
 SENDING, SENT, DROPPED, REFUSED = "sending", "sent", "dropped", "refused"
-#: WHAT THE ACCOUNT DID WITH AN ALERT: its page opened (story 7.3, AD-17), a trade closed from it (`spotting.report`)
-OPENED, TRADED = "opened", "traded"
+#: WHAT THE ACCOUNT DID WITH AN ALERT: its page opened (story 7.3, AD-17), a trade closed from it (`spotting.report`),
+#: its ticket filled from the event (story 7.3, AD-8)
+OPENED, TRADED, FILLED = "opened", "traded", "filled"
+#: THE ACCOUNT'S OWN FATES, NEVER A SEND'S (adversarial review of 9034205d, D1): a ticket filled from the event before
+#: its message left never stops the message
+ACTED = (OPENED, TRADED, FILLED)
+
+
+def decided(account_dir, event_id: str, close_ms: int) -> bool:
+    """Whether the send of `event_id` to this account is already decided: a fate of the send's own in its log
+    (sending, sent, dropped, refused, a gate's), never one of the account's (`ACTED`)."""
+    return any(x.get("fate") not in ACTED for x in store.fates(account_dir, event_id, close_ms))
 #: THE ACCOUNT'S HISTORY RECORD (`account.insights.FILE`), read here as a file
 HISTORY_FILE = "history-insights.json"
 LATE, TELEGRAM, UNCERTAIN = "late", "telegram", "uncertain"
@@ -251,12 +261,12 @@ def _attempt(token, chat, message, *, deadline_ms, now, call, sleep) -> tuple:
 
 def deliver(account_dir, chat: int, close_ms: int, lines: list, *, token: str, base: str, now, call=call,
             sleep=time.sleep, gate=None) -> list:
-    """ONE CLOSE'S LINES TO ONE ACCOUNT'S CHAT. The lines with any fate already logged for this account are never sent
-    again (at most once); past the close's 15 minutes each line is dropped late; a message the account's limits stop
+    """ONE CLOSE'S LINES TO ONE ACCOUNT'S CHAT. The lines with a send's fate already logged for this account (`decided`)
+    are never sent again (at most once); past the close's 15 minutes each line is dropped late; a message the account's limits stop
     (`gate() -> (fate, reason)`: quiet, or the counters unread; S3, AD-9) has its events logged with that fate and is
     never sent, nor later (SP-REQ-44); else each message is logged « sending » for its events before the call and its
     outcome after. The log lines written."""
-    pending = [x for x in lines if not store.fates(account_dir, x["event"]["id"], close_ms)]
+    pending = [x for x in lines if not decided(account_dir, x["event"]["id"], close_ms)]
     deadline = close_ms + WINDOW_MS
     out = []
 

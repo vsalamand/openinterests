@@ -417,8 +417,9 @@ def test_4a_a_signed_market_with_its_stop_and_no_target_is_pressable(tmp_path, m
     s, panel, st = _ticket(tmp_path, monkeypatch, {"kind": "market", "stop": "10"})
     q = st["figures"]["quote"]
     assert _go_label(panel) == "Place order" and f'data-quote="{q["id"]}"' in panel and not st.get("why")
-    #: « ADD › » FOR THE TARGET, NO RR; « SET A TARGET » GONE
-    assert 'data-menu="target">Set<i>' in panel and rows(panel)["RR"] == "N/A" and "Set a target" not in panel
+    #: « ADD › » FOR THE TARGET, NO RR ROW while the Target is empty (Vincent, 2026-12-17, `spot-manual-no-target`,
+    #: framing 95-spotting-notifications); « SET A TARGET » GONE
+    assert 'data-menu="target">Set<i>' in panel and "RR" not in rows(panel) and "Set a target" not in panel
     plan, why = _as_b(s, s.desk.entry_plan, "AVAX", q["id"])
     assert why == "" and plan["target"] is None and plan["stop"] == "10"
 

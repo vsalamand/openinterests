@@ -628,6 +628,37 @@ IDEA_ORDER_TIP = "Cancelled at the end of the idea · not while the app is stopp
 IDEA_STOP_TIP = "With the order · a partial fill is protected by the app, not while it is stopped"
 
 
+#: `asset.ticket.no_target`'s ⓘ (COPY.md §2, round 5): why the Target a press left empty is « None above » or « below »
+NO_TARGET_TIP = "No previous day, week or month high or low"
+
+
+def spot_card(spot: "dict | None") -> str:
+    """THE LIVE EVENT'S CARD ABOVE LONG / SHORT (epic-spotting-notifications, story 7.3; COPY.md `asset.chip`,
+    `asset.ticket.set`, `asset.chip.ended`; framing 106's rows, BUILD-NOTES « Build order and spotting 7.3 »): the
+    event's line and its close time UTC, then « Set Long stop & target » in the side's colour — the side the ticket's
+    own; hidden once a press set this side. Ended: « Ended » with its end, no button and no text in its place; after a
+    press found it ended, the button's place kept empty at its height (`spot-ended-at-press`). Nothing on the chart."""
+    if not spot:
+        return ""
+    side = spot.get("side")
+    coin = spot.get("coin")
+    who = f'{ui.logo(coin)}<b class="spn">{ui.name(coin)}</b>' if coin else ""
+    head = (f'<div class="spr"><span class="spw">{who}</span><span class="spt">{h(spot["time"])}</span></div>'
+            f'<div class="spl">{h(spot["line"])}</div>')
+    if spot.get("ended"):
+        act = '<span class="spb gap" aria-hidden="true"></span>' if spot.get("gap") else ""
+    elif side not in ("long", "short"):
+        #: NO SIDE KNOWN (a funding flip on a ticket that draws none): no button, never a side made up
+        act = ""
+    else:
+        #: THE SIDE THE BUTTON SAYS IS THE SIDE ITS PRESS WRITES (`data-side`, review of 9a06df9a)
+        word = "Short" if side == "short" else "Long"
+        act = (f'<button type="button" class="spb {"s" if side == "short" else "l"}" data-side="{side}" data-spotfill'
+               f'{" hidden" if spot.get("set") else ""}>Set {word} stop &amp; target</button>')
+    return (f'<div class="spc{" ended" if spot.get("ended") else ""}" data-spot="{h(spot["id"])}">'
+            f'{head}{act}</div>')
+
+
 def prepare_panel(state: dict) -> str:
     """THE TRADE PANEL OF A PREPARATION (§0quinquies.8; arbitrages B, C, F): Long · Short; Market buy · Limit buy (sell
     for a short); Entry, Stop and Target, each a menu that shows its price alone, « Set › » until it is set; RR, Risk,
@@ -665,7 +696,7 @@ def prepare_panel(state: dict) -> str:
                 f'Not traded on {h(network.where())}</button></div></div></div></div>')
     fig = state.get("figures") or {}
     q = fig.get("quote") or {}
-    out = side + kind
+    out = spot_card(state.get("spot")) + side + kind
     #: THE TICKET SAYS WHERE IT EXECUTES (Vincent, 2026-11-14: « le contexte d'exécution Testnet du graphique et du
     #: ticket »): on Testnet, the order network's price, live — an idea's above it is Mainnet's (`idea_card`, « Mainnet
     #: price »); on Mainnet nothing is named
@@ -721,12 +752,21 @@ def prepare_panel(state: dict) -> str:
     tip = LIMIT_TIP if signed_limit else IDEA_STOP_TIP if idea_end else ""
     out += _hr("Stop", _stop_risk(fig, d, state) + menu("stop", d.get("stop")),
                "hwb", attrs=' data-row="stop"', tip=tip).replace('class="hr"', 'class="hr ef"', 1)
-    out += _hr("Target", _target_gain(fig, d) + menu("target", d.get("target")), "hwb",
+    #: A TARGET A PRESS LEFT EMPTY (spotting story 7.3, SP-REQ-29; COPY.md `asset.ticket.no_target`): « None above » or
+    #: « None below » in its row, with its ⓘ — never a lone dash; its menu as « Set › »'s
+    none = (state.get("spot") or {}).get("none")
+    target = (f'<button type="button" class="set" data-menu="target">{h(none)}<i>›</i></button>{ui.info(NO_TARGET_TIP)}'
+              if none and not d.get("target") else menu("target", d.get("target")))
+    out += _hr("Target", _target_gain(fig, d) + target, "hwb",
                attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
     #: THE ORDER'S FIGURES, ONE GROUP UNDER THE PRICES (framing 106, DIRECTION §4.2, 5: « a second group, values only »;
     #: `ticket-review-1280`): RR, Funding, Liq. price, Margin and Fees, `N/A` while not valued (Hyperliquid's word)
     rr = fig.get("rr") and fig.get("rr") != "—"
-    out += _gr("RR", h(fig.get("rr")) if rr else NA)
+    #: NO RR ROW WHILE A TICKET SIZED ON ITS STOP ALONE HAS NO TARGET (spotting story 7.3, SP-REQ-29, AD-16; Vincent,
+    #: 2026-12-17, `spot-manual-no-target`): Funding, Liq. price and the button one row higher; the trader's ticket,
+    #: never sized without its Target, keeps its row
+    if not (d.get("stop") and not d.get("target") and fig.get("qty")):
+        out += _gr("RR", h(fig.get("rr")) if rr else NA)
     #: FUNDING, BEFORE « PLACE ORDER » (Trade Ideas mandate §5.3): to pay or receive, per day of an open position at the
     #: rate read and the size proposed — a rate read, no forecast, no total
     out += funding_row(state.get("funding_rate"), fig, d.get("direction"))
@@ -2177,7 +2217,9 @@ function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
     +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")
     //: THE IDEA THE PAGE WAS OPENED FROM, ITS FIRST VIEW TOO (Vincent, 2026-11-21): a blank ticket on its side
-    +(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")+(!FILLED?"":"&ideas=1"
+    +(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")
+    //: THE ALERT THE PAGE WAS OPENED FROM (story 7.3): its event's card, read by its id
+    +(SPOT?"&spot="+SPOT:"")+(!FILLED?"":"&ideas=1"
     +(document.getElementById("oilist")?"&list=1":""));
   var my=++gen;return (window.oiOwnRead||fetch)("/api/asset/view?coin="+encodeURIComponent(coin)+k+(HELD?"&held=1":""),
     {cache:"no-store"})
@@ -2407,7 +2449,7 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;
   if(P.dataset.side&&!("direction" in c)){var cs=P.querySelector('.lsx [data-set="direction"].s,.lsx [data-set="direction"].l');
     c.direction=cs?cs.dataset.v:P.dataset.side;}
   fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify({coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
+    body:JSON.stringify(SPOT?{coin:coin,changes:c,spot:SPOT}:{coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
     //: THE REVISION THE DESK NOW HOLDS: the next change names it, even before the panel is drawn again
     //: — SAID BY THE ANSWER ITSELF, DRAWN OR NOT (`rev`; Codex adversarial review of 72df03e2: a change saved and not
     //: drawn left the next one on its former revision, refused « changed in another page »)
@@ -2429,7 +2471,10 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;
   .catch(function(){inflight=false;pending={};dones=[];unheld(false);tell("Not saved");later=false;view();});}
 function choose(btn){var v=btn.dataset.v;
   //: A SHORT'S ORDER TYPE RED AT ONCE, never green until the desk answers (independent review of #1223)
-  if(btn.dataset.set==="direction"){var sd=P.querySelector(".side");if(sd)sd.classList.toggle("sh",v==="short");}
+  if(btn.dataset.set==="direction"){var sd=P.querySelector(".side");if(sd)sd.classList.toggle("sh",v==="short");
+    //: THE EVENT'S BUTTON SAYS THE SIDE NOW DRAWN (contract `ticket_fill`, the ticket's own side), at once
+    var sb=P.querySelector("[data-spotfill]");if(sb){sb.dataset.side=v;sb.className="spb "+(v==="short"?"s":"l");
+      sb.textContent="Set "+(v==="short"?"Short":"Long")+" stop & target";}}
   btn.parentNode.querySelectorAll("button").forEach(function(x){
   if(btn.dataset.set==="direction")x.className=x===btn?(v==="short"?"s":"l"):"";
   else x.setAttribute("aria-pressed",x===btn?"true":"false");});}
@@ -2761,6 +2806,30 @@ function menu(btn,key,extra){close();var held=P.dataset.kind==="held"&&!!P.datas
 function toast(ok,title,line){var t=document.createElement("div");t.className="oitoast"+(ok?"":" no");t.setAttribute("role","status");
   t.innerHTML='<i></i><div><b>'+esc(title)+'</b><span>'+esc(line||"")+'</span></div>';document.body.appendChild(t);
   setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},ok?4000:7000);}
+//: A NEUTRAL LINE (spotting story 7.3, COPY.md `asset.toast.stop_passed`, `asset.toast.no_stop`; Vincent, 2026-12-17:
+//: « ok »): its « i » mark, the reason as its one line, never red, nothing on the page moved
+function note(title){var t=document.createElement("div");t.className="oitoast info";t.setAttribute("role","status");
+  t.innerHTML='<i>i</i><div><b>'+esc(title)+'</b></div>';document.body.appendChild(t);
+  setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},5000);}
+//: THE TICKET FILLED FROM THE EVENT (story 7.3, AD-16): one press names the event and the ticket's revision; the answer
+//: is the ticket's own save's (`Desk.prepare`), drawn as a change's, or one refusal — `ended`: « Ended » with its end,
+//: the button's place kept empty at its height, no toast (`spot-ended-at-press`); the stop passed or no level against
+//: the side: one neutral line, the button kept; `changed`: as a change another page made. Never an order
+function spotFill(b){if(inflight||Object.keys(pending).length||b.disabled||!FILLED||NOBODY)return;
+  var card=b.closest(".spc"),id=card&&card.dataset.spot;if(!id)return;b.disabled=true;inflight=true;var my=++gen;
+  var body={coin:coin,event_id:id,base:+BASE,side:b.dataset.side};if(SPOT)body.spot=SPOT;
+  fetch("/api/asset/spotting-fill",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){inflight=false;
+    if(j.refused==="ended"){var tm=card.querySelector(".spt");if(tm&&j.end)tm.textContent=j.end;card.classList.add("ended");
+      var gap=document.createElement("span");gap.className="spb gap";gap.setAttribute("aria-hidden","true");b.replaceWith(gap);
+      return after();}
+    b.disabled=false;
+    if(j.refused==="stop_passed"||j.refused==="no_stop_level"){note(j.say||"");return after();}
+    if(j.refused==="changed"){tell("Changed in another page");later=false;return view();}
+    if(j.rev!=null)BASE=String(j.rev);
+    if(!j.ok){if(j.panel&&my===gen)apply(j);tell(j.say||"Not saved");return after();}
+    if(my===gen)apply(j);warm();after();})
+  .catch(function(){inflight=false;b.disabled=false;tell("Not saved");view();});}
 function moveNow(key,v,b){var name=key==="stop"?"Stop":"Target",mine=M;
   //: ONE CHANGE AT A TIME (§0decies, M3; independent review of #1225): the page's own, the desk's too
   if(window.oiMoving)return toast(false,name+" not updated","A change is under way.");
@@ -2931,6 +3000,8 @@ P.addEventListener("click",function(e){var t=e.target;if(!FILLED||NOBODY)return;
   if(window.oiUI)oiUI.close();e.stopPropagation();
   //: THE SIZE'S UNIT (framing 74, lot 4): the field says the same size in the other, nothing sent
   var su=t.closest(".szu2");if(su){e.preventDefault();return szUnit(su);}
+  //: « SET LONG STOP & TARGET » (story 7.3): the ticket's stop and target from the live event, nothing sent
+  var sp=t.closest("[data-spotfill]");if(sp)return spotFill(sp);
   var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
     if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
     //: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2): the quote named
@@ -3174,6 +3245,24 @@ html:has(.page.tri) body{background:var(--oi-bg)}
 .tri .v6 .tb .side button[aria-pressed=true],.tri .v6 .tb .side.sh button[aria-pressed=true]{background:none;color:var(--oi-text);font-weight:500}
 .tri .v6 .tb .side button[aria-pressed=true]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-text)}
 .tri .v6 .bact .decide .go{min-height:44px;border-radius:8px;color:var(--oi-t-bg)}
+/* THE LIVE EVENT'S CARD ABOVE LONG / SHORT (spotting story 7.3; validated `asset-event`, restyled in 106's rows): its line
+   and its time on one row, the button under it in the side's colour; ended, its place kept at the button's height after
+   a press (`spot-ended-at-press`) */
+.tri .v6 .spc{margin:0 0 12px;padding:12px 14px 14px;border:1px solid var(--oi-line);border-radius:12px}
+.tri .v6 .spc .spr{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:24px}
+.tri .v6 .spc .spw{display:flex;align-items:center;gap:8px;min-width:0}
+.tri .v6 .spc .spw .logo{width:22px;height:22px;border-radius:50%}
+.tri .v6 .spc .spn{color:var(--oi-text);font-size:var(--oi-fs-md);font-weight:600}
+.tri .v6 .spc .spl{margin:8px 0 0;color:var(--oi-text);font-size:var(--oi-fs-md);font-weight:400}
+.tri .v6 .spc .spt{flex:none;color:var(--oi-sub);font-size:var(--oi-fs-xs);font-variant-numeric:tabular-nums}
+.tri .v6 .spc .spb{display:block;box-sizing:border-box;width:100%;height:38px;margin:12px 0 0;border-radius:8px;
+ font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.tri .v6 .spc .spb[hidden]{display:none}
+.tri .v6 .spc .spb.l{background:rgba(61,214,140,.12);border:1px solid rgba(61,214,140,.55);color:var(--oi-up)}
+.tri .v6 .spc .spb.s{background:rgba(240,97,109,.12);border:1px solid rgba(240,97,109,.55);color:var(--oi-down)}
+.tri .v6 .spc .spb:disabled{opacity:.6;cursor:default}
+.tri .v6 .spc .spb.gap{visibility:hidden;border:0}
+.tri .v6 [data-row="target"] .oii{margin-left:6px}
 /* THE PLAN ON A COMPUTER (DIRECTION §1.1): the header over the chart, the tabs under it, the ticket's column the whole
    height on the right; from 1 180 px Market data between the chart and the ticket — under it, its tab under the chart */
 @media (min-width:900px){
@@ -3598,6 +3687,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .oitoast>i{flex:none;width:20px;height:20px;margin-top:1px;border-radius:50%;background:var(--oi-up) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.6 2.6L14 7.6' stroke='%230B0B0D' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px no-repeat}
 .oitoast.wait>i{background:none;box-sizing:border-box;border:2px solid var(--oi-sub);border-right-color:transparent;animation:oirot .8s linear infinite}
 .oitoast.no>i{background:#F87171 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 7l6 6M13 7l-6 6' stroke='%230B0B0D' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/20px no-repeat}
+.oitoast.info{align-items:center}.oitoast.info>i{background:var(--oi-line2);color:var(--oi-text);font:600 var(--oi-fs-xs)/20px 'IBM Plex Sans',system-ui,sans-serif;font-style:normal;text-align:center}
 @media (max-width:899px){.oitoast{left:16px;right:16px;bottom:auto;top:calc(12px + env(safe-area-inset-top));width:auto}}
 @keyframes oirot{to{transform:rotate(360deg)}}.oisp{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;margin-right:8px;animation:oirot .8s linear infinite}
 /* A ROW CHANGED BY A SIGNED GESTURE (L3 + L4 scene, 2026-11-18): its value a spinner in its own place, its size kept */
