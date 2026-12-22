@@ -505,6 +505,7 @@
     }
    ],
    "bg": "#0B0C0E",
+   "boxlab": null,
    "coin": "AVAX",
    "dec": 4,
    "entry": null,
@@ -536,6 +537,7 @@
    "mode": "pre",
    "net": "test",
    "stop": null,
+   "tags": true,
    "target": null,
    "target_kind": "price",
    "tf": "4H",
