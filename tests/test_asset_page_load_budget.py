@@ -100,7 +100,13 @@ BUDGET = {
     #: the chart): 647,249 (+7,624) — `oi.js` and `oi.css`, the green dot on « Portfolio » (`ui.DOT_JS`, its
     #: placement), with the raises the margin let through since 639,625 (the history report's S3 and S4, the value
     #: measure); the dot's read now a second after the page's load, none added before the chart (10)
-    "bytes": 647_249,
+    #: RAISED BY FRAMING 106, LOTS 1 AND 2 (#1815, #1818; full proof 51017591640: 680,837): 680,837 (+33.6 k) — the page
+    #: 144,454 (the three-column frame, the header strip and its 24h range, the phone tabs), `lwc.js` 389,391
+    #: (Lightweight Charts 5.2.0 to 5.4.0, +3.8 k; the validated chart bar: interval favourites and menu, chart types,
+    #: Hollow and Heikin Ashi, camera, fullscreen, the bottom range bar, the countdown, the versioned store, +19.4 k),
+    #: `oi.js` 137,462 and `oi.css` (the new tokens and the bar's style); less the RSI and order-book tiles; no request
+    #: added (10)
+    "bytes": 680_837,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the
