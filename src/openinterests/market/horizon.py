@@ -21,7 +21,8 @@ DEFAULT_STYLE = SWING
 #: by: an ATR or a trend by the market map's unit (« 1h », « 4h », « 1d », « 1w »); a flow or open interest by the
 #: tiles' window (`readings.WINDOWS`), the price move with its volume and its open interest by `move` (D9, G2; design
 #: 2.1.0, S2); the pools by level name and pivot unit; the volatility and the target's room by
-#: the market map's field; the funding to the liquidation and the events in hours.
+#: the market map's field; the funding to the liquidation and the events in hours; the RSI divergence on two units, the
+#: trade's then the one above, the higher said when both stand (design 2.9.0, AD-123; PRD 4.6, PO-REQ-115).
 WINDOWS = {
     INTRADAY: {
         "stop_room": "1h",
@@ -38,6 +39,7 @@ WINDOWS = {
         "target_room": "atr_1d_less_day_range",
         "profile": "day",
         "events_h": 24,
+        "momentum": ("1h", "4h"),
     },
     SWING: {
         "stop_room": "1h",
@@ -54,6 +56,7 @@ WINDOWS = {
         "target_room": "atr_1w",
         "profile": "week",
         "events_h": 7 * 24,
+        "momentum": ("4h", "1d"),
     },
 }
 
