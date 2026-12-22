@@ -68,6 +68,40 @@ def test_back_from_telegram_its_state_is_read_at_once(browser):
     p.close()
 
 
+def test_a_read_that_left_while_a_tap_was_being_written_never_puts_the_former_switch_back(browser):
+    """The tab left and found again before the write's answer: the read, rendered before the write, answers after it."""
+    held, reads = [], []
+    page = _notes(linked={}, on=True, href=None)
+
+    def answer(route):
+        return held.append(route) if route.request.method == "POST" else route.fulfill(status=404, body="")
+    p = _open(browser, "profile/notifications/", {"profile/notifications/": page}, answer=answer)
+    p.route(SITE + "profile/notifications/", lambda route: reads.append(route))
+    sw = p.locator("[role=switch]")
+    sw.click()
+    p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    for _ in range(100):
+        if held and reads:
+            break
+        p.wait_for_timeout(20)
+    with p.expect_response("**/api/profile/alerts"):
+        held[0].fulfill(status=200, content_type="application/json", body='{"ok": true}')
+    p.wait_for_timeout(100)
+    with p.expect_response("**/profile/notifications/"):
+        reads[0].fulfill(status=200, content_type="text/html", body=page)
+    p.wait_for_timeout(200)
+    assert sw.get_attribute("aria-checked") == "false"
+    #: THE NEXT RETURN READS AGAIN
+    p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    for _ in range(100):
+        if len(reads) == 2:
+            break
+        p.wait_for_timeout(20)
+    reads[1].fulfill(status=200, content_type="text/html", body=page)
+    p.wait_for_selector("[role=switch][aria-checked=true]", timeout=3000)
+    p.close()
+
+
 @pytest.mark.parametrize("width", [400, 1280])
 def test_the_alerts_switch_is_written_at_the_tap_and_goes_back_when_refused(browser, width):
     """One switch: the last alert counts from the tap (its line goes); refused, all as it was; nothing said."""
