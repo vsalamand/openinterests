@@ -296,17 +296,20 @@ def test_the_history_alone_unread_awaits_the_kind_s_trades_and_can_be_left(brows
     assert len(rows(p)) == 5 and query(p) == ""
     p = opened(browser, page(rec=record(costs=(), pays=())), f"?f={ident}")        # read, this kind gone: dropped
     assert query(p) == "" and len(rows(p)) == 5
+    p = opened(browser, page([], None), f"?f={ident}")                              # no trade at all: nothing to await
+    assert query(p) == "" and "No trades yet" in words(p, ".jn") and not p.is_visible(".jn .oi-sk")
 
 
 @pytest.mark.render
-def test_wins_and_losses_are_the_exact_net_s_a_zero_neither(browser):
-    ts = [trade("BTC", "Long", NOW - H, "0.004"), trade("ETH", "Long", NOW - 2 * H, "0"), trade("SOL", "Long", NOW - 3 * H, "-0.004")]
+def test_a_net_shown_zero_is_neither_a_win_nor_a_loss(browser):
+    ts = [trade("BTC", "Long", NOW - H, "0.004"), trade("ETH", "Long", NOW - 2 * H, "0"), trade("SOL", "Long", NOW - 3 * H, "-0.004"),
+          trade("BNB", "Long", NOW - 4 * H, "0.006"), trade("ZEC", "Long", NOW - 5 * H, "-0.006")]
     p = opened(browser, page(ts, None))
-    assert total(p).startswith("3 trades 1 win ")
+    assert total(p).startswith("5 trades 1 win ")
     pick(p, "result", "Wins")
-    assert rows(p) == ["BTC $0.00"]
+    assert rows(p) == ["BNB +$0.01"]
     pick(p, "result", "Losses")
-    assert len(rows(p)) == 1 and rows(p)[0].startswith("SOL ")
+    assert rows(p) == ["ZEC −$0.01"]
 
 
 @pytest.mark.render
