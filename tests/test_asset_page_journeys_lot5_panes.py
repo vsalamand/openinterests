@@ -111,12 +111,12 @@ def test_a_tile_opens_its_pane_at_the_chart_s_unit_which_follows_a_change_of_uni
     assert p.oi_asked[-1] == ("4h", first * 1000)
     assert p.get_attribute('.mdin .mdc[data-t="pos"]', "aria-pressed") == "true"
     p.click(".indb")
-    assert p.get_attribute('.cpop [data-i3="menu"][data-k="oi"]', "aria-pressed") == "true"
+    assert p.get_attribute('.ilw [data-ib="oi"]', "aria-pressed") == "true"
     p.keyboard.press("Escape")
     #: ITS OWN PANE UNDER THE PRICE, ITS SCALE IN DOLLARS; THE SERIES SHORTER THAN THE CHART SAYS FROM WHEN
     assert p.evaluate(f"{C}.panes().length") == 2
     leg = _legend(p, "oi")
-    assert leg.startswith("Open Interest $1.40M +0.7%") and re.search(r"From \d+ \w{3} \d\d:\d\d", leg), leg
+    assert leg.startswith("Open interest $1.40M +0.7%") and re.search(r"From \d+ \w{3} \d\d:\d\d", leg), leg
     assert p.evaluate(f"{C}.options().localization.priceFormatter(1e13 + 1.4e6)") == "$1.40M"
     #: THE CVD: THE CANDLE'S DELTA FIRST, THEN THE CUMULATIVE SINCE THE FIRST CANDLE IN VIEW, ITS ORIGIN DATED
     p.click('.mdin .mdc[data-t="cvs"]')
@@ -124,7 +124,7 @@ def test_a_tile_opens_its_pane_at_the_chart_s_unit_which_follows_a_change_of_uni
     leg = _legend(p, "cvds")
     n = p.evaluate(f"{C}.oiPS.cvds.data().length")
     first = p.evaluate(f"new Date({C}.oiPS.cvds.data()[0].time * 1000).getUTCDate()")
-    assert n > 10 and re.match(rf"CVD Spot 4h \+\$200 \${int(n * 200 / 1000 + .5)}K since {first} \w{{3}}$", leg), (n, leg)
+    assert n > 10 and re.match(rf"CVD spot 4h \+\$200 \${int(n * 200 / 1000 + .5)}K since {first} \w{{3}}$", leg), (n, leg)
     #: ANOTHER UNIT: THE PANES FOLLOW IT, READ AT IT
     p.click('#oitf [data-tf="1h"]')
     p.wait_for_function(f"() => {C}.oiTfS === 3600 && {C}.oiPS && {C}.oiPS.oi && {C}.oiPS.oi.data().length > 0",
@@ -132,7 +132,7 @@ def test_a_tile_opens_its_pane_at_the_chart_s_unit_which_follows_a_change_of_uni
     _drawn(p, "cvds")
     assert p.oi_asked[-1] == ("1h", p.evaluate(f"{C}.oiSeries.data()[0].time") * 1000)
     assert p.evaluate(f"{C}.panes().length") == 3
-    assert re.match(r"CVD Spot 1h \+\$200 ", _legend(p, "cvds")), _legend(p, "cvds")
+    assert re.match(r"CVD spot 1h \+\$200 ", _legend(p, "cvds")), _legend(p, "cvds")
     #: A SECOND TAP CLOSES IT
     p.click('.mdin .mdc[data-t="pos"]')
     p.wait_for_function(f"() => {C}.panes().length === 2")
@@ -206,9 +206,10 @@ def test_with_a_pane_open_the_dates_sit_right_under_the_price(tmp_path, sdk_type
 def _checked(p) -> list:
     """What the Indicators menu checks, as it opens."""
     p.click(".indb")
-    p.wait_for_selector(".cpop[data-of=oiind]")
-    got = p.evaluate("[].map.call(document.querySelectorAll('.cpop[data-of=oiind] [aria-pressed=true]'),"
-                     "function(b){return b.dataset.ema ? 'ema' + b.dataset.ema : b.dataset.k}).sort()")
+    p.wait_for_selector(".ilw")
+    got = p.evaluate("[].map.call(document.querySelectorAll('.ilw .ib[aria-pressed=true]'),"
+                     "function(b){return b.dataset.ib}).concat(oiInds().map(function(x){return x.id})).sort()")
+    assert p.inner_text('.ilw .ib[data-ib="ema"] em') == str(sum(k.startswith("ema") for k in got))
     p.keyboard.press("Escape")
     return got
 
@@ -221,7 +222,7 @@ def test_the_indicators_menu_checks_exactly_what_the_chart_shows(tmp_path, sdk_t
     srv = Served(s, tmp_path)
     kept = "localStorage.setItem('oi.ind','[20,50,200]');localStorage.setItem('oi.ind3','{\"vr\":1,\"kl\":1,\"cvdp\":1}');"
     p, errors = _open(browser, srv, s.now_ms(), 1280, 900, init=kept)
-    shown = ["cvdp", "ema20", "ema200", "ema50", "kl", "vr"]
+    shown = ["cvdp", "ema20", "ema200", "ema50", "kl", "vol", "vr"]
     assert _checked(p) == shown
     p.click('#oitf [data-tf="1h"]')
     p.wait_for_function(f"() => {C}.oiTfS === 3600")

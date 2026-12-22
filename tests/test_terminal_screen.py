@@ -84,31 +84,44 @@ def test_the_emas_are_the_product_s_own_on_the_candles_drawn_and_the_choice_is_k
     s = scene(tmp_path)
     srv, p = _open(s, tmp_path, browser, 1280, 800)
     drawn = """(() => { const c = document.getElementById('oichart').oiChart;
-      const out = {}; Object.keys(c.oiIndN || {}).forEach(k => { out[k] = c.oiIndN[k].data().map(x => [x.time, x.value]); });
+      const out = {}; Object.keys(c.oiIndN || {}).forEach(k => { out[k] = c.oiIndN[k].s.l.data().map(x => [x.time, x.value]); });
       out.closes = c.oiSeries.data().map(x => [x.time, x.close]); return out; })()"""
     got = p.evaluate(drawn)
-    assert sorted(got) == ["20", "50", "closes"]
+    assert sorted(got) == ["closes", "ema20", "ema50"]
     closes = [D(str(c)) for _t, c in got["closes"]]
     times = [t for t, _c in got["closes"]]
     for n in (20, 50):
         want = ema(closes, n)
-        assert [t for t, _v in got[str(n)]] == times[n - 1:]
-        assert all(abs(D(str(v)) - w) <= abs(w) * D("1e-9") for (_t, v), w in zip(got[str(n)], want))
-    legend = p.inner_text("#oiindl")
-    assert legend.startswith("EMA 20 $") and "EMA 50 $" in legend and "EMA 200" not in legend
-    #: EMA 200 CHECKED UNDER « INDICATORS »: drawn, kept on reload
+        assert [t for t, _v in got[f"ema{n}"]] == times[n - 1:]
+        assert all(abs(D(str(v)) - w) <= abs(w) * D("1e-9") for (_t, v), w in zip(got[f"ema{n}"], want))
+    legend = " ".join(p.inner_text("#oiindl").split())
+    assert "EMA 20 $" in legend and "EMA 50 $" in legend and "EMA 200" not in legend
+    #: « ema 200 » TYPED IN THE INDICATORS DIALOG, ONE PRESS (framing 106, lot 3): drawn, kept on reload
     p.click(".indb")
-    p.click('.cpop [data-ema="200"]')
-    assert p.get_attribute('.cpop [data-ema="200"]', "aria-pressed") == "true"
+    p.fill(".ilw .iq input", "ema 200")
+    p.click('.ilw [data-ib="ema"][data-n="200"]')
+    assert p.get_attribute('.ilw [data-ib="ema"][data-n="200"]', "aria-pressed") == "true"
+    p.keyboard.press("Escape")
+    assert p.locator(".ilw").count() == 0
     got = p.evaluate(drawn)
     want = ema(closes, 200)
-    assert len(got["200"]) == len(want) and abs(D(str(got["200"][-1][1])) - want[-1]) <= abs(want[-1]) * D("1e-9")
+    assert len(got["ema200"]) == len(want) and abs(D(str(got["ema200"][-1][1])) - want[-1]) <= abs(want[-1]) * D("1e-9")
     p.reload()
     p.wait_for_function("() => (window.oiCharts || []).length > 0", timeout=15000)
     p.wait_for_function("() => document.getElementById('oichart').oiChart && "
                         "Object.keys(document.getElementById('oichart').oiChart.oiIndN || {}).length === 3")
-    #: EMA 20 UNCHECKED: gone
-    p.click(".indb")
-    p.click('.cpop [data-ema="20"]')
-    assert sorted(p.evaluate(drawn)) == ["200", "50", "closes"]
+    #: EMA 20 REMOVED FROM ITS ROW OF THE LEGEND: gone
+    p.hover('.ilg[data-lk="ema20"]')
+    p.click('.ilg[data-lk="ema20"] [data-i3="x"]')
+    assert sorted(p.evaluate(drawn)) == ["closes", "ema200", "ema50"]
+    #: ITS SETTINGS: A CHANGE DRAWN AT ONCE, CANCEL PUTS IT BACK, OK KEEPS IT
+    first = f"{drawn}.ema50.length"
+    before = p.evaluate(first)
+    for end, kept in (("cancel", before), ("ok", before + 20)):
+        p.hover('.ilg[data-lk="ema50"]')
+        p.click('.ilg[data-lk="ema50"] [data-i3="set"]')
+        p.fill('.sd [data-s="i:n"]', "30")
+        p.wait_for_function(f"n => {first} === n", arg=before + 20)
+        p.click(f'.sd [data-sx="{end}"]:not(.dx)')
+        assert p.evaluate(first) == kept and p.locator(".sd").count() == 0
     srv.server.shutdown()

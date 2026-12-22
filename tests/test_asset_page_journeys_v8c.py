@@ -24,7 +24,7 @@ def _page(s, tmp_path, browser, width=1280):
 
 def _indicator(p, k):
     p.click(".indb")
-    p.click(f'.cpop [data-i3="menu"][data-k="{k}"]')
+    p.click(f'.ilw [data-ib="{k}"]')
     p.keyboard.press("Escape")
 
 
@@ -40,9 +40,12 @@ def test_c5_adding_or_removing_an_indicator_never_unfolds_nor_folds_the_legend(t
     _candles(s)
     srv, p = _page(s, tmp_path, browser)
     p.wait_for_selector("#oichart .ohlc .olgc")
+    #: OPEN UNTIL FOLDED (framing 106, lot 3, the shot `default-1280`: a row per indicator)
+    assert _legend_open(p) == "true"
+    p.click("#oichart .ohlc .olgc")
     assert _legend_open(p) == "false"
     _indicator(p, "vr")
-    p.wait_for_function("() => document.querySelector('#oichart .ohlc .olgc b')")      # its count said, folded
+    p.wait_for_function("() => /indicators/.test(document.querySelector('#oichart .ohlc .olgc').textContent)")
     assert _legend_open(p) == "false"
     #: THE USER'S CLICK OPENS IT; ANOTHER INDICATOR, OR ONE REMOVED, LEAVES IT OPEN
     p.click("#oichart .ohlc .olgc")
@@ -89,7 +92,6 @@ def test_c14_an_order_s_name_stays_on_its_line_at_the_right_edge_the_legend_open
     _candles(s)
     srv, p = _page(s, tmp_path, browser)
     p.wait_for_selector("#oichart .ohlc .olgc")
-    p.click("#oichart .ohlc .olgc")
     assert _legend_open(p) == "true"
     p.wait_for_timeout(300)
     got = p.evaluate("""() => { const c = document.getElementById('oichart').oiChart, el = c.chartElement().parentElement;

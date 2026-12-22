@@ -70,9 +70,8 @@ def test_a_read_that_failed_keeps_its_place():
 
 
 def test_a_pane_the_market_has_not_is_not_offered():
-    p = {"indicators": True, "panes": {"series": "/s", "spot": None, "perp": "NVDAUSDT"}}
-    menu = market_page.chart_html(p)
-    keys = re.findall(r'data-i3="menu" data-k="(\w+)"', menu)
+    from tests.test_chart_indicators import dialog
+    keys = dialog({"indicators": True, "panes": {"series": "/s", "spot": None, "perp": "NVDAUSDT"}})
     assert "cvds" not in keys and "cvdp" in keys and "oi" in keys and "fund" in keys
     assert chart_indicators.has_pane({"panes": {"spot": "BTCUSDT", "perp": "BTCUSDT"}}, "cvds")
     #: AND THE BROWSER NEVER DRAWS IT, WHATEVER WAS KEPT ON (`oi.ind3`)

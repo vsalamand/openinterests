@@ -69,7 +69,7 @@ def test_each_interval_of_the_list_loads_its_candles_or_says_not_available(tmp_p
 
 def test_the_volume_profile_draws_the_poc_and_value_area_computed_on_the_candles_it_read(tmp_path, sdk_types, browser):
     """Framing 88, lot 3 (R6: « rendu réel » proved nothing): the VRVP on, its POC, VAH and VAL drawn at the prices the
-    profile gives on the very candles served for the visible range — the POC's line red on the pane itself."""
+    profile gives on the very candles served for the visible range — the POC's line on the pane itself."""
     s = scene(tmp_path)
     srv = Served(s, tmp_path)
     end = s.now_ms()
@@ -85,16 +85,16 @@ def test_the_volume_profile_draws_the_poc_and_value_area_computed_on_the_candles
     #: ITS ROWS, THE VRVP'S SETTING: 80 BY DEFAULT (framing 88, C6)
     assert p.evaluate("oiI3Rows('vr')") == 80
     got = p.evaluate("""(cs) => {var el=document.querySelector('#oichart'),c=el.oiChart,s=c.oiSeries,w=oiProfile(cs,80),
-      y=c.oiDrawn.vr,red=0;
+      y=c.oiDrawn.vr,line=0;
       el.querySelectorAll('canvas').forEach(function(cv){var b=cv.getBoundingClientRect();if(b.width<el.clientWidth/2)return;
-        var g=cv.getContext('2d'),k=cv.height/b.height;[.1,.2,.3,.4,.5,.6].forEach(function(f){
+        var g=cv.getContext('2d'),k=cv.height/b.height;[.84,.87,.9,.93,.96].forEach(function(f){
           var d=g.getImageData(Math.round(cv.width*f),Math.floor((y.poc-.5)*k),1,Math.ceil(2*k)).data;
-          for(var i=0;i<d.length;i+=4)if(d[i]>100&&d[i+1]<30&&d[i+2]<30){red++;break;}});});
-      return {drawn:y,want:{poc:s.priceToCoordinate(w.poc),vah:s.priceToCoordinate(w.vah),val:s.priceToCoordinate(w.val)},red:red}}""",
+          for(var i=0;i<d.length;i+=4)if(d[i]>100&&d[i+1]>d[i]&&d[i+2]>d[i+1]&&d[i+2]>140){line++;break;}});});
+      return {drawn:y,want:{poc:s.priceToCoordinate(w.poc),vah:s.priceToCoordinate(w.vah),val:s.priceToCoordinate(w.val)},line:line}}""",
                      cs)
     for k in ("poc", "vah", "val"):
         assert abs(got["drawn"][k] - got["want"][k]) < .5, got
-    assert got["red"] >= 4, got   # the red POC line across the pane, not a red candle
+    assert got["line"] >= 4, got   # the POC's own blue grey line, across the profile's width (framing 106, lot 3)
     assert not errors, errors
     srv.server.shutdown()
 

@@ -154,12 +154,9 @@ IDEA = [{"price": 0.10495, "title": "Level", "color": "#9299A3", "idea": True, "
 #: CHANGED BY FRAMING 106 (rule 5 of the axis, Vincent 2026-12-21: « j'adore, bravo. Je valide ! »): no indicator colour
 #: reuses a meaning — 20 sky, 50 blue, 200 light grey
 def test_the_ema_colours_are_sky_blue_and_light_grey_everywhere_they_are_said():
-    assert chart.EMA_COLOURS == {20: "#7FD4FF", 50: "#3B6EF5", 200: "#C9CDD4"}
+    assert chart.EMA_COLOURS == {20: "#7FD4FF", 50: "#3B6EF5", 200: "#C9CDD4", 800: "#A78BFA"}
     js = chart.library()
-    assert 'var OI_EMAS = [[20, "#7FD4FF"], [50, "#3B6EF5"], [200, "#C9CDD4"]];' in js
-    menu = market.chart_html(_payload(_bars(), []))
-    for n, colour in chart.EMA_COLOURS.items():
-        assert f'data-ema="{n}" aria-pressed="false"><span style="color:{colour}">EMA {n}</span>' in menu
+    assert 'var OI_EMAS = [[20, "#7FD4FF"], [50, "#3B6EF5"], [200, "#C9CDD4"], [800, "#A78BFA"]];' in js
 
 
 # -- 7. a zone of two bounds is never read as one (Vincent, 2026-12-01, GO of review 85: « Max buy / Min sell pour les
