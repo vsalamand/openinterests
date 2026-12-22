@@ -175,17 +175,20 @@ def _offered(stack, browser, width):
     want = _drag(p, to=_y(p, 10.4), touch=width < 900)
     p.wait_for_selector("#oiprep [data-oi-move]", state="visible", timeout=5000)
     p.wait_for_timeout(500)                                     # a phone: the sheet opened takes no press for 400 ms
-    p.wait_for_function(SETTLED, arg="#oiprep [data-oi-move]", polling=100, timeout=10000)
+    from playwright.sync_api import Error as PlaywrightError
+    try:
+        p.wait_for_function(SETTLED, arg="#oiprep [data-oi-move]", polling=100, timeout=8000)
+    except PlaywrightError:                     # never held 600 ms: `_press_point` finds it again at its press
+        print("SETTLE-MISS", p.evaluate("window.__oiSettleN"))
     return p, want, before, sent
 
 
 #: THE BLOCK REDRAWN UNDER THE TEST (full proof 51138573624, 400: « Move stop » found, then detached before its scroll):
-#: the proposal's button the same element, at the same place, for 600 ms — the block's redraws after the release over
+#: the proposal's button the same element for 600 ms — the block's redraws after the release over (its place is not
+#: watched: under a saturated CPU the phone's sheet settles slower than any fixed wait, `_press_point` reads it at press)
 SETTLED = """sel => {
-  const e = document.querySelector(sel), r = e && e.getBoundingClientRect(), at = r && (r.x + ',' + r.y);
-  if (!e || window.__oiSettleE !== e || window.__oiSettleAt !== at) {
-    window.__oiSettleE = e; window.__oiSettleAt = at; window.__oiSettleT = performance.now(); return false;
-  }
+  const e = document.querySelector(sel);
+  if (!e || window.__oiSettleE !== e) { window.__oiSettleN = (window.__oiSettleN || 0) + 1; window.__oiSettleE = e; window.__oiSettleT = performance.now(); return false; }
   return performance.now() - window.__oiSettleT > 600;
 }"""
 
