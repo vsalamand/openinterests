@@ -173,8 +173,9 @@ def absent(coin: str, f: dict, books: "str | None" = None) -> set:
 #: (Vincent, 2026-12-22: « Le rsi divergence est important. Et c'est quelque chose que je regarde pour confirmer un
 #: trade »)
 ALERT_TILES = ("act", "cvs", "prs", "pos", "fund", "vol", "rsi")
-#: THE RSI'S UNIT OF EACH PERIOD (the mock-up v8c), an alert's
-RSI_UNIT = {"1h": "1h", "4h": "4h", "24h": "1D", "7d": "1W"}
+#: THE RSI UNITS AN ALERT'S PERIOD READS ITS DIVERGENCE ON (`markets_facts.RSI_DIV`): the closed hour its 1h; 24 hours
+#: (Swing, a funding flip) its 4h or its Daily, either one said once
+RSI_UNITS = {"1h": ("1h",), "4h": ("4h",), "24h": ("4h", "1D"), "7d": ("1D",)}
 #: AN ALERT SAYS NO SIDE (round 2 of its copy): a regular RSI divergence, in an alert, is « RSI divergence »
 ALERT_DIVERGENCE = "RSI divergence"
 
@@ -183,8 +184,9 @@ def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
     """THE READINGS AN ALERT CARRIES (SP-REQ-64, SP-REQ-65), its own list (`ALERT_TILES`): the five rows this column
     shares with it (Volume perps, CVD spot, CVD perps, Open interest, Funding) by the same rules and as the page shows
     them not usual (`hot`), then Volatility and RSI 14, which the page no longer shows, by their own rules
-    (`readings.volatility`, `readings.rsi`): Volatility when hot, the RSI only on a regular divergence at the period's
-    unit, said « RSI divergence », never its Overbought or Oversold zone. In that order; a reading not read is left
+    (`readings.volatility`, `readings.rsi`): Volatility when hot, the RSI only on a regular divergence on one of the
+    period's units (`RSI_UNITS`), said once « RSI divergence », no unit, never its Overbought or Oversold zone. In that
+    order; a reading not read is left
     out. `funding` False: the Funding tile left out (a funding flip's own event)."""
     rules = {"act": lambda: readings.perps_activity(f, period), "cvs": lambda: readings.spot_pressure(f, period),
              "prs": lambda: readings.perps_pressure(f, period), "pos": lambda: readings.oi_quadrant(f, period),
@@ -194,10 +196,11 @@ def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
         if tile == "fund" and not funding:
             continue
         if tile == "rsi":
-            u = RSI_UNIT[period]
-            zone, div = readings.rsi(f, u, divergence=False), readings.rsi(f, u)
-            if div["tone"] == readings.HOT and div["words"] != zone["words"]:
-                out.append(ALERT_DIVERGENCE)
+            for u in RSI_UNITS[period]:
+                zone, div = readings.rsi(f, u, divergence=False), readings.rsi(f, u)
+                if div["tone"] == readings.HOT and div["words"] != zone["words"]:
+                    out.append(ALERT_DIVERGENCE)
+                    break
             continue
         r = rules[tile]()
         if r["tone"] == readings.HOT:

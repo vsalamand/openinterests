@@ -56,6 +56,9 @@ METRICS = {
 #: of this pass the judge does not value. On the candles the judge reads (`evaluate._Facts.candles`, 1W its complete ISO
 #: weeks), each unit's last closed by the pass's hour, the order size's Daily rule; nothing more read
 VOLATILITY = ("1D",)
+#: THE UNITS OF THE RSI'S REGULAR DIVERGENCE: the hour (the asset page's RSI tile, then a spotting alert's closed hour),
+#: the 4h and the Daily (a spotting alert's 24 hours, `market_data.RSI_UNITS`)
+RSI_DIV = ("1h", "4h", "1D")
 #: « 4h » IS THE LAST 4 HOURS (D5, validated by Vincent 2026-11-09): `closed_hours.HOURS`, Markets' own definition
 #: each metric over its windows: Hyperliquid's 1h candles (price, volume), Binance's spot 1h rows, its USDⓈ-M 1h rows
 CANDLE_HOURS = {"price_change": ("1h", "4h", "24h", "7d"), "volume_change": ("1h", "4h", "24h", "7d"),
@@ -315,14 +318,17 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read", coinbase: "dict | 
         else:
             put("volatility", w, x)
     #: THE RSI TILE'S DIVERGENCE (framing 88, §9 ter, C2: « nouvelle pour le 1h »): on the 1h candles the RSI 1h is
-    #: judged on, the regular divergence of their last two confirmed pivots — 1 bullish, −1 bearish, 0 none
+    #: judged on, the regular divergence of their last two confirmed pivots — 1 bullish, −1 bearish, 0 none. AND ON THE
+    #: 4H AND DAILY CANDLES THE RSI 4H AND 1D ARE JUDGED ON: a spotting alert's 24-hour window (Swing, a funding flip)
+    #: reads them (`market_data.RSI_UNITS`; framing 95-spotting-notifications, « RSI divergence »); no page reads them
     from openinterests.ideas.strategies import divergence
-    got = f.candles("1h")
-    if isinstance(got, str):
-        why["rsi_div|1h"] = got
-    else:
-        side = divergence.last_regular(got[0])
-        put("rsi_div", "1h", 1 if side == "bullish" else -1 if side == "bearish" else 0)
+    for unit in RSI_DIV:
+        got = f.candles(unit)
+        if isinstance(got, str):
+            why[f"rsi_div|{unit}"] = got
+        else:
+            side = divergence.last_regular(got[0])
+            put("rsi_div", unit, 1 if side == "bullish" else -1 if side == "bearish" else 0)
     end = (r.closed_at_ms or r.at_ms) // H * H
     #: HYPERLIQUID'S 1H CANDLES: the price's change, the volume's change and the volume in dollars (Σ volume × close —
     #: an estimate; the 24h figure is Hyperliquid's own, from the capture)
