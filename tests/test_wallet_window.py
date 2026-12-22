@@ -669,9 +669,16 @@ def test_the_trading_scene_serves_the_proposed_prices_route_alone(tmp_path, monk
 def test_closing_connect_on_a_personal_page_without_a_session_leads_to_the_home_never_an_empty_frame(stack, browser):
     """The whole-product review of 2026-11-21: a visitor on `/portfolio/` saw the Connect window open over the page's empty
     frame; closing it left an empty black page. Closed with no session, the frame has nothing to show: the Home, the
-    default page."""
+    default page. Portfolio's own page, drawn at zero under the bar's Connect (framing 107), stays under the window."""
     p = _open(browser, stack, {"accounts": [A]})
     p.goto(stack.origin + "/portfolio/")
+    p.wait_for_selector(".page .pbal", timeout=10000)
+    p.click(".top [data-oi-connect]")
+    p.wait_for_selector(".oiconn .x", timeout=10000)
+    p.click(".oiconn .x")
+    p.wait_for_selector(".oiconn", state="detached", timeout=10000)
+    assert p.url == stack.origin + "/portfolio/" and p.inner_text(".page .pbal") == "$0.00"
+    p.goto(stack.origin + "/portfolio/risk/")
     p.wait_for_selector(".oiconn .x", timeout=10000)
     p.click(".oiconn .x")
     p.wait_for_url(stack.origin + "/home/", timeout=10000)

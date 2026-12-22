@@ -46,12 +46,11 @@ def test_the_app_s_order_and_one_placed_on_hyperliquid_are_both_listed(stack, br
     if shots:
         p.screenshot(path=f"{shots}/asset-orders-{width}.png", full_page=True)
     p.goto(stack.origin + "/portfolio/")
-    #: ON A DESKTOP, ITS « OPEN ORDERS » TAB; ON A PHONE, EVERY SECTION IN ITS ONE LIST
+    #: ITS « OPEN ORDERS » TAB, at every width (framing 107)
     p.wait_for_function("document.body.textContent.indexOf('Not managed') >= 0", timeout=20000)
-    if width >= 900:
-        p.click('[data-tabs="ptab"] [data-t="ord"]')
+    p.click('[data-tabs="ptab"] [data-t="ord"]')
     text = p.inner_text("body")
     if shots:
         p.screenshot(path=f"{shots}/portfolio-open-orders-{width}.png", full_page=True)
-    assert "NOT MANAGED" in text.upper() and (p.inner_text('[data-t="ord"] em') == "2" and "Limit sell" in text if width >= 900
-                                              else "2 pending orders" in text and "1 AVAX · Limit $13.000" in text)
+    assert "NOT MANAGED" in text.upper() and p.inner_text('[data-t="ord"] em') == "2"
+    assert p.locator(".posx .jnr.pfo8:visible").count() == 2 and "$13.000" in text

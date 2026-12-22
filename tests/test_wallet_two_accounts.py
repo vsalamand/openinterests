@@ -153,12 +153,18 @@ def test_a_visitor_s_asset_page_says_connect_and_its_ticket_connect_to_trade(sce
 @pytest.mark.parametrize("path", ["/portfolio/", "/portfolio/risk/set/"])
 def test_a_personal_page_without_a_session_is_the_connect_window_then_the_page_itself(scene, browser, path):
     """Mockup UX-B1 22: an account's address without a session — the minute's (the dashboard) or one the desk renders —
-    is the page's frame, empty, the Connect window open; signed in, the same address."""
+    is the page's frame, empty, the Connect window open; signed in, the same address. Portfolio's own is the page at zero,
+    its window opened by the bar's Connect (framing 107)."""
     p = _page(_context(browser, scene, [A]), scene, path)
+    if path == "/portfolio/":
+        p.wait_for_selector(".page .pbal", timeout=10000)
+        assert p.inner_text(".page .pbal") == "$0.00" and not p.query_selector(".oiconn")
+        p.click(".top [data-oi-connect]")
     p.wait_for_selector('.oiconn .wrow[data-wallet="io.oi.fake"]', timeout=10000)
-    assert p.inner_text(".top [data-oi-connect]") == "Connect" and p.inner_text(".page").strip() == ""
+    assert p.inner_text(".top [data-oi-connect]") == "Connect" and (path == "/portfolio/" or p.inner_text(".page").strip() == "")
     p.click('.oiconn .wrow[data-wallet="io.oi.fake"]')
-    p.wait_for_function("() => !document.documentElement.hasAttribute('data-oi-arrive')", timeout=10000)
+    p.wait_for_function("() => !document.documentElement.hasAttribute('data-oi-arrive')"
+                        " && !document.querySelector('.page .pbal')", timeout=10000)
     assert _me(p) == A.lower() and p.url == scene.origin + path        # the synthetic site has no Portfolio: its 404
 
 

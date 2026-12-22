@@ -1,0 +1,209 @@
+"""THE ORDERS PORTFOLIO'S OWN PAGE SENDS (framing 107), at 1280 and 400: the served page over Hyperliquid's double
+(`tests/test_orders_enable_journey.stack`), every press a real one, at the place it is seen. One press, one order, the one
+the served page sent; a second press of the same finger, or a finger that aimed at what the page just replaced, sends
+nothing; a price its order would refuse is not sent. And a page of another account is never drawn over this one's."""
+from __future__ import annotations
+
+import json
+from decimal import Decimal as D
+
+import pytest
+
+from tests.test_asset_page import browser  # noqa: F401
+from tests.test_orders_enable_journey import stack  # noqa: F401
+from tests.test_terminal_manage_journey import _clear_toasts, _free, _held, _lg, _surface, _toast, r8  # noqa: F401
+
+pytestmark = [pytest.mark.render, pytest.mark.journey, pytest.mark.real_account]
+WIDTHS = (1280, 400)
+
+
+def _sent(stack):
+    return [x["action"] for x in stack.hl.sent]
+
+
+def _forget(stack):
+    """What the desk answered kept no longer: the account's next read is now's."""
+    with stack.desk.trading._lock:
+        stack.desk.trading._given.clear()
+
+
+def _again(p, stack):
+    """The gesture before answered and read back: the next one's press is not its repeat."""
+    _free(p)
+    _clear_toasts(p)
+    stack.hl.sent.clear()
+    _forget(stack)
+
+
+def _middle(p, sel):
+    b = p.locator(sel).first.bounding_box()
+    return b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+
+
+def _four(p, stack):
+    """Portfolio, four AVAX held: a quarter is above Hyperliquid's $10."""
+    stack.hl.position = D("4")
+    _forget(stack)
+    line = _surface(p, stack, "portfolio")
+    p.wait_for_function(f"document.querySelector({json.dumps(line)}).dataset.size === '4'", timeout=20000)
+    return line
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_every_gesture_of_a_position_sends_its_one_order_and_the_line_says_it(stack, browser, width, r8):
+    p = _held(stack, browser, width=width)
+    line = _four(p, stack)
+
+    def says(text):
+        p.wait_for_function(f"(t => {{ const l = document.querySelector({json.dumps(line)});"
+                            f" return l && l.textContent.indexOf(t) >= 0; }})({json.dumps(text)})", timeout=20000)
+
+    def move(lg, price, toast, kind, seen):
+        _lg(p, line, lg)
+        p.wait_for_selector(".pm .pin")
+        p.fill(".pm .pin", price)
+        p.click(".pm .pgo")
+        _toast(p, toast)
+        (sent,) = _sent(stack)
+        assert sent["type"] == kind, (lg, sent)
+        order = sent["modifies"][0]["order"] if kind == "batchModify" else sent["orders"][0]
+        assert order["r"] and D(order["t"]["trigger"]["triggerPx"]) == D(price.replace(",", ".")), (lg, sent)
+        says(seen)
+        _again(p, stack)
+
+    def remove(lg, word, toast, then):
+        _lg(p, line, lg)
+        p.wait_for_selector(".pm .prm:not([disabled])")
+        assert p.inner_text(".pm .prm") == word
+        p.click(".pm .prm")
+        _toast(p, toast)
+        assert [x["type"] for x in _sent(stack)] == ["cancel"]
+        p.wait_for_selector(f'{line} [data-lg="{then}"]', state="attached", timeout=20000)
+        _again(p, stack)
+    move("move_stop", "10,2", "Stop updated", "batchModify", "$10.200")
+    move("move_target", "13", "Target updated", "batchModify", "$13.000")
+    remove("move_stop", "Remove stop", "Stop removed", "stop")
+    move("stop", "9,5", "Stop set", "order", "$9.500")
+    remove("move_target", "Remove Target", "Target removed", "target")
+    move("target", "12,5", "Target set", "order", "$12.500")
+    _lg(p, line, "reduce")
+    p.click('.wz .wzp [data-v="0.25"]')
+    p.click(".wz .wzf .go")
+    assert p.inner_text(".wz [data-oi-reduce]") == "Reduce 25%"
+    p.click(".wz [data-oi-reduce]")
+    _toast(p, "Reduced")
+    (sent,) = _sent(stack)
+    assert sent["type"] == "order" and D(sent["orders"][0]["s"]) == 1 and sent["orders"][0]["r"] and stack.hl.position == 3
+    _again(p, stack)
+    p.wait_for_function(f"document.querySelector({json.dumps(line)}).dataset.size === '3'", timeout=20000)
+    _lg(p, line, "close")
+    p.click(".wz .cl")
+    _toast(p, "Closed")
+    assert stack.hl.position == 0
+    p.wait_for_selector('.posx>[data-ptab="pos"] .pfnone', timeout=20000)
+    assert not p.query_selector(line) and not p.query_selector(".pfscrim:not(.calm)")
+    assert p.locator(".pfnone:visible").first.inner_text() == "No open positions"
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_a_second_press_of_the_same_finger_sends_nothing_more(stack, browser, width):
+    """Each window takes the place of what opened it: a press where its confirm is drawn, the instant it is, is not one; a
+    confirm pressed twice sends one order. On a phone, no place of the sheet takes the second tap of the row's."""
+    p = _held(stack, browser, width=width)
+    line = _four(p, stack)
+    if width < 900:
+        p.click(f"{line} .pf1")
+        p.wait_for_timeout(400)
+        places = [_middle(p, f'{line} .pfd [data-lg="{lg}"]:visible') for lg in ("move_stop", "move_target", "reduce", "close")]
+        p.keyboard.press("Escape")
+        for x, y in places:
+            p.evaluate(f"document.querySelector({json.dumps(line + ' .pf1')}).click()")
+            p.mouse.click(x, y)
+            assert p.query_selector(f"{line}.open") and not p.query_selector(".pm,.wz"), (x, y)
+            p.keyboard.press("Escape")
+            p.wait_for_selector(f"{line}.open", state="detached", timeout=2000)
+    _lg(p, line, "close")
+    p.mouse.click(*_middle(p, ".wz .cl"))
+    assert p.query_selector(".wz .cl") and stack.hl.sent == []
+    p.click(".wz .no")
+    _lg(p, line, "reduce")
+    p.click(".wz .wzf .go")
+    p.mouse.click(*_middle(p, ".wz [data-oi-reduce]"))
+    assert p.query_selector(".wz [data-oi-reduce]") and stack.hl.sent == [] and stack.hl.position == 4
+    p.wait_for_selector(".wz [data-oi-reduce]:not([disabled])")
+    x, y = _middle(p, ".wz [data-oi-reduce]")
+    p.mouse.dblclick(x, y)                                      # on a phone the bottom bar lies under it
+    _toast(p, "Reduced")
+    assert p.evaluate("location.pathname") == "/portfolio/"
+    _free(p)
+    assert len(_sent(stack)) == 1 and stack.hl.position == 2
+
+
+LEVELS = {"price": "10.605", "ref": "10.605", "dir": "long", "entry": [], "moves": [],
+          "stop": [{"price": "10.1", "label": "EMA 20", "name": "EMA 20", "words": "EMA 20", "why": None},
+                   {"price": "11", "label": "Weekly Open", "name": "Weekly Open", "words": "Weekly Open", "why": "above the price"}],
+          "target": [{"price": "11", "label": "Weekly Open", "name": "Weekly Open", "words": "Weekly Open", "why": None}]}
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_a_proposed_level_fills_the_price_a_refused_one_is_not_sent_and_moves_nothing(stack, browser, width):
+    p = _held(stack, browser, width=width)
+    p.route("**/api/strategies/assisted", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(LEVELS)))
+    line = _surface(p, stack, "portfolio")
+    _lg(p, line, "move_stop")
+    p.wait_for_selector(".pm .pin")
+
+    def go():
+        return p.evaluate("(b => [Math.round(b.getBoundingClientRect().top), b.disabled])(document.querySelector('.pm .pgo'))")
+    top, off = go()
+    assert off                                                  # its stop as held: nothing to send
+    p.fill(".pm .pin", "11,5")                                  # a long's stop above the mark
+    p.wait_for_function("document.querySelector('.pm .psay').textContent === 'Stop above the mark'", timeout=5000)
+    assert go() == [top, True]
+    p.mouse.click(*_middle(p, ".pm .pgo"))
+    p.press(".pm .pin", "Enter")
+    p.wait_for_timeout(300)
+    assert p.query_selector(".pm .pin") and stack.hl.sent == []
+    p.click(".pm .plv")
+    p.wait_for_selector(".pm .lvl .o.lv", timeout=10000)
+    assert [x.inner_text() for x in p.locator(".pm .lvl .o.lv:not(.off) > span").all()] == ["EMA 20"]
+    p.click(".pm .lvl .o.lv:not(.off)")
+    assert p.input_value(".pm .pin") == "10.100" and go()[1] is False
+    p.click(".pm .pgo")
+    _toast(p, "Stop updated")
+    (sent,) = _sent(stack)
+    assert sent["modifies"][0]["order"]["t"]["trigger"]["triggerPx"] == "10.1"
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_the_position_changed_elsewhere_holds_its_window_until_checked_again(stack, browser, width):
+    """Its size changed at Hyperliquid while its window is open: said at the place kept for it, Confirm held, its draft kept,
+    nothing moved; « Check again » opens the window on the position as it is now."""
+    p = _held(stack, browser, width=width)
+    line = _surface(p, stack, "portfolio")
+    _lg(p, line, "move_stop")
+    p.wait_for_selector(".pm .pin")
+    p.fill(".pm .pin", "10,2")
+    top = p.locator(".pm .pgo").bounding_box()["y"]
+    stack.hl.position = D("4")
+    _forget(stack)
+    p.evaluate("window.oiAccountRead()")
+    p.wait_for_selector(".pm .phold:not([hidden]) .pag:visible", timeout=15000)
+    assert p.is_disabled(".pm .pgo") and p.input_value(".pm .pin") == "10,2"
+    assert p.locator(".pm .pgo").bounding_box()["y"] == top
+    p.click(".pm .pag")
+    p.wait_for_function("(() => { const m = document.querySelector('.pm'); return m && m.querySelector('.phold').hidden; })()",
+                        timeout=10000)
+    assert stack.hl.sent == []
+
+
+def test_a_page_of_another_account_is_never_drawn_over_this_one_s(stack, browser):
+    """Isolation of the accounts: Portfolio served again under another session, the minute's refresh does not put it in
+    place (`oiInPlace`): the page reloads whole, its account's part asked again. This account's own page is put in place."""
+    p = _held(stack, browser)
+    _surface(p, stack, "portfolio")
+    ask = """(who) => fetch(location.href, {cache: 'no-store'}).then(r => r.text()).then(t => {
+      const d = new DOMParser().parseFromString(who ? t.replace(/data-copy="0x[^"]*"/g, 'data-copy="' + who + '"') : t, 'text/html');
+      return window.oiInPlace(d.querySelector('.page')); })"""
+    assert p.evaluate(ask, None) is True
+    assert p.evaluate(ask, "0x" + "7b" * 20) is False

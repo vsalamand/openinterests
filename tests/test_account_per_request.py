@@ -83,7 +83,7 @@ def test_portfolio_s_figures_are_the_render_s_own(monkeypatch):
     def reads(root, address, now_ms, read=None, state=None):
         return {"portfolio": None, "state": None, "fills": None, "funding": None, "spot": None, "address": address}
     monkeypatch.setattr(portfolio_page, "reads", reads)
-    monkeypatch.setattr(portfolio_page, "head", lambda portfolio, state, now_ms: f"HEAD:{threading.current_thread().name}")
+    monkeypatch.setattr(portfolio_page, "head", lambda portfolio, now_ms: f"HEAD:{threading.current_thread().name}")
     monkeypatch.setattr(portfolio_page, "stats", lambda *a: f"STATS:{threading.current_thread().name}")
     a_in, b_in, done, out = threading.Event(), threading.Event(), threading.Event(), {}
 
@@ -113,7 +113,7 @@ def test_portfolio_s_figures_end_with_their_render(monkeypatch):
     """In the same thread: once the render's `scope` is left, Portfolio reads no figure of it any more."""
     monkeypatch.setattr(portfolio_page, "reads", lambda root, address, now_ms, read=None, state=None: {
         "portfolio": None, "state": None, "fills": None, "funding": None, "spot": None})
-    monkeypatch.setattr(portfolio_page, "head", lambda portfolio, state, now_ms: "HEAD:A")
+    monkeypatch.setattr(portfolio_page, "head", lambda portfolio, now_ms: "HEAD:A")
     monkeypatch.setattr(portfolio_page, "stats", lambda *a: "STATS:A")
     with portfolio_page.scope("r", A, now_ms=1):
         assert portfolio_page.HEAD == "HEAD:A"
