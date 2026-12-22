@@ -2496,7 +2496,7 @@ function place(me,phone,btn){var r0=rowOf(me,btn);
   if(ch)window.scrollTo(0,ch.getBoundingClientRect().top+window.scrollY-70);
   document.documentElement.classList.add("oi-modal");}
 function chartCx(){return {unit:unitWin,draw:{move:drawMove,line:drawLine},place:place,
-  onUnit:function(u){var tb=document.querySelector('#oitf [data-tf="'+u+'"]');if(tb)tb.click();},
+  onUnit:function(u){var tb=window.oiTfButton?oiTfButton(u):document.querySelector('#oitf [data-tf="'+u+'"]');if(tb)tb.click();},
   closed:function(m){if(M===m)M=null;cleanup();if(m&&m.oiY!==undefined)window.scrollTo(0,m.oiY);
     if(m&&m.oiCol&&m.oiCol[0].isConnected)m.oiCol[0].scrollTop=m.oiCol[1];}};}
 //: A POSITION'S LINE OF THIS VERY ASSET (framing 74, lot 3): its window with this chart's preview, its context its line's
@@ -3105,7 +3105,7 @@ html.oifull-on,html.oifull-on body{overflow:hidden}
  .tri .tvb .tfbar{display:none}.tri .tvb .tvcur{display:inline}
  .tri .tvb .tfdd{background:var(--oi-chip);color:var(--oi-text);font-size:var(--oi-fs-md);padding:0 10px;height:32px}
  .tri .tvb .indb{font-size:var(--oi-fs-md)}
- .cbb{display:none}
+ .cbb,.tri .tvb [data-shot]{display:none}
  .chartbox .cab{display:flex;position:absolute;z-index:5;right:6px;bottom:34px;gap:4px}
  .chartbox .cab button{width:22px;height:20px;border:0;border-radius:4px;background:var(--oi-raise);color:var(--oi-sub);
   font:500 var(--oi-fs-xs) 'IBM Plex Sans',system-ui,sans-serif;padding:0}

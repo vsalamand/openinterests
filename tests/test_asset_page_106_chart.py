@@ -3,7 +3,7 @@
 
 - Lightweight Charts 5.4.0, the file npm publishes, its attribution shown as the mock-ups' badge.
 - One versioned store (`oi.chart`) reading the eight keys served before it; `oi.tf` still written for the price window.
-  A first visit draws EMA 20 and 50, the legend open.
+  A first visit draws EMA 20 and 50, the legend folded as served (its redesign is lot 3).
 - The bar: favourite intervals and the menu of every interval with its stars; the chart type's one button and its menu
   (Bars, Candles, Hollow candles, Volume candles, Line, Area, Heikin Ashi); Indicators; the camera; fullscreen.
 - Heikin Ashi with the real price on the axis, the legend its HA prices only; hollow candles.
@@ -61,11 +61,11 @@ def test_its_attribution_is_shown_as_the_mock_ups_round_badge():
 
 # -- the one store -----------------------------------------------------------------------------------------------------
 
-def test_a_first_visit_holds_no_choice_and_draws_ema_20_and_50_the_legend_open():
+def test_a_first_visit_holds_no_choice_and_draws_ema_20_and_50_the_legend_folded():
     assert run({}, "[oiStoreGet('ind', null), oiStoreGet('ct', 'candles'), oiStoreGet('favs', null)]") == [None, "candles", None]
     emas = 'var OI_EMAS = [[20, "a"], [50, "b"], [200, "c"]];'
     assert json.loads(_node(_browser({}) + emas + _fn(chart.SWITCH_JS, "oiIndShown"), "oiIndShown()")) == [20, 50]
-    assert 'function lgOpen() { return oiStoreGet("lg", true) === true; }' in chart.DRAW_JS
+    assert 'function lgOpen() { return oiStoreGet("lg", false) === true; }' in chart.DRAW_JS
 
 
 def test_the_eight_served_keys_are_read_into_the_one_store():

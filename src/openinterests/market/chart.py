@@ -697,8 +697,8 @@ function oiLegend(el, c, s, p) {
     box.appendChild(i3);
     if (window.oiI3Legend) window.oiI3Legend();
   }
-  //: OPEN ON A FIRST VISIT (framing 106: the mock-ups' legend, TradingView's), then as he left it
-  function lgOpen() { return oiStoreGet("lg", true) === true; }
+  //: FOLDED ON A FIRST VISIT (framing 88, C5), then as he left it; the legend of framing 106 is lot 3
+  function lgOpen() { return oiStoreGet("lg", false) === true; }
   function f(x) { return oiPrice(x); }
   function vol(x) { var a = Math.abs(x), u = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
     for (var i = 0; i < u.length; i++) if (a >= u[i][0]) {
@@ -1359,7 +1359,7 @@ document.addEventListener("click", function (e) {
     if (!bar || !el || !el.oiPick || !window.oiTfButton) return;
     var t = window.oiTfButton(u.dataset.tfl);
     if (window.oiUI) window.oiUI.close();
-    if (t) el.oiPick(t); }
+    if (t) t.click(); }
 });
 window.oiHeldOverride = window.oiHeldOverride || {};
 function oiHeldLine(key, price, title) {
