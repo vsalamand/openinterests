@@ -174,3 +174,22 @@ def direction_words(text: str) -> list:
     """The words of the direction list a text holds (AD-20's negative test)."""
     low = plain(text).lower()
     return [w for w in DIRECTION_WORDS if re.search(rf"(?<![\w]){re.escape(w)}(?![\w])", low)]
+
+
+#: `tg.linked` (COPY.md §1, round 11): the chat linked, its account named, the alerts on and when they come, then the
+#: legend of the three emojis in the alert lines' own words, three short lines
+LINKED_TITLE, LINKED_2 = "Connected", "Watchlist alerts on · each 1h close"
+LEGEND = (f"{EMOJI[RECLAIM]} Swept", f"{EMOJI[BREAK_HOLD]} Broke and held", f"{EMOJI[FUNDING_FLIP]} Funding flipped")
+
+
+def short(address: str) -> str:
+    """An address as the account menu shows it: « 0x2e50…6ba7 »."""
+    a = str(address or "")
+    return f"{a[:6]}…{a[-4:]}" if len(a) > 12 else a
+
+
+def linked(address: str) -> str:
+    """`tg.linked`: « <b>Connected</b> · 0x2e50…6ba7 », « Watchlist alerts on · each 1h close », a blank line, the
+    legend."""
+    return (f"<b>{LINKED_TITLE}</b> · {escape(short(address))}\n{escape(LINKED_2)}\n\n"
+            + "\n".join(escape(x) for x in LEGEND))

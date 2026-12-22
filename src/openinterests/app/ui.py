@@ -2080,6 +2080,9 @@ def account_menu(network: "str | None") -> str:
         rows += '<a class="srow arisk" href="portfolio/risk/set/"><span>Set my risk</span><b>›</b></a>'
     #: SETTINGS, THE ACCOUNT'S (Vincent, 2026-11-20: « dans le menu du profil dans le corner droit, plutôt que dans
     #: Portfolio »): one place, here
+    #: NOTIFICATIONS, EVERY ACCOUNT'S, ITS ROW ABOVE SETTINGS (epic-spotting-notifications, story 7.4, SP-REQ-49;
+    #: mock-ups `menu-account-*-menu` of framing 95)
+    rows += '<a class="srow anot" href="profile/notifications/"><span>Notifications</span><b>›</b></a>'
     rows += '<a class="srow aset" href="portfolio/settings/"><span>Settings</span><b>›</b></a>'
     #: SIGN OUT, IN « SESSION » MODE ONLY (plan A5 §6, mockup 18): this browser's session closed (`wallet.py`)
     from openinterests.account import request

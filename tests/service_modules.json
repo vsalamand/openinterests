@@ -241,6 +241,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -490,6 +491,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -735,6 +737,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -990,6 +993,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -1264,6 +1268,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -1512,6 +1517,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -1757,6 +1763,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -2005,6 +2012,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -2253,6 +2261,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -2501,6 +2510,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -2751,6 +2761,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -2997,6 +3008,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -3247,6 +3259,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -3495,6 +3508,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py",
@@ -3754,6 +3768,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -4014,6 +4029,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -4282,6 +4298,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -4550,6 +4567,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -4798,6 +4816,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/quiet.py",
    "spotting/send.py",
@@ -5049,6 +5068,7 @@
    "spotting/detect.py",
    "spotting/facts.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/quiet.py",
    "spotting/run.py",
@@ -5302,6 +5322,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -5551,6 +5572,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
@@ -5809,6 +5831,7 @@
    "spotting/counters.py",
    "spotting/detect.py",
    "spotting/limits.py",
+   "spotting/link.py",
    "spotting/live.py",
    "spotting/store.py",
    "spotting/texts.py"
