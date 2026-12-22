@@ -90,7 +90,7 @@ def test_each_market_is_dated_by_its_own_positions_reads_never_by_their_publicat
     """BOTH ADVERSARIAL PASSES OF #1808: dated by the publication, positions three days old or reads stopped were
     « read »; dated by the first tier alone, the accounts under $1M were. A market's document is current while at most
     5 % of its dollars are past their turn."""
-    ctx = {"BTC": (100.0, 50_000.0)}                                                     # $10M both sides
+    ctx = {"BTC": (100.0, 50_000.0)}                                                     # $5M, both sides summed
     D = "0x" + "d" * 40
     s = P.Store(["BTC"])
     s.applied(A, {"": state(("BTC", 100.0, 50_000.0, 40_000.0))}, T0)                    # $5M: every hour
@@ -179,7 +179,7 @@ def test_the_budget_never_spends_more_than_its_rate_and_burst_over_an_hour(rate)
 
 def _ctx_post(body):
     if body["type"] == "metaAndAssetCtxs":
-        return [{"universe": [{"name": "BTC"}]}, [{"openInterest": "10", "markPx": "50000", "dayNtlVlm": "1"}]]
+        return [{"universe": [{"name": "BTC"}]}, [{"openInterest": "20", "markPx": "50000", "dayNtlVlm": "1"}]]
     if body["type"] == "perpDexs":
         return [None]
     return state(("BTC", 1.0, 50_000.0, 40_000.0))
@@ -267,8 +267,11 @@ def test_the_collector_runs_on_hl_flow_s_one_connection_and_its_trades_name_the_
 # -- the documents: coverage, states, no address ------------------------------------------------------------------------
 
 def test_the_coverage_is_the_dollars_read_over_both_sides_of_the_open_interest():
+    #: HYPERLIQUID'S `openInterest` IS BOTH SIDES SUMMED: every position of a market read covers all of it, never half
+    whole = L.aggregate("BTC", [(2.0, 100.0, 80.0, T0), (-2.0, 101.0, 130.0, T0)], mark=100.0, oi=4.0, now_ms=T0)
+    assert whole["coverage"]["share"] == 1.0 and L.state(whole, T0)[0] != L.NOT_READ
     positions = [(2.0, 100.0, 80.0, T0), (-1.0, 102.0, None, T0 + 5), (-1.0, 101.0, 130.0, T0 + 9)]
-    d = L.aggregate("BTC", positions, mark=100.0, oi=10.0, now_ms=T0 + 60_000)
+    d = L.aggregate("BTC", positions, mark=100.0, oi=20.0, now_ms=T0 + 60_000)
     cov = d["coverage"]
     assert cov["oi_usd"] == 2_000 and cov["held_usd"] == 400 and cov["share"] == 0.2
     assert (cov["long_usd"], cov["short_usd"], cov["no_liq_usd"], cov["no_liq_accounts"], cov["accounts"]) == \

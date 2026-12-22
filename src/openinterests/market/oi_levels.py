@@ -16,7 +16,7 @@ THE GRID: 0.1 % geometric bins, `k = floor(ln(price) / ln(1.001))`, the same for
 the mark (`|size| × mark`), the dollars at stake now.
 
 COVERAGE, NEVER « THE WHOLE MARKET »: `share` is the dollars of the accounts read over the market's open interest on
-both sides (`2 × openInterest × mark`); `read_from_ms` and `read_to_ms` the oldest and newest read among them;
+both sides (`openInterest × mark`: Hyperliquid's `openInterest` is the long and the short sizes summed); `read_from_ms` and `read_to_ms` the oldest and newest read among them;
 `no_liq_*` the positions Hyperliquid gave no liquidation price.
 
 STATES, NEVER « NO CLUSTER » ON MISSING DATA: `as_of_ms` is the instant the market's own positions were current as of
@@ -73,8 +73,8 @@ def _px(x: float) -> float:
 
 def aggregate(coin: str, positions, *, mark: float, oi: "float | None", now_ms: int) -> dict:
     """THE MARKET'S DOCUMENT from its positions: an iterable of `(szi, entry, liq, read_ms)`, one per account, `liq`
-    None when Hyperliquid gave none. `oi`: the market's open interest in coins (one side, as Hyperliquid states it),
-    None when unread."""
+    None when Hyperliquid gave none. `oi`: the market's open interest in coins as Hyperliquid states it (the long and
+    the short sizes summed, never doubled), None when unread."""
     entries, longs, shorts = {}, {}, {}
     cov = {"long_usd": 0.0, "short_usd": 0.0, "no_liq_usd": 0.0, "no_liq_accounts": 0, "accounts": 0}
     lo, hi = mark * (1 - RANGE), mark * (1 + RANGE)
@@ -99,7 +99,9 @@ def aggregate(coin: str, positions, *, mark: float, oi: "float | None", now_ms: 
             row[0] += usd
             row[1] += 1
     held = cov["long_usd"] + cov["short_usd"]
-    oi_usd = 2 * oi * mark if oi is not None and oi > 0 else None
+    #: HYPERLIQUID'S `openInterest` ALREADY COUNTS BOTH SIDES (Hydromancer's snapshot of 2026-12-14: BTC 21 437 long and
+    #: 21 437 short against an open interest of 46 250 a week later); doubled, every market read about 46 %, « not read »
+    oi_usd = oi * mark if oi is not None and oi > 0 else None
     coverage = {"oi_usd": None if oi_usd is None else round(oi_usd), "held_usd": round(held),
                 "share": None if not oi_usd else round(held / oi_usd, 4),
                 **{k: (round(v) if isinstance(v, float) else v) for k, v in cov.items()},

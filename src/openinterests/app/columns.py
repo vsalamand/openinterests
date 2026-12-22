@@ -37,7 +37,8 @@ FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_vo
               "levels", "volatility_x",
               #: PRICE'S TREND ON 1D AND 4H (framing 61): each unit's last close, +DI, −DI, ATR 14 — in Data only
               "close", "di_plus", "di_minus", "atr",
-              #: THE RSI 1H TILE'S DIVERGENCE (framing 88, lot 2): 1 bullish, −1 bearish, 0 none — in Market data only
+              #: THE RSI'S REGULAR DIVERGENCE (framing 88, lot 2): 1 bullish, −1 bearish, 0 none — its 1h, 4h and 1D for a
+              #: spotting alert (framing 95; `market_data.RSI_UNITS`)
               "rsi_div",
               #: THE LEVELS THEME'S HIGHS AND LOWS (framing 93-markets-levels, lot 2a): each period's, from the Daily
               "period_high", "period_low")
