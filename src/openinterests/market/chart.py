@@ -69,7 +69,10 @@ VENDOR = Path(__file__).with_name("vendor") / "lightweight-charts.standalone.pro
 #: jaune »): the lines, their legend and the Indicators menu alike, each a hue the product already draws — TradingView's
 #: red and blue (the Builder's charts), the yellow of a move's ends. The red is not the candles' nor the stop's
 #: (`--oi-down`), and the EMAs' lines are solid where the plan's are dashed or dotted
-EMA_COLOURS = {20: "#EF5350", 50: "#2196F3", 200: "#F0C541"}
+#: CHANGED WITH THE ASSET PAGE'S MOCK-UPS (framing 106, rule 5 of the axis, validated by Vincent on 2026-12-21: « j'adore,
+#: bravo. Je valide ! »): NO INDICATOR COLOUR REUSES A MEANING — red is the stop, Liq. price and down, amber the heat —:
+#: EMA 20 sky, 50 blue, 200 light grey (the violet of the chosen limit's EMA, `oiEmaOn`, kept)
+EMA_COLOURS = {20: "#7FD4FF", 50: "#3B6EF5", 200: "#C9CDD4"}
 
 
 # -- the candles, kept from the detection -------------------------------------------------
@@ -272,6 +275,57 @@ def closed(p: dict, *, exit_ms: int) -> dict:
 #: the price now with its value and says it is Hyperliquid's; the page and the
 #: card's picture quote prices to the market's own precision.
 DRAW_JS = r"""
+//: THE CHART'S ONE VERSIONED STORE (framing 106, lot 2): every choice the chart keeps in this browser under one key,
+//: `oi.chart` = {v, tf, favs, ct, lg, ind, ind3, ind3h, ind3r, candleW, scale, seen}. THE EIGHT KEYS SERVED BEFORE IT
+//: (`oi.tf`, `oi.ct`, `oi.lg`, `oi.ind`, `oi.ind3`, `oi.ind3h`, `oi.ind3r`, `oi.candleW`) are read into it, never
+//: deleted (a page of the version before still reads them): one whose value changed since the store last read it —
+//: the first visit after this version, a tab of the version before — is applied to it, removed meaning its default.
+//: `oi.tf` keeps being written beside the store (`price_window.py` reads it). Storage unreadable (a private window),
+//: the store lives in the page and every choice still applies until it is left
+var OI_STORE = "oi.chart", OI_STORE_V = 1, OI_STORE_C = null,
+    OI_OLD = {tf: "oi.tf", ct: "oi.ct", lg: "oi.lg", ind: "oi.ind", ind3: "oi.ind3", ind3h: "oi.ind3h", ind3r: "oi.ind3r",
+              candleW: "oi.candleW"};
+function oiLs() { try { var l = window.localStorage; l.getItem(OI_STORE); return l; } catch (e) { return null; } }
+//: A KEY SERVED BEFORE, AS THE STORE HOLDS IT; undefined for its default (absent or unreadable). The chart types TPO and
+//: Session volume profile became indicators (framing 106: the chart type menu is TradingView's): their indicator stays
+//: on, the type is Candles
+function oiStoreOld(k, raw) {
+  if (raw === null || raw === undefined || raw === "") return undefined;
+  if (k === "tf") return raw;
+  if (k === "lg") return raw === "1" ? true : raw === "0" ? false : undefined;
+  if (k === "ct") return raw === "tpo" || raw === "svp" ? "candles" : raw;
+  var v = null;
+  try { v = JSON.parse(raw); } catch (e) { return undefined; }
+  if (k === "ind" || k === "candleW") return Array.isArray(v) ? v : undefined;
+  return v && typeof v === "object" && !Array.isArray(v) ? v : undefined;
+}
+function oiStoreRead() {
+  var ls = oiLs(), s = OI_STORE_C;
+  if (!ls) return s || (OI_STORE_C = {v: OI_STORE_V, seen: {}});
+  if (!s) { try { s = JSON.parse(ls.getItem(OI_STORE)); } catch (e) { s = null; }
+    //: A STORE OF ANOTHER VERSION IS MIGRATED HERE, version by version; none yet past the first
+    if (!s || typeof s !== "object" || s.v !== OI_STORE_V) s = {v: OI_STORE_V, seen: {}};
+    if (!s.seen || typeof s.seen !== "object") s.seen = {}; }
+  var changed = false;
+  Object.keys(OI_OLD).forEach(function (k) { var raw = null;
+    try { raw = ls.getItem(OI_OLD[k]); } catch (e) { return; }
+    if (raw === (s.seen[k] === undefined ? null : s.seen[k])) return;
+    s.seen[k] = raw; changed = true;
+    var v = oiStoreOld(k, raw);
+    if (v === undefined) delete s[k]; else s[k] = v; });
+  if (changed) { try { ls.setItem(OI_STORE, JSON.stringify(s)); } catch (e) {} }
+  return (OI_STORE_C = s);
+}
+function oiStoreGet(k, dflt) { var v = oiStoreRead()[k]; return v === undefined ? dflt : v; }
+function oiStoreSet(k, v) {
+  var s = oiStoreRead(), ls = oiLs();
+  if (v === undefined || v === null) delete s[k]; else s[k] = v;
+  if (k === "tf" && ls) { try { ls.setItem(OI_OLD.tf, v); s.seen.tf = v; } catch (e) {} }
+  if (ls) { try { ls.setItem(OI_STORE, JSON.stringify(s)); } catch (e) {} }
+}
+//: ANOTHER TAB'S CHOICE READ AGAIN AT THE NEXT USE
+try { window.addEventListener("storage", function () { if (oiLs()) OI_STORE_C = null; }); } catch (e) {}
+window.oiStoreGet = oiStoreGet; window.oiStoreSet = oiStoreSet;
 //: A·B·C ON THE CANDLE THAT CARRIES THE PIVOT (2026-10-08): on 1h or 15m, a letter sits on
 //: the sub-candle of its 4h candle whose high (B) or low (A, C) is the pivot's price; on 4H, on
 //: the pivot's own candle. No candle carrying it — a window not loaded, another network's
@@ -643,7 +697,8 @@ function oiLegend(el, c, s, p) {
     box.appendChild(i3);
     if (window.oiI3Legend) window.oiI3Legend();
   }
-  function lgOpen() { try { return localStorage.getItem("oi.lg") === "1"; } catch (e) { return false; } }
+  //: OPEN ON A FIRST VISIT (framing 106: the mock-ups' legend, TradingView's), then as he left it
+  function lgOpen() { return oiStoreGet("lg", true) === true; }
   function f(x) { return oiPrice(x); }
   function vol(x) { var a = Math.abs(x), u = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
     for (var i = 0; i < u.length; i++) if (a >= u[i][0]) {
@@ -665,7 +720,11 @@ function oiLegend(el, c, s, p) {
       head.firstChild.textContent = (p.net === "test" ? "Hyperliquid Testnet · " : "Hyperliquid · ") + unit + " · " + oiTfLabel(p.tf || "4H");
       body.hidden = !open; inds.hidden = !open; i3.hidden = !open; box.classList.toggle("open", open);
     }
-    body.innerHTML = '<div class="' + cls + '"><span class="ohl">O ' + f(b.open) + " H " + f(b.high) + " L " + f(b.low) + " </span>C " + f(b.close)
+    //: ON HEIKIN ASHI, ITS OPEN, HIGH, LOW AND CLOSE ONLY, MARKED « HA » (framing 106, the r2 reviews): the real price
+    //: is on the axis, no real change beside an averaged close
+    var hb = c.oiHa && c.oiHa[i];
+    if (hb) { b = hb; ch = null; cls = hb.close >= hb.open ? "pos" : "neg"; }
+    body.innerHTML = '<div class="' + cls + '">' + (hb ? '<span class="oha">HA</span> ' : "") + '<span class="ohl">O ' + f(b.open) + " H " + f(b.high) + " L " + f(b.low) + " </span>C " + f(b.close)
       + (ch === null ? "" : " " + (ch >= 0 ? "+" : "\u2212") + Math.abs(ch).toFixed(2) + "%") + "</div>"
       + (k.volume === undefined ? "" : '<div class="vl">Volume ' + vol(k.volume) + " " + unit + "</div>");
     under();
@@ -1197,7 +1256,10 @@ function oiTfLabel(w) { return {"1D": "D", "1W": "W"}[w] || String(w).toLowerCas
 //: FRAMING 88, C4 (Vincent, 2026-12-08: « volume, session profile et TPO » in the types): Volume candles, each candle's
 //: width its volume against the widest in view (TradingView's); Time Price Opportunity and Session volume profile, the
 //: candles dimmed under the indicator of that name, turned on (C7)
-var OI_CT = ["candles", "bars", "vcandles", "line", "area", "tpo", "svp"], OI_UP = "#4ADE80", OI_DN = "#FB7185",
+//: FRAMING 106, LOT 2 (the chart type menu of the mock-ups, TradingView's): Bars, Candles, Hollow candles, Volume candles,
+//: Line, Area, Heikin Ashi. TPO and Session volume profile are indicators (under « Indicators », as TradingView's), no
+//: longer types: a type kept as one of them reads Candles (`oiStoreOld`), its indicator still on
+var OI_CT = ["bars", "candles", "hollow", "vcandles", "line", "area", "heikin"], OI_UP = "#4ADE80", OI_DN = "#FB7185",
     OI_NONE = "rgba(0,0,0,0)", OI_UP_DIM = "rgba(74,222,128,.32)", OI_DN_DIM = "rgba(251,113,133,.32)";
 function oiVcPaint(c, g) {
   var s = c.oiSeries, d = s.data(), ts = c.timeScale(), r = ts.getVisibleLogicalRange(), vb = {};
@@ -1212,36 +1274,64 @@ function oiVcPaint(c, g) {
     var w = Math.max(1, (mx ? (vb[k.time] || 0) / mx : 1) * bs * .9), col = k.close >= k.open ? OI_UP : OI_DN;
     g.fillStyle = col; g.fillRect(Math.round(x) - .5, hi, 1, Math.max(1, lo - hi));
     g.fillRect(x - w / 2, Math.min(o, cl), w, Math.max(1, Math.abs(cl - o))); } }
-function oiCtNow() { try { var t = localStorage.getItem("oi.ct"); return OI_CT.indexOf(t) >= 0 ? t : "candles"; } catch (e) { return "candles"; } }
+function oiCtNow() { var t = oiStoreGet("ct", "candles"); return OI_CT.indexOf(t) >= 0 ? t : "candles"; }
 function oiCtPoint(t, k) { return t === "bars" ? {time: k.time, open: k.open, high: k.high, low: k.low, close: k.close} : {time: k.time, value: k.close}; }
+//: HEIKIN ASHI (TradingView's formula): the close the mean of the candle's four prices, the open the middle of the HA
+//: candle before (the first candle's open and close), the high and low the real ones widened to them. `ha` the HA
+//: candles already computed for the first of `d`, extended to all of them
+function oiHeikin(d, ha) {
+  var out = (ha || []).slice(0, d.length);
+  if (out.length && out[0].time !== d[0].time) out = [];
+  for (var i = out.length; i < d.length; i++) { var k = d[i], c = (k.open + k.high + k.low + k.close) / 4,
+      o = i ? (out[i - 1].open + out[i - 1].close) / 2 : (k.open + k.close) / 2;
+    out.push({time: k.time, open: o, high: Math.max(k.high, o, c), low: Math.min(k.low, o, c), close: c}); }
+  return out;
+}
+//: THE REAL LAST PRICE ON THE AXIS, WHATEVER THE TYPE (framing 106, lot 2: « Heikin Ashi with the real price on the
+//: axis »): the candles' series keeps the last price's line and label, in the real last candle's colour — also when the
+//: candles are drawn transparent under another type (the label took their transparent colour)
+function oiLastColour(c) { var d = c.oiSeries.data(), k = d[d.length - 1];
+  return k && k.close < k.open ? OI_DN : OI_UP; }
 function oiCt(c) {
   if (!c || !c.oiSeries) return;
   var L = LightweightCharts, t = oiCtNow(), s = c.oiSeries;
   if (c.oiCtS) { try { c.removeSeries(c.oiCtS); } catch (e) {} c.oiCtS = null; }
   if (c.oiVc) { try { s.detachPrimitive(c.oiVc); } catch (e) {} c.oiVc = null; }
-  var on = t === "candles" || t === "tpo" || t === "svp", dim = !!(window.oiI3Dim && window.oiI3Dim()),
+  c.oiHa = null;
+  var on = t === "candles" || t === "hollow", dim = !!(window.oiI3Dim && window.oiI3Dim()),
       up = on ? (dim ? OI_UP_DIM : OI_UP) : OI_NONE, dn = on ? (dim ? OI_DN_DIM : OI_DN) : OI_NONE;
-  s.applyOptions({upColor: up, downColor: dn, wickUpColor: up, wickDownColor: dn});
+  //: HOLLOW CANDLES (TradingView's): a rising candle its outline only, a falling one filled
+  s.applyOptions({upColor: t === "hollow" ? OI_NONE : up, downColor: dn, wickUpColor: up, wickDownColor: dn,
+                  borderVisible: t === "hollow", borderUpColor: up, borderDownColor: dn, priceLineColor: oiLastColour(c)});
   if (t === "vcandles" && window.OiPrim) { c.oiVc = new OiPrim(function (g) { oiVcPaint(c, g); }); s.attachPrimitive(c.oiVc); }
-  if (on || t === "vcandles") return;
+  if (on || t === "vcandles") { if (c.oiLegend) c.oiLegend(); return; }
   var o = {priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
            autoscaleInfoProvider: function () { return null; }};
   c.oiCtS = t === "bars" ? c.addSeries(L.BarSeries, Object.assign({upColor: OI_UP, downColor: OI_DN, thinBars: false}, o))
+    : t === "heikin" ? c.addSeries(L.CandlestickSeries, Object.assign({upColor: OI_UP, downColor: OI_DN, wickUpColor: OI_UP,
+                                                                       wickDownColor: OI_DN, borderVisible: false}, o))
     : t === "area" ? c.addSeries(L.AreaSeries, Object.assign({lineColor: "#58a6ff", topColor: "rgba(88,166,255,.28)",
                                                               bottomColor: "rgba(88,166,255,0)", lineWidth: 2}, o))
     : c.addSeries(L.LineSeries, Object.assign({color: "#58a6ff", lineWidth: 2}, o));
-  c.oiCtS.setData(s.data().map(function (k) { return oiCtPoint(t, k); }));
+  if (t === "heikin") { c.oiHa = oiHeikin(s.data()); c.oiCtS.setData(c.oiHa); }
+  else c.oiCtS.setData(s.data().map(function (k) { return oiCtPoint(t, k); }));
+  if (c.oiLegend) c.oiLegend();
 }
-//: THE TYPE'S SERIES FOLLOWS THE CANDLES' LAST ONE (a tick, the minute's read)
-function oiCtLast(c) { if (!c || !c.oiCtS) return; var d = c.oiSeries.data(), k = d[d.length - 1];
-  if (k) { try { c.oiCtS.update(oiCtPoint(oiCtNow(), k)); } catch (e) { oiCt(c); } } }
-function oiCtSet(t) { try { localStorage.setItem("oi.ct", t); } catch (e) {}
-  //: THE TPO AND SESSION PROFILE TYPES TURN THEIR INDICATOR ON (C4), which draws them over the dimmed candles
-  if ((t === "tpo" || t === "svp") && window.oiI3Set) window.oiI3Set(t, true);
+//: THE TYPE'S SERIES FOLLOWS THE CANDLES' LAST ONE (a tick, the minute's read); Heikin Ashi's last candle computed again
+//: from the one before it
+function oiCtLast(c) { if (!c || !c.oiSeries) return; var d = c.oiSeries.data(), k = d[d.length - 1];
+  try { c.oiSeries.applyOptions({priceLineColor: oiLastColour(c)}); } catch (e) {}
+  if (!c.oiCtS || !k) return;
+  try { if (c.oiHa) { var n = c.oiHa.length; c.oiHa = oiHeikin(d, c.oiHa.slice(0, d.length - 1));
+      if (c.oiHa.length - n > 1 || c.oiHa.length < n) c.oiCtS.setData(c.oiHa); else c.oiCtS.update(c.oiHa[c.oiHa.length - 1]); }
+    else c.oiCtS.update(oiCtPoint(oiCtNow(), k)); } catch (e) { oiCt(c); } }
+//: THE TYPE'S ICON ON THE BAR'S ONE BUTTON (framing 106: TradingView's bar shows the type drawn)
+function oiCtSet(t) { oiStoreSet("ct", t);
   (window.oiCharts || []).forEach(function (c) { try { oiCt(c); } catch (e) {} });
   document.querySelectorAll("[data-ct]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.ct === t ? "true" : "false"); });
   var t0 = document.getElementById("oictl");
-  if (t0) t0.content.querySelectorAll("[data-ct]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.ct === t ? "true" : "false"); }); }
+  if (t0) t0.content.querySelectorAll("[data-ct]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.ct === t ? "true" : "false"); });
+  if (window.oiCtIcon) window.oiCtIcon(); }
 window.oiCt = oiCt; window.oiCtNow = oiCtNow;
 //: AN INTERVAL WHOSE CANDLES COULD NOT BE READ SAYS SO (framing 88, lot 2: « chaque intervalle charge ses bougies, ou dit
 //: Not available »): over the chart, its word and « Not available », never moving an element; the unit drawn kept
@@ -1257,20 +1347,19 @@ document.addEventListener("click", function (e) {
   //: THE LEGEND FOLDED OR OPEN (`oi.lg`), every chart's legend drawn again with it
   var g = e.target.closest && e.target.closest(".ohlc .olgc");
   if (g) { var open = g.getAttribute("aria-expanded") !== "true";
-    try { localStorage.setItem("oi.lg", open ? "1" : "0"); } catch (x) {}
+    oiStoreSet("lg", open);
     (window.oiCharts || []).forEach(function (c) { if (c.oiLegend) c.oiLegend(); }); return; }
   //: AN INTERVAL OF THE LIST (framing 88, lot 2; TradingView's interval menu): a favourite's button chosen; another
   //: interval its own button at the end of the bar, the one there before replaced
+  //: FRAMING 106, LOT 2: ITS STAR KEEPS IT IN THE BAR OR TAKES IT OUT, the menu open (TradingView's); the interval
+  //: chosen closes it, its button in the bar until another is chosen (`oiTfButton`)
   var u = e.target.closest && e.target.closest(".cpop [data-tfl]");
+  if (u && e.target.closest(".tfst") && window.oiFavToggle) { window.oiFavToggle(u.dataset.tfl); return; }
   if (u) { var bar = document.getElementById("oitf"), el = document.getElementById("oichart");
-    if (!bar || !el || !el.oiPick) return;
-    var t = bar.querySelector('[data-tf="' + u.dataset.tfl + '"]');
-    if (!t) { t = bar.querySelector(".tfx");
-      if (!t) { t = document.createElement("button"); t.type = "button"; t.className = "tfx"; bar.appendChild(t); }
-      t.dataset.tf = u.dataset.tfl; t.dataset.s = u.dataset.s; t.dataset.w = u.dataset.w; t.textContent = u.dataset.l;
-      t.onclick = function () { el.oiPick(t); }; }
+    if (!bar || !el || !el.oiPick || !window.oiTfButton) return;
+    var t = window.oiTfButton(u.dataset.tfl);
     if (window.oiUI) window.oiUI.close();
-    el.oiPick(t); }
+    if (t) el.oiPick(t); }
 });
 window.oiHeldOverride = window.oiHeldOverride || {};
 function oiHeldLine(key, price, title) {
@@ -1335,8 +1424,8 @@ function oiEma(closes, n) {
   return out;
 }
 function oiIndShown() {
-  try { var k = JSON.parse(localStorage.getItem("oi.ind")); if (Array.isArray(k)) return k.filter(function (n) {
-    return OI_EMAS.some(function (e) { return e[0] === n; }); }); } catch (e) {}
+  var k = oiStoreGet("ind", null); if (Array.isArray(k)) return k.filter(function (n) {
+    return OI_EMAS.some(function (e) { return e[0] === n; }); });
   return [20, 50];
 }
 function oiIndData(c) {
@@ -1366,7 +1455,7 @@ function oiIndOn(c) {
 function oiIndSet(n, on) {
   var k = oiIndShown().filter(function (x) { return x !== n; });
   if (on) k.push(n);
-  try { localStorage.setItem("oi.ind", JSON.stringify(k)); } catch (e) {}
+  oiStoreSet("ind", k);
   (window.oiCharts || []).forEach(function (c) { if (c.oiIndN) { try { oiIndOn(c); } catch (e) {} } });
   oiIndMenu();
 }
@@ -1427,14 +1516,13 @@ function oiCandleStart(end, sec, n) { return Math.max(0, end - sec * 1000 * n); 
 var OI_CANDLE_SHARE = {all: 700, ahead: 400}, oiCandleOwn = [];
 function oiCandleWeight(n) { return 20 + Math.floor((Math.min(n, OI_CANDLES_ALL - 1) + 1) / 60); }
 function oiCandleSpend(w, share) {
-  var now = Date.now(), log = oiCandleOwn;
-  try { log = JSON.parse(localStorage.getItem("oi.candleW") || "[]"); } catch (e) {}
+  var now = Date.now(), log = oiStoreGet("candleW", oiCandleOwn);
   if (!Array.isArray(log)) log = [];
   log = log.filter(function (x) { return x && now - x[0] < 60000 && now >= x[0]; });
   var used = log.reduce(function (a, x) { return a + (+x[1] || 0); }, 0);
   if (share !== undefined && used + w > share) return false;
   log.push([now, w]); oiCandleOwn = log;
-  try { localStorage.setItem("oi.candleW", JSON.stringify(log)); } catch (e) {}
+  oiStoreSet("candleW", log);
   return true;
 }
 function oiTimeframes(el, bar, p) {
@@ -1478,6 +1566,9 @@ function oiTimeframes(el, bar, p) {
   //: THE SIGNAL'S TIMEFRAME FIRST (Vincent, 2026-10-13: a Daily divergence opens on 1D)
   var first = p.open_tf || "4h";
   if (p.indicators) oiIndMenu();
+  //: THE ASSET PAGE'S BAR (framing 106, lot 2, `chart_bar.BAR_JS`): the favourite intervals he kept, the type's icon, the
+  //: scale, the ranges, the camera, fullscreen and the countdown — before the first chart is drawn
+  if (p.indicators && window.oiBarInit) window.oiBarInit(el);
   if ((base.length || p.net !== "test") && first === "4h") draw(p);
   //: THE LAST CANDLE FOLLOWS THE PAGE'S PRICE (2026-10-06): the header and the chart read
   //: the same live mid of the same network, never two prices for one market.
@@ -1547,11 +1638,12 @@ function oiTimeframes(el, bar, p) {
         if (p.indicators) oiCt(c); })
       .catch(function () {});
   };
-  var buttons = bar.querySelectorAll("button"), done4h = false;
+  //: THE BAR'S BUTTONS READ WHEN USED: its favourites change while the page lives (framing 106, lot 2)
+  var done4h = false;
   //: THE TAB SAYS THE UNIT DRAWN (independent review, 2026-10-20): a unit whose read failed never stays selected over
   //: another unit's candles — the selection goes back to the one shown
   var drawnTab = bar.querySelector('[data-tf="4h"]');
-  function back(b) { b.classList.remove("on"); if (drawnTab) drawnTab.classList.add("on"); }
+  function back(b) { b.classList.remove("on"); if (drawnTab) { drawnTab.classList.add("on"); if (window.oiTfMark) window.oiTfMark(drawnTab.dataset.tf); } }
   //: EACH UNIT'S CANDLES READ ONCE (Vincent's test, 2026-11-06: « le chart met plusieurs secondes à se mettre à jour
   //: quand on change de timeframe »): a unit read is drawn again at once, the minute's read bringing it up to date —
   //: `{tf: {info, at, bars}}`, its network's
@@ -1579,7 +1671,7 @@ function oiTimeframes(el, bar, p) {
   //: while Hyperliquid holds this page's reads (a 429, `oiReadHold`)
   function ahead() {
     if (p.to) return;
-    var todo = [].slice.call(buttons);
+    var todo = [].slice.call(bar.querySelectorAll("button[data-tf]"));
     (function next() { var b = todo.shift(); if (!b) return;
       if ((b.dataset.tf === "4h" && base.length) || CS[b.dataset.tf] || b.classList.contains("on")) return next();
       if ((window.oiReadHold && window.oiReadHold() > 0)
@@ -1621,6 +1713,7 @@ function oiTimeframes(el, bar, p) {
   function pick(b) {
       var my = ++gen;
       bar.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
+      if (window.oiTfMark) window.oiTfMark(b.dataset.tf);
       var tf = b.dataset.tf, sec = +b.dataset.s;
       if (tf === "4h" && base.length) { drawnTab = b; draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); complete(); return; }
       //: KEPT CANDLES DRAWN AT ONCE, HOWEVER OLD (Vincent, 2026-12-09: « il faut quand même attendre 3, 4 secondes »):
@@ -1669,7 +1762,8 @@ function oiTimeframes(el, bar, p) {
           back(b);
           if (!chart) draw(p); });
   }
-  buttons.forEach(function (b) { b.addEventListener("click", function () { pick(b); }); });
+  bar.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("button[data-tf]");
+    if (b && bar.contains(b)) pick(b); });
   el.oiPick = pick;
   //: A MARKET WHOSE CANDLES ARE NOT KEPT reads its 4h ones from Hyperliquid, here.
   if (!base.length || first !== "4h") { pick(bar.querySelector('[data-tf="' + first + '"]')); return; }
@@ -1729,10 +1823,12 @@ def _ind_js() -> str:
     """The indicators of framing 88, lot 3 (`chart_indicators.IND_JS`), each line's indentation left out: bytes every
     asset page loads (`tests/test_asset_page_load_budget.py`) — then lot 4's Long / Short Position tool
     (`chart_position_tool.TOOL_JS`), which runs only once chosen. THEIR WHOLE-LINE COMMENTS LEFT OUT TOO (lot 5: 8 KB the
-    browser never runs; no template literal in either, so a line starting with `//` is always a comment)."""
+    browser never runs; no template literal in either, so a line starting with `//` is always a comment). Then the asset
+    page's chart bar of framing 106, lot 2 (`chart_bar.BAR_JS`), the same way."""
+    from .chart_bar import BAR_JS
     from .chart_indicators import IND_JS
     from .chart_position_tool import TOOL_JS
-    return "\n".join(x.strip() for x in (IND_JS + TOOL_JS).splitlines()
+    return "\n".join(x.strip() for x in (IND_JS + TOOL_JS + BAR_JS).splitlines()
                      if x.strip() and not x.strip().startswith("//")) + "\n"
 
 

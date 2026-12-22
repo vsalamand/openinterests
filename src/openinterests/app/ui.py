@@ -1177,8 +1177,11 @@ function sheet(b){var t=document.getElementById(b.dataset.sheet);if(!t)return;sh
   P.innerHTML=(t.dataset.title?'<div class="ph3">'+t.dataset.title+"</div>":"")+t.innerHTML;
   if(window.innerWidth<900&&!b.hasAttribute("data-anchor")){S=document.createElement("div");S.className="cscrim";document.body.appendChild(S);
     P.classList.add("sheet");document.body.appendChild(P);focusIn();return;}
-  var r=b.getBoundingClientRect();document.body.appendChild(P);var w=P.offsetWidth;
-  P.style.top=(window.scrollY+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(window.scrollX+r.right-w,window.scrollX+innerWidth-w-8))+"px";focusIn();}
+  //: UNDER ITS BUTTON, ITS RIGHT EDGE ON THE BUTTON'S — ITS LEFT EDGE WITH `data-anchor="left"` (the chart bar's menus,
+  //: TradingView's); IN THE ELEMENT SHOWN FULLSCREEN, fixed there (framing 106, lot 2: the chart's own fullscreen)
+  var r=b.getBoundingClientRect(),F=document.fullscreenElement||document.webkitFullscreenElement,H=F||document.body,
+      sx=F?0:window.scrollX,sy=F?0:window.scrollY;H.appendChild(P);if(F)P.style.position="fixed";var w=P.offsetWidth;
+  P.style.top=(sy+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(sx+(b.dataset.anchor==="left"?r.left:r.right-w),sx+innerWidth-w-8))+"px";focusIn();}
 function tip(b){shut();T=document.createElement("div");T.className="oitip";T.setAttribute("role","tooltip");
   T.textContent=b.dataset.tip;document.body.appendChild(T);var r=b.getBoundingClientRect(),w=T.offsetWidth;
   T.style.top=(window.scrollY+r.bottom+6)+"px";T.style.left=Math.max(8,Math.min(window.scrollX+r.left+r.width/2-w/2,window.scrollX+innerWidth-w-8))+"px";}

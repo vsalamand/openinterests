@@ -2779,11 +2779,14 @@ if(!VIEWING){warm();originMarks();}
 //: THE LAST UNIT CHOSEN IS THE NEXT CHART'S (Vincent's test, 2026-11-08: « c'est le dernier choix que j'ai fait sur le
 //: chart qui devient la valeur par défaut »): kept in this browser, applied at the opening
 var TF=document.getElementById("oitf");if(TF)TF.addEventListener("click",function(e){var b=e.target.closest("button[data-tf]");
-  if(!b)return;try{localStorage.setItem("oi.tf",b.dataset.tf);}catch(x){}setTimeout(warm,0);});
+  if(!b)return;if(window.oiStoreSet)oiStoreSet("tf",b.dataset.tf);setTimeout(warm,0);});
 //: OPENED FROM AN IDEA, ITS UNIT (Vincent, 2026-11-21: `data-idea-tf`, the chart's first unit): the last choice neither
 //: applied nor written over — the next page not opened from an idea opens on it again
+//: KEPT IN THE CHART'S STORE (framing 106, lot 2: `oi.chart`, `oi.tf` written beside it), its button added to the bar
+//: when it is no favourite (`oiTfButton`)
 if(!document.querySelector(".dchart[data-idea-tf]"))
-try{var lastTf=localStorage.getItem("oi.tf"),tb=lastTf&&TF&&TF.querySelector('[data-tf="'+lastTf+'"]');
+try{var lastTf=window.oiStoreGet?oiStoreGet("tf",null):null,
+  tb=lastTf&&TF&&(window.oiTfButton?oiTfButton(lastTf):TF.querySelector('[data-tf="'+lastTf+'"]'));
   if(tb&&!tb.classList.contains("on"))tb.click();}catch(x){}
 //: A NEW VISIT STARTS FRESH (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut reset » ; the
 //: independent review of #1223: the back button, a closed tab, an older preparation kept it): the page shown — loaded or
@@ -3052,6 +3055,63 @@ html:has(.page.tri) body{background:var(--oi-bg)}
 
 #: THE DATA TAB'S EXPANDABLE ROWS AND LABEL / VALUE ROWS (`.dq`, `.dm`, `.mr`, `.strip`), as served: reused as they are
 #: by the Home's Market Outlook (lot H1, D7: « les lignes dépliables et les lignes libellé / valeur de l'onglet Data »)
+#: FRAMING 106, LOT 2: THE CHART'S BAR, ITS MENUS AND ITS BOTTOM BAR AS THE MOCK-UP DRAWS THEM (shots `timeframes-1280`,
+#: `charttype-1280`, `heikin-1280`, `default-400`), the page's palette (DIRECTION §3)
+BAR_CSS = """
+.tri .tvb{gap:2px;padding:6px 0;border-bottom:1px solid var(--oi-line)}
+.tri .tvb .tfbar button,.tri .tvb .tvc,.tri .tvb .ctb,.tri .tvb .indb,.cbb button{height:28px;min-width:28px;padding:0 7px;border:0;
+ border-radius:6px;background:none;color:var(--oi-sub);font:500 var(--oi-fs-xs) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;
+ display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.tri .tvb .tfbar button.on,.tri .tvb .ctb[aria-pressed="true"]{background:var(--oi-chip);color:var(--oi-text);font-weight:500}
+@media(hover:hover){.tri .tvb .tfbar button:hover,.tri .tvb .tvc:hover,.tri .tvb .ctb:hover,.tri .tvb .indb:hover,.cbb button:hover{
+ background:var(--oi-raise);color:var(--oi-text)}}
+.tri .tvb .indb{color:var(--oi-text);padding:0 8px}.tri .tvb .indb svg,.tri .tvb .ctb .cti{width:18px;height:18px;stroke-width:1.5}
+.tri .tvb .tvc{width:auto}.tri .tvb .tvc svg{width:14px;height:14px}.tri .tvb .tvcur{display:none}.tvgrow{flex:1}
+.tri .tvb .tvs,.cbb .tvs{width:1px;height:16px;margin:0 6px;background:var(--oi-line2)}
+.cpop[data-of=oitfl]{width:248px;padding:8px 8px 10px}
+.cpop .tfm .tvg{padding:6px 4px;text-transform:none;letter-spacing:0;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
+.cpop .tfgr{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.cpop .tfc{position:relative;height:28px;border:1px solid var(--oi-line2);border-radius:6px;background:none;color:var(--oi-text);
+ font:inherit;font-size:var(--oi-fs-xs);cursor:pointer}
+.cpop .tfc.on{background:var(--oi-text);border-color:var(--oi-text);color:var(--oi-bg)}
+.cpop .tfst{position:absolute;right:2px;top:1px;width:12px;height:12px;display:none;color:var(--oi-sub)}
+.cpop .tfst svg{display:block;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.5}
+.cpop .tfc.fav .tfst{display:block;color:var(--oi-text)}.cpop .tfc.fav .tfst svg{fill:currentColor}
+.cpop .tfc.on .tfst{color:var(--oi-bg)}
+@media(hover:hover){.cpop .tfc:not(.on):hover{background:var(--oi-raise)}.cpop .tfc:hover .tfst{display:block}}
+.cpop[data-of=oictl]{width:200px;padding:4px 0}
+.cpop[data-of=oictl] .mrow{min-height:32px;border-radius:0;padding:0 12px;font-size:var(--oi-fs-xs)}
+.cpop[data-of=oictl] .mrow .cti{color:var(--oi-sub);margin-right:10px}.cpop[data-of=oictl] .ctsep{margin:4px 0;border-color:var(--oi-line2)}
+.cbb{display:flex;align-items:center;gap:2px;height:32px;padding:0 8px;border-top:1px solid var(--oi-line)}
+.cbb button{height:24px;min-width:0;padding:0 6px}.cbb [aria-pressed="true"]{color:var(--oi-text)}
+.cbb .ctb .cti{width:16px;height:16px;margin:0}.cbb .cbclk{color:var(--oi-sub);font-size:var(--oi-fs-xs);font-variant-numeric:tabular-nums;padding:0 6px}
+.cpop[data-of=oirng]{padding:12px}.cpop .rgf{display:flex;flex-direction:column;gap:10px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
+.cpop .rgf label{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cpop .rgf input{height:30px;padding:0 8px;border:1px solid var(--oi-line2);border-radius:6px;background:var(--oi-bg);color:var(--oi-text);font:inherit;color-scheme:dark}
+.cpop .rgok{height:30px;border:0;border-radius:6px;background:var(--oi-text);color:var(--oi-bg);font:inherit;font-weight:600;cursor:pointer}
+.ohlc .oha{color:var(--oi-sub)}
+.chartbox .cab{display:none}
+/* THE LIBRARY'S ATTRIBUTION (its licence): Hyperliquid's small dark round badge, always shown */
+.tri .chartbox a#tv-attr-logo{--fill:var(--oi-soft);--stroke:var(--oi-t-panel);width:28px;height:28px;left:8px;bottom:8px;border-radius:50%;
+ background:var(--oi-t-panel);border:1px solid var(--oi-t-line2);display:flex;align-items:center;justify-content:center;opacity:.9}
+.tri .chartbox a#tv-attr-logo svg{flex:none;width:35px;height:19px;transform:scale(.5)}
+/* FULLSCREEN: the browser's own, or a fixed overlay on an iPhone (build rule 12) */
+.tri .chartcard:fullscreen,.tri .chartcard.oifull{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;
+ background:var(--oi-bg);padding:0 8px}
+.tri .chartcard:fullscreen .chartbox,.tri .chartcard.oifull .chartbox{flex:1;height:auto;min-height:0}
+html.oifull-on,html.oifull-on body{overflow:hidden}
+.tri .chartcard.oifull .cbb,.tri .chartcard:fullscreen .cbb{display:flex}
+@media (max-width:899px){
+ .tri .tvb .tfbar{display:none}.tri .tvb .tvcur{display:inline}
+ .tri .tvb .tfdd{background:var(--oi-chip);color:var(--oi-text);font-size:var(--oi-fs-md);padding:0 10px;height:32px}
+ .tri .tvb .indb{font-size:var(--oi-fs-md)}
+ .cbb{display:none}
+ .chartbox .cab{display:flex;position:absolute;z-index:5;right:6px;bottom:34px;gap:4px}
+ .chartbox .cab button{width:22px;height:20px;border:0;border-radius:4px;background:var(--oi-raise);color:var(--oi-sub);
+  font:500 var(--oi-fs-xs) 'IBM Plex Sans',system-ui,sans-serif;padding:0}
+ .chartbox .cab [aria-pressed="true"]{background:var(--oi-chip);color:var(--oi-text)}
+}
+"""
 DATA_ROWS_CSS = """.dq{border-bottom:1px solid var(--oi-line)}
 .dq>summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) 16px;grid-template-areas:"q c" "s c";gap:3px 10px;
  align-items:center;padding:12px 2px;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -3694,4 +3754,4 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .chartbox{height:max(280px,calc(100vh - 192px))}
  .tri .dh.pf{padding:6px 0}
 }
-""" + market_data.CSS + FRAME_CSS
+""" + market_data.CSS + FRAME_CSS + BAR_CSS
