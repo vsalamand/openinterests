@@ -1419,7 +1419,7 @@ function chip(html){var s=document.querySelector("[data-oi-chip]");if(s){s.repla
 //: place of the product's; its pages are the assets' (Markets' rows open their asset)
 function nd(p,d){var x=O.ctx(),src=d||x.D,ty=((p.markets.config||{}).scope||{}).types||[];
   return {facts:d?d.facts:x.F,states:p.markets.states||{},hrefs:src.hrefs||{},stale:src.stale,late_at:src.late_at,
-    nocats:src.cats_unread&&ty.length?true:undefined,config:p.markets.config};}
+    config:p.markets.config};}
 //: THE SETTING IS THE PART'S ALONE ON A COMMON PAGE (Codex on 0f8a8f43): Markets' own read of it (`fresh`, at the opening
 //: and back from the cache) never adopted — it may be another account's —; the part's adopted through the minute's
 //: path (`refresh`), the bar's saves under way respected

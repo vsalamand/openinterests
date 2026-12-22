@@ -14,7 +14,8 @@ from openinterests.app import columns, markets_filters as mf
 from openinterests.app import ui
 
 from tests.price_scene import priced
-from tests.test_markets_columns import BASES, CAP, FACTS, text
+from tests import markets_table as tb
+from tests.test_markets_columns import BASES, CAP, FACTS
 
 #: THEIR MARKETS IS THE ACCOUNT'S OWN RENDER, NO COMMON PAGE (plan A3, lot 2): read at once as it opens, never waited
 pytestmark = pytest.mark.part_unwaited
@@ -42,8 +43,7 @@ def own(cols, scope=None) -> dict:
 KEPT = own(columns.DEFAULT)
 
 
-def coins(html: str) -> list:
-    return re.findall(r'data-coin="([^"]+)"', html.split('<script id="oidata"')[0])
+coins = tb.coins
 
 
 def board(config, *, now_ms=None, extra=FOUR, capture=CAP):
@@ -52,13 +52,12 @@ def board(config, *, now_ms=None, extra=FOUR, capture=CAP):
 
 # -- one timeframe for every column (D1) -----------------------------------------------------------------------------
 
-def test_every_column_follows_the_timeframe_never_its_own_window():
-    cfg = own([PRICE])
+def test_every_list_follows_the_period_never_its_own_window():
+    cfg = tb.alone(PRICE)
     assert coins(board(cfg)) == ["SUI", "BTC", "WIF"]                                   # 24h: 4.47, 2.04, 1.875
-    four = dict(cfg, scope={"tf": "4h", "types": [], "where": []})
-    page = board(four)
+    page = board(dict(cfg, scope={"tf": "4h", "types": [], "where": []}))
     assert coins(page) == ["WIF", "SUI", "BTC"]                                         # 4h: 3.25, 0.5, −1.5
-    assert "+3.3%" in page.split('data-coin="SUI"')[0] or "3.25" in page or "+3.2%" in page
+    assert tb.cell(page, "SUI", "m-ch") == ("+0.5%", "pos") and tb.cell(page, "BTC", "m-ch") == ("−1.5%", "neg")
 
 
 def test_an_indicator_reads_its_candles_at_the_timeframe():
@@ -68,10 +67,12 @@ def test_an_indicator_reads_its_candles_at_the_timeframe():
     assert columns.tf_window("rsi", "7d") == "1W" and columns.tf_window("funding", "4h") is None
 
 
-def test_no_period_in_a_header_funding_keeps_its_unit_menu():
-    page = board(KEPT).split('<script id="oidata"')[0]
-    assert page.count('data-act="window"') == 1 and '>%/yr<' in page
-    assert not re.search(r'class="dd"[^>]*>(1h|4h|24h|7d|All)<', page)
+def test_no_period_in_a_header_the_page_says_it_once():
+    page = board(KEPT)
+    assert not [h for h in tb.heads(page) if re.search(r"\b(1h|4h|24h|7d|All)\b", h)] and "Funding APR" in tb.heads(page)
+    bar = tb.drawn(page).split('id="oictl"')[1].split("</div>")[0]
+    assert re.findall(r'data-tf="(\w+)" aria-pressed="(\w+)"', bar) == [
+        ("1h", "false"), ("4h", "false"), ("24h", "true"), ("7d", "false")]
 
 
 def test_a_condition_follows_the_timeframe_a_retired_one_is_never_read_at_another_period():
@@ -126,16 +127,15 @@ def test_the_migration_removes_each_threshold_on_another_period_and_says_it():
 # -- data late (D4) and the empty states ----------------------------------------------------------------------------
 
 def test_a_capture_older_than_fifteen_minutes_is_never_shown_as_current():
-    cfg = KEPT
-    fresh = board(cfg, now_ms=CAP["t_ms"] + 14 * 60_000)
-    assert coins(fresh) and "Data delayed" not in fresh.split('<script id="oidata"')[0]
-    late = board(cfg, now_ms=CAP["t_ms"] + 16 * 60_000)
-    #: M2: « DATA DELAYED » IN THE LINE OF THE TIME, in amber — a message never moves an element
-    assert coins(late) == [] and '<span class="cap late">Data delayed</span>' in late
-    assert '<div class="gempty" id="oiempty" hidden></div>' in late
-    assert '"stale":true' in late
-    #: the profile that kept nothing (Explore, the initial filter): late alike, never its rows as current
-    assert '"stale":true' in board(columns.default(), now_ms=CAP["t_ms"] + 16 * 60_000)
+    fresh = board(KEPT, now_ms=CAP["t_ms"] + 14 * 60_000)
+    assert coins(fresh) and "Data delayed" not in tb.drawn(fresh)
+    late = board(KEPT, now_ms=CAP["t_ms"] + 16 * 60_000)
+    assert coins(late) == [] and all(n is None for _, _, n in tb.lists(late)) and '"stale":true' in late
+    #: SAID ONCE AT EACH WIDTH, in the bar of the periods: the computer's, the phone's
+    assert tb.drawn(late).count('<span class="mlate">Data delayed</span>') == 2
+    #: the profile that kept nothing: late alike, never its rows as current
+    plain = board(columns.default(), now_ms=CAP["t_ms"] + 16 * 60_000)
+    assert '"stale":true' in plain and coins(plain) == []
 
 
 def test_the_facts_pass_is_fresh_against_now_not_against_an_old_capture():
@@ -145,13 +145,11 @@ def test_the_facts_pass_is_fresh_against_now_not_against_an_old_capture():
 
 
 def test_no_market_matches_says_it_and_offers_to_clear():
-    cfg = dict(columns.default(), scope={"tf": "24h", "types": [], "where": [{"metric": "oi", "op": "at_least", "v": ["900B"]}]})
-    page = board(cfg)
-    assert '<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>' in page
-    assert '<div class="gempty" id="oiempty" hidden></div>' in board(columns.default())
-    #: nothing read at all (every value unknown, none failed): the data are late, not the filter too strict
-    unread = dict(cfg, scope={"tf": "24h", "types": [], "where": [{"metric": "rsi", "op": "at_least", "v": ["0"]}]})
-    assert columns.DELAYED in board(unread, extra=None)
+    strict = {"tf": "24h", "types": [], "where": [{"metric": "oi", "op": "at_least", "v": ["900B"]}]}
+    page = board(dict(KEPT, scope=strict), extra=dict(FOUR))
+    #: ONLY WHEN HIS FILTERS EMPTY IT: under the floor's $5M this scene has markets
+    assert coins(page) == [] and "No market matches" in tb.drawn(page) and "Clear filters" in tb.drawn(page)
+    assert "No market matches" not in tb.drawn(board(KEPT))
 
 
 # -- the bar --------------------------------------------------------------------------------------------------------
@@ -161,26 +159,13 @@ SCOPE = {"tf": "4h", "types": ["Crypto"], "where": [{"metric": "volume_usd", "op
                                                      {"metric": "rsi", "op": "between", "v": ["30", "70"], "win": "24h"}]}
 
 
-def test_the_bar_says_each_filter_measured_on_the_timeframe_chosen():
-    html = mf.bar(SCOPE)
-    import html as _h
-    desk = _h.unescape(text(html.split('<div class="gfm">')[0]))
-    assert desk.split() [:2] == ["Crypto", "4h"]
-    #: EACH FILTER SAYS THE PERIOD IT IS MEASURED ON, THE TIMEFRAME CHOSEN (metrics mandate §0quater.4, 2026-11-11:
-    #: « sa période doit rester explicite », 2da1addd) — a criterion's own former window (24h here) never shown
-    #: M2: THE FLOOR ALWAYS ON 24 HOURS (« Volume 24h from $5M »); every threshold in words, never « ≥ »
-    for said in ("Volume 24h from $5M", "Open interest $", "Funding rate %/8h below 0%", "RSI 14 · 4h 30–70", "+ Filter",
-                 "Clear"):
-        assert said in desk, said
-    #: one period on the bar, the timeframe's (Vincent, 2026-11-09) — the floor's 24 hours apart
-    assert not re.search(r"(1h|24h|7d|1D|1W) ", desk.split(" ", 2)[2].replace("Volume 24h", ""))
-    #: ON A PHONE, ONE LINE (Trade Ideas mandate §4.1, d8f0f5f3): the filters an icon with their number, read in their sheet
-    phone = html.split('<div class="gfm">')[1]
-    assert re.search(r'data-g="sheet" aria-label="Filters"><svg[^>]*>.*?</svg>4</button>', phone) and "gtag" not in phone
-    bare = mf.bar({"tf": "24h", "types": [], "where": []})
-    assert "Clear" in bare                                     # « Clear » gives the floor back
-    bare = mf.bar(columns.INITIAL_SCOPE)
-    assert "Clear" not in bare and re.search(r'aria-label="Filters"><svg[^>]*>.*?</svg>1</button>', bare) and "gtag" not in bare
+def test_each_filter_is_said_in_words_with_the_period_it_is_measured_on():
+    page = board(dict(KEPT, scope=SCOPE))
+    #: THE FLOOR ALWAYS ON 24 HOURS, funding shown per year whatever the unit kept, the others at the period chosen (4h),
+    #: a criterion's own former window never shown; never « ≥ »
+    assert tb.conditions(page) == ["24h volume from $5M", "Funding APR below 0%", "RSI 4h 30 to 70"]
+    assert mf.narrowed(SCOPE) and mf.narrowed({"tf": "24h", "types": [], "where": []})     # « Clear » gives the floor back
+    assert not mf.narrowed(columns.INITIAL_SCOPE)
     assert mf.money("1500000000") == "$1.5B" and mf.money("20M") == "$20M" and mf.type_word(["Crypto", "FX", "Stocks"]) == "Crypto +2"
 
 
@@ -190,32 +175,23 @@ def test_the_search_is_in_the_navigation_bar_of_every_page():
     for k in ("markets/index.html", "search.html"):
         assert files[k].count('class="sfind" href="search.html"') == 1
         assert files[k].index('class="sfind"') < files[k].index('<div class="page')
-    assert 'class="rhead gfh"' in files["markets/index.html"] and 'href="search.html"' not in files["markets/index.html"].split('<div class="page')[1].split('<nav class="tabs">')[0]
+    assert 'href="search.html"' not in files["markets/index.html"].split('<div class="page')[1].split('<nav class="tabs">')[0]
 
 
 # -- in a real browser ---------------------------------------------------------------------------------------------
 
-from tests.test_markets_columns_browser import Scene, _open, browser  # noqa: E402,F401
+from tests.test_markets_columns_browser import Scene, _open, _settled, browser  # noqa: E402,F401
 
 
-def _bar(p) -> str:
-    return p.evaluate("document.getElementById('oifilters').innerHTML")
-
-
-def test_the_minute_s_refresh_keeps_the_bar_the_page_holds(tmp_path, browser):
+def test_the_minute_s_refresh_keeps_the_period_the_page_holds(tmp_path, browser):
     scene = Scene(tmp_path)
     p = _open(browser, scene.serve())
     old = p.evaluate("JSON.parse(document.getElementById('oidata').textContent)")
-    p.click('.gfd [data-g="tf"]')
-    p.click('.cpop [data-tf="1h"]')
-    p.wait_for_function("oiColumns.config().scope_v")
+    p.click('#oictl [data-tf="1h"]')
+    _settled(p)
     p.evaluate("d => oiColumns.refresh(d)", old)
-    assert p.evaluate("oiColumns.config().scope.tf") == "1h" and ">1h<" in _bar(p)
+    assert p.evaluate("oiColumns.config().scope.tf") == "1h" and p.inner_text('#oictl [aria-pressed="true"]') == "1h"
 
-
-def test_data_delayed_is_said_once_in_the_body_as_the_validated_maquette():
-    late = board(columns.default(), now_ms=CAP["t_ms"] + 16 * 60_000)
-    assert late.split('<script id="oidata"')[0].count("Data delayed") == 1
 
 # -- two quick taps, the network slower than the hand (independent review of L3) ----------------------------------
 
@@ -223,16 +199,10 @@ def test_two_quick_type_taps_are_both_kept_never_said_changed_elsewhere(tmp_path
     scene = Scene(tmp_path)
     scene.delay = 0.4
     p = _open(browser, scene.serve())
-    p.click('.gfd [data-g="types"]')
-    p.click('.cpop [data-ty="Crypto"]')
-    p.click('.cpop [data-ty="Commodities"]')
+    p.click('#oifilters [data-g="types"]')
+    for word in ("Crypto", "Commodities"):
+        p.locator(".cpop .mit", has_text=word).click()
     p.wait_for_function("!oiFilters.busy()", timeout=5000)
     assert columns.load(scene.root)["scope"]["types"] == ["Crypto", "Commodities"]
-    assert p.evaluate("oiColumns.config().scope.types") == ["Crypto", "Commodities"] and p.locator(".oitoast").count() == 0
+    assert p.evaluate("oiColumns.config().scope.types") == ["Crypto", "Commodities"] and p.locator(".mtoast").count() == 0
 
-
-# -- a refusal goes back to what the page showed, another device's setting included (counter-review of L3) ---------
-
-# -- D4 on the page's own clock: a capture that ages during the visit (GPT review of L3) ----------------------------
-
-# -- the setting kept, never an older page's (Vincent, 2026-11-09) ---------------------------------------------------
