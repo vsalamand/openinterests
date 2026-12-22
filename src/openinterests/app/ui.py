@@ -2492,17 +2492,13 @@ def tape_rows(capture, *, bases=None, extra=None, now_ms: "int | None" = None) -
 
 def search_rows(capture, *, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
     """THE PALETTE'S TABLE (N4): every market of the capture by 24h volume, as Markets shows it (`columns.facts`, one
-    source) — its price, its 24h change (the facts pass's, else Hyperliquid's previous day price), its 24h volume and
+    source) — its price, its 24h change, its 24h volume and
     its open interest in dollars, its page; a value not read « — », never 0."""
     from openinterests.app import columns
-    from openinterests.market.capture import day_change
     facts = columns.facts(capture, bases=bases, extra=extra, now_ms=now_ms)
     rows = []
     for coin, f in sorted(facts.items(), key=lambda kv: -(kv[1].get("volume") or 0)):
         ch = columns.value(f, "price_change", "24h")
-        if ch is None and f.get("volume") is not None:            # read, not stale: Hyperliquid's previous day price
-            got = day_change(capture, coin)
-            ch = None if got is None else got * 100
         rows.append({"c": coin, "n": short(coin), "x": coin.split(":")[0] if ":" in coin else "",
                      "p": price_text(f["mark"]) if f.get("mark") is not None else "—",
                      "d": "—" if ch is None else signed_pct(ch), "t": "" if ch is None else tone_of(ch),

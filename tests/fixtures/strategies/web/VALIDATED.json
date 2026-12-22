@@ -1,12 +1,12 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "4163af1e0adc74696c4a9a5fe9feeed392d42b347a13c385fe74f0bff3bec492",
+  "rec-markets": "80cd017b2ca5d04551d9c8769ce461f105c6070c7fa7d9b49c0636d3560a6d00",
   "rec-trade-page-conditions-roles": "79d310aa19e0abbc70221f88db7eb22b1e0f49e2b3073c245352c9c2cccdb9b3",
   "rec-trade-page-conditions": "e2e90a2b7aa331a1fad536981056f3a43d101d8f9202c90ba04e147c312466c9",
   "rec-trade-page-thesis-exit": "12099e2fd94ec6945f4e38cef417c1bdabf2ac54529e5a979446e5c630a404e8",
   "rec-trade-page-time-exit": "24273c12b76118aa2bc784f148bcb77c19e120fa077ec16930a7a3f4c40d7350",
-  "rec-trade-page": "18d5ef9e932bcfbc6e25bc6d4417f86f0c19e7551fcffa439c41fa23d53fbbe7"
+  "rec-trade-page": "772a4647e885cbf432e9cb49982317414e078d193fbbc553d64404fd63408b8f"
  },
  "validated": {
   "by": "Vincent",
@@ -785,15 +785,15 @@
   "head": "8951fcc9b4888214e67df61d6fc33fb6fb15f2f8",
   "status": "validated by Vincent, 2026-12-14"
  },
- "spotting-s4-every-user-menu": {
-  "at": "2026-12-21",
+ "change-from-shown-price": {
+  "at": "2026-12-22",
   "by": "Vincent",
-  "words": "« oui je valide? Laisse les emojis, je n'ai pas envie de repasser 1h à attendre une petite modification »",
+  "words": "« ok pour moi. La team valide aussi le tout ? »",
   "pages": [
-   "rec-trade-page"
+   "rec-markets"
   ],
-  "from": "story 7.4 (framing 95-spotting-notifications, reviews e39426f9, screens menu-account-1280-menu and menu-account-400-menu): Notifications row in the account menu",
-  "head": "62c7b3e4adb00fd1c06fce4bd6d05ab8b53055d4",
-  "status": "validated by Vincent, 2026-12-21"
+  "from": "PR #1816: home-one, home-several, home-watching, screener, screener-0601, rec-markets",
+  "head": "21d85cfa37c6f56da23d2e979a98049438ae235b",
+  "status": "validated by Vincent, 2026-12-22"
  }
 }
