@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "871316404efa240d8096b1058e39dff9bda3af3e41d860400a5ebec43ff9c0ca",
-  "asset-empty": "871316404efa240d8096b1058e39dff9bda3af3e41d860400a5ebec43ff9c0ca",
-  "asset-history": "a08ee61b2cf509f2b391913c80e0aa6f21454a01e4b02c657083d7ba43167c1e",
-  "asset-order-on-the-book": "eca8dee29e26fbdeeaf3101593dde383f00aca6801afab0362d3468dde0bdd50",
-  "asset-position": "42e181c5e31843007534327d50b8a9a555142a914a7ad72e85fd36c8af7e6bfd",
-  "asset-prepared": "871316404efa240d8096b1058e39dff9bda3af3e41d860400a5ebec43ff9c0ca",
-  "asset-signal-ready": "709f50c3f84c93860ec6965a3eddeb28da50f0106b51a6d82ff6bc47ff7155b8",
-  "asset-signal-watching": "77a98d52aa2e3531b7693e5317f38aab57362d41ff93a87baba700c7debc79f9"
+  "asset-confirm": "1dc3cd8379b82e4ecb304777a587d8083e360acaeb77a48b61fa828bacf6ef08",
+  "asset-empty": "1dc3cd8379b82e4ecb304777a587d8083e360acaeb77a48b61fa828bacf6ef08",
+  "asset-history": "21221062721a9b733ec58d682504e6f062ff17408999f39dabf6ee92863b3154",
+  "asset-order-on-the-book": "989433c88f78e4003001f7e74674bb8d0d5e0f7f68bbbcbd022dfa9e56600276",
+  "asset-position": "9d5ee6c71373b89806a7a3de033c7197e6c237ad280eaee5715ede9faaec90e6",
+  "asset-prepared": "1dc3cd8379b82e4ecb304777a587d8083e360acaeb77a48b61fa828bacf6ef08",
+  "asset-signal-ready": "3b0bee23cb1e62ba1061adfb9cc69625a816a00be203bfa29fd5d269ea78c364",
+  "asset-signal-watching": "103b9bc77bb0bca5d70a7ac20c130eec552850def02265ae990d207de04a0a62"
  },
  "validated": {
   "by": "Vincent",
@@ -1124,7 +1124,7 @@
    "asset-signal-watching"
   ],
   "from": "story 7.3 PR #1829 (framing 95-spotting-notifications, 96-value-measure spot-ended-at-press and spot-manual-no-target; toasts « ok » 2026-12-17); shots asset-event, asset-stop-passed, asset-filled, spot-ended-at-press at 1280 and 400",
-  "head": "b3fc0905",
+  "head": "79665e1dfd43663f74b38846e9cf4c3fd9eb5008",
   "status": "validated by Vincent, 2026-12-22"
  }
 }

@@ -541,7 +541,10 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;
   .catch(function(){inflight=false;pending={};dones=[];unheld(false);tell("Not saved");later=false;view();});}
 function choose(btn){var v=btn.dataset.v;
   //: A SHORT'S ORDER TYPE RED AT ONCE, never green until the desk answers (independent review of #1223)
-  if(btn.dataset.set==="direction"){var sd=P.querySelector(".side");if(sd)sd.classList.toggle("sh",v==="short");}
+  if(btn.dataset.set==="direction"){var sd=P.querySelector(".side");if(sd)sd.classList.toggle("sh",v==="short");
+    //: THE EVENT'S BUTTON SAYS THE SIDE NOW DRAWN (contract `ticket_fill`, the ticket's own side), at once
+    var sb=P.querySelector("[data-spotfill]");if(sb){sb.dataset.side=v;sb.className="spb "+(v==="short"?"s":"l");
+      sb.textContent="Set "+(v==="short"?"Short":"Long")+" stop & target";}}
   btn.parentNode.querySelectorAll("button").forEach(function(x){
   if(btn.dataset.set==="direction")x.className=x===btn?(v==="short"?"s":"l"):"";
   else x.setAttribute("aria-pressed",x===btn?"true":"false");});}
@@ -884,8 +887,7 @@ function note(title){var t=document.createElement("div");t.className="oitoast in
 //: the side: one neutral line, the button kept; `changed`: as a change another page made. Never an order
 function spotFill(b){if(inflight||Object.keys(pending).length||b.disabled||!FILLED||NOBODY)return;
   var card=b.closest(".spc"),id=card&&card.dataset.spot;if(!id)return;b.disabled=true;inflight=true;var my=++gen;
-  var u=new URLSearchParams(location.search),body={coin:coin,event_id:id,base:+BASE};if(SPOT)body.spot=SPOT;
-  if(u.get("idea"))body.idea=u.get("idea");
+  var body={coin:coin,event_id:id,base:+BASE,side:b.dataset.side};if(SPOT)body.spot=SPOT;
   fetch("/api/asset/spotting-fill",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){inflight=false;
     if(j.refused==="ended"){var tm=card.querySelector(".spt");if(tm&&j.end)tm.textContent=j.end;card.classList.add("ended");
