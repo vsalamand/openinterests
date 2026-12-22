@@ -473,6 +473,8 @@ def test_a_press_under_which_another_account_signs_in_is_refused_by_the_server(s
     p.route(READS, lambda r: reads.append(r))
     p.route(PREPARE, lambda r: press.append(r))
     until(lambda: not flying - {r.request for r in reads}, "a read asked before the hold never answered")
+    p.add_init_script("""(() => { const t = setInterval(() => { const a = window.oiDrawnFor && window.oiDrawnFor();
+      if (a && window === window.top) { sessionStorage.setItem('readFor', a.toLowerCase()); clearInterval(t); } }, 5); })()""")
     p.evaluate("window.firstDocument = true")
     try:
         p.click(".wz .cl")
@@ -495,9 +497,10 @@ def test_a_press_under_which_another_account_signs_in_is_refused_by_the_server(s
             except PlaywrightError:                         # given up by the page meanwhile
                 pass
     p.wait_for_function("!window.firstDocument", timeout=20000)
-    p.wait_for_selector(".pfp", timeout=20000)
+    #: WHOSE IT WAS READ ANEW, kept as soon as it says it: this browser's wallet still on the first account, its watch closes
+    #: the session a second later, as it should (`app.wallet.watch`), and the page says no account any more
+    p.wait_for_function("o => sessionStorage.getItem('readFor') === o", arg=OTHER, timeout=20000)
     assert not p.query_selector(".wz,.pm,.pfscrim,.pfrow.open") and stack.hl.sent == [] and stack.hl.position == 4
-    assert p.evaluate("window.oiDrawnFor().toLowerCase()") == OTHER
 
 
 def test_a_sheet_open_while_another_account_signs_in_closes_and_the_page_is_read_anew(stack, browser):
