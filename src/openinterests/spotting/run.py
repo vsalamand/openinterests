@@ -308,6 +308,16 @@ def _readings_of(e: dict, style: "str | None") -> dict:
     return {"readings": [r["words"] for r in got], "window": None if w == sf.window(e["kind"]) else w}
 
 
+def _learned(x: Inputs, folder) -> dict:
+    """The account's learned keys (`send.learned`), files only; none read, the cold order: an alert never waits on its
+    place."""
+    try:
+        return sd.learned(folder) if folder is not None else {}
+    except Exception as exc:                            # noqa: BLE001 — the order alone is lost, never a line
+        x.notes.append(f"learned sort not read: {type(exc).__name__}: {exc}"[:300])
+        return {}
+
+
 def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) -> None:
     """Each account its own watchlist's lines, by close, to the chat its resolver gives; an account without one is
     sent nothing and logs nothing (SP-REQ-54). S4: only an account whose watchlist the run checked (a watchlist not
@@ -332,6 +342,7 @@ def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) ->
         mine = set(x.watchlist(address))
         folder = x.account_dir(address)
         style = lm.style(folder) if folder is not None else None
+        learned = None
         for c in sorted(by_close):
             if c + sd.WINDOW_MS <= since:
                 continue
@@ -339,6 +350,8 @@ def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) ->
                      for e in by_close[c] if e["coin"] in mine]
             if not lines:
                 continue
+            if learned is None:
+                learned = _learned(x, folder)
             #: QUIET AT THE LIMITS (S3, AD-9): with a limit, the counters read once before the close's message, then
             #: each message judged on the day's reads — quiet or held, never sent
             gate = None
@@ -350,7 +363,7 @@ def _send(root, x: Inputs, found: list, close_ms: int, base: str, line: dict) ->
                     with ct.reading(folder):
                         x.counters(address, folder)
                 gate = (lambda f=folder: qt.gate(f, x.now()))
-            for log in x.send(folder, chat, c, sd.ordered(lines), gate=gate):
+            for log in x.send(folder, chat, c, sd.ordered(lines, learned), gate=gate):
                 if log["fate"] == sd.SENT:
                     line["sent"] += 1
                     if log["t_ms"] - c > LATE_SEND_MS:
