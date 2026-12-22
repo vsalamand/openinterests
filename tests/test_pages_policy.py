@@ -15,6 +15,8 @@ import pytest
 
 from openinterests.app import columns, idea_list, markets_filters, policy
 from openinterests.app import ui
+from tests.test_account_routes import A, dashboard, desk_scene, sdk_types  # noqa: F401
+from tests.test_no_trader import editor, no_trader  # noqa: F401
 from tests.test_profile_saved_shows_at_once import _serve, _server_module
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -191,3 +193,76 @@ def test_an_asset_s_page_rendered_now_runs_every_inline_script_the_visitor_s_one
     assert ui.VISITOR_BODY in inline
     assert all(policy._sha(b) in _allowed(page) for b in inline), [b[:60] for b in inline
                                                                     if policy._sha(b) not in _allowed(page)]
+
+
+# -- every script, whether or not a reference shows it (2026-12-22: Notifications' switch refused on the served product) --
+#: THE MODULES WHOSE PAGES ARE ALL UNDER `/watchlist/`, never served (`dashboard_server.GONE_SECTIONS`: 301 to the Home), and
+#: the hypotheses' admin, its own server and policy
+GONE_MODULES = {"playbook", "strategy_pages", "edit_page", "preview_page", "builder_page", "builder_simple", "library",
+                "ideas_page", "admin_hypotheses"}
+
+
+def _refused(page: str, sent: str) -> list:
+    """What the browser would refuse of `page` under the policy `sent`: its inline scripts, its handlers."""
+    markup = re.sub(r"<script[^>]*>.*?</script>", "", page, flags=re.S | re.I)
+    handlers = [b for _, b in re.findall(r"""\son[a-z]+=(["'])(.*?)\1""", markup)]
+    return [b[:80] for b in _inline(page) + handlers if policy._sha(b) not in _hashes(sent)]
+
+
+def test_every_script_written_in_the_code_is_listed():
+    """A module's script, tagged (`X = "<script>…"`) or wrapped where it is drawn (`<script>{X}</script>`)."""
+    import importlib
+    import pkgutil
+    missing = []
+    for package in ("openinterests.app", "openinterests.ideas.strategies"):
+        for m in pkgutil.iter_modules(importlib.import_module(package).__path__):
+            if m.name in GONE_MODULES:
+                continue
+            module = importlib.import_module(f"{package}.{m.name}")
+            wrapped = re.findall(r"<script>\{(\w+)\}</script>", Path(module.__file__).read_text())
+            for name, value in list(vars(module).items()):
+                if isinstance(value, str):
+                    bodies = [value] if name in wrapped else policy._SCRIPT.findall(value)
+                    missing += [f"{m.name}.{name}" for b in bodies
+                                if policy._sha(b) not in policy._static() and not policy.ours(b)]
+    assert missing == []
+
+
+@pytest.mark.real_account
+def test_every_page_of_an_account_runs_its_scripts_under_the_policy_it_is_served_with(dashboard, desk_scene, editor,  # noqa: F811
+                                                                                      no_trader, tmp_path):  # noqa: F811
+    """Asked of the shipped dashboard, before the real desk and the real strategy editor, by the operator (its recaps),
+    by another account, by nobody: each page read with its own headers."""
+    from openinterests.app import pages
+    root, now = desk_scene.tn.sc.root, int(desk_scene.tn.sc.t * 1000)
+    for rel, text in pages.common_pages(root, rendered_ms=now).items():
+        (tmp_path / "site" / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "site" / rel).write_text(text)
+    dashboard.handler.strategies_port = editor
+    seen = {}
+    for path in ("/home/", "/markets/", "/search.html", "/portfolio/", "/portfolio/journal/", "/portfolio/risk/",
+                 "/portfolio/risk/set/", "/portfolio/settings/", "/profile/notifications/", "/trade/12/", "/asset/coina/"):
+        for who in ("A", "B", None):
+            r = _get(dashboard.port, path, {"Cookie": dashboard.cookies[who]} if who else {})
+            page = r.body.decode()
+            assert _refused(page, "; ".join(r.headers.get_all("Content-Security-Policy"))) == [], (path, who, r.status)
+            seen[path, who] = r.status, page
+    for path in ("/portfolio/", "/portfolio/journal/", "/portfolio/risk/", "/portfolio/risk/set/", "/portfolio/settings/",
+                 "/profile/notifications/"):
+        assert [seen[path, w][0] for w in ("A", "B", None)] == [200, 200, 401], path
+        assert "page of A" not in seen[path, "A"][1]
+    assert 'id="nfal"' in seen["/profile/notifications/", "B"][1]
+
+
+@pytest.mark.real_account
+def test_every_page_of_the_minute_s_render_runs_its_scripts(desk_scene):  # noqa: F811
+    """The trader's own pages, written each minute: its trades, its plan's, the page that pairs a phone."""
+    from openinterests.account import files as af
+    from openinterests.app import pages
+    root = desk_scene.tn.sc.root
+    with af.account(A):
+        files = pages.render_live(root, pages.load_fiches(root), rendered_ms=int(desk_scene.tn.sc.t * 1000))
+    srv, html = _server_module(), {k: v for k, v in files.items() if k.endswith(".html") and not k.startswith("watchlist/")}
+    assert {"pair.html", "markets/index.html", "portfolio/index.html", "portfolio/journal/index.html"} <= set(html)
+    bad = {k: _refused(v, srv.page_policy(v.encode())) for k, v in html.items()}
+    assert {k: v for k, v in bad.items() if v} == {}

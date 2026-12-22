@@ -8,12 +8,14 @@ import re
 import pytest
 
 from openinterests.app import notifications_page as N, ui
+from tests.test_profile_saved_shows_at_once import _server_module
 
 SITE = "http://oi.test/"
 ADDR = "0x" + "ab" * 20
 NOW = 1_797_864_000_000
 HREF = "https://t.me/OpenInterestsBot?start=" + "A" * 43
 pytestmark = pytest.mark.render
+DASHBOARD = _server_module()
 
 
 def _notes(**kw):
@@ -22,7 +24,9 @@ def _notes(**kw):
 
 
 def _open(browser, path, files, *, width=1280, height=900, answer=None):
-    """`files`: a path's body, or what gives it at each read; `answer(route)` for the desk's addresses."""
+    """`files`: a path's body, or what gives it at each read; `answer(route)` for the desk's addresses. EVERY PAGE WITH THE
+    SCRIPTS POLICY THE DASHBOARD SENDS (2026-12-22: Notifications' own script was refused on the served product, its
+    switch did nothing, and these tests, served without the policy, were green)."""
     p = browser.new_page(viewport={"width": width, "height": height})
     every = {**ui.assets(), **files}
 
@@ -33,7 +37,10 @@ def _open(browser, path, files, *, width=1280, height=900, answer=None):
         body = every.get(at)
         body = body() if callable(body) else body
         kind = {"js": "application/javascript", "css": "text/css", "json": "application/json"}.get(at.rsplit(".", 1)[-1], "text/html")
-        route.fulfill(status=200 if body is not None else 404, body=body or "", content_type=kind)
+        headers = {"Content-Type": kind + "; charset=utf-8"}
+        if kind == "text/html":
+            headers["Content-Security-Policy"] = DASHBOARD.page_policy((body or "").encode())
+        route.fulfill(status=200 if body is not None else 404, body=body or "", headers=headers)
     p.route(SITE + "**", site)
     p.route(re.compile(r"https://.*"), lambda q: q.abort())
     p.goto(SITE + path)
@@ -86,6 +93,12 @@ def test_the_alerts_switch_is_written_at_the_tap_and_goes_back_when_refused(brow
         sw.click()
     p.wait_for_timeout(50)
     assert sw.get_attribute("aria-checked") == "false" and not row.is_visible() and p.locator(".oitoast").count() == 0
+    #: OFF, A TAP REFUSED: off still, and no last alert back
+    ok["ok"] = False
+    with p.expect_response("**/api/profile/alerts"):
+        sw.click()
+    p.wait_for_timeout(50)
+    assert sw.get_attribute("aria-checked") == "false" and not row.is_visible()
     p.click("[data-sheet=nfirst]")
     assert p.inner_text(".cpop[data-of=nfirst]").split("\n")[0] == "Sent first" and p.locator(".cpop p").count() == 5
     p.close()

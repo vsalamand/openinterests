@@ -128,8 +128,8 @@ TG_ICON = ('<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" 
 CARD_JS = r"""<script>(function(){
 var R=document.querySelector(".acol>.arows"),taps=0,busy=0,asked=false;if(!R)return;
 R.addEventListener("click",function(e){var g=e.target.closest("#nfal");if(!g||g.disabled||busy)return;
-  var on=g.getAttribute("aria-checked")!=="true",l=R.querySelector("[data-last]");taps++;busy++;
-  function show(v){g.setAttribute("aria-checked",String(v));if(l)l.hidden=v===on;}
+  var on=g.getAttribute("aria-checked")!=="true",l=R.querySelector("[data-last]"),was=l&&l.hidden;taps++;busy++;
+  function show(v){g.setAttribute("aria-checked",String(v));if(l)l.hidden=was||v===on;}
   show(on);
   fetch("/api/profile/alerts",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({on:on})})
     .then(function(r){return r.json();}).then(function(j){if(!j.ok)show(!on);}).catch(function(){show(!on);}).then(function(){busy--;});});
