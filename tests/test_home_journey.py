@@ -249,8 +249,11 @@ def test_the_account_s_watchlist_and_markets_are_markets_own(browser, home_site)
     for view, got in home.items():
         m.click(f'#oithemes [data-view="{view}"]')
         m.wait_for_selector(f'#oithemes [data-view="{view}"].on')
-        want = m.evaluate("""() => [...document.querySelectorAll('.board [data-col]')].map(c =>
-            [...c.querySelectorAll('.row[data-coin]')].slice(0, 3).map(r => r.dataset.coin))""")
+        want = []
+        for at in m.eval_on_selector_all('.mls [data-l]:not([data-l="-1"])', "l=>l.map(b=>b.dataset.l)"):
+            if m.get_attribute(f'.mls [data-l="{at}"]', "aria-pressed") != "true":      # a tap on the open one is its menu
+                m.click(f'.mls [data-l="{at}"]')
+            want.append(m.eval_on_selector_all("#oitable tr[data-coin]", "l=>l.slice(0,3).map(r=>r.dataset.coin)"))
         assert got == want, view
     assert "xyz:NVDA" not in json.dumps(home)                  # Crypto only, as B's Markets
 
@@ -300,7 +303,7 @@ def test_a_card_title_opens_markets_on_its_theme_with_the_account_s_types(browse
     p.wait_for_selector('#oithemes [data-view="movers"].on')
     p.wait_for_function("document.documentElement.dataset.oiPart !== 'wait'")
     assert p.evaluate("oiColumns.config().scope.types") == ["Crypto"]
-    assert p.locator(".rd.ph").get_attribute("data-col") == "1"
+    assert p.get_attribute('.mls [aria-pressed="true"]', "data-l") == "1"
     with af.account(B):
         assert columns.load(s.root) == before
     #: USAGE COUNTED (framing 93, lot 5): the theme opened from the Home's card, then one opened on Markets' tabs — B's

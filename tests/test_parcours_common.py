@@ -25,6 +25,7 @@ from openinterests.market import chart
 from openinterests.app import columns
 from openinterests.app import pages as mpages, ui
 from openinterests.app.web_decide import Desk, Sessions
+from tests import markets_table as tb
 from tests.test_momentum_notify import CHAT, JETON
 from tests.test_momentum_testnet_trader import TN
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -248,13 +249,12 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     s.tn.cycle(dt=2)
     assert [o["coin"] for o in s.tn.orders(buy=True)] == [coin]
     #: MARKETS — once filled, the market's row says its position and opens its asset's page, where the trade is
-    #: followed (arbitrages G and L), in every column — of a view that ranks every market (Movers; Explore opens a
-    #: profile that kept nothing, its columns its ideas and its readings, Trade Ideas mandate §4.1)
+    #: followed (arbitrages G and L) — of a theme that ranks every market (Movers)
     columns.save_view(s.tn.sc.root, "movers")
     common, home = s.site()["markets/index.html"], s.markets()
-    rows = re.findall(r'<a class="row cr" href="([^"]+)"[^>]*data-coin="' + coin + r'">', home)
-    assert rows and {r.split("?")[0] for r in rows} == {ui.asset_href(coin)}
-    assert re.search(r'data-coin="' + coin + r'">.*?<span class="pill side">Long</span>', home)
+    [href] = re.findall(r'<a class="lk" href="([^"]+)"', tb.row(home, coin))
+    assert href.split("?")[0] == ui.asset_href(coin)
+    assert '<span class="pill side">Long</span>' in tb.row(home, coin)
     if which == "other" and channel == "web":
         pinned("rec-list-orders-on.html", lst["text"], "telegram")
         pinned("rec-card-order-possible.html", text, "telegram")
@@ -275,8 +275,8 @@ def test_nothing_to_decide_sends_no_list_and_no_row_waits_without_a_button(tmp_p
     out, sent = s.propose()
     assert out["lists"] == [] and _lists(sent) == []                       # nothing to decide: no list
     assert [e["kind"] for e in recs.events_of(s.tn.sc.root, later["id"])] == ["not proposed"]
-    home = s.markets()                                     # Markets: still ONE row on COINB in a column
-    assert len(re.findall(r'data-coin="COINB"', home.split('data-col="1"')[0])) == 1
+    home = s.markets()                                     # Markets: still ONE row on COINB
+    assert tb.coins(home).count("COINB") == 1
     for _, m in s.tn.sc.double.envoyes.items():                            # every list row has its button
         if m["text"].startswith("<b>") and "Markets ›" in m["text"]:
             rows = _rows(m["text"])
@@ -335,8 +335,7 @@ def test_a_former_momentum_plan_on_the_same_market_is_no_second_row(tmp_path, sd
     s.tn.notify()                                                           # the scene's former plan (COINA), proposed
     s.propose()
     home = s.markets()
-    rows = re.findall(r'data-coin="COINA"[^>]*>', home.split('data-col="1"')[0])
-    assert len(rows) == 1
+    assert tb.coins(home).count("COINA") == 1
 
 
 def _num(pattern, text):

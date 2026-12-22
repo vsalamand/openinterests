@@ -1417,7 +1417,7 @@ function chip(html){var s=document.querySelector("[data-oi-chip]");if(s){s.repla
   if(m)m.remove();b.replaceWith(frag(html));}
 //: MARKETS' DATA AS THE PAGE HOLDS IT — or as the minute's new version brings it —, the account's setting and words in
 //: place of the product's; its pages are the assets' (Markets' rows open their asset)
-function nd(p,d){var x=O.ctx(),src=d||x.D,ty=((p.markets.config||{}).scope||{}).types||[];
+function nd(p,d){var x=O.ctx(),src=d||x.D;
   return {facts:d?d.facts:x.F,states:p.markets.states||{},hrefs:src.hrefs||{},stale:src.stale,late_at:src.late_at,
     config:p.markets.config};}
 //: THE SETTING IS THE PART'S ALONE ON A COMMON PAGE (Codex on 0f8a8f43): Markets' own read of it (`fresh`, at the opening

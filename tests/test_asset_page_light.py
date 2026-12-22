@@ -56,7 +56,7 @@ def _metrics(keys) -> set:
 def test_markets_page_keeps_every_fact(tmp_path, sdk_types):
     """Markets draws every column and its editor: its facts whole, nothing to read later."""
     s = scene(tmp_path)
-    html = columns.data(s.desk._left_table(s.root, s.now_ms())[3][0], columns.default(), states={}, hrefs={})
+    html = columns.data(s.desk._left_table(s.root, s.now_ms())[3][1], columns.default(), states={}, hrefs={})
     d = _doc(html)
     assert "full" not in d and len(_metrics(next(iter(d["facts"].values()))["v"])) > 10
 

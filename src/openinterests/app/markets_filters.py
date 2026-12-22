@@ -36,7 +36,7 @@ def money(text) -> str:
                 unit, word = units[i - 1]
                 q = (x / unit).quantize(Decimal("0.1"))
             q = q.normalize()
-            return f"${'−' if q < 0 else ''}{abs(q):f}{word}"
+            return f"{'−' if q < 0 else ''}${abs(q):f}{word}"
     return str(text)
 
 
@@ -60,7 +60,7 @@ def in_year(c: dict) -> dict:
 def limits(c: dict) -> str:
     """« above 33.3% », « from $5M », « −2% to 2% »."""
     c = in_year(c)
-    v = [amount(c["metric"], x).replace("$−", "−$") for x in c["v"]]
+    v = [amount(c["metric"], x) for x in c["v"]]
     if c["op"] == "between":
         return f"{v[0]} to {v[1]}"
     signed = c["metric"] in SIGNED

@@ -156,38 +156,37 @@ def test_an_app_trade_s_old_address_by_its_number_still_opens_its_closed_trade()
 
 
 # -- D3: the phone's landing in Markets (Vincent, 2026-11-13) ---------------------------------------------------------
-def test_a_phone_lands_on_the_first_column_with_rows_ideas_or_not():
+def test_a_theme_lands_on_a_list_with_rows():
     """Counter-case observed (review of the journeys): the phone opened on an empty Trade Ideas — most of the day. The
-    ideas no longer in Markets (Strategies mandate §6): its general rule, the first column with rows."""
+    ideas no longer in Markets (Strategies mandate §6): Movers opens on All, a theme without All on its first list that
+    fills the screen, else the fullest (framing 107)."""
     from openinterests.app import columns
-    from tests.test_ideas_markets import IDEAS, STRATS
+    from tests import markets_table as tb
     from tests.test_markets_views import BASES, CAP, FACTS, NO_FILTER
-    #: M2: THE FIRST COLUMN THAT FILLS THE SCREEN, ELSE THE FULLEST — here Movers' Most traded, every market's
+    opened = lambda page: re.search(r'data-l="(-?\d+)" aria-pressed="true"', tb.drawn(page)).group(1)   # noqa: E731
     cfg = dict(columns.default(), view="movers", scope=NO_FILTER)
-    for ideas in ([], IDEAS):
-        page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg, ideas=ideas, strategies=STRATS)
-        assert 'class="rd ideas' not in page and '<section class="rd ph" data-col="2">' in page
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg)
+    assert opened(page) == "-1" and tb.coins(page)
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(cfg, view="flows"))
+    sizes = [n or 0 for _, _, n in tb.lists(page)]
+    assert int(opened(page)) == columns.landing(sizes) and (sizes[int(opened(page))] > 0) == any(sizes)
 
 
 @pytest.mark.render
 @pytest.mark.journey
 def test_a_phone_s_choice_stays_on_reload(tmp_path, browser):
-    """D3: without a choice remembered, the first column with rows; a choice made stays."""
+    """D3: without a choice remembered, the list the theme opens on; a choice made stays on the way back."""
     from openinterests.app import columns
-    from tests.test_ideas_markets import IDEAS, STRATS
     from tests.test_markets_columns_browser import Scene, _open
     from tests.test_markets_views import BASES, CAP, FACTS
     scene = Scene(tmp_path, kept=False)
     #: MOVERS (formerly Overview, framing 93-markets-levels): the columns this choice was measured on
     (scene.site / "markets" / "index.html").write_text(ui.shell("Markets", "Markets", columns.board(
-        CAP, bases=BASES, extra=FACTS, config=dict(columns.load(scene.root), view="movers"), ideas=IDEAS,
-        strategies=STRATS)))
+        CAP, bases=BASES, extra=FACTS, config=dict(columns.load(scene.root), view="movers"))))
     p = _open(browser, scene.serve(), width=400)
-    shown = lambda: p.evaluate("document.querySelector('.rd.ph').dataset.col")      # noqa: E731
-    #: M2: THE FIRST COLUMN THAT FILLS THE SCREEN, ELSE THE FULLEST — Most traded here
-    assert shown() == "2"
-    #: A CHOICE MADE (the chips): kept on reload
-    p.evaluate("localStorage.setItem('oiTab.movers','0')")                        # Movers, formerly Overview
+    shown = lambda: p.get_attribute('.mls [aria-pressed="true"]', "data-l")      # noqa: E731
+    assert shown() == "-1"
+    p.click('.mls [data-l="0"]')
     p.reload()
     assert shown() == "0"
 
