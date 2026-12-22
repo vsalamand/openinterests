@@ -404,7 +404,7 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
 
 
 @pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
-                                       ("src/openinterests/app/asset_page.py", 104), (DELIVER, 8)])
+                                       ("src/openinterests/app/asset_page.py", 106), (DELIVER, 8)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
     rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
@@ -421,11 +421,14 @@ def test_the_local_selection_stays_targeted(path, most):
     screen's test; 97 with the typical order reviewed in spotting's run (S4.1, #1780), whose test reaches the asset page's
     readings; 98 with the chart bar of the asset page's redesign (framing 106, lot 2), its own test; 99 with spotting's
     chat linking (story 7.4), `spotting/link.py` reaching it through the limits, its one test
-    `tests/test_spotting_every_user.py`; 100 with the asset page's ticket (framing 106, lot 6), its own test; 101 with
-    its phone journeys (`tests/test_asset_page_106_ticket_journey.py`), which draw the bar's states by the page's own
-    `asset_page.panel`. 104 with the app's pages of framing 107: the shell's, Risk's, the journal's and the common
-    style sheet's tests (`test_app_shell`, `test_portfolio_risk_pages`, `test_trade_journal_page`, `test_common_style`)
-    draw an asset page or use its browser, `test_account_pages_desktop` no longer does."""
+    `tests/test_spotting_every_user.py`; 101 with the night's watchlist pass and its month's report (agent watchlist,
+    story 8.2), both reaching it through spotting's limits, one test each: `tests/test_watchlist_pass.py` and
+    `tests/test_watchlist_report.py` (the latter reads spotting's monthly report too, so story 7.5's
+    `tests/test_spotting_report.py`, the hundredth on main, is no longer that module's only test); 102 with the asset
+    page's ticket (framing 106, lot 6), its own test; 103 with its phone journeys
+    (`tests/test_asset_page_106_ticket_journey.py`), which draw the bar's states by the page's own `asset_page.panel`; 106 with
+    the app's pages of framing 107: `test_app_shell`, `test_common_style`, `test_portfolio_risk_pages` and
+    `test_trade_journal_page` draw an asset page or use its browser, `test_account_pages_desktop` no longer does."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
 

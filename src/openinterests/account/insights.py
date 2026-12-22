@@ -33,6 +33,8 @@ funding, its stop status and its R, both last-30 results (OKR-1), recorded per a
   from the pass's own trades and the profiles' rows, by `window`, the last-30 selection (`last.month_ends` its timings);
   a month end passed and not yet evaluated makes a pass due. Each *stop known* trade whose funding is a share of a
   shared day row carries its R bound (`bound`).
+- Spotting's measure (epic spotting, S5: `spotting.report`), after them in the same complete pass: each trade from an
+  alert marked in the account's spotting log, its monthly spotting reports written (`last.spotting`).
 Every read and write is the account's own: the caller names it (`account_files.account`) and gives the reader — the
 relay's budgeted `_info`, in the pages' background share (`relay.Trading.insights_soon`)."""
 from __future__ import annotations
@@ -732,6 +734,16 @@ def run(root, net: str, address, *, now_ms: int, read, clock=time.perf_counter, 
             import logging
             logging.getLogger(__name__).exception("month ends not computed")
             last["month_ends"] = {"error": f"{type(exc).__name__}: {exc}"}
+        #: SPOTTING'S MEASURE BESIDE THEM (spotting S5; C7): each trade from an alert marked in the account's log, then
+        #: its monthly reports, from this pass's trades with their reviews joined; no request
+        try:
+            from openinterests.spotting import report
+            last["spotting"] = report.update(root, AH.folder(root, net), rec["trades"],
+                                             complete_from_ms=fills.get("complete_from_ms"), now_ms=now_ms)
+        except Exception as exc:                        # noqa: BLE001 — the history insights kept; the next pass again
+            import logging
+            logging.getLogger(__name__).exception("spotting's monthly report not computed")
+            last["spotting"] = {"error": f"{type(exc).__name__}: {exc}"}
     #: S1'S `ms.total` STAYS S1'S: S2's time is its own (`last.context.ms`)
     AH._keep(path, rec)
     return rec

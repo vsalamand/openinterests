@@ -248,18 +248,23 @@ def spotting(days: list, ssh=None, config: Path = SSH_CONFIG, now: "dt.datetime 
 #: Mainnet guard, at most once a day, 6 seconds in all; the answer kept on the Mac
 OPERATOR_ACCOUNTS = ("0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7", "0x8e99e278560c02656dea0ae0e0f06e8c3aa3cdd9")
 MONTH_ENDS = "/var/lib/openinterests-mainnet/momentum-breakout/mainnet/accounts/{address}/month-ends.json"
+#: SPOTTING'S MONTHLY REPORT BESIDE THEM (VM-REQ-43, C7; spotting S5, `spotting.report`), in the same `cat`
+SPOTTING_REPORT = ("/var/lib/openinterests-mainnet/momentum-breakout/mainnet/accounts/{address}/spotting/"
+                   "report-{month}.json")
 MONTH_ENDS_CACHE = Path.home() / ".cache" / "openinterests" / "month-ends" / "read.json"
 MONTH_ENDS_EVERY_S, MONTH_ENDS_TIMEOUT_S = 24 * 3600, 6
 #: THE DIGEST'S SHARE OF THE SESSION START (`session_rules.py`: the hook's 30 s, its fetch 8 of them, 2 kept)
 SAID_BUDGET_S = 20
 
 
-def month_end_paths() -> list:
-    return [MONTH_ENDS.format(address=a) for a in OPERATOR_ACCOUNTS]
+def month_end_paths(month: str) -> list:
+    return [MONTH_ENDS.format(address=a) for a in OPERATOR_ACCOUNTS] + [
+        SPOTTING_REPORT.format(address=a, month=month) for a in OPERATOR_ACCOUNTS]
 
 
-def month_end_command(config: Path = SSH_CONFIG) -> str:
-    return mainnet_reads.command(month_end_paths(), connect=3, config=config)
+def month_end_command(config: Path = SSH_CONFIG, month: "str | None" = None) -> str:
+    month = month or _month_key(dt.datetime.now(dt.timezone.utc).date())
+    return mainnet_reads.command(month_end_paths(month), connect=3, config=config)
 
 
 def _guard(command: str) -> "str | None":
@@ -267,12 +272,15 @@ def _guard(command: str) -> "str | None":
     return mainnet_reads.judge(command)
 
 
-def read_month_ends(run=None, judge=None, config: Path = SSH_CONFIG, timeout: float = MONTH_ENDS_TIMEOUT_S) -> dict:
-    """`{"records": {address: the record | None when absent}}`, or `{"reason": why not read}`: one `cat` of both exact
-    paths, run only when the guard passes it, 6 seconds in all. A path `cat` could not read is named on its stderr; the
-    records it printed are the others', in order."""
+def read_month_ends(month: str, run=None, judge=None, config: Path = SSH_CONFIG,
+                    timeout: float = MONTH_ENDS_TIMEOUT_S) -> dict:
+    """`{"records": {address: the record | None when absent}, "reports": {address: spotting's report of `month` | None
+    when absent}, "unread": [the accounts whose report is there and unreadable]}`, or `{"reason": why not read}`: one
+    `cat` of the exact paths, run only when the guard passes it, 6 seconds in all. A path `cat` could not read is named
+    on its stderr; the files it printed are the others', in order. A report unreadable never hides the month ends."""
+    paths = month_end_paths(month)
     try:
-        got = mainnet_reads.cat(month_end_paths(), connect=3, timeout=timeout, config=config, run=run, judged=judge)
+        got = mainnet_reads.cat(paths, connect=3, timeout=timeout, config=config, run=run, judged=judge)
     except mainnet_reads.Refused as exc:
         return {"reason": str(exc)}
     except subprocess.TimeoutExpired:
@@ -282,8 +290,10 @@ def read_month_ends(run=None, judge=None, config: Path = SSH_CONFIG, timeout: fl
     #: ABSENT ONLY BY `cat`'s OWN LINE FOR THAT PATH (adversarial review of c130c57b): a record present but unreadable
     #: fails the read, never « not recorded yet »
     errors = (got.stderr or "").splitlines()
-    missing = {a for a in OPERATOR_ACCOUNTS
-               if f"cat: {MONTH_ENDS.format(address=a)}: No such file or directory" in errors}
+    missing = {p for p in paths if f"cat: {p}: No such file or directory" in errors}
+    reports = dict(zip(paths[len(OPERATOR_ACCOUNTS):], OPERATOR_ACCOUNTS))
+    unread = {p for p in reports if p not in missing and any(e.startswith(f"cat: {p}: ") for e in errors)}
+    missing |= unread
     if got.returncode not in (0, 1) or (got.returncode == 1 and not missing):
         return {"reason": f"ssh {got.returncode}: {(got.stderr or '').strip()[:120]}"}
     docs, text, at = [], got.stdout or "", 0
@@ -295,10 +305,12 @@ def read_month_ends(run=None, judge=None, config: Path = SSH_CONFIG, timeout: fl
             docs.append(doc)
     except ValueError as exc:
         return {"reason": f"a record unreadable ({exc})"}
-    present = [a for a in OPERATOR_ACCOUNTS if a not in missing]
+    present = [p for p in paths if p not in missing]
     if len(docs) != len(present):
-        return {"reason": f"{len(docs)} records read for {len(present)} accounts"}
-    return {"records": {a: (dict(zip(present, docs)).get(a)) for a in OPERATOR_ACCOUNTS}}
+        return {"reason": f"{len(docs)} records read for {len(present)} files"}
+    by_path = dict(zip(present, docs))
+    return {"records": {a: by_path.get(MONTH_ENDS.format(address=a)) for a in OPERATOR_ACCOUNTS},
+            "reports": {a: by_path.get(p) for p, a in reports.items()}, "unread": [reports[p] for p in sorted(unread)]}
 
 
 def _short(address: str) -> str:
@@ -332,13 +344,111 @@ def _said_figures(f: dict) -> str:
             f"{dollars} over {f.get('trades')} trades")
 
 
+#: THE EVENTS' NAMES AS THE ALERTS SAY THEM (`spotting.texts`)
+EVENT_NAMES = {"reclaim": "swept", "break_hold": "broke and held", "funding_flip": "funding flipped"}
+SPOT_NAMES = {"agreeing": "spot agreeing", "not_agreeing": "spot not agreeing"}
+
+
+def _trades(n) -> str:
+    return f"{n} trade{'' if n == 1 else 's'}"
+
+
+def _pct(share: "dict | None", what: str) -> str:
+    """« 25 % opened within 1h (of 40) »; no sample, no share."""
+    return f"{float(share['pct']):g} % {what} (of {share['of']})" if share else f"no share {what}"
+
+
+def _group(g: dict) -> str:
+    n = g["sent"]
+    return (f"{n} alert{'' if n == 1 else 's'} sent, {_pct(g['opened'], 'opened within 1h')}, "
+            f"{_pct(g['traded'], 'traded')}")
+
+
+def _mean(g: "dict | None") -> str:
+    if g is None:
+        return "not known (the history cut)"
+    return f"mean {g['mean_r']} R over {_trades(g['r_trades'])}" if g["mean_r"] is not None else "no mean R"
+
+
+def _pace(p: "dict | None") -> str:
+    if p is None:
+        return "not known (the history cut)"
+    return f"{float(p['per_day']):g} trades a day, {_pct(p['under_1h'], 'held under 1h')}"
+
+
+def spotting_report_lines(rep: dict) -> dict:
+    """SPOTTING'S MONTHLY REPORT IN WORDS (VM-REQ-43; SP-REQ-56 to SP-REQ-59), `{its part: its line}`: each figure as the
+    report states it, with its sample."""
+    ours, others = rep["from_alerts"], rep["others"]
+    out = {"alerts": _group(rep["alerts"]),
+           "r": ("trades from alerts and others not known (the history cut)" if ours is None or others is None else
+                 f"{_trades(ours['trades'])} from alerts, {ours['by_id']} by the alert's id, {_mean(ours)}; "
+                 f"{_trades(others['trades'])} not from alerts, {_mean(others)}")
+                + (f"; {_trades(rep['not_read'])} whose alert is not read" if rep["not_read"] else "")}
+    for groups, names in ((rep["by_event"], EVENT_NAMES), (rep["by_spot"], SPOT_NAMES)):
+        for k, g in groups.items():
+            out[k] = f"{names.get(k, k)}: {_group(g)}, {_mean(g['trades'])}"
+    out["pace"] = f"{_pace(rep['month_pace'])}; the 30 days before the first alert {_pace(rep['before'])}"
+    return out
+
+
+def _spotting_said(address: str, month: str, kept: dict) -> list:
+    """ONE ACCOUNT'S SPOTTING LINES BESIDE ITS MONTH END (VM-REQ-43): said once, then only a line whose figures changed,
+    with the former (VM-REQ-42); no report for the month, nothing."""
+    label = f"  {_short(address)} spotting, {dt.date.fromisoformat(month + '-01').strftime('%b %Y')}"
+    if address in (kept.get("unread") or ()):
+        return [f"{label}: not read (its report is unreadable)"]
+    rep = (kept.get("reports") or {}).get(address)
+    try:
+        if not rep or rep.get("month") != month:
+            return []
+        new = spotting_report_lines(rep)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return [f"{label}: not read (a report of an unexpected shape)"]
+    said = kept.setdefault("spotting_said", {})
+    last = said.get(address) or {}
+    former = last.get("lines") if last.get("month") == month else {}
+    said[address] = {"month": month, "lines": new}
+    return [f"{label}: {text}" if k not in former else f"{label} restated: {text}; was {former[k]}"
+            for k, text in new.items() if former.get(k) != text]
+
+
+def _month_end_said(address: str, month: str, today: dt.date, kept: dict) -> list:
+    """ONE ACCOUNT'S MONTH-END LINE, from the records kept: said once, restated when its figures changed, or why it has
+    none."""
+    label, said = f"  {_short(address)} {_window_label(today)}", kept.setdefault("said", {})
+    try:
+        rec = (kept.get("records") or {}).get(address) or {}
+        entry = (rec.get("months") or {}).get(month) or {}
+        res = entry.get("current")
+        new = _figures(res) if res else None
+        former = (entry.get("superseded") or [{}])[-1].get("cause") if res else None
+    except (AttributeError, TypeError, IndexError):
+        return [f"{label}: not read (a record of an unexpected shape)"]
+    if not res:
+        #: EVALUATED WITHOUT A RESULT (correctness review of c130c57b): its window not computable under a cut history,
+        #: or no trade closed before it — never said « no view »
+        ended = int(dt.datetime.combine(today.replace(day=1), dt.time(), dt.timezone.utc).timestamp() * 1000)
+        evaluated = isinstance(rec.get("through_ms"), int) and rec["through_ms"] >= ended
+        return [f"{label}: " + ("no result (no trade closed before it, or its window not computable)" if evaluated
+                                else "not recorded yet (no view of the account since the month end)")]
+    last = said.get(address) or {}
+    if last.get("month") == month and last.get("figures") == new:
+        return []
+    said[address] = {"month": month, "figures": new}
+    if last.get("month") != month:
+        return [f"{label}: {_said_figures(new)}"]
+    return [f"{label} restated ({former or 'unknown'}): {_said_figures(new)}; was {_said_figures(last['figures'])}"]
+
+
 def month_end_lines(today: "dt.date | None" = None, run=None, judge=None, cache: "Path | None" = None,
                     config: Path = SSH_CONFIG, now: "dt.datetime | None" = None,
                     timeout: float = MONTH_ENDS_TIMEOUT_S) -> str:
     """THE MONTH ENDS OF VINCENT'S ACCOUNTS FOR docs/PILOTAGE.md §1 (VM-REQ-42, AD-28): at the first session after a
     month end, each account's R with its « ± » and its sample, dollars beside; again when a later read differs from what
     was said (a restatement: the new figure, the former, the cause); a record without the month: no view since; a read
-    that failed or that the guard asks for: its reason, no figure. Nothing otherwise."""
+    that failed or that the guard asks for: its reason, no figure. Nothing otherwise. Spotting's lines beside each
+    account's while its report exists for the month (`_spotting_said`)."""
     now = now or dt.datetime.now(dt.timezone.utc)
     today = today or now.date()
     cache = cache or MONTH_ENDS_CACHE
@@ -347,7 +457,7 @@ def month_end_lines(today: "dt.date | None" = None, run=None, judge=None, cache:
         kept = kept if isinstance(kept, dict) else {}
     except (OSError, ValueError):
         kept = {}
-    month, label = _month_key(today), _window_label(today)
+    month = _month_key(today)
     #: NO READ WITHIN A DAY, OR THE FIRST SESSION OF A NEW MONTH: read again — once a day at most, but for that first
     #: session, which says the month end the day it ends (VM-REQ-42)
     if now.timestamp() - float(kept.get("tried_at") or 0) >= MONTH_ENDS_EVERY_S or kept.get("month") != month:
@@ -360,43 +470,16 @@ def month_end_lines(today: "dt.date | None" = None, run=None, judge=None, cache:
         #: record of an unexpected shape, never makes every start read Mainnet again
         kept.update(tried_at=now.timestamp(), month=month, reason="the read did not end")
         _keep_cache(cache, kept)
-        got = read_month_ends(run, judge, config, timeout=timeout)
+        got = read_month_ends(month, run, judge, config, timeout=timeout)
         kept.update(reason=got.get("reason"))
         if "records" in got:
-            kept["records"] = got["records"]
+            kept.update(records=got["records"], reports=got.get("reports"), unread=got.get("unread"))
     out = []
     if kept.get("reason"):
         out.append(f"  not read ({kept['reason']})")
     else:
-        said = kept.setdefault("said", {})
         for address in OPERATOR_ACCOUNTS:
-            try:
-                rec = (kept.get("records") or {}).get(address) or {}
-                entry = (rec.get("months") or {}).get(month) or {}
-                res = entry.get("current")
-                new = _figures(res) if res else None
-                former = (entry.get("superseded") or [{}])[-1].get("cause") if res else None
-            except (AttributeError, TypeError, IndexError):
-                out.append(f"  {_short(address)} {label}: not read (a record of an unexpected shape)")
-                continue
-            if not res:
-                #: EVALUATED WITHOUT A RESULT (correctness review of c130c57b): its window not computable under a cut
-                #: history, or no trade closed before it — never said « no view »
-                ended = int(dt.datetime.combine(today.replace(day=1), dt.time(), dt.timezone.utc).timestamp() * 1000)
-                evaluated = isinstance(rec.get("through_ms"), int) and rec["through_ms"] >= ended
-                out.append(f"  {_short(address)} {label}: " + (
-                    "no result (no trade closed before it, or its window not computable)" if evaluated
-                    else "not recorded yet (no view of the account since the month end)"))
-                continue
-            last = said.get(address) or {}
-            if last.get("month") != month:
-                out.append(f"  {_short(address)} {label}: {_said_figures(new)}")
-            elif last.get("figures") != new:
-                out.append(f"  {_short(address)} {label} restated ({former or 'unknown'}): {_said_figures(new)}; "
-                           f"was {_said_figures(last['figures'])}")
-            else:
-                continue
-            said[address] = {"month": month, "figures": new}
+            out += _month_end_said(address, month, today, kept) + _spotting_said(address, month, kept)
     _keep_cache(cache, kept)
     if not out:
         return ""
@@ -413,6 +496,8 @@ MONTH_ENDS_HEAD = "Month ends on Mainnet:"
 #: week before, in the month's first seven days the month before —, read at most once a day by one quiet `cat`
 REVIEW_DIR = "/var/lib/openinterests-mainnet/momentum-breakout/mainnet/coach/{person}/"
 PERSON_FILE = Path(__file__).resolve().parents[1] / "deploy" / "person.json"
+WATCHLIST_REPORT = ("/var/lib/openinterests-mainnet/momentum-breakout/mainnet/accounts/{address}/watchlist/"
+                    "report-{month}.json")
 REVIEW_CACHE = Path.home() / ".cache" / "openinterests" / "review-lines" / "read.json"
 REVIEW_TIMEOUT_S = 6
 
@@ -455,13 +540,18 @@ def review_lines(today: "dt.date | None" = None, run=None, judge=None, cache: "P
         kept = {}
     said = kept.setdefault("said", [])
     wanted = {k: n for k, n in due.items() if f"{k}-{n}" not in said}
-    if not wanted or person is None or kept.get("tried") == today.isoformat():
+    #: THE WATCHLIST'S MONTH OF VINCENT'S ACCOUNTS (agent watchlist, story 8.2; AW-REQ-56 to AW-REQ-61), in the same read,
+    #: under the review's month; an account without one says nothing and holds nothing back
+    lists = {f"watchlist-{a}-{due['month']}": WATCHLIST_REPORT.format(address=a, month=due["month"])
+             for a in OPERATOR_ACCOUNTS if "month" in due}
+    lists = {n: p for n, p in lists.items() if n not in said}
+    if not (wanted or lists) or person is None or kept.get("tried") == today.isoformat():
         return "", ""
     if ssh_unavailable(run, config):
         return "", ""
     if timeout < 1:
         return "Review on Mainnet: not read at this session start (its time spent before it).", ""
-    paths =[REVIEW_DIR.format(person=person) + f"{k}-{n}.json" for k, n in sorted(wanted.items())]
+    paths = [REVIEW_DIR.format(person=person) + f"{k}-{n}.json" for k, n in sorted(wanted.items())] + list(lists.values())
     try:
         got = mainnet_reads.cat(paths, quiet=True, connect=3, timeout=timeout, config=config, run=run, judged=judge)
     except mainnet_reads.Refused as exc:
@@ -490,6 +580,10 @@ def review_lines(today: "dt.date | None" = None, run=None, judge=None, cache: "P
         lines = [str(x) for x in doc.get("lines") or ()]
         out[kind] = "\n".join(lines)
         said.append(f"{kind}-{name}")
+    for name in lists:
+        if name in docs:
+            out["month"] = "\n".join(x for x in (out["month"], *map(str, docs[name].get("lines") or ())) if x)
+            said.append(name)
     if all(n in docs for n in wanted.values()):
         kept["tried"] = today.isoformat()
     _keep_cache(cache, kept)
