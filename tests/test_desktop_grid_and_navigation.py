@@ -125,12 +125,12 @@ def test_risk_never_says_a_limit_of_the_account(tmp_path, monkeypatch):
     monkeypatch.setattr(profile, "_volatility", lambda r, c, now_ms: D("0.061"))
     _given(monkeypatch, VALUE=D("960.15"))
     page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
-    words = _text(page)
+    words = _text(page)                                                # no « Today » here: no account, no day limit
     for gone in ("limit", "Loss at the limit", "Capital left", "to reach it", "Max-loss trades"):
         assert gone not in words, gone
-    assert 'data-tip="Sizes each trade. Not a limit on your account."' in page
+    assert 'Sizes each trade. Not a limit on your account."' in page
     day = profile.daily_target(D("964.96"), D("50")).quantize(D("0.01"))
-    assert f"50% · ${day} daily move" in words and day == D("10.10")
+    assert f"50% Daily move ${day}" in words and day == D("10.10")
 
 
 def test_risk_s_example_is_the_size_the_order_path_gives(tmp_path, monkeypatch):
@@ -149,9 +149,9 @@ def test_risk_s_example_is_the_size_the_order_path_gives(tmp_path, monkeypatch):
     assert ex["by_day"].quantize(D(1)) == D(166)                                                     # 10.10 ÷ 6.1 %
     _given(monkeypatch, VALUE=D("960.15"))
     words = _text(profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"])
-    assert ("From the max loss per trade ≈ $158 From the daily move ≈ $166 Position · the smaller of the two ≈ $158"
-            in words)
-    assert "BTC · position, the smaller ≈ $158" in words                               # a phone's line
+    #: EXACT DOLLARS (framing 107), one block for a computer and a phone
+    assert (f"From the max loss per trade {profile_page.cents(ex['by_loss'])} From the daily move "
+            f"{profile_page.cents(ex['by_day'])} Position the smaller of the two {profile_page.cents(ex['value'])}") in words
     #: no volatility read: no example invented
     monkeypatch.setattr(profile, "_volatility", lambda r, c, now_ms: None)
     assert profile_page.size_example(tmp_path, now_ms=NOW) is None
@@ -161,9 +161,8 @@ def test_the_capital_beside_the_account_amber_only_above_it(tmp_path, monkeypatc
     _risk_root(tmp_path)
     _given(monkeypatch, VALUE=D("960.15"))
     page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
-    assert ('<span class="pk amb">Above the account value</span><span class="pv amb">+$4.81</span>' in page)
-    assert "Account value</span><span class=\"pv\">$960.15" in page
-    assert "Available to trade</span><span class=\"pv\">$54.39" in page
+    assert '<span class="opt amb">Above the account value <b>+$4.81</b></span>' in page
+    assert "Account value $960.15 Available to trade $54.39 Above the account value +$4.81" in _text(page)
     _given(monkeypatch, VALUE=D("2000"))
     assert "Above the account value" not in profile_page.render(
         tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
@@ -330,14 +329,14 @@ def test_the_account_menu_leads_to_set_my_risk_while_its_dot_says_it_the_network
 
 def test_risk_on_a_phone_keeps_the_validated_mockup_the_desktop_says_free_margin_and_amber(tmp_path, monkeypatch):
     """Vincent, 2026-11-13, on the phone's Risk with the free margin and the amber line added: « on s'en fout de ça,
-    supprime ». The phone keeps the validated mockup; the desktop's card says them."""
+    supprime ». Both are marked a computer's alone (`opt`; seen in a browser by `test_portfolio_risk_pages`)."""
     _risk_root(tmp_path)
     _given(monkeypatch, VALUE=D("960.15"))
     page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
-    phone = page.split('<div class="rkp">', 1)[1]
-    assert "Available to trade" not in phone and "Above the account value" not in phone
-    desk = page.split('<div class="rkd">', 1)[1].split('<div class="rkp">', 1)[0]
-    assert "$54.39" in desk and "+$4.81" in desk
+    #: a phone's rule first, a computer's after its breakpoint
+    phone, desk = profile_page.PAGE_CSS.split("@media(min-width:900px)", 1)
+    assert ".rkrow .opt{display:none}" in phone and ".rkrow .opt{display:inline}" in desk
+    assert re.findall(r'<span class="opt[^"]*">([^<]+)', page) == ["Available to trade ", "Above the account value "]
 
 
 def test_other_spot_tokens_are_said_not_read_never_left_out_and_the_reads_instant():
