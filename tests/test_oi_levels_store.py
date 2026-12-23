@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -317,7 +318,7 @@ def test_nothing_public_may_carry_an_address():
         L.public({A: 1})
 
 
-def test_the_collector_publishes_aggregates_only_keeps_the_addresses_private_and_seven_days_of_hours(tmp_path):
+def test_the_collector_publishes_aggregates_only_keeps_the_addresses_private_and_180_days_of_hours(tmp_path):
     clock = [1_800_000_000.0]
 
     class Pacer:
@@ -334,10 +335,18 @@ def test_the_collector_publishes_aggregates_only_keeps_the_addresses_private_and
     old = public / "hours" / "2020-01-01.jsonl.gz"
     old.parent.mkdir(parents=True)
     old.write_bytes(b"")
+    kept = [public / "hours" / (time.strftime("%Y-%m-%d", time.gmtime(clock[0] - d * 86_400)) + ".jsonl.gz") for d in (8, 180)]
+    past = public / "hours" / (time.strftime("%Y-%m-%d", time.gmtime(clock[0] - 182 * 86_400)) + ".jsonl.gz")
+    for p in (*kept, past):
+        p.write_bytes(b"")
     c.publish(c.now_ms())
     clock[0] += 3600
     c.publish(c.now_ms())
     c.save(c.now_ms())
+    #: THE HOURS OF THE LAST 180 DAYS STAY, those past them go (spotting is replayed on them)
+    assert all(p.exists() for p in kept) and not past.exists() and not old.exists()
+    for p in kept:
+        p.unlink()
     files = sorted(p.relative_to(public).as_posix() for p in public.rglob("*") if p.is_file())
     assert files[0] == "BTC.json" and files[1].startswith("hours/") and files[2:] == ["latest.json.gz", "summary.json"]
     for p in public.rglob("*"):

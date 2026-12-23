@@ -19,7 +19,7 @@ and never builds: it asks `map`, which answers from memory or the cache and queu
   d'intérêt »; BTC's first review waited two minutes that day for the 5m read's room in the background's minute): a
   second thread builds it at once from the files alone (`Worker.first`), never a read, never a wait, at the last close
   or the one before as the hours kept allow; said `partial`, held in memory only, what it lacks « not read ». The whole
-  one replaces it.
+  one replaces it. The one wait of a review: this map, FIRST_WAIT_S at most, so that its first answer holds its rows.
 - A BUILD THAT FAILS leaves the previous map serving and its error in `status`; the coin is retried at the next want, at
   most once a minute."""
 from __future__ import annotations
@@ -38,6 +38,8 @@ H, DAY = pmap.H, pmap.DAY
 WHO = "preorder"
 #: THE FIRST MAPS' ROLE, a writer of the kept files only: it never spends (`Worker.files`)
 FIRST = "preorder-first"
+#: THE MOST A REVIEW WAITS FOR ITS COIN'S FIRST MAP (about 0.1 s to build): told « pending », the page asks again 3 s on
+FIRST_WAIT_S = 1.0
 DIR = Path("preorder")
 CACHE = DIR / "map-cache"
 SPENT = DIR / "spent"
@@ -442,6 +444,8 @@ class Worker:
         self._memo: OrderedDict = OrderedDict()
         self._queue: deque = deque()
         self._lock = threading.Lock()
+        #: A MAP SERVED OR A FIRST ONE ENDED, said to the reviews waiting for it (`map`)
+        self._served = threading.Condition(self._lock)
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._thread: "threading.Thread | None" = None
@@ -453,8 +457,8 @@ class Worker:
 
     def map(self, coin: str, now_ms: "int | None" = None) -> "dict | None":
         """THE MAP OF THE LAST CLOSE, else the one of the close before while it is built, else None (pending); the
-        coin queued whenever the last close's whole map is not held, its first one too when nothing serves. No read, no
-        build, no wait."""
+        coin queued whenever the last close's whole map is not held, its first one too when nothing serves, and
+        waited for FIRST_WAIT_S at most (the threads started). No read, no build."""
         now_ms = int(self.clock() * 1000) if now_ms is None else now_ms
         close = now_ms // H * H
         m = self._held(coin)
@@ -468,6 +472,13 @@ class Worker:
                 if (coin, close) not in self._firsts:
                     self._firsts.append((coin, close))
             self._wake_first.set()
+            if self._thread is not None:
+                def served():
+                    m = self._memo.get(coin)
+                    return m if m is not None and m["close_ms"] in (close, close - H) else None
+                with self._served:
+                    self._served.wait_for(lambda: served() or (coin, close) not in self._firsts, FIRST_WAIT_S)
+                    return served()
         return None
 
     def live(self, coin: str, now_ms: int) -> dict:
@@ -525,6 +536,7 @@ class Worker:
             self._memo.move_to_end(m["coin"])
             while len(self._memo) > MEMO:
                 self._memo.popitem(last=False)
+            self._served.notify_all()
 
     # -- the builds ---------------------------------------------------------------------------------------------------
 
@@ -595,6 +607,7 @@ class Worker:
             finally:
                 with self._lock:
                     self._firsts.popleft()
+                    self._served.notify_all()
 
     def series(self, coin: str, close_ms: int) -> dict:
         """Everything `map.build` reads for the coin at `close_ms`."""
