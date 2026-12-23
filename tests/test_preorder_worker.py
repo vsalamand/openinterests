@@ -690,3 +690,22 @@ def test_a_day_whose_read_breaks_never_stops_the_thread_nor_the_coins_behind(tmp
     w.map("ETH")
     w.opened("ZEC")
     assert w.run_once() == 1 and "partial" not in w.map("ETH")
+
+
+def test_a_page_opened_before_the_close_never_reads_its_old_day_after_a_newer_one(tmp_path):
+    asked = []
+
+    class Days:
+        later = None
+
+        def candles(self, coin, interval, close_ms, since):
+            asked.append((coin, close_ms))
+            return "not read"
+    clock = Clock(NOW)
+    w = wk.Worker(tmp_path, clock=clock, sleep=clock.sleep)
+    w.days = Days()
+    w.opened("ETH")
+    w._days()
+    close = asked[0][1]
+    w._day("ETH", close + H)                            # a review of the next close
+    assert w._days() is None and asked == [("ETH", close), ("ETH", close + H)]

@@ -1170,7 +1170,7 @@ def test_a_page_opened_reads_the_review_s_day_within_the_background_s_ceiling_ne
     w = wk.Worker(s.root, clock=_clock(s), sleep=sleep)
     w.opened(s.coin)
     assert w.run_once() == 0 and waits
-    assert (w.reads.pacer.total + w.days.pacer.total) in range(1, 31)
+    assert (w.weeks.pacer.total + w.days.pacer.total) in range(1, 31) and w.reads.pacer.total == 0
     _bounded(s)
     s.waited.clear()
     out, _answers = _press(s, _usable(_prepare(s, {"target": "12.5"})))
@@ -1196,4 +1196,32 @@ def test_the_review_s_day_is_read_at_once_the_background_full_and_the_ticket_and
     _bounded(s)
     out, _answers = _press(s, _usable(_cold_ticket(s)))
     assert out == {"done": True, "say": None} and s.waited == [] and s.hl.position > 0
+    _bounded(s)
+
+
+@pytest.mark.parametrize("market", ("own", "builder"))
+def test_a_second_page_opened_in_the_minute_never_takes_a_cold_ticket_s_room_nor_what_the_background_lends(
+        tmp_path, monkeypatch, sdk_types, market):
+    """The adversarial review of f15e051b (B1, B2): two pages' days, then a cold ticket. The first one fits, the second
+    waits for the background's room or for the minute's; nothing written as « proposed »; the ticket drawn at once, its
+    button usable; the second day read once there is room, by itself."""
+    from openinterests.preorder import worker as wk
+    s = _signed_scene(tmp_path, monkeypatch, "exact", market, net="mainnet")
+    _open(s)
+    _background_full(s)
+    _visitors_full(s)
+    drawn, first = [], s.tn.sc.t
+
+    def sleep(dt):
+        if not drawn:
+            assert _spent(s, cd.PROPOSED) == 0
+            drawn.append(_usable(_cold_ticket(s)))
+        _bounded(s)
+        s.tn.sc.t += max(dt, 0.05)
+    w = wk.Worker(s.root, clock=_clock(s), sleep=sleep)
+    w.opened("ETH")
+    assert w.run_once() == 0 and s.tn.sc.t == first and w.days.pacer.total > 0
+    w.opened(s.coin)
+    assert w.run_once() == 0 and drawn
+    assert w._dayed[s.coin] == w._dayed["ETH"] and s.tn.sc.t - first <= 61
     _bounded(s)
