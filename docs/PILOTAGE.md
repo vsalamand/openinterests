@@ -92,6 +92,9 @@ partis sans qu'une alerte l'atteigne à temps. Le repérage passe donc en premie
 - **Positionnement** (cadrage 110, maquettes validées le 2026-12-23) : la page d'actif et Markets > Positioning disent de
   quel côté sont les top traders, les whales et le retail, teneurs de marché exclus ; Mainnet garde chaque heure depuis le
   2026-12-23. Ensuite, maquettes d'abord : le changement sur 24h, puis la ligne de la relecture vers le 22 janvier 2027.
+- **Stop à remonter** (cadrage 111, maquettes et règle validées le 2026-12-23) : un seul message Telegram, quand un trade
+  intraday touche +1R avec son stop encore côté perte ; « Move stop » s'ouvre rempli à l'entrée, il signe. Rien en swing, rien
+  sous chaque creux (126 de ses trades rejoués). À relire après 30 messages : combien suivis, combien de R gardés ou coupés.
 - **Restes** : les ordres refusés dans le résumé du jour (cadrage 91, lot 3) ; les badges combinés sans contradiction
   (Vincent, 2026-12-08), avec la reprise des idées.
 
