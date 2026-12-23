@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "47a40b126b6d6edc8f7060cde67b430322dd9085856f0494f91e1c8df2acd813",
-  "asset-empty": "47a40b126b6d6edc8f7060cde67b430322dd9085856f0494f91e1c8df2acd813",
-  "asset-history": "bbb89cf9a87b0dfd66ee54f1b8e817a484104c3876bc729c252263ad65c90619",
-  "asset-order-on-the-book": "d64ca754618279dd9e4b4f4cb97383120878991929d6b0ad08cb72db29cf14e0",
-  "asset-position": "e8b12bf979ff714d4bfe22c65f289a38167a59d14e37099aa806e945ead75544",
-  "asset-prepared": "47a40b126b6d6edc8f7060cde67b430322dd9085856f0494f91e1c8df2acd813",
-  "asset-signal-ready": "295ad9d2db8517c27edbb5bdb9beaa2cd38e338ae3ca40d5e683c34c817d6218",
-  "asset-signal-watching": "084dffeeb99906892e45686e476f244308a9da69120659b0ddf62685a80fe2d2"
+  "asset-confirm": "937950e1378d4ed963b7026730d38a2671fc56953ed7af2ba41f1285eda2b313",
+  "asset-empty": "937950e1378d4ed963b7026730d38a2671fc56953ed7af2ba41f1285eda2b313",
+  "asset-history": "b11b20210e35351ceb63eaa4853c357ea1246b434b330456150be6e57348bf11",
+  "asset-order-on-the-book": "d1c650ec3f9191e9969883e2f294bd02e3fa45866250cebbad10209804ac7dba",
+  "asset-position": "adb54b93097bf19d033103e9739c1023ca75c76e45bcee9a969a574933e69061",
+  "asset-prepared": "937950e1378d4ed963b7026730d38a2671fc56953ed7af2ba41f1285eda2b313",
+  "asset-signal-ready": "852d407857eadba4eb5af5bd1c5be5bc582334ca298ee843a51247e6567db233",
+  "asset-signal-watching": "0f20a223ec0602699a773d547b437966edee51303b28cb54ec2c0536d769e56e"
  },
  "validated": {
   "by": "Vincent",
@@ -1287,6 +1287,24 @@
   ],
   "from": "framing 110-positioning: the asset page's Positioning rows and Markets' Positioning columns (page/index.html, commit 560541bd)",
   "head": "cecb11d5794691fab47f88f9d5194cc10b10cc54",
+  "status": "validated by Vincent, 2026-12-23"
+ },
+ "raise-stop-111": {
+  "at": "2026-12-23",
+  "by": "Vincent",
+  "words": "« Ok »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "framing 111-raise-stop: « Move stop » opened filled at the entry, « Position closed », « Stop already moved », $0.00 without a sign (page/index.html, commit bc7aa111)",
+  "head": "4323c2f69c28e95c649914c85a4f9ab121ed4afa",
   "status": "validated by Vincent, 2026-12-23"
  }
 }
