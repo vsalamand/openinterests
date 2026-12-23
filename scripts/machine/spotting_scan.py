@@ -168,12 +168,12 @@ def _inputs(root, *, clock, sleep):
             raise scan.Unread(str(exc)) from None
 
     def flow_hours():
-        doc = hl_flow.load(root) or {}
         out = {}
-        for coin, x in (doc.get("hours") or {}).items():
-            gaps, t0 = set(x.get("gaps") or ()), int(x["t_ms"])
-            out[coin] = {t0 + i * H: float(b) + float(s) for i, (b, s) in enumerate(zip(x["buy"], x["sell"]))
-                         if t0 + i * H not in gaps and b is not None and s is not None}
+        for coin, x in ((hl_flow.load(root) or {}).get("hours") or {}).items():
+            #: THE ARRAYS END AT `t_ms`, the last hour closed
+            gaps, first = set(x.get("gaps") or ()), int(x["t_ms"]) - (len(x["buy"]) - 1) * H
+            out[coin] = {first + i * H: b + s for i, (b, s) in enumerate(zip(x["buy"], x["sell"]))
+                         if first + i * H not in gaps}
         return out
 
     def measures():

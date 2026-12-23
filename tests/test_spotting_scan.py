@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.market import binance, candles as cd, kept_candles as kc, markets_facts as mf
+from openinterests.market import binance, candles as cd, hl_flow, kept_candles as kc, markets_facts as mf
 from openinterests.spotting import scan, store
 from openinterests.spotting import trending as tr
 
@@ -189,11 +189,20 @@ def test_a_market_unread_keeps_its_hours_and_the_next_run_judges_both(tmp_path):
     assert w.run()["unread"] == ["BTC"]
     assert [h["t"] for h in w.hours()["markets"]["BTC"]["hours"]][-1] == CLOSE - H
     assert w.hours()["unread"] == ["BTC"] and set(w.rows()) == {"BTC", "SOL"}
-    #: ITS HOUR WAS CHOSEN THEN, NOT NOW: read again for having been unread
     w.now, w.down = CLOSE + H + 5 * MIN, set()
-    w.run(flow_hours=lambda: {c: {CLOSE: 1.0} for c in COINS})
-    assert "BTC" in w.read
+    w.run()
     assert [h["t"] for h in w.hours()["markets"]["BTC"]["hours"]][-2:] == [CLOSE, CLOSE + H]
+
+
+def test_a_market_unread_is_read_at_the_next_run_even_when_its_new_hour_is_quiet(tmp_path):
+    """Its first hour of $1M unread, nothing kept of it: the next close, under the floor, would never choose it."""
+    w = World(tmp_path)
+    w.down = {"BTC"}
+    w.run()
+    assert "BTC" not in w.hours()["markets"]
+    w.now, w.down = w.now + H, set()
+    w.run(flow_hours=lambda: {c: {CLOSE: 1.0} for c in COINS})
+    assert "BTC" in w.read and w.rows()["BTC"]["hour_to_ms"] == CLOSE
 
 
 @pytest.mark.parametrize("down", ["hyperliquid", "captures"])
@@ -204,6 +213,17 @@ def test_hyperliquid_or_the_captures_down_leave_the_record_and_its_age(tmp_path,
     w.now += H
     w.down = {down}
     assert w.run()["stays"] and scan.record(tmp_path) == before
+
+
+def test_hyperliquid_down_from_the_second_market_on_leaves_the_record_too(tmp_path, monkeypatch):
+    """Five in a row unread are Hyperliquid's (two here, of three markets), whatever was read before them."""
+    monkeypatch.setattr(scan, "DOWN", 2)
+    w = World(tmp_path)
+    w.run()
+    before = scan.record(tmp_path)
+    w.now += H
+    w.on_read = lambda coin: w.down.update({"hyperliquid"} if w.read else ())
+    assert w.run()["stays"] == "2 markets unread in a row" and len(w.read) == 1 and scan.record(tmp_path) == before
 
 
 def test_binance_down_says_no_flow_and_is_asked_again_within_four_hours(tmp_path):
@@ -308,6 +328,21 @@ def test_the_script_writes_the_record_from_the_files_mainnet_keeps(script, machi
     reads = [json.loads(x) for p in (m.root / "reads").glob("reads-*.jsonl") for x in p.read_text().splitlines()]
     assert {r["who"] for r in reads} == {"spotting-scan"} and "spotting-scan" in cd.BACKGROUND & cd.NIGHT_BESIDE
     assert mf.engine_reading(m.root, now_s=m.clock["t"]) is True
+
+
+def test_the_collector_s_dollars_are_read_at_their_own_hours_as_it_writes_them(script, tmp_path):
+    flow = hl_flow.Hours(["BTC"], now_ms=CLOSE - 3 * H - MIN)
+    flow.opened()
+    flow.message({"channel": "subscriptionResponse", "data": {"method": "subscribe", "subscription":
+                                                              hl_flow.subscription("BTC")}}, CLOSE - 3 * H - MIN)
+    for i, side in enumerate("BAB"):
+        t = CLOSE - (3 - i) * H + MIN
+        flow.closed(t)
+        flow.add({"coin": "BTC", "side": side, "px": "100", "sz": str(10 * (i + 1)), "time": t, "tid": i}, t)
+    flow.closed(CLOSE + MIN)
+    hl_flow._replace(tmp_path / hl_flow.FILE, flow.doc())
+    got = script._inputs(tmp_path, clock=lambda: CLOSE / 1000 + 300, sleep=lambda s: None).flow_hours()
+    assert got == {"BTC": {CLOSE - 3 * H: 1000, CLOSE - 2 * H: 2000, CLOSE - H: 3000}}
 
 
 def test_it_reads_nothing_while_spotting_s_hourly_run_holds_its_lock(script, machine):
