@@ -112,7 +112,10 @@ def _x(p):
 
 def _gx(p, role):
     """WHERE A FINGER TAKES A LINE (brief C2, mock-up 1796555864-7b22, GO of 2026-12-06: « la poignée est la seule cible
-    du glisser, sur une bande tactile de 44 px »): its handle's centre, at the left beside its name."""
+    du glisser, sur une bande tactile de 44 px »): its handle's centre, at the left beside its name. SHOWN AGAIN, WAITED
+    FOR (the full proof of 3bf631ca, run 51359125267, [close-400]: the page hides it while the order's panel is drawn
+    again, a second drag on a slow runner pressed nowhere)."""
+    p.wait_for_selector(f'#oichart .oigrip[data-k="{role}"]:not([hidden])', state="attached", timeout=5000)
     return p.evaluate("""r => { const g = document.querySelector(`#oichart .oigrip[data-k="${r}"]`);
       if (!g || g.hidden) return null; const b = g.getBoundingClientRect(); return b.left + b.width / 2; }""", role)
 
