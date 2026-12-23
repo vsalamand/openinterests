@@ -992,17 +992,18 @@ def pages_pacer(root, **kwargs) -> Pacer:
                          within=PAGES_WITHIN_S, **kwargs)
 
 
-#: WHAT THE REVIEW'S DAY LEAVES IN THE PAGES' SHARE (adversarial review of f15e051b): a whole cold ticket on Mainnet, a
-#: builder's market the dearest — read at the page's opening, it comes before that ticket
-REVIEW_LEAVES = max(j["ticket"] for (net, _), j in ENTRY_JOURNEY.items() if net == "mainnet")
-
-
 def review_pacer(root, **kwargs) -> Pacer:
-    """THE PRE-ORDER REVIEW'S DAY CANDLES, WHICH A TRADER WAITS FOR (Winston's review of the shared data, 2026-12-23): in
-    the pages' share, `REVIEW_LEAVES` short of it, never waited for inside (`Deferred`) and never lent by the
-    background: what the background lends is sized for one cold opening's proposed prices alone."""
-    return SharedPacer(Path(root) / "reads", "pages", budget_per_min=ENTRIES_LINE, share=PAGES_SHARE - REVIEW_LEAVES,
-                       within=0, **kwargs)
+    """THE PRE-ORDER REVIEW'S DAY CANDLES, WHICH A TRADER WAITS FOR, IN A ROOM OF THEIR OWN (Mainnet, 2026-12-23, 16:52
+    UTC: in the pages' share, ZEC's were read 50 s after its opening, its cold ticket before them): the margin its
+    network's journey keeps under the entries' line (`sized`, 34 on Mainnet: one coin's day a minute), so that the pages,
+    the background and an entry lose nothing and the whole stays under the line. None on Testnet, whose journey leaves
+    no margin, nor on a network unread. Never waited for inside (`Deferred`): past it, the background's room."""
+    try:
+        net = network_declared()
+    except ValueError:
+        net = None
+    room = min((sized(n, m)["margin"] for n, m in ENTRY_JOURNEY if n == net), default=0)
+    return SharedPacer(Path(root) / "reads", "review", budget_per_min=ENTRIES_LINE, share=room, within=0, **kwargs)
 
 
 class ProposedPacer(SharedPacer):
