@@ -78,6 +78,11 @@ RENDERED = {
     #: to the account's own chat. A long service in spotting's sandbox, started best effort with the collectors
     #: (deploy/mainnet-env.sh, COLLECTORS): no state of it stops a switch, its failure alerted
     "openinterests-stop-watch.service": "the stop to raise: one message when an open intraday trade touches +1R",
+    #: THE HOME'S « TRENDING » (framing 109-spotting): each hour closed judged against the same hours before, one record
+    #: written; Hyperliquid's and Binance's public reads, no message; the night's sandbox (SCAN): settings out of
+    #: its reach, the accounts' folders not (no account read, by its code alone)
+    "openinterests-spotting-scan.service": "the scan behind the Home's « Trending », after each 1h close",
+    "openinterests-spotting-scan.timer": "five minutes after each 1h close",
     #: THE PRE-ORDER REVIEW'S NIGHT (epic-pre-order-review, technical design 2.3.0, AD-81, AD-83): per account a
     #: complete insights pass and the review sessions' outcomes, per person (deploy/person.json) the replays, the
     #: outcomes register, the effects, the next catalogue version, the week's and month's files; Hyperliquid's public
@@ -259,6 +264,8 @@ NIGHT = "night"
 HL_FLOW = "hl-flow"
 #: THE OI LEVELS' PULL, AS NARROW: it writes oi-levels/ under the engine's folder
 OI_LEVELS_PULL = "oi-levels-pull"
+#: THE SCAN BEHIND THE HOME'S « TRENDING », AS NARROW: it writes spotting/ and the kept candles under the engine's folder
+SCAN = "spotting-scan"
 #: THE ACCOUNT IT FOLLOWS, ITS OWN SETTING (Vincent, 2026-12-17: Mainnet's operator for spotting is « celui de
 #: Testnet »): the address deploy/session/operator.json names, given to spotting alone — never an `operator.json` on
 #: Mainnet, which would install the starting strategies under it and give it the operator's pages
@@ -281,7 +288,7 @@ def _sandbox(unit: str) -> list:
     writable, hidden = DATA, TESTNET_PATHS
     if s in SPOTTING_UNITS:
         writable, hidden = SPOTTING_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
-    if s in (NIGHT, HL_FLOW, OI_LEVELS_PULL):
+    if s in (NIGHT, HL_FLOW, OI_LEVELS_PULL, SCAN):
         writable, hidden = ENGINE_WRITES, (*TESTNET_PATHS, *ENGINE_HIDDEN)
     lines =[f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
              f"ReadWritePaths={writable}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in hidden),

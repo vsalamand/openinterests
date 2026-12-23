@@ -23,9 +23,9 @@ SHA = "a" * 40
 #: THE UNITS MAINNET RENDERS: 23 SINCE SPOTTING'S SERVICE AND TIMER (epic-spotting-notifications, S1), 25 WITH ITS DAY
 #: COUNTERS' (S3), 22 SINCE THE BREAK / BOUNCE ENGINE LEFT (Vincent, 2026-12-18), 24 WITH THE PRE-ORDER REVIEW'S
 #: NIGHT (AD-81), 25 WITH HYPERLIQUID'S OWN FLOW COLLECTOR (AD-117, on Mainnet since 2026-12-21), 27 WITH THE DISK'S
-#: WATCH (incident of 2026-12-21), 29 WITH THE OI LEVELS' PULL AND ITS TIMER (study 102-oi-levels, slice 1),
-#: 30 WITH THE STOP WATCH (framing 111-raise-stop)
-UNITS = 30
+#: WATCH (incident of 2026-12-21), 29 WITH THE OI LEVELS' PULL AND ITS TIMER (study 102-oi-levels, slice 1), 31 WITH
+#: THE SCAN BEHIND THE HOME'S « TRENDING » (framing 109-spotting), 32 WITH THE STOP WATCH (framing 111-raise-stop)
+UNITS = 32
 APP, SIGNER = "https://app.openinterests.trade", "https://sign.openinterests.trade"
 #: THE LANDING (mandate, amendment 3.7): the bare domain, static; the app on `app.`, never behind a password
 HOME = "https://openinterests.trade"
@@ -83,9 +83,10 @@ def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_
                                                       "openinterests-mainnet-night.service",
                                                       "openinterests-mainnet-hl-flow.service",
                                                       "openinterests-mainnet-oi-levels-pull.service",
+                                                      "openinterests-mainnet-spotting-scan.service",
                                                       "openinterests-mainnet-stop-watch.service"):
-            continue                    # the alert, the heartbeat, the keys, spotting, the night, the flow, the OI
-            #                             levels' pull: own sandboxes
+            continue                    # the alert, the heartbeat, the keys, spotting, its scan and the stop watch, the
+            #                             night, the flow, the OI levels' pull: own sandboxes
         service = text.split("[Service]\n", 1)[1]
         for line in ("User=oi-mainnet", "Slice=openinterests-mainnet.slice", "ProtectSystem=strict",
                      "ReadWritePaths=/var/lib/openinterests-mainnet",
@@ -199,6 +200,28 @@ def test_the_night_runs_on_mainnet_at_00_20_writing_the_engine_s_folder_only_wit
     assert not [x for x in lines if x.startswith("EnvironmentFile=") or "OI_SPOTTING_OPERATOR" in x]
     assert "OnCalendar=*-*-* 00:20:00 UTC" in timer and "Unit=openinterests-mainnet-night.service" in timer
     assert "night.timer" in _started() and "night.service" not in _started()
+
+
+def test_the_scan_behind_trending_runs_on_mainnet_after_each_close_with_no_setting_account_nor_bot():
+    """Framing 109-spotting: by its timer, started with the release; the engine's folder its only writable one, Mainnet's
+    settings and the accounts' registers out of reach; no bot, no operator; bounded in time and memory, behind the rest."""
+    r = _rendered()
+    unit, timer = r["openinterests-mainnet-spotting-scan.service"], r["openinterests-mainnet-spotting-scan.timer"]
+    lines = unit.splitlines()
+    code = "/srv/openinterests-mainnet/current"
+    for line in ("Environment=OI_NETWORK=mainnet", "User=oi-mainnet", f"ReadWritePaths={MAINNET_ROOT}",
+                 f"ExecStart={code}/.venv/bin/python {code}/scripts/machine/spotting_scan.py", "Type=oneshot",
+                 "OnFailure=openinterests-mainnet-alert@%n.service", "SuccessExitStatus=143 SIGTERM",
+                 "TimeoutStartSec=1500", "MemoryMax=300M", "Nice=10"):
+        assert line in lines, line
+    assert set(re.findall(r"^Environment=.*\bOI_MOMENTUM_DIR=(\S+)", unit, re.M)) == {MAINNET_ROOT}
+    hidden = next(x for x in lines if x.startswith("InaccessiblePaths=")).split("=", 1)[1].split()
+    for path in ("/etc/openinterests-mainnet", "/var/lib/openinterests-mainnet/approval",
+                 "/var/lib/openinterests-mainnet/agents", "/var/lib/openinterests-mainnet/paper", *U.TESTNET_PATHS):
+        assert f"-{path}" in hidden, path
+    assert not [x for x in lines if x.startswith("EnvironmentFile=") or "OI_SPOTTING_OPERATOR" in x]
+    assert "OnCalendar=*-*-* *:05:00 UTC" in timer and "Unit=openinterests-mainnet-spotting-scan.service" in timer
+    assert "spotting-scan.timer" in _started() and "spotting-scan.service" not in _started()
 
 
 def test_hyperliquid_s_flow_collector_runs_on_mainnet_writing_the_engine_s_folder_only_never_checked():
@@ -321,27 +344,30 @@ def test_replace_brings_spotting_to_a_release_without_it_and_its_way_back_takes_
 DISK_WATCH_UNITS = [f"openinterests-mainnet-{u}" for u in ("disk-watch.service", "disk-watch.timer")]
 
 
-def test_a_served_release_older_than_the_disk_watch_is_replaced_and_comes_back_without_it(box):
+@pytest.mark.parametrize("name", ["disk-watch", "spotting-scan"])
+def test_a_served_release_older_than_the_disk_watch_or_the_scan_is_replaced_and_comes_back_without_it(box, name):
     """Delta review of #1805 (N1): Mainnet serves a release that renders no disk watch. Its check must read it served
     (or the swap that brings the watch is refused at its first step, trading closed and reopened for nothing), and the
-    way back to it — a rollback, or `replace`'s own — must never start a unit it does not carry."""
-    _served_without_spotting(box, DISK_WATCH_UNITS)
+    way back to it — a rollback, or `replace`'s own — must never start a unit it does not carry. The scan behind the
+    Home's « Trending » the same (framing 109-spotting)."""
+    units = [f"openinterests-mainnet-{name}.{x}" for x in ("service", "timer")]
+    _served_without_spotting(box, units)
     done = box.run("check")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "disk-watch.timer not carried by the served release" in done.stdout
+    assert f"{name}.timer not carried by the served release" in done.stdout
     box.log.unlink()
     _record(box.path / "metc", SHA2)
     done = box.run("replace", SHA2)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert f"systemctl enable --now {DISK_WATCH_UNITS[1]}" in box.calls()
-    #: THE WAY BACK, A ROLLBACK TO A: the watch disabled and removed, A read served again without it
+    assert f"systemctl enable --now {units[1]}" in box.calls()
+    #: THE WAY BACK, A ROLLBACK TO A: the unit disabled and removed, A read served again without it
     box.log.unlink()
     _record(box.path / "metc", SHA)
     back = box.run("replace", SHA)
     assert back.returncode == 0, back.stdout + back.stderr
-    assert [c for c in box.calls() if c.startswith("systemctl disable") and DISK_WATCH_UNITS[1] in c], box.calls()
-    assert not [c for c in box.calls() if c.startswith("systemctl enable") and "disk-watch" in c], box.calls()
-    assert not set(DISK_WATCH_UNITS) & set(box.mainnet_units())
+    assert [c for c in box.calls() if c.startswith("systemctl disable") and units[1] in c], box.calls()
+    assert not [c for c in box.calls() if c.startswith("systemctl enable") and name in c], box.calls()
+    assert not set(units) & set(box.mainnet_units())
     assert box.run("check").returncode == 0
 
 
@@ -497,8 +523,9 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
     #: (framing 91, lot 4), THIRTEEN AGAIN WITH SPOTTING (epic-spotting-notifications, S1), FOURTEEN WITH ITS DAY
     #: COUNTERS (S3), TWELVE SINCE THE ENGINE'S PASS AND ADMIN LEFT (2026-12-18), THIRTEEN WITH THE NIGHT (AD-81),
     #: FOURTEEN WITH HYPERLIQUID'S FLOW COLLECTOR (AD-117), FIFTEEN WITH THE DISK'S WATCH (incident of 2026-12-21),
-    #: SIXTEEN WITH THE OI LEVELS' PULL (study 102-oi-levels), SEVENTEEN WITH THE STOP WATCH (framing 111-raise-stop)
-    assert len(failing) == 17 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
+    #: SIXTEEN WITH THE OI LEVELS' PULL (study 102-oi-levels), SEVENTEEN WITH « TRENDING »'S SCAN (framing 109-spotting),
+    #: EIGHTEEN WITH THE STOP WATCH (framing 111-raise-stop)
+    assert len(failing) == 18 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
@@ -2546,14 +2573,14 @@ def test_a_permanent_service_that_falls_after_the_switch_is_never_read_served(bo
 #: THE GESTURES OF THE SWITCH TO B, counted by a run that fails none (`test_the_switch_has_the_gestures_the_per_gesture_test_covers`):
 #: one test per gesture instead of one loop of them (lot D, 2026-12-06: the loop alone took 282 to 351 s of the proof's part 1,
 #: on one worker; each gesture is now its own test, spread by `--shard` and played in parallel)
-GESTURES = 72                       # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
+GESTURES = 75                   # 48 until the Builder's scan path left Mainnet (framing 91, lot 4), 46, then 48 with
 #: spotting's service and timer installed (epic-spotting-notifications, S1), 50 with its day counters' (S3), then 63
 #: with each unit's start count set back before its start (incident of 2026-12-17, 13:17 UTC), 57 once the engine's
 #: timer and Admin were no longer stopped and started (2026-12-18), 60 with the pre-order review's night (AD-81), 63 with
 #: Hyperliquid's flow collector stopped, its count set back and started (AD-117) — its own two never a refusal —, 66 with
 #: the disk's watch timer stopped, its count set back and started (incident of 2026-12-21), 69 with the OI levels' pull
-#: timer's (study 102-oi-levels, slice 1), 72 with the stop watch stopped, its count set back and started (framing
-#: 111-raise-stop) — as the flow collector's, its own never a refusal
+#: timer's (study 102-oi-levels, slice 1), 72 with « Trending »'s scan's (framing 109-spotting), 75 with the stop watch
+#: stopped, its count set back and started (framing 111-raise-stop) — as the flow collector's, its own never a refusal
 
 
 def test_the_switch_has_the_gestures_the_per_gesture_test_covers(box):

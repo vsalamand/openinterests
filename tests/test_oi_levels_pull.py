@@ -254,7 +254,9 @@ def test_the_pull_reads_no_hyperliquid_and_its_unit_runs_on_mainnet_only_as_narr
     assert f"ReadWritePaths={U.ENGINE_WRITES}" in rendered.splitlines()
     assert "Environment=OI_NETWORK=mainnet" in rendered.splitlines()
     env = (ROOT / "deploy" / "mainnet-env.sh").read_text()
-    assert "oi-levels-pull.timer)" in env and "oi-levels-pull.*)" in env
+    #: started with the environment's timers, and a release without it still applied, whatever stands beside it there
+    started, carried = env.split("STARTED=(")[1].split(")")[0], env.split("carried() {")[1].split("esac")[0]
+    assert "oi-levels-pull.timer" in started.split() and "|oi-levels-pull.*" in carried
 
 
 def test_the_closed_testnet_site_serves_the_public_aggregates_only():

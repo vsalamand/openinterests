@@ -831,8 +831,9 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
 #: THE ENGINES MARKETS' PASS YIELDS TO (`engine_reading`): the strategies' engine, and the Break / Bounce engine's pass
 #: (`scripts/machine/hypotheses_pass.py`; Testnet, 2026-12-01: sharing the background's ceiling with Markets' pass, its
 #: 4h close was killed at 15 minutes, warm cache included)
-#: SPOTTING'S HOURLY RUN TOO (epic-spotting-notifications, AD-4): its alerts leave within 15 minutes of the close
-ENGINES = ("strategies", "hypotheses", "spotting")
+#: SPOTTING'S HOURLY RUN TOO (epic-spotting-notifications, AD-4): its alerts leave within 15 minutes of the close; and the
+#: scan behind the Home's « Trending » (framing 109-spotting), whose record is an hour old until it ends
+ENGINES = ("strategies", "hypotheses", "spotting", "spotting-scan")
 
 
 def engine_reading(root, *, now_s: float, who=ENGINES, within_s: float = 60) -> bool:

@@ -1,0 +1,13 @@
+[Unit]
+Description=OpenInterests - the Home's Trending, five minutes after each 1h close (UTC)
+
+[Timer]
+# :05: after the captures of :02 (the open interest and the prices of now) and spotting's hourly run of :04:30, whose
+# reads come first
+OnCalendar=*-*-* *:05:00 UTC
+Unit=openinterests-spotting-scan.service
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

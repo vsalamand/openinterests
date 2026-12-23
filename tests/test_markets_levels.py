@@ -171,14 +171,3 @@ def test_a_level_percent_kept_from_a_tenth_to_ten_a_former_atr_share_read_as_one
         except ValueError:
             continue
         raise AssertionError(f"a percent {wrong!r} was kept")
-
-
-def test_the_home_s_lists_open_on_levels_a_row_says_the_level_and_the_move():
-    from openinterests.app import home_page
-    #: BY THE LIST'S OWN RULE, WITHIN 1 %: 0.8 % under the high in, 1.8 % out
-    table = {"BTC": market("99.2", "100", "80", move="-20.4"), "ETH": market("98.2", "100", "80", move="-30")}
-    html = home_page.cards(table, columns.default(), cats=True)
-    assert html.index('data-view="levels"') < html.index('data-view="movers"') < html.index('data-view="trend"')
-    levels = html.split('data-view="movers"')[0]
-    assert '<span class="lab">0.8% under</span> Prev day High' in levels and 'data-coin="ETH"' not in levels
-    assert '<span class="fg neg"><i class="lab">OI</i> −20.4%</span>' in levels

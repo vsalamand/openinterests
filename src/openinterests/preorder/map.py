@@ -92,7 +92,7 @@ FUNDING_BOUND_MS = H
 #: A SERIES OLDER THAN TWICE ITS BOUND IS NOT READ (PO-REQ-32)
 STALE_TIMES = 2
 ATR_N = 14
-#: THE HOURS THE 1H ATR'S MEDIAN IS TAKEN OVER: the kept 721 closed hours (`kept_candles.KEEP_OF`), 30 days (AD-70)
+#: THE HOURS THE 1H ATR'S MEDIAN IS TAKEN OVER: the last 721 closed hours kept (`kept_candles`), 30 days (AD-70)
 MEDIAN_HOURS = 721
 #: THE EVENTS THE MAP CARRIES: `detect`'s level events of the last 24 hours (contract `market_map.events`)
 EVENT_KINDS = (detect.RECLAIM, detect.BREAK_HOLD)

@@ -135,8 +135,8 @@ def _f(**k):
     return f
 
 def test_the_hours_kept_longer_grow_by_their_tails_and_their_renewal_keeps_them(tmp_path):
-    """VWAP 30D's 720 hours without a longer read: a renewal reads the `KEEP` last hours, as before, and keeps the older
-    ones the series held (the heavy hour's weight unchanged)."""
+    """45 days of hours (VWAP 30D's 720, « Trending »'s 1,081) without a longer read: a renewal reads the `KEEP` last
+    hours, as before, and keeps the older ones the series held (the heavy hour's weight unchanged)."""
     calls = []
 
     def read(coin, interval, start, now, **_kw):
@@ -144,9 +144,9 @@ def test_the_hours_kept_longer_grow_by_their_tails_and_their_renewal_keeps_them(
         first = -(-start // H) * H
         return [_k(t, 100) for t in range(first, now // H * H, H) if t + H <= now]
     t0 = C // H * H
-    for t in range(t0, t0 + 501 * H, 24 * H):                          # a pass a day; a renewal each week
+    for t in range(t0, t0 + 801 * H, 24 * H):                          # a pass a day; a renewal each week
         got = mf.kept(tmp_path, "X", "1h", now_ms=t, read=read)
-    assert len(got) == 721 and all(b["t"] - a["t"] == H for a, b in zip(got, got[1:]))
+    assert len(got) == 1081 and all(b["t"] - a["t"] == H for a, b in zip(got, got[1:]))
     assert any(c[0] == c[1] // H * H - (mf.KEEP + 2) * H for c in calls[1:])   # a renewal read as before: KEEP + 2 hours
 
 

@@ -1,11 +1,8 @@
-"""THE HOME (framing `openinterests-reviews/90-home-watchlist/CADRAGE.md`, §4 point 4 and §5 lot 4; mock-ups v9 validated
-by Vincent on 2026-12-09: « OK, c'est tout bon pour moi. »).
+"""THE HOME (framings `openinterests-reviews/107-app-pages` and `109-spotting`, mock-ups validated by Vincent on 2026-12-23).
 
 On a real capture's facts (357 markets) and the open interest's hours as the capture writes them (`tests/home_scene.py`):
-the open interest's cards, written as the chart's formatter writes them; the period menu, a period longer than the history
-greyed; the ⓘ; the watchlist's rows; Markets' first three of each column, exactly as Markets ranks them for the same
-setting; a card's title to Markets on its theme with the account's types; a capture late or absent; the account's part
-and a visitor's Markets; the nav Home · Markets · Portfolio; the Watchlist's former addresses to the Home; the strategy
+the strip, its change over 24 hours; the ⓘ; Trending from the scan's record, old or absent; the watchlist's rows; a capture
+late or absent; the account's part; the nav Home · Markets · Portfolio; the Watchlist's former addresses to the Home; the strategy
 editor's service and Notifications kept; the Home's import graph. In a browser: `tests/test_home_journey.py`."""
 from __future__ import annotations
 
@@ -19,13 +16,11 @@ import threading
 from decimal import Decimal as D
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
 from openinterests.app import columns, home_page, ui
 from tests import home_scene as S
-from tests import markets_table
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -69,32 +64,36 @@ def _ctx(**markets):
 
 def test_the_total_s_change_is_measured_between_two_captures_one_period_apart():
     cap = {"t_ms": 1, "ctx": _ctx(BTC=(10, 100), xyz_A=(100, 5))}                  # $1,500
-    got = home_page.total_changes(cap, {"1h": _ctx(BTC=(10, 80), xyz_A=(100, 4)), "24h": _ctx(BTC=(10, 100), xyz_A=(100, 5)),
-                                        "7d": {}})
     #: CONTRACTS TIMES PRICE ON BOTH SIDES; no capture kept within ten minutes of the period's start: unread
-    assert got == {"1h": D("25"), "4h": None, "24h": D(0), "7d": None}
-    assert set(home_page.total_changes(None, {}).values()) == {None}
+    assert home_page.total_change(cap, _ctx(BTC=(10, 80), xyz_A=(100, 4))) == D("25")
+    assert home_page.total_change(cap, cap["ctx"]) == 0
+    assert home_page.total_change(cap, {}) is home_page.total_change(cap, None) is home_page.total_change(None, {}) is None
 
 
 def test_the_total_s_change_counts_the_markets_both_captures_hold():
     cap = {"t_ms": 1, "ctx": _ctx(BTC=(10, 100), xyz_A=(100, 5), NEW=(1, 1))}
-    #: XYZ UNREAD AN HOUR AGO: unknown, never +50 %; a market of no weight is left out of both sides, never a change's sign
-    got = home_page.total_changes(cap, {"1h": _ctx(BTC=(10, 100)), "4h": _ctx(BTC=(10, 100), xyz_A=(100, 5)),
-                                        "24h": _ctx(BTC=(10, 100), xyz_A=(100, 5), GONE=(4, 1))})
-    assert got["1h"] is None and got["4h"] == 0 and got["24h"] == 0
+    #: XYZ UNREAD A DAY AGO: unknown, never +50 %; a market of no weight is left out of both sides, never a change's sign
+    assert home_page.total_change(cap, _ctx(BTC=(10, 100))) is None
+    assert home_page.total_change(cap, _ctx(BTC=(10, 100), xyz_A=(100, 5))) == 0
+    assert home_page.total_change(cap, _ctx(BTC=(10, 100), xyz_A=(100, 5), GONE=(4, 1))) == 0
     #: LISTED SINCE, NOT TRADED YET: no open interest is a figure, not a hole
     cap["ctx"].update(_ctx(ZERO=(0, 5)))
-    assert home_page.total_changes(cap, {"1h": _ctx(BTC=(10, 80), xyz_A=(100, 4))})["1h"] == D("25")
+    assert home_page.total_change(cap, _ctx(BTC=(10, 80), xyz_A=(100, 4))) == D("25")
 
 
 def test_a_strip_s_figure_that_cannot_be_computed_is_n_a_and_never_stops_the_pages(tmp_path, monkeypatch):
     from openinterests.app import pages
-    monkeypatch.setattr(home_page, "total_changes", lambda *a: 1 / 0)
+    monkeypatch.setattr(home_page, "total_change", lambda *a: 1 / 0)
     cap, bases, facts = S.real()
+    S.write_trending(tmp_path, S.record(cap["t_ms"], **S.SPOTTED))
     with S.history(False):
         S.write_history(tmp_path, 48, cap["t_ms"])
         html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
-    assert _text(re.search(r'<em data-w="24h"[^>]*>(.*?)</em>', _strip(html)).group(1)) == "N/A" and 'class="hr" ' in html
+    assert _change(html) == "N/A" and _cards(html)
+
+
+def _change(html):
+    return _text(re.search(r"<em[^>]*>(.*?)</em>", _strip(html)).group(1))
 
 
 def test_the_strip_s_change_is_the_captures_own():
@@ -102,7 +101,9 @@ def test_the_strip_s_change_is_the_captures_own():
     cap, bases, _facts = S.real()
     dollars = lambda ctx: sum(D(v[capture.OI]) * D(v[capture.MARK]) for v in ctx.values())        # noqa: E731
     want = columns.value_text("oi_change", (dollars(cap["ctx"]) / dollars(bases["24h"]) - 1) * 100)
-    assert _text(re.search(r'<em data-w="24h"[^>]*>(.*?)</em>', _strip(S.page("several"))).group(1)) == want
+    assert _change(S.page("several")) == want
+    #: THE PERIOD IS THE WATCHLIST'S ALONE: none for everybody's page
+    assert "<button type=\"button\" data-tf" not in S.page("several") and '<i class="lab per">24h</i>' in S.page("several")
 
 
 def test_the_strip_is_late_on_its_own_data_s_age(tmp_path):
@@ -113,10 +114,11 @@ def test_the_strip_is_late_on_its_own_data_s_age(tmp_path):
     def drawn(age):
         with S.history(False):
             S.write_history(tmp_path / str(age), 48, now - age * 60_000)
+            S.write_trending(tmp_path / str(age), S.record(cap["t_ms"], **S.SPOTTED))
             return pages.home(tmp_path / str(age), cap, bases, facts, now_ms=now)
     old, fresh = drawn(20), drawn(5)
     assert "Data delayed" in _strip(old) and "$" not in re.sub(r'<span class="wt".*?</span>', "", _text_of_strip(old))
-    assert "Data delayed" not in _strip(fresh) and '<main class="hm late"' not in old and 'class="hr" ' in old
+    assert "Data delayed" not in _strip(fresh) and '<main class="hm late"' not in old and _cards(old)[0]["chg"] == "+4.9%"
 
 
 def _text_of_strip(html):
@@ -135,161 +137,85 @@ def test_the_i_says_the_source_and_the_limits_never_on_the_page_itself():
 def test_late_or_not_read_no_figure_is_said_current(state):
     html = S.page(state)
     main = html[html.index('<main class="hm late"'):html.index("</main>")]
-    assert "Data delayed" in main and home_page.NONE not in main and 'data-coin="' not in main
-    shown = re.sub(r'<span class="wt" aria-hidden="true">.*?</span>', "", main.split("<script>")[0] + main.split("</script>")[1])
-    assert not re.search(r"\$\d|\d%", _text(shown))
+    assert "Data delayed" in main
+    #: THE LIVE FIGURES ALONE: the strip's, each card's 24h change and price, its curve where no capture is read
+    shown = lambda x: _text(re.sub(r'<span class="wt" aria-hidden="true">.*?</span>', "", x))    # noqa: E731
+    assert not re.search(r"\$\d|\d%", shown(_strip(main)))
+    assert {(c["px"], shown(c["chg_html"])) for c in _cards(main)} == (set() if state == "none" else {("", "")})
+    #: WHAT WAS SPOTTED STAYS LEGIBLE: the logo, the name, the age, the values and their z-scores
+    for c in _cards(main):
+        assert c["html"].count('class="wt"') == 1 and ui.short(c["coin"]) in shown(c["html"]) and c["age"].endswith("ago")
+        assert any(v and z for _k, v, z, _on in c["lines"]) and ("<path" in c["html"]) is (state == "stale")
     assert "Data delayed" not in _text(S.page("several"))
 
 
-def test_one_period_for_the_page():
-    html = S.page("several")
-    assert set(re.findall(r'data-tf="(\w+)" aria-pressed="true"', html)) == {"24h"} and 'data-menu="' not in html
-    assert re.findall(r'data-tf="(\w+)"', _strip(html)) == ["1h", "4h", "24h", "7d"]
+# -- trending ----------------------------------------------------------------------------------------------------------
 
-
-# -- the lists ---------------------------------------------------------------------------------------------------------
-
-#: AN ACCOUNT'S SETTING: Crypto only at 4h, a theme of its own (Movers: Funding in %/8h and the 1h volume's rise)
-ACCOUNT = dict(columns.default(), view="positioning", scope={"tf": "4h", "types": ["Crypto"], "where": [columns.FLOOR]},
-               custom={"movers": {"columns": [
-                   {"metric": "funding", "order": "highest", "window": "%/8h", "name": "Funding"},
-                   {"metric": "volume_change", "order": "highest", "window": "1h"},
-                   {"metric": "price_change", "order": "lowest", "window": "24h", "name": "Losers",
-                    "where": [{"op": "below", "v": ["0"], "metric": "price_change", "window": "24h"}]}]}})
-
-
-def _lists(html) -> dict:
-    """{theme: {list: its html}}, the open one first said by `_open`."""
-    out = {}
-    for th in re.findall(r'<section class="hth".*?</section>', html, re.S):
-        view = re.search(r'data-view="(\w+)"', th).group(1)
-        th = th.split('<template id="hl-')[0]
-        parts = re.split(r'<(?:div class="hl"|template) data-l="([^"]+)">', th)[1:]
-        out[view] = dict(zip(parts[::2], parts[1::2]))
+def _cards(html) -> list:
+    """Each card in the page's order: its class, its attributes, its text."""
+    out = []
+    for half in re.findall(r'<div class="thf" data-c="\w+".*?</div></div>', html, re.S):
+        for a in re.findall(r'<a class="tcd.*?</a>', half, re.S):
+            chg = re.search(r'<span class="tpc"><b class="\w*">(.*?)</b>', a).group(1)
+            out.append({**dict(re.findall(r'data-(\w+)="([^"]*)"', a)), "class": re.search(r'data-c="(\w+)"', half).group(1),
+                        "html": a, "chg": _text(chg), "chg_html": chg, "age": _text(re.search(r'class="tag">(.*?)</i>', a).group(1)),
+                        "lines": [(k, _text(v), _text(z), bool(on)) for on, k, v, z in
+                                  re.findall(r'<span class="trd( on)?"><i>(.*?)</i><b>(.*?)</b><em>(.*?)</em>', a)]})
     return out
 
 
-def _markets_first_three(cap, bases, facts, config, now_ms):
-    """{theme: [[coin, …] per list]}: the first three rows of each list of Markets' own page at `config`."""
-    out = {}
-    for view, _ in columns.VIEWS:
-        cfg = dict(config, view=view)
-        out[view] = [markets_table.coins(columns.board(
-            cap, bases=bases, now_ms=now_ms, extra=facts,
-            #: the list alone in a theme without « All », its own period kept
-            config=dict(cfg, view="trend" if view == "trend" else "positioning",
-                        custom={"trend" if view == "trend" else "positioning": {"columns": [s]}})))[:3]
-            for s in columns.view_columns(cfg) if not columns.is_ideas(s)]
-    return out
+def test_trending_is_the_record_in_its_order_with_the_page_s_own_price_and_change():
+    cards, table = _cards(S.page("several")), S.rows()
+    assert {c: [x["coin"] for x in cards if x["class"] == c] for c in S.SPOTTED} == {c: list(v) for c, v in S.SPOTTED.items()}
+    zec = cards[0]
+    assert (zec["px"], zec["chg"], zec["age"]) == (ui.price_text(table["ZEC"]["mark"]), "+4.9%", "33m ago")
+    assert zec["lines"][0] == ("OI", "+4.2%", "4.3", True) and 'href="/asset/zec/"' in zec["html"] and zec["lw"] == "Broke Prev week High"
+    #: EACH MARKET ITS CURVE, the spotted hour in white; the level white when it is strong
+    assert all(x["html"].count("<path") == 2 for x in cards) and "<i class=on style" in zec["html"] and "<i style" in cards[1]["html"]
+    assert cards[1]["rsi"] == "Bullish RSI divergence" and "lw" not in cards[2]
 
 
-def _open(html) -> dict:
-    return dict(re.findall(r'data-view="(\w+)" id="[^"]*">(?:<template data-l.*?</template>)*<div class="hl" data-l="([^"]+)"',
-                           html, re.S))
+def test_a_value_not_read_is_a_dash_and_a_missing_z_score_an_empty_place():
+    cards = _cards(S.page("several"))
+    assert "<i>Shorts closed</i><b><s></s></b><em><s></s></em>" in cards[1]["html"]
+    assert cards[2]["lines"][1] == ("OI", "+0.6%", "", False) and "<i>OI</i><b>+0.6%</b><em></em>" in cards[2]["html"]
+    #: A MINUS IS A MINUS, never on 0.0
+    assert [z for _k, _v, z, _on in cards[1]["lines"]] == ["−3.4", "−0.2", "1.1", "0.0", ""]
 
 
-def _coins(html) -> list:
-    return re.findall(r'class="hr" [^>]*data-coin="([^"]+)"', html)
-
-
-@pytest.mark.parametrize("config", (columns.default(), ACCOUNT), ids=("product", "account"))
-def test_each_list_s_rows_are_markets_own_for_the_same_setting(config):
-    table = S.rows()
+def test_an_old_record_is_shown_with_its_age_and_no_record_is_no_block(tmp_path):
+    from openinterests.app import pages
     cap, bases, facts = S.real()
-    page = _markets_first_three(cap, bases, facts, config, cap["t_ms"])          # as Markets' own table draws them
-    got = _lists(home_page.cards(table, config, cats=True))
-    assert list(got) == [v for v, _ in columns.VIEWS]
-    n = 0
-    for view, lists in got.items():
-        conf = dict(config, view=view)
-        want = [[c for c, _f in columns.ranked(table, s, scope=columns.scope_of(conf))[0]][:home_page.ROWS]
-                for s in columns.saved_columns(conf) if not columns.is_ideas(s)]
-        assert [_coins(x) for k, x in lists.items() if k != "all"] == want, view
-        assert [x[:3] for x in want] == page[view], view
-        n += sum(map(len, want))
-    assert n >= 60
+    now = cap["t_ms"] + 60_000
+    drawn = lambda: pages.home(tmp_path, cap, bases, facts, now_ms=now)                           # noqa: E731
+    assert 'id="htr"' not in drawn() and 'id="hoi"' in drawn() and 'id="hwl"' in drawn()
+    S.write_trending(tmp_path, S.record(cap["t_ms"] - 3 * 86_400_000, **S.SPOTTED))
+    cards = _cards(drawn())
+    assert len(cards) == 13 and cards[0]["age"] == "72h ago" and cards[0]["chg"] == "+4.9%"
+    #: TORN, OR OF ANOTHER FORM: no block, the page whole
+    for bad in ("{", "[]", '{"v": 2, "lists": {}}', '{"v": 1, "lists": {"Crypto": 7}}'):
+        (tmp_path / home_page.TRENDING).write_text(bad)
+        assert 'id="htr"' not in drawn() and 'id="hoi"' in drawn()
 
 
-def test_all_is_every_market_of_the_theme_s_lists_by_the_size_of_its_move():
-    table = S.rows()
-    conf = dict(columns.default(), view="levels")
-    held = {c for s in columns.saved_columns(conf) for c, _f in columns.ranked(table, s, scope=columns.scope_of(conf))[0]}
-    got = _lists(home_page.cards(table, conf, cats=True))
-    want = sorted(held, key=lambda c: (-abs(columns.value(table[c], "oi_change", "24h")), c))
-    assert _coins(got["levels"]["all"]) == want[:10]
-    moves = [abs(columns.value(table[c], "price_change", "24h")) for c in _coins(got["movers"]["all"])]
-    every = [abs(columns.value(f, "price_change", "24h")) for f in table.values() if columns.admit(f, columns.scope_of(conf)) == "in"]
-    assert moves == sorted(every, reverse=True)[:10]
-    assert not {"all"} & (set(got["trend"]) | set(got["positioning"]) | set(got["flows"]))
+def test_the_same_record_and_capture_a_minute_later_are_the_same_bytes(tmp_path):
+    """The minute's read redraws only what changed (`ui.LIVE_JS`): no clock in the page."""
+    from openinterests.app import pages
+    cap, bases, facts = S.real()
+    S.write_trending(tmp_path, S.record(cap["t_ms"] - 8 * 60_000, **S.SPOTTED))
+    drawn = lambda c, after: pages.home(tmp_path, c, bases, facts, now_ms=cap["t_ms"] + after * 60_000)   # noqa: E731
+    assert drawn(cap, 1) == drawn(cap, 2) and drawn(None, 1) == drawn(None, 2)
+    #: A NEW CAPTURE IS ANOTHER VERSION
+    named = lambda html: re.search(r'data-served="(\w+)"', html).group(1)                          # noqa: E731
+    assert named(drawn(cap, 1)) != named(drawn({**cap, "t_ms": cap["t_ms"] + 60_000}, 2))
 
 
-def test_a_row_of_all_speaks_of_the_nearest_level_among_the_lists_that_hold_it():
-    from tests.test_markets_levels import market
-    f = market("99.8", "100", "80", week=("99.9", "70"))
-    f["lvl"]["month"] = {"x": D("0.1"), "n": "0.1% over", "l": "Low"}
-    assert home_page.near_of("A", f, {"day": {"A"}, "week": {"A"}}) == "week"
-    #: THE LONGER PERIOD ON A TIE; a list that does not hold it is not said
-    assert home_page.near_of("A", f, {"week": {"A"}, "month": {"A"}}) == "month"
-    assert home_page.near_of("A", f, {"day": {"A"}, "month": {"B"}}) == "day"
-
-
-def test_a_theme_opens_on_all_else_its_first_list_with_five_rows_else_its_fullest():
-    table = S.rows()
-    html = home_page.cards(table, columns.default(), cats=True)
-    got, opened = _lists(html), _open(html)
-    assert opened["levels"] == opened["movers"] == "all"
-    for view in ("trend", "positioning", "flows"):
-        sizes = {k: len(_coins(x)) for k, x in got[view].items()}
-        assert opened[view] == next((k for k, n in sizes.items() if n >= 5), max(sizes, key=sizes.get)), view
-
-
-def test_the_menu_names_every_list_with_its_count_and_a_typed_name_is_kept():
-    conf = dict(columns.default(), custom={"flows": {"columns": [
-        {"metric": "oi_change", "order": "highest", "window": "24h", "name": "<b>mine</b>"},
-        {"metric": "oi_change", "order": "lowest", "window": "24h", "name": "<b>mine</b>"}]}})
-    table = S.rows()
-    html = home_page.cards(table, conf, cats=True)
-    menu = lambda v: re.search(rf'<template id="hl-{v}".*?</template>', html, re.S).group(0)     # noqa: E731
-    assert re.findall(r"<span>([^<]+)</span>", menu("levels")) == ["All", "Prev day", "Prev week", "Prev month", "Quarter, year"]
-    assert re.findall(r"<span>([^<]+)</span>", menu("positioning")) == ["New longs", "New shorts", "Longs pay", "Shorts pay"]
-    assert "<b>mine" not in html and "&lt;b&gt;mine&lt;/b&gt;" in menu("flows")
-    #: TWO LISTS OF ONE NAME ARE TWO LISTS
-    assert len(_lists(html)["flows"]) == 2
-    n = len(columns.ranked(table, columns.PROPOSED["positioning"][0], scope=columns.INITIAL_SCOPE)[0])
-    assert re.search(r"<em>(\d+)</em>", menu("positioning")).group(1) == str(n)
-
-
-def test_trend_is_read_on_24_hours_whatever_the_period():
-    table = S.rows()
-    at = lambda tf: _lists(home_page.visitor_markets(table, tf, cats=True)["html"])               # noqa: E731
-    week, day = at("7d"), at("24h")
-    assert {k: _coins(x) for k, x in week["trend"].items()} == {k: _coins(x) for k, x in day["trend"].items()}
-    assert "Change 24h" in week["trend"]["uptrend"] and _coins(week["movers"]["all"]) != _coins(day["movers"]["all"])
-    assert "Change 7d" in week["movers"]["all"] and "ADX 1d" in week["trend"]["uptrend"]
-
-
-def test_an_arrow_opens_markets_on_its_list_with_the_period_and_the_account_s_types():
-    html = home_page.cards(S.rows(), ACCOUNT, cats=True)
-    q = {v: {k: parse_qs(urlsplit(re.search(r'class="hct" href="([^"]+)"', x).group(1).replace("&amp;", "&")).query)
-             for k, x in ls.items()} for v, ls in _lists(html).items()}
-    assert q["flows"]["spot-buying"] == {"theme": ["flows"], "col": ["spot-buying"], "tf": ["4h"], "type": ["Crypto"]}
-    #: FROM THE SAVED NAME, NEVER THE ONE SHOWN
-    assert list(q["positioning"])[:2] == ["oi-rising-as-price-rises", "oi-rising-as-price-falls"]
-    assert "&amp;type=" not in home_page.cards(S.rows(), columns.default(), cats=True)
-
-
-def test_an_empty_list_says_none_right_now_only_once_its_markets_were_read():
-    """UNKNOWN is never FLAT (code review of 40fbaabd): a list whose markets are all unread says « N/A »; « None right now »
-    when markets were read and none qualifies. The price's change is the capture's own."""
-    cap, bases, _facts = S.real()
-    bases = {w: {c: [cap["ctx"][c][0], *v[1:]] for c, v in rows.items() if c in cap["ctx"]} for w, rows in bases.items()}
-    got = _lists(home_page.cards(columns.facts(cap, bases, None, now_ms=cap["t_ms"] + 60_000), columns.default(), cats=True))
-    said = lambda x: "rows" if _coins(x) else home_page.NONE if home_page.NONE in x else "N/A"    # noqa: E731
-    assert said(got["movers"]["gainers"]) == said(got["movers"]["all"]) == "rows"
-    for view, k in (("trend", "uptrend"), ("trend", "oversold"), ("flows", "spot-buying")):
-        assert said(got[view][k]) == "N/A", k
-    assert said(got["positioning"]["oi-rising-as-price-rises"]) == home_page.NONE
-    assert home_page.NONE not in home_page.cards({}, columns.default(), cats=True)
+def test_a_curve_is_the_page_s_own_day_of_marks_and_ends_at_the_price_shown():
+    cap = {"t_ms": 86_400_000 * 9, "ctx": {"A": ["1", "110", "110", "0", "4000000"]}, "prev_day": {"A": "100"}}
+    kept = {cap["t_ms"] - h * 3_600_000: {"A": 100 + h} for h in (30, 24, 23, 1)}
+    lines = home_page.trend_lines({"lists": {"Crypto": [{"coin": "A"}, {"coin": "GONE"}]}}, cap, kept)
+    #: UNDER MARKETS' $5M A DAY TOO; from the 24h change's own base
+    assert [round(px) for _t, px in lines["A"]] == [100, 123, 101, 110] and list(lines) == ["A"]
 
 
 def test_a_range_shows_the_price_between_its_low_and_its_high_never_further_than_one_percent():
@@ -302,24 +228,6 @@ def test_a_range_shows_the_price_between_its_low_and_its_high_never_further_than
     words = lambda px, listed="": _text(home_page.level_words(market(px, "100", "80"), "day", listed))   # noqa: E731
     assert words("99.9") == "0.1% under Prev day High" and words("99.9", "Prev day") == "0.1% under High"
     assert words("80.01") == "At Prev day Low"
-
-
-def test_a_curve_is_given_only_beside_a_change_that_is_said():
-    table = {"A": {"curve": {"1h": "0z", "24h": "z0"}}, "B": {"curve": {}}, "C": {}}
-    assert home_page.curve_map(table) == {"A": ["0z", "", "z0", ""]}
-    row = lambda f, view="movers", m="price_change": re.search(r'<span class="md"([^>]*)>', home_page.card_row(   # noqa: E731
-        "BTC", f, {"metric": m, "order": "highest"}, view=view)).group(1)
-    f = S.rows()["BTC"]
-    assert row(f) == ' data-cv="neg"' and row(f, "positioning", "oi_change") == ' data-cv="neg"'
-    assert row(dict(f, price_change={})) == "" and row(f, "trend", "rsi") == "" and row(f, "flows", "spot_cvd_pct") == ""
-
-
-def test_a_funding_list_on_binance_shows_binance_s_rate():
-    """Code review of 40fbaabd: the list's venue (`source`), as Markets reads it — a year's rate."""
-    f = dict(S.rows()["BTC"], src={"Binance": {"funding": {"": D("0.00003")}}})
-    spec = {"metric": "funding", "order": "highest", "window": "%/8h", "source": "Binance"}
-    fig = lambda s: re.search(r'<span class="fg[^"]*">([^<]+)</span>', home_page.card_row("BTC", f, s)).group(1)   # noqa: E731
-    assert fig(spec) == columns.pct(D("0.00003") * 24 * 365 * 100) != fig(dict(spec, source=None))
 
 
 # -- the watchlist ----------------------------------------------------------------------------------------------------
@@ -356,7 +264,7 @@ def test_a_watched_market_says_its_nearest_level_within_one_percent():
     assert cell({k: v for k, v in market("99.3", "100", "80").items() if k != "lvl"}) == "Level N/A"
 
 
-@pytest.mark.parametrize("broken", ("facts", "curve_map", "oi_block", "_theme"))
+@pytest.mark.parametrize("broken", ("facts", "trend_lines", "oi_block", "trend_block"))
 def test_a_block_that_fails_is_not_read_and_never_stops_the_pages(tmp_path, monkeypatch, caplog, broken):
     from openinterests.app import pages
     cap, bases, facts = S.real()
@@ -364,29 +272,20 @@ def test_a_block_that_fails_is_not_read_and_never_stops_the_pages(tmp_path, monk
     real = getattr(owner, broken)
 
     def fail(*a, **k):
-        if broken == "_theme" and a[2] != "movers" or broken == "oi_block" and not a[0] or not k.get("read", True):
+        if broken == "oi_block" and not a[0]:
             return real(*a, **k)
         raise RuntimeError("broken block")
     monkeypatch.setattr(owner, broken, fail)
+    S.write_trending(tmp_path, S.record(cap["t_ms"], **S.SPOTTED))
     with S.history(False):
         S.write_history(tmp_path, 48, cap["t_ms"])
         html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
     assert "broken block" in caplog.text
-    movers, levels = (html.split(f'id="hth-{v}"')[1].split("</section>")[0] for v in ("movers", "levels"))
-    assert ('data-coin="' in movers) is (broken in ("curve_map", "oi_block"))
-    assert ('data-coin="' in levels) is (broken != "facts")
+    assert len(_cards(html)) == (0 if broken == "trend_block" else 13)
     #: SAID AS LATE DATA IS, never places blurred for ever
-    said = {"facts": (True, True), "_theme": (True, False)}.get(broken, (False, False))
-    assert tuple("Data delayed" in x for x in (movers, levels)) == said
     assert ("Data delayed" in html.split('id="hoi"')[1].split("</section>")[0]) is (broken == "oi_block")
-
-
-def test_levels_not_read_are_n_a_never_none_right_now():
-    """The facts pass late: a market under the list's open interest is out of it, which says nothing of the levels."""
-    cap, bases, _facts = S.real()
-    html = home_page.cards(columns.facts(cap, bases, {}, now_ms=cap["t_ms"]), columns.default(), cats=True)
-    levels = html.split('id="hth-levels"')[1].split("</section>")[0]
-    assert "None right now" not in levels and '<div class="hnone">' in levels
+    if _cards(html):
+        assert ("Data delayed" in html.split('id="htr"')[1].split("</section>")[0]) is (broken == "facts")
 
 
 def test_a_level_that_does_not_exist_is_no_level_unread():
@@ -415,7 +314,7 @@ def test_a_late_capture_never_shows_its_price_as_current():
     assert table["BTC"].get("mark") is not None                                  # the facts keep the mark
     got = home_page.part(table, columns.default(), {"coins": ["BTC"]}, cats=True, late=True, read=False)
     html = got["watch"]["html"]
-    assert ui.price_text(table["BTC"]["mark"]) not in html and "Data delayed" in html
+    assert ui.price_text(table["BTC"]["mark"]) not in html and got["markets"]["late"] is True
     assert 'class="hsp"' not in html and '>BTC</b>' in html                      # its name stays, no curve
 
 
@@ -425,29 +324,19 @@ def test_no_watchlist_block_for_an_empty_list_or_a_visitor():
     assert '<section class="hwl" id="hwl" hidden></section>' in html and 'data-star="' not in html
 
 
-# -- the account's part and a visitor's lists ------------------------------------------------------------------------
+# -- the account's part ----------------------------------------------------------------------------------------------
 
-def test_the_part_says_the_account_s_watchlist_and_its_lists_at_one_period():
+def test_the_part_says_the_account_s_watchlist_at_markets_period():
     table = S.rows()
-    config = dict(ACCOUNT, scope_v=42)
+    config = dict(columns.default(), scope={"tf": "4h", "types": ["Crypto"], "where": [columns.FLOOR]}, scope_v=42)
     got = home_page.part(table, config, {"coins": ["ETH"], "v": 3, "tf": "1h"}, cats=True, late=False)
     #: THE WATCHLIST'S FORMER PERIOD NO LONGER READ; its version, the star's POST needs
     assert got["watch"]["tf"] == got["markets"]["tf"] == "4h" and got["watch"]["n"] == 1 and got["watch"]["v"] == 3
     assert 'data-coin="ETH"' in got["watch"]["html"]
-    assert got["markets"]["scope_v"] == 42 and got["markets"]["scope"] == ACCOUNT["scope"]
-    assert got["markets"]["html"] == home_page.cards(table, config, cats=True, most=home_page.FEWER)
+    assert re.findall(r'data-tf="(\w+)" aria-pressed="true"', got["watch"]["html"]) == ["4h"]
+    assert got["markets"]["scope_v"] == 42 and got["markets"]["scope"] == config["scope"]
     alone = home_page.part(table, config, {"coins": []}, cats=True, late=False)
     assert alone["watch"] == {"tf": "4h", "n": 0, "v": None, "html": ""}
-    assert alone["markets"]["html"] == home_page.cards(table, config, cats=True)
-
-
-def test_a_visitor_s_lists_at_another_period_is_the_product_s_setting():
-    table = S.rows()
-    got = home_page.visitor_markets(table, "1h", cats=True)
-    conf = columns.default()
-    conf["scope"]["tf"] = "1h"
-    assert got == {"tf": "1h", "html": home_page.cards(table, conf, cats=True)}
-    assert home_page.visitor_markets(table, "2h", cats=True)["tf"] == "24h"
 
 
 def test_the_page_refreshes_in_place_through_its_own_hook():
@@ -631,7 +520,7 @@ def test_the_home_reads_no_personal_file(tmp_path, caplog):
     caplog.set_level(logging.ERROR)
     cap, bases, facts = S.real()
     html = pages.home(tmp_path, cap, bases, facts, now_ms=cap["t_ms"] + 60_000)
-    assert 'id="hoi"' in html and 'class="hr"' in html
+    assert 'id="hoi"' in html and 'id="hwl"' in html
     assert not [r for r in caplog.records if "no account named" in r.getMessage() or "home" in r.getMessage()]
 
 

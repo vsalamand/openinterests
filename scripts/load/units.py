@@ -49,6 +49,8 @@ EXCLUDED = {
     "signer": "two committed files served from memory, no read nor write; installed by the Testnet switch only",
     "night": "the pre-order review's night, once a day at 00:20 UTC, a background reader within the one ceiling; "
              "played on a fixture tree by tests/test_coach_night.py",
+    "spotting-scan": "the scan behind the Home's « Trending », hourly, a background reader within the one ceiling, never "
+                     "beside spotting's run; played on a fixture tree by tests/test_spotting_scan.py",
 }
 #: WHAT L1 STARTS: the timers and the permanent services; the others are started by them, or never
 STARTED = ("approval.service", "strategy-editor.service", "dashboard.service", "paper.timer", "markets-facts.timer",
