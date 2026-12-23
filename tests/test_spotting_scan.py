@@ -257,6 +257,25 @@ def test_a_market_unread_is_read_at_the_next_run_even_when_its_new_hour_is_quiet
     assert "BTC" in w.read and w.rows()["BTC"]["hour_to_ms"] == CLOSE
 
 
+def test_a_market_unread_then_cut_while_read_again_is_still_read_at_the_run_after(tmp_path):
+    """Its hour of $1M unread, the run after stopped while it waits for it, its new hour quiet: named still, or that hour is
+    never looked at again (review of da0e2472)."""
+    w = World(tmp_path)
+    w.down = {"BTC"}
+    w.run()
+    quiet = lambda: {c: {t: 2e6 if c == "SOL" else 1.0 for t in (CLOSE, CLOSE + H)} for c in COINS}   # noqa: E731
+    w.now, w.down = w.now + H, set()
+
+    def on_read(coin):
+        if coin == "BTC":
+            raise scan.Late()
+    w.on_read = on_read
+    assert w.run(flow_hours=quiet)["stays"] == "out of time" and w.read and w.hours()["unread"] == ["BTC"]
+    w.now, w.on_read = w.now + H, lambda coin: None
+    w.run(flow_hours=quiet)
+    assert "BTC" in w.read and CLOSE in [h["t"] for h in w.hours()["markets"]["BTC"]["hours"]]
+
+
 @pytest.mark.parametrize("down", ["hyperliquid", "captures"])
 def test_hyperliquid_or_the_captures_down_leave_the_record_and_its_age(tmp_path, down):
     w = World(tmp_path)

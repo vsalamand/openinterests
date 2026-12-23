@@ -1067,10 +1067,11 @@ class ReviewPacer(SharedPacer):
         return _until_room(both, now, w, room) if sum(s[1] for s in both) + w > room else None
 
 
-#: THE READER THAT STANDS ASIDE WHILE A REVIEW'S READ WAITS (`REVIEWING`, dated at each of its asks, REVIEWING_S long):
-#: the hourly pass over every market, which no trader waits for (xyz:GOOGL, 2026-12-23, 20:00 UTC: 126 of the 184 the
-#: background held). A coin's four reads a close at most. Not the kept series: refused, their reads are not made
-REVIEWING, REVIEWING_S, ASIDE_FOR_REVIEWS = "reviewing", 3.0, ("markets-facts",)
+#: THE READERS THAT STAND ASIDE WHILE A REVIEW'S READ WAITS (`REVIEWING`, dated at each of its asks, REVIEWING_S long):
+#: the hourly pass over every market and spotting's scan, which no trader waits for (xyz:GOOGL, 2026-12-23, 20:00 UTC: 126
+#: of the 184 the background held). A coin's four reads a close at most. Not the kept series: refused, their reads are
+#: not made
+REVIEWING, REVIEWING_S, ASIDE_FOR_REVIEWS = "reviewing", 3.0, ("markets-facts", "spotting-scan")
 
 
 def reviewing(folder, now: float) -> bool:

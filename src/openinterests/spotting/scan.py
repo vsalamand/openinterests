@@ -303,7 +303,8 @@ def _scan(root, x: Inputs, line: dict) -> None:
         #: markets still to try again with it
         if any(m["last_ms"] == close for m in scan.markets.values()):
             store.replace(root, HOURS, scan.hours(newest["ctx"], min(x.now(), close + H - 1), close_ms=last, unread=[
-                *scan.unread, *(c for c in kept.get("unread") or () if c not in scan.tried)]))
+                *scan.unread, *(c for c in kept.get("unread") or () if c not in scan.unread
+                                and (scan.markets.get(c) or {}).get("last_ms") != close)]))
         raise
     store.replace(root, HOURS, scan.hours(ctx, see, close_ms=close, unread=scan.unread))
     store.replace(root, RECORD, tr.record(lists, close_ms=close, written_ms=x.now()))
