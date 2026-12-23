@@ -258,6 +258,29 @@ def test_each_cell_its_figure_alone():
     assert 'class="flw"' not in re.search(r'<td class="m-dr m-fp[^"]*">(.*?)</td>', tb.row(page, "SOL")).group(1)
 
 
+def sides(top, retail, at=T):
+    """A market's line as the pull keeps it (`oi_levels.lines`)."""
+    x = lambda v: None if v is None else {"long": v}                                                # noqa: E731
+    return {"as_of_ms": at, "share": 0.9, "held": {"top": x(top), "whales": x(0.5), "retail": x(retail)}}
+
+
+def test_who_holds_each_side_is_two_columns_of_positioning_that_rank_and_filter():
+    """FRAMING 110 (`markets-sorted-1280`), Vincent's « Ok » of 2026-12-23."""
+    held = {"BTC": sides(0.374, 0.6949), "ETH": sides(None, 0.5), "SOL": sides(0.8, 0.7, at=T - 61 * 60_000)}
+    show = lambda spec, **k: columns.board(CAP, bases=BASES, extra=dict(FACTS, held=held), now_ms=T,          # noqa: E731
+                                           config=tb.alone(spec, scope=k or None))
+    page = show({"metric": "oi", "order": "highest"})
+    assert tb.heads(page)[3:5] == ["Top traders", "Retail"]
+    assert tb.cell(page, "BTC", "m-sd m-tt") == ("Shorts 63%", "") and tb.cell(page, "BTC", "m-sd m-rt") == ("Longs 69%", "")
+    assert "--l:37%" in tb.row(page, "BTC") and tb.cell(page, "ETH", "m-sd m-rt") == ("Even", "")
+    #: TOO FEW ACCOUNTS, NOT COLLECTED, OR READ OVER AN HOUR AGO: « N/A », no bar
+    assert [tb.cell(page, c, "m-sd m-tt")[0] for c in ("ETH", "SOL", "AERO")] == ["N/A"] * 3 and "lsb" not in tb.row(page, "SOL")
+    #: A FILTER JUDGES THE FIGURE AS SHOWN, said in its words, the same at every period
+    page = show({"metric": "retail_long", "order": "highest", "where": [{"metric": "top_long", "op": "at_most", "v": ["37"]}]},
+                tf="1h", types=[], where=[{"metric": "retail_long", "op": "at_least", "v": ["69"]}])
+    assert tb.coins(page) == ["BTC"] and tb.conditions(page) == ["Top traders short from 63%", "Retail long from 69%"]
+
+
 def test_each_theme_has_one_foot_the_same_for_all_its_lists():
     #: FIVE LIQUID MARKETS; SPOT READ ON BTC, ETH, SOL — ETH leans neither way; PERPS ON BTC, ETH
     said = "CVD spot % No data for 2, no clear pressure 1 CVD perps % No data for 3"

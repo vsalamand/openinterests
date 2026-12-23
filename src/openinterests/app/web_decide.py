@@ -515,7 +515,7 @@ def _facts_doc(root) -> dict:
         doc = json.loads((Path(root) / "markets-facts.json").read_text())
     except (OSError, ValueError, TypeError):
         doc = {}
-    return columns.with_closed_hours(doc if isinstance(doc, dict) else {}, root)
+    return columns.with_held(columns.with_closed_hours(doc if isinstance(doc, dict) else {}, root), root)
 
 
 #: THE TAKER'S FEE A CLOSE ESTIMATES ON EACH LEG, A CLOSE'S ESTIMATES AND ITS SIGNED REVIEW: `balances`' (framing 74,
@@ -2901,7 +2901,7 @@ class Desk:
         with _lap("facts_file"):
             extra = _facts_doc(root)
         facts_key = []
-        for p in (root / "markets-facts.json", root.joinpath(*columns.CLOSED_HOURS)):
+        for p in (root / "markets-facts.json", root.joinpath(*columns.CLOSED_HOURS), root / columns.HELD_FILE):
             try:
                 st_facts = p.stat()
                 facts_key.append((st_facts.st_mtime_ns, st_facts.st_size))
