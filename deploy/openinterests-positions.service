@@ -1,7 +1,7 @@
 [Unit]
 # THE STORE OF EXACT HYPERLIQUID POSITIONS (study 102-oi-levels, slice 1): every market's OI walls and liquidation
 # clusters. One WebSocket connection to Hyperliquid, the `trades` of the 150 markets of the largest volume (the large
-# accounts they name), and a sweep of the largest accounts' `clearinghouseState` within 120 weight a minute (240 while
+# accounts they name), and a sweep of the largest accounts' `clearinghouseState` within 150 weight a minute (240 while
 # its seed lasts, 300 in any minute at most; Hyperliquid allows 1 200 per IP), through the machine's shared minute
 # (reader `positions`). ON THE TESTNET MACHINE ONLY, A ROLE OF ITS OWN THERE beside
 # the watch of Mainnet (deploy/testnet-stop.sh keeps it): Mainnet's background minute is spoken for, so these reads

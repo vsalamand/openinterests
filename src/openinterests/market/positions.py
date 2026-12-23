@@ -32,6 +32,7 @@ from __future__ import annotations
 import gzip
 import json
 import logging
+import math
 import os
 import threading
 import time
@@ -49,8 +50,16 @@ LARGE_USD = 10_000.0
 TIERS = ((1_000_000.0, H), (100_000.0, 8 * H), (LARGE_USD, 48 * H))
 #: THE BUDGET, IN HYPERLIQUID'S WEIGHT: a minute on average, while the seed lasts, the most ahead, its share of a minute
 #: (Hyperliquid's 1 200 a minute per IP)
-RATE, SEED_RATE, BURST, SHARE = 120, 240, 60, 300
+RATE, SEED_RATE, BURST, SHARE = 150, 240, 60, 300
 STATE_WEIGHT, INFO_WEIGHT = 2, 20
+#: WHAT AN ACCOUNT IS (epic positioning, 2026-12-23), from its `portfolio` (its week's volume, its profit since it
+#: opened): read again after this, by its dollars held, in what the positions' turns leave of the budget; none below
+PORTFOLIO_TIERS = ((1_000_000.0, DAY_MS), (100_000.0, 3 * DAY_MS))
+#: A TOP TRADER: this much profit closed, the gain still open left out (a crowd up on today's move is not one)
+TOP_USD = 100_000.0
+#: A MARKET MAKER, only the plain ones: its positions traded this many times over a day; or this many markets at once,
+#: its net under this share of its gross. No platform read publishes a rule: this one is ours
+MAKER_TURNOVER, MAKER_MARKETS, MAKER_NET = 3.0, 30, 0.3
 #: EVERY DEX'S MARKETS (`metaAndAssetCtxs`: open interest and mark), read again after this
 CTX_MS = 30 * 60_000
 PUBLISH_MS = 5 * 60_000
@@ -130,6 +139,9 @@ class Store:
         doc = doc or {}
         #: address → {"size": dollars held, "read_ms", "dexes": [...], "pos": {coin: [szi, entry, liq]}}
         self.accounts = dict(doc.get("accounts") or {})
+        #: address → [the instant its `portfolio` was read, its week's volume, its closed profit], followed accounts only
+        self.portfolios = {a: list(p) for a, p in (doc.get("portfolios") or {}).items() if a in self.accounts}
+        self.portfolio_turns, self.portfolio_turns_at, self.portfolio_retry = [], None, {}
         self.seed = deque((a, list(d)) for a, d in (doc.get("seed") or ()))
         #: address → [the largest trade's dollars, its dexes]: named by the stream, never read yet
         self.candidates = {a: [float(u), list(d)] for a, (u, d) in (doc.get("candidates") or {}).items()}
@@ -208,10 +220,70 @@ class Store:
                     late.append(((now_ms - r["read_ms"]) / wait, a))
             self.turns, self.turns_at = [a for _x, a in sorted(late)], now_ms
         while self.turns:
-            a = self.turns.pop()
-            if a in self.accounts and self.retry.get(a, 0) <= now_ms:
-                return a, sorted(set(self.accounts[a]["dexes"])), "turn"
+            #: GIVEN AGAIN UNTIL READ OR FAILED (adversarial review of #1865: dropped when the budget refused it, the turn
+            #: came back a minute later and a portfolio took the weight meanwhile)
+            a = self.turns[-1]
+            rec = self.accounts.get(a)
+            if rec is not None and self.retry.get(a, 0) <= now_ms and \
+                    now_ms - rec["read_ms"] >= (every(rec["size"]) or TIERS[-1][1]):
+                return a, sorted(set(rec["dexes"])), "turn"
+            self.turns.pop()
         return None
+
+    def next_portfolio(self, now_ms: int) -> "str | None":
+        """THE NEXT ACCOUNT WHOSE `portfolio` IS READ: the accounts of $1M first, never read before read, None when no turn
+        has come."""
+        if self.portfolio_turns_at is None or now_ms - self.portfolio_turns_at >= 60_000:
+            due = []
+            for a, rec in self.accounts.items():
+                tier = next((i for i, (f, _w) in enumerate(PORTFOLIO_TIERS) if rec["size"] >= f), None)
+                if tier is None or self.portfolio_retry.get(a, 0) > now_ms:
+                    continue
+                read = self.portfolios.get(a, [0])[0]
+                if now_ms - read >= PORTFOLIO_TIERS[tier][1]:
+                    due.append((-tier, -read, rec["size"], a))
+            self.portfolio_turns, self.portfolio_turns_at = [x[-1] for x in sorted(due)], now_ms
+        return self.portfolio_turns[-1] if self.portfolio_turns else None
+
+    def ported(self, address: str, answer, now_ms: int, ctx: dict) -> None:
+        """A `portfolio` READ: ValueError when it is not one, nothing kept. Its profit is live: the gain still open is taken
+        off at the marks of now (the stream's, else `ctx`'s), never at the positions' last read."""
+        try:
+            got = dict(answer)
+            week, pnl = float(got["perpWeek"]["vlm"]), float((got["perpAllTime"]["pnlHistory"] or [[0, 0]])[-1][1])
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise ValueError("not a portfolio") from exc
+        if not math.isfinite(week) or not math.isfinite(pnl):
+            raise ValueError("not a portfolio")
+        rec = self.accounts.get(address)
+        if rec is not None:
+            still = sum(p[0] * ((self.marks.get(c) or (ctx.get(c) or (None, None))[1] or p[1]) - p[1])
+                        for c, p in rec["pos"].items() if p[1] > 0)
+            self.portfolios[address] = [int(now_ms), round(week), round(pnl - still)]
+        self._portfolio_done(address)
+
+    def unported(self, address: str, now_ms: int) -> None:
+        self.portfolio_retry[address] = now_ms + RETRY_MS
+        self._portfolio_done(address)
+
+    def _portfolio_done(self, address: str) -> None:
+        if address in self.portfolio_turns:
+            self.portfolio_turns.remove(address)
+
+    def kinds(self, address: str, marks: dict) -> tuple:
+        """THE GROUPS AN ACCOUNT IS IN (`oi_levels.GROUPS`), none for a market maker; `marks` each market's. One not read
+        yet is taken for no maker by its volume and for no top trader: the document's `known` says how much is read."""
+        rec, port = self.accounts[address], self.portfolios.get(address)
+        size = rec["size"]
+        if len(rec["pos"]) >= MAKER_MARKETS:
+            held = [p[0] * (marks.get(c) or p[1]) for c, p in rec["pos"].items()]
+            if abs(sum(held)) < MAKER_NET * sum(map(abs, held)):
+                return ()
+        #: AGAINST THE MOST IT HELD THAT WEEK: a trader out of a large position is no maker
+        if port and size >= PORTFOLIO_TIERS[-1][0] and port[1] / 7 >= MAKER_TURNOVER * max(size, (rec.get("peak") or [0])[0]):
+            return ()
+        out = ("top",) if port and port[2] >= TOP_USD and size >= PORTFOLIO_TIERS[-1][0] else ()
+        return out + (("whales",) if size >= 1_000_000 else ("retail",) if size < 100_000 else ())
 
     def applied(self, address: str, states: dict, now_ms: int) -> None:
         """AN ACCOUNT READ (`states`: each dex's `clearinghouseState` answer): its positions replaced; below
@@ -237,9 +309,14 @@ class Store:
             self.seed.popleft()
         if size < LARGE_USD:
             self.accounts.pop(address, None)
+            self.portfolios.pop(address, None)
             return
         dexes = sorted(set(states) | {dex_of(c) for c in pos})
-        self.accounts[address] = {"size": round(size, 2), "read_ms": int(now_ms), "dexes": dexes, "pos": pos}
+        peak = (self.accounts.get(address) or {}).get("peak")           # the most it held, and when: a week at most
+        if not peak or size >= peak[0] or now_ms - peak[1] > 7 * DAY_MS:
+            peak = [round(size, 2), int(now_ms)]
+        self.accounts[address] = {"size": round(size, 2), "read_ms": int(now_ms), "dexes": dexes, "pos": pos,
+                                  "peak": peak}
 
     def failed(self, address: str, now_ms: int) -> None:
         """A READ NOT ANSWERED: a followed account tried again after RETRY_MS; a seed's at the back of the seed, dropped
@@ -261,10 +338,15 @@ class Store:
         `{coin: (oi, mark)}` from the markets' read; the mark the stream's last trade, else the context's. Each dated by
         its own positions' reads (`as_of`), never by the publication; with who holds each side, by account size (`sides`)."""
         held = {}
-        for rec in self.accounts.values():
+        marks = {c: self.marks.get(c) or (ctx.get(c) or (None, None))[1] for r in self.accounts.values() for c in r["pos"]}
+        for a, rec in self.accounts.items():
+            kinds = self.kinds(a, marks)
+            #: KNOWN: read within twice its turn; None for the accounts whose portfolio is never read
+            wait = next((w for f, w in PORTFOLIO_TIERS if rec["size"] >= f), None)
+            read = None if wait is None else now_ms - self.portfolios.get(a, [0])[0] <= 2 * wait
             due = rec["read_ms"] + (every(rec["size"]) or TIERS[-1][1])
             for coin, (szi, entry, liq) in rec["pos"].items():
-                held.setdefault(coin, []).append((szi, entry, liq, rec["read_ms"], due, rec["size"]))
+                held.setdefault(coin, []).append((szi, entry, liq, rec["read_ms"], due, rec["size"], kinds, read))
         out = {}
         for coin, positions in sorted(held.items()):
             oi, mark = ctx.get(coin, (None, None))
@@ -274,6 +356,11 @@ class Store:
                                                 now_ms=as_of(positions, now_ms))
                 out[coin]["mark_ms"] = int(now_ms)
                 out[coin]["sides"] = oi_levels.sides([(p[0], p[5]) for p in positions if p[1] > 0], mark=mark)
+                #: WHO THEY ARE, and the share of the dollars held by accounts of $100K or more whose `portfolio` is read
+                known = [(abs(p[0]), p[7]) for p in positions if p[1] > 0 and p[7] is not None]
+                total = sum(x for x, _r in known)
+                out[coin]["groups"] = {**oi_levels.groups([(p[0], p[6]) for p in positions if p[1] > 0], mark=mark),
+                                       "known": round(sum(x for x, r in known if r) / total, 3) if total else 1.0}
         return out
 
     def counts(self) -> dict:
@@ -284,10 +371,11 @@ class Store:
                     tiers[f"{int(f):,}"] += 1
                     break
         return {"accounts": len(self.accounts), "by_size": tiers, "seed_left": len(self.seed),
-                "candidates": len(self.candidates), "late": len(self.turns)}
+                "candidates": len(self.candidates), "late": len(self.turns), "portfolios": len(self.portfolios)}
 
     def to_doc(self) -> dict:
-        return {"v": 2, "accounts": self.accounts, "seed": [list(x) for x in self.seed], "candidates": self.candidates}
+        return {"v": 2, "accounts": self.accounts, "seed": [list(x) for x in self.seed], "candidates": self.candidates,
+                "portfolios": self.portfolios}
 
 
 class Tap:
@@ -440,6 +528,7 @@ class Collector(hl_flow.Collector):
         self.budget.rate = SEED_RATE if self.store.seed else RATE
         got = self.store.next_read(now_ms)
         if got is None:
+            self._read_portfolio(now_ms)
             return
         address, dexes, _why = got
         if not self._spend(STATE_WEIGHT * len(dexes), wait=False):
@@ -458,6 +547,19 @@ class Collector(hl_flow.Collector):
             return
         self.store.applied(address, states, self.now_ms())
         self.reads["ok"] += 1
+
+    def _read_portfolio(self, now_ms: int) -> None:
+        """One account's volume and profit, only when no position's turn has come."""
+        address = self.store.next_portfolio(now_ms)
+        if address is None or not self._spend(INFO_WEIGHT, wait=False):
+            return
+        try:
+            self.store.ported(address, self.post({"type": "portfolio", "user": address}), self.now_ms(),
+                              self.ctx)
+        except Exception as exc:                      # noqa: BLE001 — unanswered: tried again later
+            log.warning("positions: a portfolio failed (%s)", type(exc).__name__)
+            self.store.unported(address, self.now_ms())
+            self.reads["failed"] += 1
 
     # -- the loop ------------------------------------------------------------------------------------------------------
     def step(self) -> None:
