@@ -2,7 +2,7 @@
 AT-18; round 27's mock-ups, Vincent 2026-12-18: « Donc en termes de design, ça me va »). The ticket's script asks
 `/api/asset/review` after each ticket drawn that holds an entry and draws its rows in `#rv`, directly after the
 ticket's button: one request in flight, the last state asked next, an answer for an older revision dropped,
-« Checking… » until the current one, `held` 3 s after a new state, `ready` every 3 s while an answer is pending or partial, the
+« Checking… » until the current one, `held` 3 s after a new state, `ready` 250 ms after a pending or partial answer then twice as long each time (3 s at most), the
 `?spot=` alert sent with each. The rows never move « Place order » nor any row above it; every word at weight 400;
 the proof in the fact's colour; the same rows at 1280 and 400 px."""
 from __future__ import annotations
@@ -156,9 +156,16 @@ def test_checking_never_stays_the_page_asks_until_the_whole_review_is_there(tmp_
         ready += rq.body(i)["why"] == "ready"
         rq.answer(i, {"base": base, "pending": True})
         i += 1
+        if i == 1:                                      # AT ONCE: far under the 3 s of before, a slow machine allowed
+            rq.wait(p, 2, 1500)
     p.wait_for_timeout(200)
     assert _texts(p) == ["Checking\u2026"]
+    #: ONE THAT FAILS (the service restarting) leaves what is shown and is asked again
     rq.wait(p, i + 1)
+    rq.reqs[i].fulfill(status=502, body="")
+    i += 1
+    rq.wait(p, i + 1)
+    assert _texts(p) == ["Checking\u2026"]
     #: A FIRST REVIEW, its fine candles still awaited (`review.MORE`): its rows at once, asked again
     rq.answer(i, {"base": base, "hash": "a" * 64, "html": rv.MORE + ROWS3})
     i += 1
