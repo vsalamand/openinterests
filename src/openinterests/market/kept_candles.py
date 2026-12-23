@@ -94,12 +94,14 @@ def kept(root, coin: str, interval: str, *, now_ms: int, read, renew: bool = Tru
     read that fails raises `cd.Unavailable`.
     `since_ms`: the series is needed from there only (the review's profiles, from a session's open): a whole read starts
     there instead of `keep` candles back, and the file says from when it was asked (`from_ms`: a market listed later has
-    no older candle, never read again for it); a file asked from later than `since_ms` is read whole again."""
+    no older candle, never read again for it); a file asked from later than `since_ms`, or
+    that ends before it, is read whole again."""
     step = cd.INTERVAL_MS[interval]
     last_closed = now_ms // step * step - step
     doc = _load(root, coin, interval)
-    if since_ms is not None and doc and doc["rows"] and min(doc.get("from_ms", doc["rows"][0]["t"]),
-                                                            doc["rows"][0]["t"]) > since_ms:
+    if since_ms is not None and doc and doc["rows"] and (
+            min(doc.get("from_ms", doc["rows"][0]["t"]), doc["rows"][0]["t"]) > since_ms
+            or doc["rows"][-1]["t"] < since_ms):
         doc = None
     begun = doc.get("from_ms") if doc else None
     if doc and doc["rows"] and (not renew or now_ms - doc["full_ms"] < REFRESH_MS):

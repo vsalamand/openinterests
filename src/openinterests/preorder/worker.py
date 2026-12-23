@@ -595,7 +595,8 @@ class Worker:
         if s["events"] is None:
             s["events"] = "not read yet"
         if reads_profiles():
-            s["fine"] = {name: f.candles(coin, interval, now_ms, since)
+            #: AS OF THE CLOSE, not of now: a day read before the last 5m close still serves (the architect's round 4)
+            s["fine"] = {name: f.candles(coin, interval, close, since)
                          for name, (interval, since) in pmap.fine_needs(close).items()}
         for source in ("hl_flow", "ratio", "dvol"):
             if reads_source(source):
@@ -649,10 +650,7 @@ class Worker:
         #: that waits on a partial map (`first`, on the files), before the week's is read
         fine, needs = None, pmap.fine_needs(close_ms) if reads_profiles() else {}
         if needs:
-            interval, since = needs["day"]
-            fine = {"day": self.reads.candles(coin, interval, now_ms, since)}
-            if not isinstance(fine["day"], str):
-                self._first_again(coin, close_ms)
+            fine = {"day": self._day(coin, close_ms)}
         #: S7'S SERIES (design 2.8.0, AD-117 to AD-119), each only for a packaged version that reads it: absent, its
         #: facts are not applicable and the map says no input for it
         outside = {}
@@ -669,14 +667,28 @@ class Worker:
                 "oi": self.reads.oi(coin, close_ms),
                 "premium": self.reads.premium(coin, close_ms), **self.reads.listing(coin, now_ms)}
         if needs:
+            #: THE DAYS OF THE COINS WAITING BEHIND BEFORE THIS ONE'S WEEK, which shows nothing by itself
+            with self._lock:
+                behind = [j for j in self._queue if j[0] != coin]
+            for other, close in behind:
+                self._day(other, close)
             interval, since = needs["week"]
-            fine["week"] = self.reads.candles(coin, interval, now_ms, since)
+            fine["week"] = self.reads.candles(coin, interval, close_ms, since)
         return {"1h": hours, "4h": four, "1d": daily, "events": events, "fine": fine, **outside, **rest}
 
+    def _day(self, coin: str, close_ms: int):
+        """The day's fine candles up to the close, the waiting review's first map built again with them."""
+        interval, since = pmap.fine_needs(close_ms)["day"]
+        got = self.reads.candles(coin, interval, close_ms, since)
+        if not isinstance(got, str):
+            self._first_again(coin, close_ms)
+        return got
+
     def _first_again(self, coin: str, close_ms: int) -> None:
+        """One more first map: a partial one serves, or one is under way (it may have read the files before)."""
         with self._lock:
-            held = self._memo.get(coin)
-            if self.files is None or held is None or not held.get("partial") or (coin, close_ms) in self._firsts:
+            held, due = self._memo.get(coin), self._firsts.count((coin, close_ms))
+            if self.files is None or due > 1 or not due and not (held or {}).get("partial"):
                 return
             self._firsts.append((coin, close_ms))
         self._wake_first.set()
