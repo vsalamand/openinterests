@@ -100,15 +100,15 @@ def _book_input(live: "dict | None", now_ms: int) -> dict:
 
 
 def run(order: dict, now_ms: int, *, maps, account: "dict | None", catalogue, said=None, ranks=None,
-        live: "dict | None" = None) -> dict:
+        live: "dict | None" = None, who: "str | None" = None) -> dict:
     """THE REVIEW OF `order` (`facts.evaluate`'s order: `{coin, side, type, entry, stop?, target?, size?, leverage?,
     liquidation?}`, the liquidation the ticket's « Liq. price » by the caller), at `now_ms`. `maps`: what answers
     `map(coin, now_ms)` from memory (the worker); `account`: `preorder.account`'s inputs; `said`: the rows already said
     today (`record.said_today`); `live`: what is read as of `now_ms` outside the map, `{book}` (S5.4: the desk's
-    `Books.of`, no read). Returns `{pending: True}` while no map serves, else `{pending: False, horizon, facts,
+    `Books.of`, no read); `who`: the account whose page gave its own candles (`given`). Returns `{pending: True}` while no map serves, else `{pending: False, horizon, facts,
     shown, dropped, worst_fill, map_close_ms, inputs, catalogue, said, ticket, hash, html, book_needs}`, `book_needs`
     how far the book must reach for the version's book facts (`facts.book_needs`; None: none applies)."""
-    m = maps.map(order["coin"], now_ms)
+    m = maps.map(order["coin"], now_ms, who) if who else maps.map(order["coin"], now_ms)
     if m is None:
         return {"pending": True}
     #: THE PROFILE'S STYLE AS SET (S5, PO-REQ-82), never a « swing » written here: the horizon's without a target to

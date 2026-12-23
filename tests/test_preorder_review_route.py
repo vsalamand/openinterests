@@ -38,7 +38,7 @@ class Maps:
     def __init__(self, m):
         self.m, self.asked = m, []
 
-    def map(self, coin, now_ms=None):
+    def map(self, coin, now_ms=None, who=None):
         self.asked.append(coin)
         return self.m
 
@@ -367,17 +367,18 @@ def test_at16_a_review_reads_nothing_it_asks_the_map_held_and_queues_what_is_mis
 
 
 def test_the_page_opened_by_an_account_prepares_its_review_and_a_failure_never_touches_the_view(scene, monkeypatch):
-    """The team's review of 2026-12-23: the slow read starts while the chart is read, not at the first order prepared."""
+    """The team's review of 2026-12-23: the slow read starts while the chart is read, not at the first order prepared; the
+    same day, the page makes it (`tests/test_preorder_given.py`)."""
     desk, opened = scene.desk, []
-    desk.preorder.opened = opened.append
+    desk.preorder.needs = lambda who, coin: opened.append(coin) or []
     #: THE VIEW ONCE THE BROWSER HAS GIVEN ITS READS: drawn (its own tests hold what it draws)
     monkeypatch.setattr(desk, "_asset_view", lambda coin, **k: {"panes": {}, "counts": {}})
     status, text = _call(scene.port, "GET", W.ASSET_VIEW_PATH + "?coin=COINA", cookie=scene.cookies["B"])
     assert status == 200 and opened == ["COINA"]
 
-    def broken(coin):
+    def broken(who, coin):
         raise RuntimeError("disk full")
-    desk.preorder.opened = broken
+    desk.preorder.needs = broken
     assert _call(scene.port, "GET", W.ASSET_VIEW_PATH + "?coin=COINA", cookie=scene.cookies["B"])[0] == 200
 
 

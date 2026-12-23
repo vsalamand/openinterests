@@ -229,7 +229,10 @@ def test_search_never_shows_figures_no_longer_current_as_current():
     from tests.test_portfolio_head import _page
     with sync_playwright() as pw:
         b, p = _page(pw, 1280, _site())
-        p.keyboard.press("Control+k"); p.wait_for_selector(".kpal .krow")
+        #: THE FIRST READ SLOW (a loaded machine, 2026-12-23): its waiting rows are `.krow` too, never taken for the markets
+        p.evaluate("""() => { const f = window.fetch; window.fetch = (u, o) => { window.fetch = f;
+          return new Promise(ok => setTimeout(ok, 300)).then(() => f(u, o)); }; }""")
+        p.keyboard.press("Control+k"); p.wait_for_selector(".kpal a.krow")
         first = p.locator(".krow .kp").first.inner_text()
         assert first not in ("N/A", "")
         p.keyboard.press("Escape")
