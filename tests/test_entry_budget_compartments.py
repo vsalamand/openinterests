@@ -1328,3 +1328,37 @@ def test_however_many_days_are_read_the_background_and_they_leave_the_pages_and_
         assert both <= left, (both, left)
         t[0] += 1
     assert seen > cd.BACKGROUND_SHARE["mainnet"][1]
+
+
+@pytest.mark.parametrize("lead", (0, 5, 15, 30))
+@pytest.mark.parametrize("who,reads", (("capture", 7), (cd.PROPOSED, 5)))
+def test_reviews_asked_all_along_never_delay_a_capture_nor_a_ticket_s_prices_more_than_a_full_background(
+        tmp_path, monkeypatch, who, reads, lead):
+    """The adversarial review of 2bb4f0b2 (C1, C2): 84 asked again every second took what the background gave back, a
+    capture's seven reads ending 15 s later, near the 60 s it is killed at. As long as without any review, a read's
+    turn (6 s) more at most: the reviews asked from `lead` seconds before it starts, the background full until then."""
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    j = cd.ENTRY_JOURNEY["mainnet", "builder"]
+
+    def lasts(root, reviews: bool) -> float:
+        root.mkdir()
+        start = 1_798_055_906.0
+        t = [start - 130]
+        kw = {"clock": lambda: t[0]}
+        ordinary, review = cd.pacer_for(root, "markets-facts", **kw), cd.review_pacer(root, **kw)
+        reader = cd.SharedPacer(root / "reads", who, budget_per_min=LINE, **kw)
+        left = reads
+        while left:
+            if reviews and t[0] >= start - lead:
+                review._try(21)                         # before it at every turn, the worst order
+            if t[0] >= start:
+                left -= reader._try(20) is None
+            ordinary._try(21)
+            both = sum(x[1] for x in json.loads((root / "reads" / "window.json").read_text()) if x[0] > t[0] - 60)
+            assert both <= LINE - B.PAGES - j["early"] - j["entry"]
+            t[0] += 0.5
+            assert t[0] < start + 120
+        return t[0] - start
+    alone, beside = lasts(tmp_path / "alone", False), lasts(tmp_path / "beside", True)
+    print(f"{who}, reviews from {lead} s before: {alone:.1f} s alone, {beside:.1f} s beside them")
+    assert beside <= alone + 6.0

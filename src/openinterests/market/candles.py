@@ -1033,8 +1033,14 @@ class ReviewPacer(SharedPacer):
             return 60.0
         mine = [s for s in spends if len(s) > 2 and s[2] == REVIEW]
         both = [s for s in spends if len(s) > 2 and (s[2] == REVIEW or s[2] in BACKGROUND)]
-        if sum(s[1] for s in mine) + w > REVIEW_MOST:
-            return _until_room(mine, now, w, REVIEW_MOST)
+        #: A CAPTURE RUNNING, OR A TICKET'S PRICES WAITING, GO FIRST (adversarial review of 2bb4f0b2, C1: a capture's
+        #: seven reads ended 15 s later, near the 60 s it is killed at): the margin alone meanwhile, never delaying them
+        most = REVIEW_MOST
+        if capturing(self.folder, now) or proposing(self.folder, now):
+            most = room - background_share(self.folder, now)
+        if sum(s[1] for s in mine) + w > most:
+            return min(_until_room(mine, now, w, most), CAPTURE_ASK_S) if most < REVIEW_MOST else \
+                _until_room(mine, now, w, most)
         return _until_room(both, now, w, room) if sum(s[1] for s in both) + w > room else None
 
 
