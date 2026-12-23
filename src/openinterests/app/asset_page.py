@@ -3885,6 +3885,8 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 /* S3.6 (mock-ups 98, round 4): G1's and PROFILE's proof opens the Trade journal on its trades, a dotted underline in the
    proof's own colour its only mark */
 .tb.prep .rv-r a{color:inherit;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-thickness:1px}
+/* THE PHONE'S SHEET STANDS ON ITS FOOT: THREE ROWS' ROOM KEPT, « PLACE ORDER » NEVER MOVES UNDER THE THUMB */
+@media (max-width:899px){.oisheet .tb.prep .rv{min-height:122px}.oisheet .tb.prep .bact:not(:has(+.rv)){margin-bottom:134px}}
 @media (max-width:899px){.tb.prep .rv-row{min-height:40px;padding:4px 0}.tb.prep .rv-row+.rv-row{border-top-color:var(--oi-raise)}}
 /* THE REVIEW AT THE PRESS UNDER A CLOSED TRADE (pre-order review S3.6, AD-84; mock-ups 98-pre-order-review-s3): the same
    rows, on the marked trade's own selection (the computer's row background, the phone card's green edge and tint), no

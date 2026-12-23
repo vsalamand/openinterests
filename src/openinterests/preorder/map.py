@@ -51,6 +51,17 @@ PROFILE = "Profile"
 #: frame picks 5m for the day at 1h, 5m or 15m for the week at 4h (`profiles.fine_unit`)
 FINE_OF = {300: "5m", 900: "15m"}
 FINE = tuple(FINE_OF.values())
+
+
+def fine_needs(close_ms: int) -> dict:
+    """WHAT EACH SESSION'S PROFILE READS AT `close_ms`: `{"day": (interval, from ms), "week": …}`, from the previous
+    session's open, the day first (what an intraday order shows)."""
+    from openinterests.market import profiles as pf
+    at = close_ms // 1000
+    return {name: (FINE_OF.get(pf.fine_unit(per, unit_s, at)), (pf.per_start(at, per) - per) * 1000)
+            for name, per, unit_s in (("day", pf.DAY_S, pf.DAY_UNIT_S), ("week", 7 * pf.DAY_S, pf.WEEK_UNIT_S))}
+
+
 #: THE SERIES A MAP READS, BY THE NAME THE « NOT READ » ROW SAYS
 CANDLES, CANDLES_4H, DAILY, FUNDING, LEVELS, BTC = "Candles", "4h candles", "Daily candles", "Funding", "Levels", "BTC"
 #: S2'S (design 2.1.0, AD-72 to AD-74): the facts pass's flows of the coin, its open interest, its premium's 7 days
@@ -130,7 +141,8 @@ def _floats(cs: list) -> list:
 
 def profiles_of(given: dict, hours: list, four: list, close_ms: int) -> "tuple[dict | None, dict]":
     """THE REVIEW'S DAY AND WEEK PROFILES AT `close_ms` (design 2.8.0, AD-111, AD-112): `given`, the kept fine candles
-    by interval (`FINE`; a string: why not read). The chart's rules (`market.profiles`): the day as the chart at 1h
+    by session (`fine_needs`), else by interval (`FINE`); a string: why not read. EACH SESSION ON ITS OWN: one not read
+    is absent, its facts « not read », the other served. The chart's rules (`market.profiles`): the day as the chart at 1h
     draws it at its opening frame, the week as the chart at 4h, each on the fine unit that frame picks
     (`profiles.fine_unit`), Row size Auto from the map's own 1h and 4h candles and the tick of the last 1h close
     (`chart.price_decimals`, the asset page's `p.dec` at the price), the TPO on those same 1h and 4h candles.
@@ -139,7 +151,7 @@ def profiles_of(given: dict, hours: list, four: list, close_ms: int) -> "tuple[d
     read all the same (« no profile yet »)."""
     from openinterests.market import profiles as pf
     from openinterests.market.chart import price_decimals
-    out, worst = {}, None
+    out, worst, missed = {}, None, None
     if not hours:
         return None, {"state": NOT_READ, "age_s": None, "why": "no closed 1h candle"}
     dec = price_decimals(hours[-1]["c"])
@@ -148,23 +160,28 @@ def profiles_of(given: dict, hours: list, four: list, close_ms: int) -> "tuple[d
                                         ("week", 7 * pf.DAY_S, pf.WEEK_UNIT_S, four)):
         sec = pf.fine_unit(per, unit_s, close_ms // 1000)
         interval = FINE_OF.get(sec)
-        cs = given.get(interval) if isinstance(given, dict) and interval else given
+        cs = given.get(name, given.get(interval)) if isinstance(given, dict) and interval else given
         if interval is None or isinstance(cs, str) or cs is None:
-            return None, {"state": NOT_READ, "age_s": None,
-                          "why": cs if isinstance(cs, str) else f"the {sec} s candles not given"}
+            missed = missed or {"state": NOT_READ, "age_s": None,
+                                "why": cs if isinstance(cs, str) else f"the {sec} s candles not given"}
+            continue
         step = sec * 1000
         got = _closed(cs, step, close_ms)
         state = _fresh(int(got[-1]["t"]) + step if got else None, step, close_ms // step * step,
                        f"no closed {interval} candle kept")
         if state["state"] != READ:
-            return None, state
+            missed = missed or state
+            continue
         s = pf.review_session(_floats(got), _floats(chart_cs), hs, per=per, unit_s=unit_s, close_s=close_ms // 1000,
                               dec=dec, heavy_x=float(rules.HEAVY_NODE_X), thin_x=float(rules.THIN_NODE_X))
         if s is None:
-            return None, {"state": NOT_READ, "age_s": None, "why": f"no {name} profile at the close"}
+            missed = missed or {"state": NOT_READ, "age_s": None, "why": f"no {name} profile at the close"}
+            continue
         out[name] = s
         worst = state if worst is None or (state["age_s"] or 0) > (worst["age_s"] or 0) else worst
-    return out, worst
+    if not out:
+        return None, missed
+    return out, worst if missed is None else dict(worst, why=missed["why"])
 
 
 def hl_flow_of(got) -> "tuple[dict | None, dict | None]":

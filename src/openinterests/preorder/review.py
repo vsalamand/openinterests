@@ -13,6 +13,7 @@ import json
 
 from openinterests.market import horizon as hz
 from openinterests.preorder import book as bk
+from openinterests.preorder import catalogue as cm
 from openinterests.preorder import facts as fx
 from openinterests.preorder import record
 from openinterests.preorder.select import select
@@ -63,11 +64,14 @@ JOURNAL = "portfolio/journal/"
 MORE = "<!--more-->"
 
 
-def rows_html(shown) -> str:
+def rows_html(shown, partial: bool = False) -> str:
     """The rows' markup: one block per row, its consequence left and its proof right, in its colour's class; a proof
-    with a filter (G1's R, PROFILE's; S3.6) a link to the Trade journal on those trades."""
+    with a filter (G1's R, PROFILE's; S3.6) a link to the Trade journal on those trades. `partial`: the series still
+    being read are « Checking… », never « Not read », which is a read that failed; the record keeps the row as selected."""
     out = []
     for r in shown or ():
+        if partial and r.get("id") == cm.NOT_READ:
+            r = dict(r, left="Checking\u2026")
         right = _html.escape(r.get("right") or "")
         if r.get("link") and right:
             right = f'<a href="{_html.escape(JOURNAL + "?f=" + str(r["link"]))}">{right}</a>'
@@ -131,4 +135,4 @@ def run(order: dict, now_ms: int, *, maps, account: "dict | None", catalogue, sa
             "dropped": sel["dropped"], "worst_fill": None if worst is None else {k: _s(v) for k, v in worst.items()},
             "map_close_ms": m.get("close_ms"), "inputs": inputs, "catalogue": catalogue.version,
             "said": list(said) if said is not None else None, "ticket": ticket, "hash": hash_of(ticket, shown),
-            "html": (MORE if m.get("partial") else "") + rows_html(shown), "flagged": record.flagged(shown), "book_needs": needs}
+            "html": (MORE if m.get("partial") else "") + rows_html(shown, bool(m.get("partial")) and not m.get("failed")), "flagged": record.flagged(shown), "book_needs": needs}

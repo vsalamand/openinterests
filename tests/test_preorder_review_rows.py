@@ -398,3 +398,38 @@ def test_a_series_only_recorded_facts_lack_is_no_not_read_and_keeps_the_tick(sty
     assert any("Profile" in f["unread"] for f in facts if f["applicable"])          # the record keeps what it lacked
     [row] = select([f for f in facts if not f["fired"]], tf.V6)["rows"]
     assert row["id"] == said and ("Profile" in row["right"]) == (style == "intraday")
+
+
+def test_a_series_still_being_read_is_checking_a_read_that_failed_is_not_read():
+    """The team's review of 2026-12-23: « Not read » says it gave up, while the page was still reading it."""
+    row = [{"id": cm.NOT_READ, "left": "Not read", "right": "Profile", "colour": "white"}]
+    assert ">Checking\u2026<" in rv.rows_html(row, True) and "Not read" not in rv.rows_html(row, True)
+    assert ">Not read<" in rv.rows_html(row) and row[0]["left"] == "Not read"
+
+
+@pytest.mark.render
+def test_on_a_phone_place_order_never_moves_whatever_the_review_shows(tmp_path, monkeypatch, sdk_types, browser):
+    """The team's review of 2026-12-23: the sheet stands on its foot, and each row pushed « Place order » up by 40 px,
+    80 from « Checking… » to three rows, under the thumb."""
+    s, srv = _served(tmp_path, monkeypatch)
+    p = _page(browser, 400)
+    p.set_viewport_size({"width": 400, "height": 844})
+    rq = Held(p)
+    p.goto(srv.url())
+    rq.wait(p, 1)
+    p.wait_for_selector(".pbar:not([hidden]) button")
+    p.locator(".pbar button").first.click()
+    p.wait_for_function("document.documentElement.classList.contains('oisheet')")
+    p.wait_for_timeout(500)                                     # the sheet opened takes no press for 400 ms
+    where = "Math.round(document.querySelector('.bact .go').getBoundingClientRect().top)"
+    assert _texts(p) == ["Checking\u2026"]
+    tops = [p.evaluate(where)]
+    #: EACH ANSWER PARTIAL, SO THAT THE PAGE ASKS AGAIN
+    for i, html in enumerate((ROWS3, rows([("Y1", "4th order today", "x", "amber")]), NOTHING, "")):
+        rq.wait(p, i + 1)
+        rq.answer(i, {"base": rq.body(i)["base"], "hash": str(i) * 64, "html": rv.MORE + html})
+        p.wait_for_function("n => document.querySelectorAll('#rv .rv-row').length === n && "
+                            "!document.querySelector('#rv [data-id=CHECKING]')", arg=html.count("rv-row"))
+        tops.append(p.evaluate(where))
+    assert len(set(tops)) == 1 and 0 < tops[0] < 844, tops
+    srv.server.shutdown()

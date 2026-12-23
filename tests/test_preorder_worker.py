@@ -326,6 +326,7 @@ def test_a_partial_map_whose_whole_one_failed_is_built_again(tmp_path, mainnet, 
     w.run_firsts()
     assert w.run_once() == 0
     assert w.map("ETH")["partial"] is True and w.status()["queue"] == 0      # it serves, the whole one a minute on
+    assert w.map("ETH")["failed"] is True                                    # what it lacks « Not read », no « Checking… »
     clock.t += 61
     monkeypatch.setattr(reads, "candles", candles)
     assert w.map("ETH")["partial"] is True and w.status()["queue"] == 1
@@ -502,3 +503,76 @@ def test_the_listing_says_binance_s_contract_the_spot_venue_and_the_type(tmp_pat
     stock = reads.listing("xyz:MSTR", NOW)
     assert stock == {"perps_market": True, "spot_market": False, "type": capture.CATEGORY["stocks"]}
     assert stock["type"] != "Crypto"
+
+
+def _fine(truth, coin):
+    for interval, step in (("5m", 300_000), ("15m", 900_000)):
+        truth[(coin, interval)] = walk(kept_candles.keep(interval), step, CLOSE // step * step, seed=500)
+
+
+def test_a_new_coin_s_day_profile_is_read_first_short_and_served_before_the_week_s(tmp_path, mainnet, monkeypatch):
+    """Mainnet, 2026-12-23: BTC's profile came two minutes late, both fine series read whole (131 of weight) before
+    either served. The day's from yesterday's open first, served at once to the review that waits; then the week's from
+    the previous Monday."""
+    truth = _keep(tmp_path, ("ETH", "BTC"))
+    _fine(truth, "ETH")
+    clock = Clock(NOW)
+    w, reads, _asked = _with_firsts(tmp_path, truth, clock, monkeypatch)
+    w.map("ETH")
+    w.run_firsts()
+    assert w.map("ETH")["profiles"] is None
+    seen, candles, spent = [], reads.candles, []
+
+    def watched(coin, interval, now_ms, since_ms=None):
+        if since_ms is not None:
+            w.run_firsts()                              # the first maps' thread, woken by the day's read
+            seen.append(sorted(w.map("ETH")["profiles"] or {}))
+        before = reads.pacer.total
+        out = candles(coin, interval, now_ms, since_ms)
+        if since_ms is not None:
+            spent.append(reads.pacer.total - before)
+        return out
+    monkeypatch.setattr(reads, "candles", watched)
+    assert w.run_once() == 1
+    assert seen == [[], ["day"]]                        # before the day's read, before the week's
+    whole = w.map("ETH")
+    assert "partial" not in whole and sorted(whole["profiles"]) == ["day", "week"]
+    assert spent[0] <= 30 and sum(spent) <= 105, spent
+
+
+def test_a_series_asked_from_an_instant_is_read_from_there_and_never_again_for_a_market_listed_later(tmp_path):
+    step, asked = 300_000, []
+    truth = walk(400, step, CLOSE, seed=7)
+
+    def read(coin, interval, start, end):
+        asked.append(start)
+        return [k for k in truth if start <= k["t"] <= end]
+
+    def kept(since, now=NOW):
+        return kept_candles.kept(tmp_path, "NEW", "5m", now_ms=now, read=read, renew=False, since_ms=since)
+    day, listed = truth[200]["t"], truth[0]["t"]
+    assert kept(day)[0]["t"] == day and asked == [day]
+    assert kept(day)[0]["t"] == day and len(asked) == 1
+    #: FROM EARLIER, BEFORE ITS LISTING: read whole once, then never again for candles that do not exist
+    assert kept(listed - DAY)[0]["t"] == listed and asked[1:] == [listed - DAY]
+    kept(listed - DAY), kept(day)
+    assert len(asked) == 2
+    #: A NEW CANDLE: its tail alone, the instant it was asked from kept
+    truth.append(dict(truth[-1], t=truth[-1]["t"] + step))
+    kept(listed - DAY, NOW + step)
+    assert asked[2:] == [truth[-2]["t"]]
+    kept(listed - DAY, NOW + step)
+    assert len(asked) == 3
+
+
+def test_a_page_opened_prepares_its_map_one_at_a_time_and_a_review_goes_first(tmp_path, mainnet):
+    w, _venue, _reads = _worker(tmp_path, _keep(tmp_path, ("ETH", "BTC", "ZEC")), Clock(NOW))
+    for coin in ("BTC", "ETH", "ZEC"):
+        w.opened(coin)
+    assert [c for c, _t in w._queue] == ["BTC", "ZEC"]  # the one begun, the last page
+    w.map("ETH")
+    assert [c for c, _t in w._queue] == ["BTC", "ETH", "ZEC"]
+    w.opened("ZEC")
+    assert w.run_once() == 3
+    w.opened("ETH")
+    assert not w._queue                                 # already whole

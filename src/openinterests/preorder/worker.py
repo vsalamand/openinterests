@@ -196,12 +196,14 @@ class Reads:
             return get(url)
         return bounded
 
-    def candles(self, coin: str, interval: str, now_ms: int):
-        """The kept closed candles of `interval`, brought to the last close; why not, when they cannot be read."""
+    def candles(self, coin: str, interval: str, now_ms: int, since_ms: "int | None" = None):
+        """The kept closed candles of `interval`, brought to the last close (from `since_ms` at least); why not, when they
+        cannot be read."""
         from openinterests.market import candles as cd
         from openinterests.market.kept_candles import kept
         try:
-            return kept(self.root, coin, interval, now_ms=now_ms, read=self.read, renew=False, writer=self.who)
+            return kept(self.root, coin, interval, now_ms=now_ms, read=self.read, renew=False, writer=self.who,
+                        since_ms=since_ms)
         except (cd.Unavailable, cd.Deferred) as exc:
             return f"{interval} candles not read: {self._why(exc)}"
 
@@ -450,6 +452,8 @@ class Worker:
         self._stop = threading.Event()
         self._thread: "threading.Thread | None" = None
         self._failed: dict = {}
+        #: THE COIN OF THE LAST PAGE OPENED, no review of it asked yet (`opened`)
+        self._opened: "str | None" = None
         self._btc: dict = {}
         self._status = {"built": 0, "last_error": None, "last_build_s": None}
 
@@ -464,7 +468,7 @@ class Worker:
         m = self._held(coin)
         if m is not None and m["close_ms"] == close and not m.get("partial"):
             return m
-        self.want(coin, close)
+        self.want(coin, close, ahead=True)
         if m is not None and m["close_ms"] in (close, close - H):
             return m
         if self.files is not None:
@@ -492,9 +496,25 @@ class Worker:
             predicted = None
         return {"predicted": predicted}
 
-    def want(self, coin: str, close_ms: int) -> bool:
-        """Queue the coin's map for `close_ms`, once; a coin whose build failed less than a minute ago waits."""
+    def opened(self, coin: str) -> None:
+        """A SIGNED ACCOUNT OPENED THE COIN'S PAGE (the team's review of 2026-12-23): its map prepared while the chart is
+        read, never waited for. One at a time: a page opened since takes the place of one not begun."""
+        close = int(self.clock() * 1000) // H * H
+        m = self._held(coin)
+        if m is not None and m["close_ms"] == close and not m.get("partial"):
+            return
         with self._lock:
+            old, self._opened = self._opened, coin
+            if old not in (None, coin):
+                self._queue = deque(j for i, j in enumerate(self._queue) if i == 0 or j[0] != old)
+        self.want(coin, close)
+
+    def want(self, coin: str, close_ms: int, *, ahead: bool = False) -> bool:
+        """Queue the coin's map for `close_ms`, once; a coin whose build failed less than a minute ago waits. `ahead`: a
+        review waits for it, before the pages only opened."""
+        with self._lock:
+            if ahead and self._opened == coin:
+                self._opened = None                     # a review waits for it now: no page opened since drops it
             if any(c == coin and t >= close_ms for c, t in self._queue):
                 return False
             failed = self._failed.get(coin)
@@ -503,6 +523,11 @@ class Worker:
             #: AN OLDER CLOSE STILL QUEUED FOR THE COIN is never built: the newer one replaces it
             self._queue = deque(j for j in self._queue if j[0] != coin)
             self._queue.append((coin, close_ms))
+            #: THE PAGE ONLY OPENED LAST, never the job under way
+            job = next((j for j in list(self._queue)[1:] if j[0] == self._opened), None)
+            if job is not None:
+                self._queue.remove(job)
+                self._queue.append(job)
         self._wake.set()
         return True
 
@@ -570,7 +595,8 @@ class Worker:
         if s["events"] is None:
             s["events"] = "not read yet"
         if reads_profiles():
-            s["fine"] = {interval: f.candles(coin, interval, now_ms) for interval in pmap.FINE}
+            s["fine"] = {name: f.candles(coin, interval, now_ms, since)
+                         for name, (interval, since) in pmap.fine_needs(close).items()}
         for source in ("hl_flow", "ratio", "dvol"):
             if reads_source(source):
                 s[source] = getattr(f, source)(coin, close)
@@ -619,8 +645,14 @@ class Worker:
         if events is None:
             events = own_events(self.root, coin, close_ms, hours, daily)
         #: S6'S FINE CANDLES (design 2.8.0, AD-111), only for a packaged version that reads the profiles
-        fine = {interval: self.reads.candles(coin, interval, now_ms) for interval in pmap.FINE} if reads_profiles() \
-            else None
+        #: THE DAY'S FIRST, a third of the week's weight and what an intraday order shows; served at once to a review
+        #: that waits on a partial map (`first`, on the files), before the week's is read
+        fine, needs = None, pmap.fine_needs(close_ms) if reads_profiles() else {}
+        if needs:
+            interval, since = needs["day"]
+            fine = {"day": self.reads.candles(coin, interval, now_ms, since)}
+            if not isinstance(fine["day"], str):
+                self._first_again(coin, close_ms)
         #: S7'S SERIES (design 2.8.0, AD-117 to AD-119), each only for a packaged version that reads it: absent, its
         #: facts are not applicable and the map says no input for it
         outside = {}
@@ -630,13 +662,24 @@ class Worker:
             outside["ratio"] = self.reads.ratio(coin, close_ms)
         if reads_source("dvol"):
             outside["dvol"] = self.reads.dvol(coin, close_ms)
-        return {"1h": hours, "4h": four, "1d": daily, "events": events, "fine": fine, **outside,
-                "funding": self.reads.funding(coin, close_ms),
+        rest = {"funding": self.reads.funding(coin, close_ms),
                 "btc": None if coin == "BTC" else self._btc_series(close_ms, now_ms),
                 "sessions": self.reads.sessions(coin, now_ms),
                 "flow": self.reads.flow(coin), "flow_hours": self.reads.flow_hours(coin),
                 "oi": self.reads.oi(coin, close_ms),
                 "premium": self.reads.premium(coin, close_ms), **self.reads.listing(coin, now_ms)}
+        if needs:
+            interval, since = needs["week"]
+            fine["week"] = self.reads.candles(coin, interval, now_ms, since)
+        return {"1h": hours, "4h": four, "1d": daily, "events": events, "fine": fine, **outside, **rest}
+
+    def _first_again(self, coin: str, close_ms: int) -> None:
+        with self._lock:
+            held = self._memo.get(coin)
+            if self.files is None or held is None or not held.get("partial") or (coin, close_ms) in self._firsts:
+                return
+            self._firsts.append((coin, close_ms))
+        self._wake_first.set()
 
     def build(self, coin: str, close_ms: int) -> dict:
         """The coin's map at `close_ms`, built, held and written to the cache."""
@@ -667,6 +710,10 @@ class Worker:
             except Exception as exc:                    # noqa: BLE001 — a build that fails never stops the thread
                 with self._lock:
                     self._failed[coin] = self.clock()
+                    #: ITS FIRST MAP STILL SERVES: what it lacks is said « Not read », no longer « Checking… »
+                    held = self._memo.get(coin)
+                    if held is not None and held.get("partial"):
+                        self._memo[coin] = dict(held, failed=True)
                     self._status["last_error"] = f"{coin} {close_ms}: {type(exc).__name__}: {exc}"[:300]
             finally:
                 with self._lock:

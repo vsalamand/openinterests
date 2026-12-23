@@ -186,12 +186,13 @@ def test_an_answer_pending_while_no_map_serves_or_the_ticket_is_not_drawn_at_tha
 
 def test_a_review_on_a_partial_map_says_it_has_more_to_read_and_is_the_same_state(scene):
     """Vincent, 2026-12-23: « La revue doit être quasi instantanée »: drawn at once on what the files hold, its answer
-    opened by `review.MORE` so that the page asks again; the state's hash is the rows' alone."""
+    opened by `review.MORE` so that the page asks again, a series not there yet « Checking… »; the state's hash is
+    the rows' alone."""
     s, desk = scene, scene.desk
     whole = _review(s, {"coin": "COINA", "base": 7, "why": "change"})[1]
     desk.preorder.m = dict(desk.preorder.m, partial=True)
     partial = _review(s, {"coin": "COINA", "base": 7, "why": "change"})[1]
-    assert partial == dict(whole, html=rv.MORE + whole["html"]) and not whole["html"].startswith(rv.MORE)
+    assert partial == dict(whole, html=rv.MORE + whole["html"].replace("Not read", "Checking\u2026")) and not whole["html"].startswith(rv.MORE)
     assert rv.MORE not in json.dumps(_lines(desk))
 
 
@@ -363,3 +364,18 @@ def test_at16_a_review_reads_nothing_it_asks_the_map_held_and_queues_what_is_mis
     w._remember(m)
     got = rv.run(dict(order, coin="ETH"), now, maps=w, account=acc, catalogue=cm.load())
     assert not got["pending"] and got["shown"][0]["id"] == "D7"
+
+
+def test_the_page_opened_by_an_account_prepares_its_review_and_a_failure_never_touches_the_view(scene, monkeypatch):
+    """The team's review of 2026-12-23: the slow read starts while the chart is read, not at the first order prepared."""
+    desk, opened = scene.desk, []
+    desk.preorder.opened = opened.append
+    #: THE VIEW ONCE THE BROWSER HAS GIVEN ITS READS: drawn (its own tests hold what it draws)
+    monkeypatch.setattr(desk, "_asset_view", lambda coin, **k: {"panes": {}, "counts": {}})
+    status, text = _call(scene.port, "GET", W.ASSET_VIEW_PATH + "?coin=COINA", cookie=scene.cookies["B"])
+    assert status == 200 and opened == ["COINA"]
+
+    def broken(coin):
+        raise RuntimeError("disk full")
+    desk.preorder.opened = broken
+    assert _call(scene.port, "GET", W.ASSET_VIEW_PATH + "?coin=COINA", cookie=scene.cookies["B"])[0] == 200
