@@ -76,9 +76,9 @@ def _run(root, venue, *addresses, now_ms=NIGHT):
     return ec.run(root, NET, addresses or (A,), now_ms=now_ms, read=venue)
 
 
-def _line(t, long_usd, as_of):
+def _line(t, long_usd, as_of, mark_ms=None):
     row = [long_usd, 100 - long_usd, 10, 10, 9, 9]
-    return json.dumps({"t_ms": t, "markets": {"BTC": {"as_of_ms": as_of, "share": 0.98, "groups": {
+    return json.dumps({"t_ms": t, "markets": {"BTC": {"as_of_ms": as_of, **({} if mark_ms is None else {"mark_ms": mark_ms}), "share": 0.98, "groups": {
         "top": row, "whales": row, "retail": [1, 1, 1, 1, 1, 1], "known": 0.9}}}}, separators=(",", ":")) + "\n"
 
 
@@ -196,7 +196,7 @@ def test_a_read_that_fails_is_not_read_then_tried_again_until_whole(tmp_path):
 
 def test_who_held_each_side_is_the_hour_s_own_line_or_not_read(tmp_path):
     folder = _account(tmp_path, A, _fills())
-    _hours(tmp_path, _line(CLOSE - 2 * H, 10, CLOSE - H + 5_000), _line(CLOSE - H, 70, CLOSE + 5_000),
+    _hours(tmp_path, _line(CLOSE - 2 * H, 10, CLOSE - H + 5_000), _line(CLOSE - H, 70, CLOSE + 5_000, CLOSE + 5_000),
            _line(CLOSE, 90, CLOSE + H + 5_000))
     _run(tmp_path, Venue())
     got = _kept(folder)["positioning"]
@@ -204,7 +204,7 @@ def test_who_held_each_side_is_the_hour_s_own_line_or_not_read(tmp_path):
     assert got["held"]["retail"] is None                # too few accounts: no figure
     #: READ AFTER THE FIRST FILL, OR THE HOUR NOT RECORDED: None, never the neighbouring hour's
     late = ec.positioning(tmp_path, "BTC", CLOSE, CLOSE + 1_000)
-    assert (late["held"], late["why"]) == (None, "read after the first fill")
+    assert (late["held"], late["why"]) == (None, "may hold a read later than the first fill")
     for close in (CLOSE + 2 * H, CLOSE + 5 * DAY):
         got = ec.positioning(tmp_path, "BTC", close, close + 60_000)
         assert (got["state"], got["held"], got["why"]) == (pm.NOT_READ, None, "not recorded for that hour")
@@ -240,7 +240,7 @@ def _night(root, read, tmp_path):
                      readers_of=_readers, log=None)
 
 
-def test_its_failure_or_a_refused_read_leaves_the_rest_of_the_night_as_it_was(tmp_path, monkeypatch):
+def test_a_refused_read_leaves_the_rest_of_the_night_as_it_was(tmp_path):
     root = tmp_path / "root"
     _account(root, A, _fills())
     _account(root, B, [])
@@ -252,9 +252,60 @@ def test_its_failure_or_a_refused_read_leaves_the_rest_of_the_night_as_it_was(tm
     got = _night(root, refused, tmp_path)
     assert night.failures(got) == [] and "incomplete" not in got and got["entry_context"]["left"] == 1
     assert got["accounts"][A]["insights"] == "complete" and "files" in got["persons"]["vincent"]
-    #: A DEFECT OF ITS OWN: said, the rest the same
+
+
+def test_a_position_that_raises_is_said_tried_three_nights_then_left_and_never_fails_the_night(tmp_path, monkeypatch):
+    root = tmp_path / "root"
+    _account(root, A, _fills())
+    _account(root, B, [])
     monkeypatch.setattr(ec, "map_at", lambda *a: 1 / 0)
-    broken = _night(root, Venue(), tmp_path)
-    assert broken["accounts"] == got["accounts"] and broken["persons"].keys() == got["persons"].keys()
-    [said] = night.failures(broken)
-    assert said.startswith("entry context") and "ZeroDivisionError" in said
+    for left in (1, 1, 0):
+        got = _night(root, Venue(), tmp_path)
+        assert night.failures(got) == [] and got["accounts"][A]["insights"] == "complete"
+        assert "ZeroDivisionError" in got["entry_context"]["failed"][0] and got["entry_context"]["left"] == left
+    assert _night(root, Venue(), tmp_path)["entry_context"]["failed"] == []
+
+
+def test_a_failed_outside_read_is_asked_again_each_night_and_the_shared_file_never_written(tmp_path, monkeypatch):
+    """The live review failed at that very close too (`tried_ms`): the night asks all the same, on a copy of its own."""
+    folder = _account(tmp_path, A, _fills())
+    shared = tmp_path / outside.DIR / "ratio-BTCUSDT.json"
+    outside._save(shared, {"hours": [[CLOSE - i * H, "1.2"] for i in range(700, 5, -1)], "tried_ms": CLOSE, "read_ms": CLOSE - 5 * H})
+    before, asked = shared.read_bytes(), []
+
+    def down(url, timeout=0):
+        asked.append(url)
+        raise OSError("down")
+    monkeypatch.setattr(outside, "_get", down)
+    for i in range(2):
+        n = len(asked)
+        _run(tmp_path, Venue(), now_ms=NIGHT + i * DAY)
+        assert any("binance" in u for u in asked[n:]) and any("deribit" in u for u in asked[n:])
+        assert _kept(folder)["complete"] is False
+    assert shared.read_bytes() == before and [p.name for p in shared.parent.iterdir()] == [shared.name]
+
+
+def test_a_rank_over_less_than_a_week_of_hours_is_not_read(tmp_path):
+    for name in ("ratio-BTCUSDT", "dvol-BTC"):
+        outside._save(tmp_path / outside.DIR / f"{name}.json", {"hours": [[CLOSE - i * H, "1.2"] for i in range(167, 0, -1)]})
+    folder = _account(tmp_path, A, _fills())
+    _run(tmp_path, Venue(), now_ms=NIGHT + 8 * DAY)
+    m = _kept(folder)["map"]
+    assert m["ratio"] is None and m["dvol"] is None
+    assert m["inputs"]["Accounts ratio"]["state"] == m["inputs"]["DVOL"]["state"] == pm.NOT_READ
+
+
+def test_a_line_that_may_hold_a_read_later_than_the_first_fill_is_not_read(tmp_path):
+    """A late collector dates its positions back (`as_of_ms`): the publication's instant is what bounds them, kept in the
+    hour's line; a line without it is bounded by the latest pull that keeps an hour."""
+    from scripts.machine import oi_levels_pull as pull
+    assert ec.HOUR_LATE_MS == pull.HOUR_LATE_MS
+    groups = {g: [70, 30, 10, 10, 9, 9] for g in ("top", "whales", "retail")}
+    doc = {"coin": "BTC", "as_of_ms": CLOSE - 60_000, "mark_ms": CLOSE + 5_000, "mark": 100,
+           "groups": {**groups, "known": 0.9}, "coverage": {"oi_usd": 1, "share": 0.98}}
+    pull.keep_hour(tmp_path / "oi-levels", {"BTC": doc}, CLOSE + 5_000, CLOSE + 90_000)
+    assert ec.positioning(tmp_path, "BTC", CLOSE, CLOSE + 4_000)["held"] is None
+    assert ec.positioning(tmp_path, "BTC", CLOSE, CLOSE + 5_000)["held"]["top"]["pct"] == 70
+    _hours(tmp_path, _line(CLOSE - H, 70, CLOSE - 60_000))
+    assert ec.positioning(tmp_path, "BTC", CLOSE, CLOSE + 14 * 60_000)["held"] is None
+    assert ec.positioning(tmp_path, "BTC", CLOSE, CLOSE + 15 * 60_000)["held"]["top"]["pct"] == 70

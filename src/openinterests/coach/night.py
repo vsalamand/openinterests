@@ -405,7 +405,7 @@ def run(root, net: str, *, now_ms: int, read, person_path=None, insights_run=Non
         for address, acc in done.items():
             watchlist_step(root, net, address, acc, start_ms=now_ms, read=read,
                            now_ms=now_ms if clock is None else int(clock() * 1000))
-        #: THE ENTRY CONTEXT, AFTER ALL THE REST: silent, its refused reads and its failure cost nothing else
+        #: THE ENTRY CONTEXT, AFTER ALL THE REST: silent, its refused reads and its failures are in the run's line only
         try:
             from openinterests.coach import entry_context
             out["entry_context"] = entry_context.run(root, net, sorted(done), now_ms=now_ms, read=read)
@@ -436,7 +436,6 @@ def failures(got: dict) -> list:
             if s.get("failed") or not str(s.get("insights")).startswith(("complete", "pass "))]
     out += [f"watchlist {a[:10]}: {s['watchlist_failed']}" for a, s in got["accounts"].items()
             if s.get("watchlist_failed")]
-    out += [f"entry context {x}" for x in (got.get("entry_context") or {}).get("failed") or ()]
     return out + [f"person {p}: {s['failed']}" for p, s in got["persons"].items() if "failed" in s]
 
 

@@ -6,14 +6,14 @@ other records in `<account folder>/entry-context/<coin>@<first fill, ms>.json`. 
   ordered in the app or on Hyperliquid. One whose opening the fills do not hold is left out: its hour is unknown.
 - THE MAP IS THE REVIEW'S OWN: `Worker.series` then `map.build`, on `Past`'s reads. No second computation.
 - NO LOOK-AHEAD: `Past` cuts every kept series at the close. The positioning is the closed hour's own line, left out
-  when it was read after the first fill.
+  when it may hold a read later than the first fill.
 - WHAT IS NOT THERE is « not read » with its reason: in the map's `inputs`, in `positioning`.
 - THE RECORD is written once (atomically). One with a read that failed is `complete: false`, tried again the next nights,
-  `TRIES` in all. A night missed is caught up by the next: what is due is what has no record, the newest first.
+  `TRIES` in all; a position that raises counts its tries too, said in the night's line. A night missed is caught up by the next: what is due is what has no record, the newest first.
 - THE PAST: a position older than the captures' `RECOMPUTED_MS` is computed the same way from the candles still kept or
   served, marked `recomputed`; nothing else is asked outside for it.
 - BOUNDED: at most `MOST` positions and `SPEND` of Hyperliquid's weight begun a night, every account together. The kept
-  candle files are read, never written."""
+  candles and the outside series the review shares are read, never written."""
 from __future__ import annotations
 
 import gzip
@@ -37,6 +37,11 @@ NEED = {"1h": (745, 745), "4h": (300, 340), "1d": (700, worker.DAILY_DAYS)}
 #: THE CANDLES HYPERLIQUID SERVES OF AN INTERVAL, the latest (`account.context.SERVED`)
 SERVED = 5000
 OUTSIDE_TIMEOUT_S = 10
+#: A RANK « OVER 30 DAYS » (the accounts ratio's, DVOL's) needs a week of hours before the close, the replay's bound
+#: (`scripts/preorder_fire_rate.py`, RATIO_MIN_HOURS)
+RANK_MIN_HOURS = 7 * 24
+#: AN HOUR'S LINE IS KEPT THIS LONG AFTER IT AT MOST (`scripts/machine/oi_levels_pull.py`): nothing in it is later
+HOUR_LATE_MS = 15 * 60_000
 
 
 class Past(worker.Reads):
@@ -60,6 +65,28 @@ class Past(worker.Reads):
         except Exception:
             self.failed = True
             raise
+
+    def _ranked(self, read, name: str, coin: str, close_ms: int) -> dict:
+        """An outside series (`outside.ratio`, `outside.dvol`) FROM A COPY of the shared file, its hours alone: a failure
+        another reader noted for that close never stops this ask, and the shared file is never written."""
+        from openinterests.preorder import outside
+        with tempfile.TemporaryDirectory(prefix="entry-context-") as own:
+            hours = outside._load(self.root / outside.DIR / f"{name}.json").get("hours") or []
+            outside._save(Path(own) / outside.DIR / f"{name}.json", {"hours": hours})
+            hours = read(own, coin, close_ms, get=self._outside_get()).get("hours") or []
+        hours = [x for x in hours if int(x[0]) + H <= close_ms]
+        return {"hours": hours if len(hours) >= RANK_MIN_HOURS else []}
+
+    def ratio(self, coin: str, close_ms: int):
+        from openinterests.market import binance
+        from openinterests.preorder import outside
+        sym = binance.facts_symbol(coin)
+        return None if sym is None else self._ranked(outside.ratio, f"ratio-{sym}", coin, close_ms)
+
+    def dvol(self, coin: str, close_ms: int):
+        from openinterests.preorder import outside
+        cur = outside.DVOL_OF.get(coin)
+        return None if cur is None else self._ranked(outside.dvol, f"dvol-{cur}", coin, close_ms)
 
     def candles(self, coin: str, interval: str, now_ms: int, since_ms: "int | None" = None):
         from openinterests.market import candles as cd, daily_cache, kept_candles
@@ -128,7 +155,8 @@ def map_at(reads: Past, coin: str, close_ms: int) -> dict:
 
 def positioning(root, coin: str, close_ms: int, opened_ms: int) -> dict:
     """WHO HELD EACH SIDE IN THE HOUR CLOSED AT `close_ms` (`oi_levels.held`), from the hour's line the pull kept;
-    `held` None and why when it is not recorded, covers too little, or was read after the first fill."""
+    `held` None and why when it is not recorded, covers too little, or may hold a read later than the first fill: its
+    publication's instant (`mark_ms`) bounds all it holds, never `as_of_ms`, dated back when the collector is late."""
     from openinterests.market import oi_levels
     t, line, why = close_ms - H, None, "not recorded for that hour"
     path = Path(root) / "oi-levels" / "hours" / (time.strftime("%Y-%m-%d", time.gmtime(t / 1000)) + ".jsonl.gz")
@@ -145,8 +173,8 @@ def positioning(root, coin: str, close_ms: int, opened_ms: int) -> dict:
     held = None
     if line is not None:
         state, why = oi_levels.state(line, close_ms)
-        if line.get("as_of_ms", 0) > opened_ms:
-            why = "read after the first fill"
+        if (line.get("mark_ms") or close_ms + HOUR_LATE_MS) > opened_ms:
+            why = "may hold a read later than the first fill"
         elif state != oi_levels.NOT_READ:
             held = oi_levels.held(line)
             why = None if held else "no group recorded"
@@ -159,8 +187,15 @@ def _path(folder: Path, p: dict) -> Path:
     return folder / DIR / f"{safe(p['coin'])}@{p['opened_ms']}.json"
 
 
+def _write(path: Path, doc: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(doc, separators=(",", ":"), default=str), encoding="utf-8")
+    os.replace(tmp, path)
+
+
 def due(root, net: str, address: str) -> list:
-    """The account's positions without a complete record, `(position, its file, the tries made)`."""
+    """The account's positions without a complete record, `(position, its file, its record so far)`."""
     from openinterests.account import files as account_files, history as AH
     from openinterests.app import history_figures as hf
     with account_files.account(address):
@@ -173,7 +208,7 @@ def due(root, net: str, address: str) -> list:
         path = _path(folder, p)
         old = AH._load(path, {})
         if not old.get("complete") and old.get("tries", 0) < TRIES:
-            out.append((p, path, old.get("tries", 0)))
+            out.append((p, path, old))
     return out
 
 
@@ -196,27 +231,28 @@ def run(root, net: str, addresses, *, now_ms: int, read) -> dict:
         return read(body)
     reads, maps, unread = Past(root, now_ms=now_ms, post=post), {}, getattr(read, "unread", [])
     before = len(unread)
-    for address, p, path, tries in todo[:MOST]:
+    for address, p, path, old in todo[:MOST]:
         if said["weight"] >= SPEND:
             break
-        coin, opened = p["coin"], p["opened_ms"]
+        coin, opened, tries = p["coin"], p["opened_ms"], old.get("tries", 0) + 1
         close = opened // H * H
+        doc = {"v": V, "coin": coin, "side": p["side"], "opened_ms": opened, "close_ms": close, "at_ms": int(now_ms),
+               "recomputed": now_ms - close > RECOMPUTED_MS, "complete": False, "tries": tries}
         try:
-            if (coin, close) not in maps:
-                maps[(coin, close)] = map_at(reads, coin, close), not reads.failed
-            m, complete = maps[(coin, close)]
-            doc = {"v": V, "coin": coin, "side": p["side"], "opened_ms": opened, "close_ms": close, "at_ms": int(now_ms),
-                   "recomputed": now_ms - close > RECOMPUTED_MS, "complete": complete, "tries": tries + 1,
-                   "positioning": positioning(root, coin, close, opened), "map": m}
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_name(f".{path.name}.tmp")
-            tmp.write_text(json.dumps(doc, separators=(",", ":"), default=str), encoding="utf-8")
-            os.replace(tmp, path)
-            said["kept"] += 1
-            said["left"] -= complete or tries + 1 >= TRIES
+            try:
+                if (coin, close) not in maps:
+                    maps[(coin, close)] = map_at(reads, coin, close), not reads.failed
+                m, complete = maps[(coin, close)]
+                doc.update(complete=complete, positioning=positioning(root, coin, close, opened), map=m)
+            except Exception as exc:                    # noqa: BLE001 — said, its try counted, what it had kept
+                said["failed"].append(f"{address[:10]} {coin}@{opened}: {type(exc).__name__}: {exc}"[:200])
+                doc = {**doc, **old, "tries": tries}
+            _write(path, doc)
+            said["kept"] += "map" in doc
+            said["left"] -= doc["complete"] or tries >= TRIES
         except Incomplete:
             del unread[before:]
             break
-        except Exception as exc:                        # noqa: BLE001 — one position never stops the others
+        except OSError as exc:                          # the record not written: due the next night
             said["failed"].append(f"{address[:10]} {coin}@{opened}: {type(exc).__name__}: {exc}"[:200])
     return said
