@@ -90,9 +90,23 @@ def test_a_week_of_more_than_a_hundred_merges_is_counted_whole(monkeypatch):
         if a[:2] == ("run", "list"):
             return []
         if a[:2] == ("pr", "list"):
-            return [{"number": n, "title": "x", "mergedAt": "2026-12-20T12:00:00Z", "mergeCommit": None}
+            return [{"number": n, "title": "x", "mergedAt": f"2026-12-20T12:{n % 60:02d}:00Z", "mergeCommit": None}
                     for n in range(118)][:int(a[a.index("--limit") + 1])]
-        return {"commits": [{"committedDate": "2026-12-20T11:00:00Z" if int(a[2]) else "2026-12-20T02:00:00Z"}]}
+        return {"commits": [{"committedDate": f"2026-12-20T11:{int(a[2]) % 60:02d}:00Z"}]}   # an hour before its own
     monkeypatch.setattr(dw, "gh", gh)
     lead, merges = dw.week(datetime(2026, 12, 23, tzinfo=timezone.utc), 7, None)[:2]
-    assert "median 1.0 h" in lead and "over 118 PRs" in lead and "118 merges on main" in merges
+    assert "median 1.0 h, p90 1.0 h" in lead and "over 118 PRs" in lead and "118 merges on main" in merges
+
+
+def test_mainnets_roll_backs_are_read_from_its_deliveries(tmp_path):
+    """The week of 2026-12-16 to 22 read « no deployment rolled back » from Testnet's reflog: five were, on Mainnet."""
+    import json
+    since, until = (datetime(2026, 12, d, tzinfo=timezone.utc) for d in (16, 23))
+    assert "unknown" in dw.mainnet(since, until, tmp_path)
+    for n, (put, back) in enumerate([("2026-12-17T15:49:35Z", "2026-12-17T19:28:27Z"),
+                                     ("2026-12-17T18:28:27Z", "2026-12-17T19:28:28Z"),
+                                     ("2026-12-21T21:51:22Z", "2026-12-21T22:21:22Z"), ("2026-12-22T10:00:00Z", None),
+                                     ("2026-12-10T10:00:00Z", "2026-12-10T11:00:00Z")]):
+        (tmp_path / f"{n}.json").write_text(json.dumps({"installed": put, "rolled_back": back}))
+    assert dw.mainnet(since, until, tmp_path) == ("Mainnet 2 roll backs, 3 releases taken back of 4 installed: "
+                                                  "1.0 h, 30 min")

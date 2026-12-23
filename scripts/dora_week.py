@@ -22,10 +22,13 @@ import os
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 REMOTE_DIR = "/root/openinterests"
 #: MORE THAN A WEEK EVER HOLDS: at 100, the 118 merges of 2026-12-16 to 22 were said « 100 »
 LIMIT = "1000"
+#: WHAT `scripts/deliver.py` KEEPS OF EACH MAINNET DELIVERY
+DELIVERIES = Path.home() / ".cache" / "openinterests" / "deliveries"
 
 
 def gh(*args):
@@ -74,6 +77,34 @@ def recoveries(deploys: list) -> list:
         prev = next((d for d in reversed(deploys[:k]) if d[2] == "deploy"), None)
         out.append(None if prev is None else int((t - prev[0]).total_seconds()))
     return out
+
+
+def mainnet(since: datetime, until: datetime, folder: "Path | None" = None) -> str:
+    """MAINNET'S ROLL BACKS, from the deliveries' records: the VPS reflog is Testnet's, and it alone said « no deployment
+    rolled back » of the week of 2026-12-16 to 22, when five took seven releases back. Releases taken back within a
+    minute are one roll back; its time runs from the last of them installed."""
+    docs = []
+    for f in sorted((folder or DELIVERIES).glob("*.json")):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(d, dict) and d.get("installed"):
+            docs.append(d)
+    if not docs:
+        return "Mainnet unknown (no delivery record read)"
+    shipped = sum(since <= _t(d["installed"]) < until for d in docs)
+    backs = []
+    for d in sorted((d for d in docs if d.get("rolled_back")), key=lambda d: d["rolled_back"]):
+        at, put = _t(d["rolled_back"]), _t(d["installed"])
+        if not since <= at < until:
+            continue
+        if backs and at - backs[-1][0] < timedelta(minutes=1):
+            backs[-1] = (backs[-1][0], max(backs[-1][1], put), backs[-1][2] + 1)
+        else:
+            backs.append((at, put, 1))
+    return f"Mainnet {len(backs)} roll backs, {sum(b[2] for b in backs)} releases taken back of {shipped} installed" + (
+        ": " + ", ".join(_h((at - put).total_seconds() / 3600) for at, put, _n in backs) if backs else "")
 
 
 def served_at(merge_sha: str, merged: datetime, deploys: list, contains) -> "datetime | None":
@@ -136,7 +167,7 @@ def week(until: datetime, days: int, deploys: "list | None" = None) -> list:
             f"{days} days",
             f"Change Fail Rate: {f'{len(fixes) / n:.0%} ({len(fixes)} of {n} PRs fix an earlier one' if n else 'unknown ('}"
             f"{', ' if n else ''}by PR titles: a fix not titled so is missed)",
-            f"Failed Deployment Recovery Time: {recovery}",
+            f"Failed Deployment Recovery Time: {mainnet(since, until)}; Testnet {recovery}",
             "Deployment Rework Rate: " + (
                 f"{reworked / len(proofs):.0%} ({reworked} of {len(proofs)} full proofs of a Mainnet candidate red, "
                 "each a new commit and a new proof; a cancelled proof counts red)" if proofs else

@@ -29,8 +29,8 @@ l'ordre signé dans le navigateur de l'utilisateur ; Positions, Orders, History 
 **La direction C est en attente** (Vincent, 2026-12-11 : « je les ai enlevés parce que les recommandations et les
 parcours ne sont pas bons et ne me permettent pas de repérer de bons trades à prendre. Donc, je voudrais qu'on garde
 ça, qu'on retravaille cette partie ultérieurement. Pour l'instant, mets en standby. ») : le moteur Break/Bounce, ses
-hypothèses Watching et Ready, Trade Signals et l'Admin des hypothèses restent tels quels, code, données et service
-compris ; aucune construction ni maquette tant que la reprise n'est pas cadrée avec Vincent
+hypothèses Watching et Ready, Trade Signals et l'Admin des hypothèses restent tels quels, code et données compris ;
+leurs services sont arrêtés sur Mainnet (Vincent, 2026-12-18 : « il calcule pour personne ») ; aucune construction ni maquette tant que la reprise n'est pas cadrée avec Vincent
 (`openinterests-reviews/82-revue-strategique-produit/CADRAGE.md`, `81-trading-intelligence/SPEC-HYPOTHESES.md`).
 
 **Un seul utilisateur, une vitrine** (Vincent, 2026-12-11) : Vincent est le seul utilisateur et ne diffuse pas le
@@ -46,7 +46,7 @@ l'interface le 2026-11-30).
 
 ## 2 · Position actuelle (2026-12-23)
 
-- **Mainnet** sert `5f06e826` depuis le 2026-12-23 à 05:17 UTC, preuve complète verte (run 51253275129), aucune
+- **Mainnet** sert `73246eee` depuis le 2026-12-23 à 11:51 UTC, preuve complète verte (run 51323278991), aucune
   livraison en attente. « Enable trading » et toute entrée restent gardés par le GO d'essai du 2026-12-11 : ses deux
   comptes seulement, sans borne par ordre, fenêtre jusqu'au 2027-11-25 ; « Disable trading » et les sorties ne demandent
   jamais le GO. Machine : Dedibox `vps-mainnet`, `104.223.114.59` ; page d'accueil `openinterests.trade`, application
@@ -58,8 +58,8 @@ l'interface le 2026-11-30).
   - le repérage par Telegram après chaque clôture 1h, pour chaque compte, silencieux aux limites du jour ;
   - la relecture avant l'ordre, tranches S1 à S8 (catalogue v0006) : elle dit ce qui joue contre l'ordre, ne bloque
     jamais ;
-  - toutes les pages de l'app redessinées (cadrage 107) ; la page d'actif, lots 1, 2, 3, 6 et 7 (cadrage 106).
-- **Le moteur Break / Bounce ne tourne plus sur Mainnet** (#1755) ; la Watchlist tenue par l'agent est éteinte.
+  - toutes les pages de l'app redessinées (cadrage 107) ; la page d'actif, tous ses lots (cadrage 106).
+- **Le moteur Break / Bounce ne tourne plus sur Mainnet** (#1755 ; Vincent, 2026-12-18) ; la Watchlist tenue par l'agent est éteinte.
 - **Testnet** ne sert plus le produit : il surveille Mainnet de l'extérieur et sert aux essais d'ordres sans argent.
 - **Sauvegarde et signal** : archive chiffrée chaque nuit, signal toutes les cinq minutes vers healthchecks.io, alerte
   avant que le disque soit plein (20 % occupés le 2026-12-23).
@@ -80,17 +80,22 @@ partis sans qu'une alerte l'atteigne à temps. Le repérage passe donc en premie
   Telegram et la Home ; ni une stratégie, ni un tri par ses trades passés. Aucun code avant ses maquettes validées. La
   Watchlist remplie d'après ses trades est refusée sur le fond (2026-12-23) ; sa branche `watchlist/home-8-2b` ne
   fusionne pas.
-- **La page d'actif** (cadrage 106, session à part) : lots 4 et 5 en une livraison ; « OI profile » allumé par défaut à
-  partir du 2026-12-29 si la collecte n'a pas eu de trou.
+- **La page d'actif** (cadrage 106, session à part) : reste « OI profile » allumé par défaut, à partir du 2026-12-29 si
+  la collecte n'a pas eu de trou.
 - **La relecture avant l'ordre** : un seul fait du catalogue validé reste à construire, « Liquidations near stop » (I4) ;
-  il attendait les liquidations par prix, collectées depuis le 2026-12-21. À vérifier d'abord : la part de l'open
-  interest couverte.
+  il attendait les liquidations par prix, collectées depuis le 2026-12-21, qui couvrent 91 % de l'open interest en
+  médiane (379 marchés). Un relevé du 2026-12-23 sur 40 marchés : rare en intraday (12 % au plus pour un stop à 3 ATR
+  1h), fréquent en swing (38 % des longs à 1 ATR 1D, au-delà du tiers visé) ; à mesurer sur ses vrais stops avant de le
+  montrer en swing.
 - **Début janvier 2027** : premier rapport mensuel du repérage, à rapprocher de ses vrais trades.
 - **Non commencés** : coupe-circuit (dernier du premier palier, il demande une révision du contrat de capital), brief de
-  trading, contexte d'entrée, plan armé, gestion par la structure, positionnement, coach. Aucun ne démarre avant que le
-  repérage soit servi.
+  trading, contexte d'entrée, plan armé, gestion par la structure, positionnement, coach. L'agent n'en ouvre aucun avant
+  que le repérage soit servi.
+- **Restes** : les ordres refusés dans le résumé du jour (cadrage 91, lot 3) ; les badges combinés sans contradiction
+  (Vincent, 2026-12-08), avec la reprise des idées.
 
-**Ce qui reste à Vincent, sans urgence** : la règle de marge entre le stop et la liquidation (#1435) ; une seconde clé de
+**Ce qui reste à Vincent, sans urgence** : la dépense GitHub Actions au-delà de 30 $ par mois (alertes seulement, jamais
+d'arrêt) ; le cadrage du coupe-circuit, question posée et sans réponse ; la règle de marge entre le stop et la liquidation (#1435) ; une seconde clé de
 secours sur Testnet, l'ancienne clé partagée retirée de Mainnet, le fichier PEM de l'App de fusion retiré de
 `~/Documents`.
 
@@ -136,6 +141,7 @@ registre (son récit : `git log -p docs/PILOTAGE.md`).
 | 2026-12-17 | Il ne valide que les maquettes | « Je veux juste valider les maquettes » | `CLAUDE.md`, « Ce qui revient à Vincent » |
 | 2026-12-17 | Une preuve complète par jour couvre la voie rapide | « oui si c'est la reco » | `scripts/deliver.py` |
 | 2026-12-18 | La relecture avant l'ordre, cœur de la valeur, avant le coupe-circuit | « C'est le cœur de la proposition de valeur » | cadrages 97 à 99 |
+| 2026-12-18 | Le moteur Break / Bounce arrêté sur Mainnet, code et données gardés | « Ok go » | `deploy/mainnet/units.py` |
 | 2026-12-23 | Repérer les marchés dont les métriques bougent, jamais une stratégie ni ses trades passés | « On doit les reperer car il y a des metrics qui bougent » | cadrage `109-spotting` |
 
 ## 7 · DORA
@@ -149,15 +155,16 @@ crochets) :
   (18 livraisons), 37 min par la voie capital (58) ;
 - Deployment Frequency : 118 merges sur `main` [47], 78 mises en service Mainnet, 4 mises à jour du dépôt Testnet [6] ;
 - Change Fail Rate : 3 % par les titres (3 sur 118) [0 %] ;
-- Failed Deployment Recovery Time : aucun retour arrière ;
+- Failed Deployment Recovery Time : cinq retours arrière sur Mainnet, sept livraisons retirées, toutes de la voie rapide ;
+  de la dernière installation retirée au retour, 30 min à 1,4 h (médiane 41 min) ;
 - Deployment Rework Rate : 33 % (31 preuves complètes de candidat Mainnet rouges sur 95) [41 %, 9 sur 22].
 
-**Ce que ces chiffres changent.** Le débit a plus que doublé sans retour arrière, mais regrouper les demandes, décidé la
-semaine d'avant, n'a pas tenu : 95 preuves complètes en sept jours, et le 90e percentile a triplé. Les rouges relus du
+**Ce que ces chiffres changent.** Le débit a plus que doublé, mais 7 des 18 livraisons de la voie rapide ont été retirées,
+et regrouper les demandes, décidé la semaine d'avant, n'a pas tenu : 95 preuves complètes en sept jours, et le 90e percentile a triplé. Les rouges relus du
 22 et du 23 décembre viennent surtout de tests navigateur périmés ou fragiles que la suite locale échantillonne. Le
 changement : une livraison par lot et par jour sur la voie capital, et avant la PR les tests navigateur de la page
 touchée joués en entier, budget de poids compris. Chiffre qui le jugera : les minutes facturées par jour (799 sur les
-cinq derniers jours) et la part de preuves rouges.
+cinq derniers jours), la part de preuves rouges et les livraisons retirées.
 
 ---
 *Sources : carte de `docs/` `docs/README.md` · mandat en cours `docs/machine/BETA-MAINNET-MANDATE.md` · activation
