@@ -3413,6 +3413,7 @@
    "coach/candidates.py",
    "coach/decisions.py",
    "coach/effects.py",
+   "coach/entry_context.py",
    "coach/join.py",
    "coach/measure.py",
    "coach/night.py",

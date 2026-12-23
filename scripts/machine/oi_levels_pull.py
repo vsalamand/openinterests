@@ -13,7 +13,7 @@ source answers (a five-minute alert for a machine away would be noise); 1 on a d
 
 THE HOURS (epic positioning): Mainnet's own history, the one every feature reads for a change or for what is unusual on a
 market. The first pull of an hour, HOUR_LATE_MS after it at most, adds the hour closed to `oi-levels/hours/<day>.jsonl.gz`:
-one line, `{t_ms, markets: {coin: {as_of_ms, mark, sides, groups, levels, oi_usd, share}}}`, dated as the collector dates its own
+one line, `{t_ms, markets: {coin: {as_of_ms, mark_ms, mark, sides, groups, levels, oi_usd, share}}}`, dated as the collector dates its own
 (`t_ms` the closed hour's start). Never pruned, in the state's backup. An hour not seen closing stays missing: the
 collecting machine keeps its own 180 days."""
 from __future__ import annotations
@@ -41,7 +41,7 @@ MAX_UNZIPPED = 15_000_000
 MAX_MARKETS = 1_000
 #: THE HOURS: what a market keeps of one; how long after the hour a pull still says how it closed
 H = 3_600_000
-HOUR_KEYS = ("as_of_ms", "mark", "sides", "groups", "levels")
+HOUR_KEYS = ("as_of_ms", "mark_ms", "mark", "sides", "groups", "levels")
 HOUR_LATE_MS = 15 * 60_000
 MAX_SIZES = 16
 COIN = re.compile(r"[A-Za-z0-9@_.:-]{1,40}")
