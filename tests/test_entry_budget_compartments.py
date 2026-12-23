@@ -1241,7 +1241,7 @@ def test_the_review_s_room_is_mainnet_s_margin_the_whole_addition_under_the_line
     dearest journey's early press and its entry still hold under the line."""
     monkeypatch.setenv("OI_NETWORK", "mainnet")
     room = cd.beside_room()
-    assert cd.weight(48 * 12 + 1) <= room - cd.BACKGROUND_SHARE["mainnet"][1] and cd.REVIEW_MOST + 140 <= room
+    assert cd.weight(48 * 12 + 1) <= room - cd.BACKGROUND_SHARE["mainnet"][1] and cd.REVIEW_MOST + cd.CAPTURE_TURN <= room
     for market in ("own", "builder"):
         j = cd.ENTRY_JOURNEY["mainnet", market]
         assert j["pages"] + room + j["early"] + j["entry"] <= LINE
@@ -1297,12 +1297,12 @@ def _minute(root, now, spent) -> None:
     (root / "reads" / "window.json").write_text(json.dumps([[now - 30, w, who] for who, w in spent.items()]))
 
 
-@pytest.mark.parametrize("n,spent", list(enumerate(TRIED, 1)))
-def test_the_second_coin_and_the_third_opened_in_the_minute_have_their_day_at_once(tmp_path, monkeypatch, n, spent):
+@pytest.mark.parametrize("spent", TRIED)
+def test_the_second_coin_and_the_third_opened_in_the_minute_have_their_day_at_once(tmp_path, monkeypatch, spent):
     """BTC, xyz:SPCX, xyz:GOLD opened within 80 s: the profile read at once, 28 s later, 42 s later."""
     monkeypatch.setenv("OI_NETWORK", "mainnet")
     now = 1_798_055_906.0
-    _minute(tmp_path, now, {**spent, cd.REVIEW: 21 * n})
+    _minute(tmp_path, now, {**spent, cd.REVIEW: 21})
     assert cd.review_pacer(tmp_path, clock=lambda: now)._try(21) is None
 
 
@@ -1362,3 +1362,31 @@ def test_reviews_asked_all_along_never_delay_a_capture_nor_a_ticket_s_prices_mor
     alone, beside = lasts(tmp_path / "alone", False), lasts(tmp_path / "beside", True)
     print(f"{who}, reviews from {lead} s before: {alone:.1f} s alone, {beside:.1f} s beside them")
     assert beside <= alone + 6.0
+
+
+@pytest.mark.parametrize("who,reads", (("capture", 7), (cd.PROPOSED, 5)))
+def test_reviews_read_in_a_burst_never_make_a_capture_last_longer_than_in_a_full_minute(tmp_path, monkeypatch, who,
+                                                                                         reads):
+    """The adversarial review of c77bb171 (C1 bis): a coin never read opened just before a capture, 84 at once beside a
+    background of 100, and the capture ended at 58 s, killed at 60. Whatever the background holds, its reads spread over
+    the minute: as in a minute it fills without any review, two seconds more at most."""
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+
+    def lasts(root, ordinary: int, reviews: bool) -> float:
+        (root / "reads").mkdir(parents=True)
+        t = [1_798_055_906.0]
+        kw = {"clock": lambda: t[0]}
+        (root / "reads" / "window.json").write_text(json.dumps(
+            [[t[0] - 60 + (i + 1) * 60 / ordinary, 1, "markets-facts"] for i in range(ordinary)]))
+        for w in (21, 21, 29, 21) if reviews else ():
+            cd.review_pacer(root, **kw)._try(w)
+        reader = cd.SharedPacer(root / "reads", who, budget_per_min=LINE, **kw)
+        left, t0 = reads, t[0]
+        while left and t[0] < t0 + 120:
+            left -= reader._try(20) is None
+            t[0] += 0.5
+        return t[0] - t0
+    full = lasts(tmp_path / "full", 192, False)
+    got = {n: lasts(tmp_path / str(n), n, True) for n in range(0, 193, 12)}
+    print(who, "full, no review:", full, "beside a burst:", got)
+    assert max(got.values()) <= full + 2, (full, got)

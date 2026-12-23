@@ -337,6 +337,8 @@ class SharedPacer(Pacer):
                 #: runs (`NIGHT_RUNNING`), the other background readers but NIGHT_BESIDE leave it the ceiling
                 if self.who in BACKGROUND and self.who not in NIGHT_BESIDE and night_running(self.folder, now):
                     return NIGHT_ASK_S
+                if self.who in ASIDE_FOR_REVIEWS and reviewing(self.folder, now):
+                    return 1.0
                 wait = self._over_share(spends, w, now)
                 if wait is None and self.who in BACKGROUND:
                     wait = self._over_background(spends, w, now)
@@ -1006,6 +1008,9 @@ def pages_pacer(root, **kwargs) -> Pacer:
 #: THE MOST THE REVIEW'S READS TAKE OF A MINUTE: four coins' day, or nearly a coin never read just after a 4h close (its
 #: 1h, 4h and day, BTC's 4h). What it leaves beside itself holds a turn of captures (140 in a minute, Mainnet, 2026-12-23)
 REVIEW_MOST = 84
+#: A TURN OF CAPTURES' WEIGHT, killed at 60 s: what the reviews take leaves it room to end as soon as in a minute the
+#: background fills (`ReviewPacer`)
+CAPTURE_TURN = 140
 
 
 def beside_room(net: "str | None" = None) -> int:
@@ -1027,6 +1032,17 @@ class ReviewPacer(SharedPacer):
     these reads have spent, REVIEW_MOST at most. The pages and an entry lose nothing; the background, which counts these
     reads, slows down after them (`_over_background`)."""
 
+    def _try(self, w: int) -> "float | None":
+        wait = super()._try(w)
+        if wait is not None and beside_room():
+            try:
+                tmp = self.folder / f"{REVIEWING}.{os.getpid()}.{threading.get_ident()}.tmp"
+                tmp.write_text(repr(float(self.clock())))
+                os.replace(tmp, self.folder / REVIEWING)
+            except OSError:
+                pass                                    # a marker never costs a review its read
+        return wait
+
     def _over_share(self, spends, w: int, now: float) -> "float | None":
         room = beside_room()
         if w > min(room, REVIEW_MOST):
@@ -1035,13 +1051,29 @@ class ReviewPacer(SharedPacer):
         both = [s for s in spends if len(s) > 2 and (s[2] == REVIEW or s[2] in BACKGROUND)]
         #: A CAPTURE RUNNING, OR A TICKET'S PRICES WAITING, GO FIRST (adversarial review of 2bb4f0b2, C1: a capture's
         #: seven reads ended 15 s later, near the 60 s it is killed at): the margin alone meanwhile, never delaying them
-        most = REVIEW_MOST
+        #: AND BEFORE IT STARTS (C1 bis): it ends once the background's older reads have left it room, those spread over the
+        #: minute; a quarter of them may stay, so that it ends within 45 s, as without reviews when the background is full
+        back = sum(s[1] for s in both) - sum(s[1] for s in mine)
+        most = min(REVIEW_MOST, room - CAPTURE_TURN - back // 4)
         if capturing(self.folder, now) or proposing(self.folder, now):
-            most = room - background_share(self.folder, now)
+            most = min(most, room - background_share(self.folder, now))
         if sum(s[1] for s in mine) + w > most:
-            return min(_until_room(mine, now, w, most), CAPTURE_ASK_S) if most < REVIEW_MOST else \
-                _until_room(mine, now, w, most)
+            return min(_until_room(mine, now, w, most), CAPTURE_ASK_S)     # the background may leave it more before
         return _until_room(both, now, w, room) if sum(s[1] for s in both) + w > room else None
+
+
+#: THE READER THAT STANDS ASIDE WHILE A REVIEW'S READ WAITS (`REVIEWING`, dated at each of its asks, REVIEWING_S long):
+#: the hourly pass over every market, which no trader waits for (xyz:GOOGL, 2026-12-23, 20:00 UTC: 126 of the 184 the
+#: background held). A coin's four reads a close at most. Not the kept series: refused, their reads are not made
+REVIEWING, REVIEWING_S, ASIDE_FOR_REVIEWS = "reviewing", 3.0, ("markets-facts",)
+
+
+def reviewing(folder, now: float) -> bool:
+    """Whether a review's read waited less than REVIEWING_S ago; a marker unread, or ahead of now, holds nobody."""
+    try:
+        return 0 <= now - float((Path(folder) / REVIEWING).read_text()) < REVIEWING_S
+    except (OSError, ValueError):
+        return False
 
 
 def review_pacer(root, **kwargs) -> ReviewPacer:

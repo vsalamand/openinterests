@@ -772,26 +772,34 @@ def test_a_map_built_before_the_hour_s_flows_takes_them_once_the_facts_pass_has_
     assert reads.pacer.total == spent and w.run_once() == 0
 
 
-def _minute_spent(root, now: float, spent: dict) -> None:
-    (root / "reads").mkdir(exist_ok=True)
-    (root / "reads" / "window.json").write_text(json.dumps([[now - 5, w, who] for who, w in spent.items()]))
-
-
-def test_a_review_s_candles_find_the_room_the_minute_really_has_never_the_background_s_turn(tmp_path, mainnet):
-    """Vincent, xyz:GOOGL, 2026-12-23, 20:00 UTC, a 4h candle just closed: its 1h, its 4h and BTC's 4h, 21 each, read one
-    behind the other at the background's rate, over 100 s for the whole map. Read at once, the pass and the captures
-    having spent 140 five seconds before; under the background's name once the review's room is taken."""
+@pytest.mark.parametrize("minute,within", (({"markets-facts": 40}, 15), (
+    #: the minute behind xyz:GOOGL's opening, as Mainnet's ledger has it
+    {"markets-facts": 126, "preorder": 38, cd.PROPOSED: 20, cd.REVIEW: 21}, 35)))
+def test_a_review_s_candles_go_before_the_markets_pass_which_stands_aside_while_they_wait(tmp_path, mainnet, minute,
+                                                                                          within):
+    """Vincent, xyz:GOOGL, 2026-12-23, 20:00 UTC, a 4h candle just closed: its 1h, its 4h, its day and BTC's 4h read one
+    behind the other at the background's rate, the markets' pass asking all along: over 100 s for the whole map."""
     clock = Clock(NOW)
-    _minute_spent(tmp_path, clock.t, {"markets-facts": 80, "capture": 60})
-    w = wk.Worker(tmp_path, clock=clock, sleep=clock.sleep)
-    for _ in range(3):
-        w.reads.pacer.spend(21)
-    assert clock.t == NOW / 1000 and w.reads.pacer.total == 63
-    for _ in range(3):
-        w.reads.pacer.spend(21)
-    assert NOW / 1000 < clock.t < NOW / 1000 + 61
-    ledger = [json.loads(x) for p in (tmp_path / "reads").glob("reads-*.jsonl") for x in p.read_text().splitlines()]
-    assert {x["who"] for x in ledger} <= {cd.REVIEW, wk.WHO}
+    (tmp_path / "reads").mkdir()
+    spends = [[clock.t - 60 * (i + 1) / (w + 1), 1, who] for who, w in minute.items() for i in range(w)]
+    (tmp_path / "reads" / "window.json").write_text(json.dumps(sorted(spends)))
+    facts = cd.pacer_for(tmp_path, "markets-facts", clock=clock)
+    turns = []
+
+    def sleep(s):
+        end = clock.t + s
+        while clock.t < end:                            # the pass asks at every turn, before them
+            turns.append(facts._try(21))
+            clock.t = min(clock.t + 0.5, end)
+    w = wk.Worker(tmp_path, clock=clock, sleep=sleep)
+    for i, weight in enumerate((21, 21, 29, 21)):
+        w.reads.pacer.spend(weight)
+        assert i > 2 or within > 15 or clock.t == NOW / 1000        # a quiet minute: the first three at once
+    took = clock.t - NOW / 1000
+    print(f"the four reads: {took:.1f} s")
+    assert took <= within
+    clock.t += cd.REVIEWING_S                           # nothing waits any longer: the pass reads again
+    assert not cd.reviewing(tmp_path / "reads", clock.t)
 
 
 def test_the_accounts_ratio_reaches_the_review_while_the_candles_wait_for_their_room(tmp_path, mainnet, monkeypatch):
