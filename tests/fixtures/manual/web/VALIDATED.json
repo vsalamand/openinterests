@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "5351ce7cfa9a6602642ebb118c8497025fde33f2ce4523b15eb11c1b44a30b7b",
-  "asset-empty": "5351ce7cfa9a6602642ebb118c8497025fde33f2ce4523b15eb11c1b44a30b7b",
-  "asset-history": "f236efce613daf43a9bfc8d67c2fd54b9f78321c81b1365e33d5e8646ca466d9",
-  "asset-order-on-the-book": "219309949bb43fc811a69a7f7ca2777518123495689b153773f36599fdcb8bf5",
-  "asset-position": "8e2a310fe5d2c87b2a967c55678965a17c7fc8398a0afc37ce2d6f229c0d407f",
-  "asset-prepared": "5351ce7cfa9a6602642ebb118c8497025fde33f2ce4523b15eb11c1b44a30b7b",
-  "asset-signal-ready": "63a7d16fbb4290d754a73c5e7d3d115038ea2573930e6eecc0adf2a18c1cdfda",
-  "asset-signal-watching": "e2beef49c20429d263def3392ff5d5c0c7041399cca29dcf65d3f165d41db00b"
+  "asset-confirm": "47a40b126b6d6edc8f7060cde67b430322dd9085856f0494f91e1c8df2acd813",
+  "asset-empty": "47a40b126b6d6edc8f7060cde67b430322dd9085856f0494f91e1c8df2acd813",
+  "asset-history": "bbb89cf9a87b0dfd66ee54f1b8e817a484104c3876bc729c252263ad65c90619",
+  "asset-order-on-the-book": "d64ca754618279dd9e4b4f4cb97383120878991929d6b0ad08cb72db29cf14e0",
+  "asset-position": "e8b12bf979ff714d4bfe22c65f289a38167a59d14e37099aa806e945ead75544",
+  "asset-prepared": "47a40b126b6d6edc8f7060cde67b430322dd9085856f0494f91e1c8df2acd813",
+  "asset-signal-ready": "295ad9d2db8517c27edbb5bdb9beaa2cd38e338ae3ca40d5e683c34c817d6218",
+  "asset-signal-watching": "084dffeeb99906892e45686e476f244308a9da69120659b0ddf62685a80fe2d2"
  },
  "validated": {
   "by": "Vincent",
@@ -1286,7 +1286,7 @@
    "asset-signal-watching"
   ],
   "from": "framing 110-positioning: the asset page's Positioning rows and Markets' Positioning columns (page/index.html, commit 560541bd)",
-  "head": "b39bfb944129720a263ce6511edf4e80ac98e39d",
+  "head": "cecb11d5794691fab47f88f9d5194cc10b10cc54",
   "status": "validated by Vincent, 2026-12-23"
  }
 }
