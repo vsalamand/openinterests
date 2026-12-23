@@ -179,6 +179,8 @@ def test_a_restart_serves_the_cache_without_reading(tmp_path, mainnet):
 
     class Refuses:
         def __getattr__(self, name):
+            if name == "flow":                          # the facts pass's file, looked at for the hour's flows
+                return lambda coin: "no row of the facts pass for the coin"
             raise AssertionError(f"a read at a restart: {name}")
     again = wk.Worker(tmp_path, reads=Refuses(), clock=clock)
     assert again.map("ETH") == json.loads(json.dumps(built, default=str))
@@ -735,3 +737,30 @@ def test_a_day_read_in_the_background_s_room_whose_save_breaks_is_not_read_again
     w._days()
     assert asked == ["ETH"] and w._days() is None and asked == ["ETH"]
     assert "disk full" in w.status()["last_error"]
+
+
+def test_a_map_built_before_the_hour_s_flows_takes_them_once_the_facts_pass_has_them(tmp_path, mainnet, monkeypatch):
+    """Vincent's review of 2026-12-23, 12:49 UTC: « Flows » and « Flow hours » not read, the map built before the facts
+    pass had valued the coin and kept as it was until the next close."""
+    from openinterests.market import markets_facts as mf
+    monkeypatch.setattr(cm, "PACKAGED", "v0004")
+    truth = _keep(tmp_path, ("ETH", "BTC"))
+
+    def facts(at, share):
+        (tmp_path / mf.FILE).write_text(json.dumps({"t_ms": at, "at": {"ETH": at},
+                                                    "markets": {"ETH": {"cvd_perps_pct": {"1h": share}}}}))
+    facts(CLOSE - 3 * H, "1")
+    w, _venue, reads = _worker(tmp_path, truth, Clock(NOW))
+    w.map("ETH")
+    assert w.run_once() == 1
+    first = w.map("ETH")
+    assert first["inputs"][pm.FLOWS]["state"] == "not_read" and w.run_once() == 0      # nothing newer: built once
+    spent = reads.pacer.total
+    facts(CLOSE + 1, "-7.25")
+    assert w.map("ETH") is first                                                      # served while it is built again
+    assert w.run_once() == 1
+    got = w.map("ETH")
+    assert got["inputs"][pm.FLOWS]["state"] == "read" and got["flow"]["row"]["cvd_perps_pct"]["1h"] == "-7.25"
+    assert {k: v for k, v in got.items() if k not in ("flow", "inputs", "built_ms")} == {
+        k: v for k, v in first.items() if k not in ("flow", "inputs", "built_ms")}
+    assert reads.pacer.total == spent and w.run_once() == 0                           # no read added, once a close

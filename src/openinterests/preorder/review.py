@@ -15,7 +15,6 @@ from openinterests.market import horizon as hz
 from openinterests.preorder import book as bk
 from openinterests.preorder import catalogue as cm
 from openinterests.preorder import facts as fx
-from openinterests.preorder import map as pmap
 from openinterests.preorder import record
 from openinterests.preorder.select import select
 
@@ -105,16 +104,13 @@ def run(order: dict, now_ms: int, *, maps, account: "dict | None", catalogue, sa
     """THE REVIEW OF `order` (`facts.evaluate`'s order: `{coin, side, type, entry, stop?, target?, size?, leverage?,
     liquidation?}`, the liquidation the ticket's « Liq. price » by the caller), at `now_ms`. `maps`: what answers
     `map(coin, now_ms)` from memory (the worker); `account`: `preorder.account`'s inputs; `said`: the rows already said
-    today (`record.said_today`); `live`: what is read as of `now_ms` outside the map, `{book, now}` (S5.4: the desk's
-    `Books.of`, no read; `now`, the page's figures: `map.at_instant`). Returns `{pending: True}` while no map serves, else `{pending: False, horizon, facts,
+    today (`record.said_today`); `live`: what is read as of `now_ms` outside the map, `{book}` (S5.4: the desk's
+    `Books.of`, no read). Returns `{pending: True}` while no map serves, else `{pending: False, horizon, facts,
     shown, dropped, worst_fill, map_close_ms, inputs, catalogue, said, ticket, hash, html, book_needs}`, `book_needs`
     how far the book must reach for the version's book facts (`facts.book_needs`; None: none applies)."""
     m = maps.map(order["coin"], now_ms)
     if m is None:
         return {"pending": True}
-    #: THE OPEN INTEREST, THE PRICE'S CHANGE AND THE FLOWS THE PAGE SHOWS AT THIS INSTANT (`live`'s `now`)
-    live = dict(live or {})
-    m = pmap.at_instant(m, live.pop("now", None), now_ms)
     #: THE PROFILE'S STYLE AS SET (S5, PO-REQ-82), never a « swing » written here: the horizon's without a target to
     #: judge by, and G1's, which does not run on Intraday (PO-REQ-83)
     style = (account or {}).get("style")

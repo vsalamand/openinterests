@@ -505,32 +505,6 @@ def open_interest(given, close_ms: int) -> "tuple[dict | None, dict]":
     return {"source": given.get("source"), "t_ms": int(given["t_ms"]), "change": change, "usd": usd}, state
 
 
-def at_instant(m: dict, now: "dict | None", now_ms: int) -> dict:
-    """THE MAP WITH THE MARKET'S FIGURES OF THE REVIEW'S INSTANT (Winston's review of the shared data, 2026-12-23): `now`,
-    what the asset page shows beside the ticket — `{oi, price_change, mark, flow}`: the capture's open interest and those
-    a window before it (`open_interest`), the price's change and mark (`columns.facts`), the facts pass's row while the
-    page holds it fresh. Each one absent keeps the close's. The volume against its usual, the levels, the states and
-    every candle stay the close's. A copy: the map held is every account's."""
-    if not now:
-        return m
-    out, inputs = dict(m), dict(m.get("inputs") or {})
-    oi, state = open_interest(now.get("oi"), now_ms)
-    if oi is not None and state["state"] == READ:
-        out["oi"], inputs[OPEN_INTEREST] = oi, state
-    mark, moved = now.get("mark"), dict(m.get("moves") or {})
-    for w in FLOW_WINDOWS:
-        pct = (now.get("price_change") or {}).get(w)
-        if pct is not None and mark is not None and pct > -100:
-            moved[w] = {"volume_x": None, **(moved.get(w) or {}), "pct": _s(pct), "usd": _s(mark - mark / (1 + pct / 100))}
-    out["moves"] = moved
-    given = now.get("flow")
-    if isinstance(given, dict) and given.get("row") and given.get("t_ms") is not None:
-        t = int(given["t_ms"])
-        flows, state = flow(given, t // H * H, perps=bool(m.get("perps_market")), spot=bool(m.get("spot_market")))
-        out["flow"], inputs[FLOWS] = flows, dict(state, age_s=max(0, now_ms - t) // 1000)
-    return dict(out, inputs=inputs)
-
-
 def binance_oi(rows, close_ms: int, symbol: str) -> "dict | str":
     """BINANCE'S OPEN INTEREST AS `open_interest` READS IT (source 8, AD-73), for the replay of past entries
     (`scripts/preorder_fire_rate.py`), the capture keeping 7 days: `rows`, `openInterestHist`'s hourly `[{t, n

@@ -3339,28 +3339,6 @@ class Desk:
             return None
         return entries
 
-    def _review_now(self, root, coin, now_ms: int) -> "dict | None":
-        """WHAT THE ASSET PAGE SHOWS OF THE MARKET AT THE REVIEW'S INSTANT (`preorder.map.at_instant`): the page's own
-        table (`_left_table`), files only. None — a capture late, the coin not in it, a failure —: the close's stay."""
-        from openinterests.app import columns
-        from openinterests.market import capture as cap_
-        try:
-            cap, bases, extra, (table, _per) = self._left_table(root, now_ms, per=False)
-            values, f = ((cap or {}).get("ctx") or {}).get(coin), table.get(coin)
-            if values is None or f is None or columns.is_stale(cap, now_ms):
-                return None
-            before = {w: b[coin][cap_.OI] for w, b in (bases or {}).items() if b.get(coin)}
-            row = columns._facts_of(extra, cap, coin, now_ms)
-            at = (extra.get("at") or {}).get(coin) if "at" in (extra or {}) else (extra or {}).get("t_ms")
-            return {"oi": {"source": "Hyperliquid", "t_ms": cap["t_ms"], "now": values[cap_.OI],
-                           "mark": values[cap_.MARK], "before": before},
-                    "mark": f["mark"], "price_change": f["price_change"],
-                    "flow": {"row": row, "t_ms": at} if row else None}
-        except Exception:                               # noqa: BLE001 — the close's figures serve, never no review
-            import logging
-            logging.getLogger(__name__).warning("the page's figures of %s not read for its review", coin, exc_info=True)
-            return None
-
     def review(self, coin, body) -> "tuple[int, dict]":
         """THE PRE-ORDER REVIEW OF THE TICKET (S1.4; AD-33, AD-43; contracts `review_request`, `review_answer`,
         `trace_line`): computed from the map of the last close, the account's files and the ticket the server kept, with
@@ -3412,7 +3390,7 @@ class Desk:
             books = self._books()
             #: AND THE DEPTH KEPT 24 HOURS (S6, AD-116), from memory, no read here
             kept = self._depth()
-            live = {"book": books.of(coin, now_ms), "now": self._review_now(root, coin, now_ms), **({"depth": kept.of(coin, now_ms)} if kept is not None else {})}
+            live = {"book": books.of(coin, now_ms), **({"depth": kept.of(coin, now_ms)} if kept is not None else {})}
             got = rv.run(order, now_ms, maps=self._preorder_worker(), account=acc,
                          catalogue=cm.load(person_dir=person.folder(root, net, account)),
                          said=record.said_today(lines, coin, journal, now_ms), live=live)
