@@ -757,9 +757,9 @@ function oiLegend(el, c, s, p) {
     //: is on the axis, no real change beside an averaged close
     var hb = c.oiHa && c.oiHa[i];
     if (hb) { b = hb; ch = null; cls = hb.close >= hb.open ? "pos" : "neg"; }
-    if (fold) body.innerHTML = '<span class="' + cls + '">' + (hb ? '<span class="oha">HA</span> ' : "") + '<span class="ohl"><i>O</i> ' + f(b.open)
+    if (fold) body.innerHTML = '<span class="olc ' + cls + '">' + (hb ? '<span class="oha">HA</span> ' : "") + '<span class="ohl"><i>O</i> ' + f(b.open)
       + ' <i>H</i> ' + f(b.high) + ' <i>L</i> ' + f(b.low) + ' <i>C</i> </span>' + f(b.close) + "</span>"
-      + (ch === null ? "" : ' <span class="' + cls + '">' + (ch >= 0 ? "+" : "\u2212") + f(Math.abs(b.close - a.close)) + " (" + (ch >= 0 ? "+" : "\u2212")
+      + (ch === null ? "" : ' <span class="olx ' + cls + '">' + (ch >= 0 ? "+" : "\u2212") + f(Math.abs(b.close - a.close)) + " (" + (ch >= 0 ? "+" : "\u2212")
         + Math.abs(ch).toFixed(2) + "%)</span>");
     else body.innerHTML = '<div class="' + cls + '">' + (hb ? '<span class="oha">HA</span> ' : "") + '<span class="ohl">O ' + f(b.open) + " H " + f(b.high) + " L " + f(b.low) + " </span>C " + f(b.close)
       + (ch === null ? "" : " " + (ch >= 0 ? "+" : "\u2212") + Math.abs(ch).toFixed(2) + "%") + "</div>"
@@ -804,7 +804,8 @@ function oiLegend(el, c, s, p) {
 function oiDrawChart(el, p, o) {
   o = o || {};
   var L = LightweightCharts, H4 = 14400, small = !!o.small, web = !!o.web;
-  var c = L.createChart(el, {autoSize: true,
+  //: THE ASSET PAGE'S TIME AXIS, IN UTC OR IN HIS OWN TIME (framing 106, lot 4, `chart_tools.oiTzMake`)
+  var c = (web && p.indicators && typeof oiTzMake === "function" ? oiTzMake : L.createChart)(el, {autoSize: true,
     //: ONE FORMAT FOR EVERY PRICE (manual trade mandate §0septies.1, 2026-11-03): $, the thousands' separator,
     //: the market's precision — the axis and the price labels as the page writes them
     //: EACH PRICE AT ITS OWN PRECISION (review of 4156e29e: 0.099999 read « $0.10000 » on a chart fixed at five
@@ -1357,19 +1358,24 @@ function oiHeikin(d, ha) {
 //: THE REAL LAST PRICE ON THE AXIS, WHATEVER THE TYPE (framing 106, lot 2: « Heikin Ashi with the real price on the
 //: axis »): the candles' series keeps the last price's line and label, in the real last candle's colour — also when the
 //: candles are drawn transparent under another type (the label took their transparent colour)
-function oiLastColour(c) { var d = c.oiSeries.data(), k = d[d.length - 1];
-  return k && k.close < k.open ? OI_DN : OI_UP; }
+function oiLastColour(c) { var d = c.oiSeries.data(), n = d.length, k = d[n - 1];
+  return k && k.close < (c.oiPcOn && n > 1 ? d[n - 2].close : k.open) ? OI_DN : OI_UP; }
 function oiCt(c) {
   if (!c || !c.oiSeries) return;
   var L = LightweightCharts, t = oiCtNow(), s = c.oiSeries;
   if (c.oiCtS) { try { c.removeSeries(c.oiCtS); } catch (e) {} c.oiCtS = null; }
   if (c.oiVc) { try { s.detachPrimitive(c.oiVc); } catch (e) {} c.oiVc = null; }
   c.oiHa = null;
+  //: HIS COLOURS AND THE PARTS HE KEEPS (framing 106, lot 4, `chart_tools`)
+  oiCsCol();
   var on = t === "candles" || t === "hollow", dim = !!(window.oiI3Dim && window.oiI3Dim()),
       up = on ? (dim ? OI_UP_DIM : OI_UP) : OI_NONE, dn = on ? (dim ? OI_DN_DIM : OI_DN) : OI_NONE;
   //: HOLLOW CANDLES (TradingView's): a rising candle its outline only, a falling one filled
-  s.applyOptions({upColor: t === "hollow" ? OI_NONE : up, downColor: dn, wickUpColor: up, wickDownColor: dn,
-                  borderVisible: t === "hollow", borderUpColor: up, borderDownColor: dn, priceLineColor: oiLastColour(c)});
+  var part = function (k) { return !on ? OI_NONE : dim ? oiRgba(oiCs(k), .32) : oiCs(k); }, body = !!oiCs("b"), hollow = t === "hollow";
+  oiPc(c, on && !dim && !!oiCs("pc"), hollow);
+  s.applyOptions({upColor: hollow || !body ? OI_NONE : up, downColor: body ? dn : OI_NONE, wickVisible: !!oiCs("w"),
+                  wickUpColor: part("wu"), wickDownColor: part("wd"), borderVisible: hollow || !!oiCs("e"),
+                  borderUpColor: hollow ? up : part("eu"), borderDownColor: hollow ? dn : part("ed"), priceLineColor: oiLastColour(c)});
   if (t === "vcandles" && window.OiPrim) { c.oiVc = new OiPrim(function (g) { oiVcPaint(c, g); }); s.attachPrimitive(c.oiVc); }
   if (on || t === "vcandles") { if (c.oiLegend) c.oiLegend(); return; }
   var o = {priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
@@ -1387,7 +1393,7 @@ function oiCt(c) {
 //: THE TYPE'S SERIES FOLLOWS THE CANDLES' LAST ONE (a tick, the minute's read); Heikin Ashi's last candle computed again
 //: from the one before it
 function oiCtLast(c) { if (!c || !c.oiSeries) return; var d = c.oiSeries.data(), k = d[d.length - 1];
-  try { c.oiSeries.applyOptions({priceLineColor: oiLastColour(c)}); } catch (e) {}
+  try { oiPcLast(c); c.oiSeries.applyOptions({priceLineColor: oiLastColour(c)}); } catch (e) {}
   if (!c.oiCtS || !k) return;
   try { if (c.oiHa) { var n = c.oiHa.length; c.oiHa = oiHeikin(d, c.oiHa.slice(0, d.length - 1));
       if (c.oiHa.length - n > 1 || c.oiHa.length < n) c.oiCtS.setData(c.oiHa); else c.oiCtS.update(c.oiHa[c.oiHa.length - 1]); }
@@ -1581,7 +1587,7 @@ function oiTimeframes(el, bar, p) {
     chart = el.oiChart = oiDrawChart(el, q, {web: true, bg: q.bg || OI_SURFACE}); chart.oiTfS = q.tf_s || 14400;
     //: THE NEXT UNIT'S SCALE AS WIDE AS THE LAST ONE'S: its last candle where the last one was (« ça saute complètement »)
     if (axw > (chart.oiAxisW || 0)) { chart.oiAxisW = axw; chart.priceScale("right").applyOptions({minimumWidth: axw}); }
-    if (p.indicators) oiCt(chart);
+    if (p.indicators) { oiCsOn(chart); oiCt(chart); }
     //: SAID ONCE DRAWN (independent review, 2026-11-07): what the page marks on it is marked again, however late
     try { el.dispatchEvent(new Event("oi-drawn")); } catch (e) {}
     //: THE CVD PANE FOLLOWS THE CHART'S TIMEFRAME (2026-10-14): read again from that timeframe's candles
@@ -1617,6 +1623,11 @@ function oiTimeframes(el, bar, p) {
     //: line at the opening, the live price climbing onto it later)
     if (k && chart.oiPlaceNames) requestAnimationFrame(chart.oiPlaceNames);
   });
+  //: THE SAME CANDLES DRAWN AGAIN, THE SAME IN VIEW (the time zone changed: the axis weighs its marks at the drawing)
+  el.oiRedraw = function () { if (!chart) return; var v = {}, q = chart.oiP;
+    (q.bars || []).forEach(function (k) { v[k.time] = k.volume; }); if (chart.oiVol) chart.oiVol.data().forEach(function (k) { v[k.time] = k.value; });
+    draw(Object.assign({}, q, {frame: chart.timeScale().getVisibleLogicalRange(), bars: chart.oiSeries.data().map(function (k) {
+      return {time: k.time, open: k.open, high: k.high, low: k.low, close: k.close, volume: v[k.time]}; })})); };
   //: THE CANDLES SINCE THE LAST ONE DRAWN, READ AGAIN ON THE SAME CHART (independent review of df7f6d4b): the page
   //: asks it each minute — the unit, the zoom and the plan's lines kept
   el.oiFresh = function () {
@@ -1855,13 +1866,14 @@ def _ind_js() -> str:
     asset page loads (`tests/test_asset_page_load_budget.py`) — then lot 4's Long / Short Position tool
     (`chart_position_tool.TOOL_JS`), which runs only once chosen. THEIR WHOLE-LINE COMMENTS LEFT OUT TOO (lot 5: 8 KB the
     browser never runs; no template literal in either, so a line starting with `//` is always a comment). Then the asset
-    page's chart bar of framing 106, lot 2 (`chart_bar.BAR_JS`), and its order tags of lot 6b (`chart_tags.TAGS_JS`),
-    the same way."""
+    page's chart bar of framing 106, lot 2 (`chart_bar.BAR_JS`), its order tags of lot 6b (`chart_tags.TAGS_JS`) and the
+    settings he kept, lot 4 (`chart_tools.KEPT_JS`), its dialog and the drawing tools (`tools()`, run on their first use), the same way."""
     from .chart_bar import BAR_JS
     from .chart_indicators import IND_JS, LV_JS, SET_JS
     from .chart_position_tool import TOOL_JS
     from .chart_tags import TAGS_JS
-    return "\n".join(x.strip() for x in (IND_JS + SET_JS + LV_JS + TOOL_JS + BAR_JS + TAGS_JS).splitlines()
+    from .chart_tools import KEPT_JS, tools
+    return "\n".join(x.strip() for x in (IND_JS + SET_JS + LV_JS + TOOL_JS + BAR_JS + TAGS_JS + KEPT_JS + tools()).splitlines()
                      if x.strip() and not x.strip().startswith("//")) + "\n"
 
 

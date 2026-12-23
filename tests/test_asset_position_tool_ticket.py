@@ -254,11 +254,17 @@ def test_prepare_with_nothing_open_writes_a_limit_at_the_tool_s_three_prices_in_
 def test_the_bar_s_long_and_short_tools_draw_it_with_tradingview_s_small_labels(stack, browser, width):
     """Framing 88, C1 (Vincent, 2026-12-08: Long / Short « en raccourci dans la barre, au niveau des timeframes, du menu
     indicateur ») and C2 (« Open P&L: 0, Qty: n » and « Risk/Reward Ratio: x », TradingView's, small, one line each; on
-    a phone « Qty n · RR x »): the bar's two buttons draw the tool, pressed while it is theirs."""
+    a phone « Qty n · RR x »): the bar's two buttons draw the tool, pressed while it is theirs. Since
+    framing 106, lot 5, they are the drawing bar's Position group, the pencil's list on a phone."""
     p = _blank(stack, browser, width)
-    p.click('.tvb .ptb[data-tool="long"]')
+
+    def pick(k):
+        p.click('#oidb [data-dt="pos"] > i' if width >= 900 else '.tvb [data-dt="pen"]')
+        p.click(f'.dfy [data-go="{k}"]')
+    pick("long")
     p.wait_for_function(f"{TOOL} && {TOOL}.dir === 'long' && {TOOL}.sel", timeout=10000)
-    assert p.get_attribute('.tvb .ptb[data-tool="long"]', "aria-pressed") == "true"
+    if width >= 900:
+        assert p.get_attribute('#oidb [data-dt="pos"]', "aria-pressed") == "true"
     _set(p, "10.2", "10.1", "10.6")
     qty, mid = p.evaluate(f"{TOOL}.q.qty"), p.locator('#oichart .oiptl[data-l="m"]')
     #: TRADINGVIEW'S WORDS AND ITS OPEN PNL (Vincent, 2026-12-09: « recopie le même style, le même design »): the last
@@ -283,11 +289,10 @@ def test_the_bar_s_long_and_short_tools_draw_it_with_tradingview_s_small_labels(
              "m=document.querySelector('#oichart .oiptl[data-l=\"m\"]'),t=parseFloat(m.style.top);"
              "return (" + TOOL + ".dir==='long')?G.ye-(t+m.offsetHeight):t-G.ye;})()")
     assert p.evaluate(clear) > 0
-    p.click('.tvb .ptb[data-tool="short"]')
+    pick("short")
     p.wait_for_function(f"{TOOL} && {TOOL}.dir === 'short'", timeout=10000)
     p.wait_for_function(f"!isNaN({clear})", timeout=10000)
     assert p.evaluate(clear) > 0
-    assert [p.get_attribute(f'.tvb .ptb[data-tool="{k}"]', "aria-pressed") for k in ("long", "short")] == ["false", "true"]
 
 
 @signed_scene
@@ -374,6 +379,35 @@ def test_a_change_of_timeframe_keeps_the_chart_s_zoom_and_the_tool_at_its_time(s
                         timeout=10000)
     p.wait_for_timeout(400)
     assert p.evaluate(axis) == wide, (wide, p.evaluate(axis))
+
+
+@signed_scene
+def test_a_drawing_begun_or_moved_inside_the_tool_never_moves_the_tool(stack, browser):
+    """Review of framing 106, lots 4 and 5: a line drawn from inside the position moved its three prices with it."""
+    p = _blank(stack, browser, 1280)
+    _tool(p, "long")
+    _set(p, "10.2", "10.1", "10.6")
+    p.evaluate("oiTSel(false)")
+    was = p.evaluate(f"[{TOOL}.entry, {TOOL}.stop, {TOOL}.target, {TOOL}.t0]")
+    x, y, w, h = p.evaluate("(() => { const c = document.getElementById('oichart').oiChart, G = c.oiTG,"
+                            " r = c.chartElement().getBoundingClientRect();"
+                            " return [r.left + G.x0, r.top + G.yt, G.x1 - G.x0, G.ye - G.yt]; })()")
+
+    def drag(a, b):
+        p.mouse.move(*a)
+        p.mouse.down()
+        p.mouse.move(*b, steps=4)
+        p.mouse.up()
+    p.click('#oidb [data-dt="lines"]')
+    p.wait_for_function("window.oiDt && oiDrState().tool === 'trend'")
+    drag((x + w * .2, y + h * .3), (x + w * .8, y + h * .7))
+    assert p.evaluate("oiDrState().d.length") == 1
+    assert p.evaluate(f"[{TOOL}.entry, {TOOL}.stop, {TOOL}.target, {TOOL}.t0]") == was
+    #: THE LINE SELECTED, dragged by its middle: it moves, the tool under it does not
+    at = p.evaluate("oiDrState().d[0].p[0].v")
+    drag((x + w * .5, y + h * .5), (x + w * .5, y + h * .5 - 30))
+    assert p.evaluate("oiDrState().d[0].p[0].v") > at
+    assert p.evaluate(f"[{TOOL}.entry, {TOOL}.stop, {TOOL}.target, {TOOL}.t0]") == was
 
 
 @signed_scene
