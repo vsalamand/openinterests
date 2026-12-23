@@ -356,10 +356,33 @@ def test_the_collector_publishes_aggregates_only_keeps_the_addresses_private_and
     assert (tmp_path / "state.json.gz").stat().st_mode & 0o077 == 0
     doc = json.loads((public / "BTC.json").read_text())
     assert doc["coverage"]["accounts"] == 2 and doc["coverage"]["share"] == 0.1
+    #: THE CLOSED HOUR KEEPS WHO HOLDS EACH SIDE, BY ACCOUNT SIZE: the only record of who changes side
+    hour = json.loads(gzip.decompress((public / files[1]).read_bytes()))["docs"]["BTC"]
+    assert hour["sides"] == doc["sides"] and sum(r[3] + r[4] for r in hour["sides"]) == 2
     #: DATED BY ITS READS ($50K each, within their 48 hours: current now); 10 % OF THE OPEN INTEREST: « not read »
     summary = json.loads((public / "summary.json").read_text())
     assert doc["as_of_ms"] == summary["as_of_ms"] == summary["published_ms"] == c.now_ms()
     assert L.state(doc, doc["as_of_ms"]) == (L.NOT_READ, "covers 10% of the open interest")
+
+
+def test_each_market_s_longs_and_shorts_by_account_size_add_up_to_its_coverage():
+    """EPIC POSITIONING, S1: an account's size is all it holds, on every market; the same accounts and dollars as the
+    coverage, the four sizes always there."""
+    s = P.Store(["BTC", "ETH"])
+    D = "0x" + "d" * 40
+    s.applied(A, {"": state(("BTC", 10.0, 50_000.0, 40_000.0), ("ETH", -4_000.0, 3_000.0, None))}, T0)   # $12.5M held
+    s.applied(B, {"": state(("BTC", -2.0, 50_000.0, 60_000.0))}, T0)                                     # $100K exactly
+    s.applied(C, {"": state(("BTC", 0.5, 50_000.0, 40_000.0))}, T0)                                      # $25K
+    s.applied(D, {"": state(("BTC", 1.0, 50_000.0, 40_000.0))}, T0)                                      # $50K
+    docs = s.docs(T0, {"BTC": (13.5, 60_000.0), "ETH": (4_000.0, 3_000.0)})
+    #: from, long $, short $, long accounts, short accounts, the largest long, the largest short: at the mark
+    assert docs["BTC"]["sides"] == [[10_000, 90_000, 0, 2, 0, 60_000, 0], [100_000, 0, 120_000, 0, 1, 0, 120_000],
+                                    [1_000_000, 0, 0, 0, 0, 0, 0], [10_000_000, 600_000, 0, 1, 0, 600_000, 0]]
+    assert docs["ETH"]["sides"][3] == [10_000_000, 0, 12_000_000, 0, 1, 0, 12_000_000]
+    for doc in docs.values():
+        cov = doc["coverage"]
+        assert (sum(r[1] for r in doc["sides"]), sum(r[2] for r in doc["sides"]),
+                sum(r[3] + r[4] for r in doc["sides"])) == (cov["long_usd"], cov["short_usd"], cov["accounts"])
 
 
 # -- a replay of a recorded stream --------------------------------------------------------------------------------------
