@@ -12,6 +12,10 @@ Kept in the account's own folder (`files.mine`), `usage.json`: `{"days": {"2026-
   never overwritten silently.
 - Only the events named here; anything else refused (ValueError), never written.
 
+A CARD OF THE HOME'S TRENDING OPENED (framing 109-spotting) is kept with its market and its time, to know which spotted
+market he looked at: `trending-opens.jsonl` in the same folder, one line `{"at_ms", "coin"}` added per opening (`opened`), by
+the same route, a signed-in account's own; at `OPENS_MAX` bytes nothing more is written.
+
 THE GREEN DOT ON « PORTFOLIO » (epic history report, S5: HR-REQ-100 to HR-REQ-104, HR-REQ-112; Vincent, 2026-12-16:
 « ok je valide les cinq recommandations », the third), decided here by the server at each page's read (`dot`): its
 state, `history-dot.json` beside `usage.json` — `{"first_ms", "portfolio": "first" | "month" | null, "recap":
@@ -24,10 +28,15 @@ import datetime as dt
 import fcntl
 import json
 import os
+import re
 from contextlib import contextmanager
 from pathlib import Path
 
 FILE = "usage.json"
+OPENS = "trending-opens.jsonl"
+#: YEARS OF OPENINGS, some forty bytes each
+OPENS_MAX = 2_000_000
+COIN = re.compile(r"(?:[a-z0-9]{1,8}:)?[A-Za-z0-9_-]{1,24}")
 LOCK = "usage.json.lock"
 #: A YEAR AND A MONTH OF DAYS: enough to compare a theme's use before and after a change
 KEEP_DAYS = 400
@@ -110,10 +119,24 @@ def _bump(root, keys, *, at_ms: int) -> dict:
 
 def count(root, what, v, where, *, at_ms: int) -> dict:
     """ONE EVENT COUNTED on its UTC day in the account's file; the day's counts returned. ValueError for an event not
-    named; OSError when it cannot be written."""
+    named; OSError when it cannot be written. A card of Trending opened is a line of its own (`opened`)."""
+    if what == "trending" and where == "home":
+        return opened(root, v, at_ms=at_ms)
     k = key(what, v, where)
     with _locked(root):
         return _bump(root, (k,), at_ms=at_ms)
+
+
+def opened(root, coin, *, at_ms: int) -> dict:
+    """ONE CARD OF TRENDING OPENED, its market and its time added at the end of the account's file; the line returned."""
+    if not isinstance(coin, str) or not COIN.fullmatch(coin):
+        raise ValueError("unknown event")
+    line, path = {"at_ms": int(at_ms), "coin": coin}, _path(root).with_name(OPENS)
+    with _locked(root):
+        with path.open("a") as f:
+            if f.tell() < OPENS_MAX:
+                f.write(json.dumps(line, separators=(",", ":")) + "\n")
+    return line
 
 
 # -- the green dot on « Portfolio » (history report, S5) -------------------------------------------------------------
