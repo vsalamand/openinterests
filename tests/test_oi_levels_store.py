@@ -417,8 +417,9 @@ def test_a_level_shown_stays_as_the_price_reaches_it_until_a_4h_candle_closes_be
     assert price(crossed) == 95.0                                               # the candle is still open
     assert crossed["levels"]["wall_above"] is None                              # never the same wall on both sides
     #: THE CANDLE IS THE MARK'S, not the reads' date, late here
-    late = {**_doc(held, mark=93.0, at=T0 + 600_000 - H4), "mark_ms": T0 + 900_000}
-    assert L.levels(late, {**crossed, "mark_ms": T0 + 600_000})["wall_below"]["price"] == 95.0
+    before = {**crossed, "as_of_ms": T0 - 600_000, "mark_ms": T0 + 600_000}
+    late = {**_doc(held, mark=93.0, at=T0 + 60_000), "mark_ms": T0 + 900_000}
+    assert L.levels(late, before)["wall_below"]["price"] == 95.0
     assert price(then(crossed, 95.6, T0 + H4)) == 95.0                          # it closed back above
     assert price(then(crossed, 93.0, T0 + H4)) == 90.0                          # it closed beyond
     #: the positions gone, the level goes at once

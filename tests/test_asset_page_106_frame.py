@@ -68,11 +68,13 @@ def test_on_a_phone_three_tabs_the_chart_first(tmp_path, sdk_types):
     assert 'data-pt="chart"' in g[:g.index('class="dtabs3')], "the page opens on the chart"
 
 
-def test_market_data_six_rows_without_the_ladder():
+def test_market_data_six_rows_then_positioning():
     html = market_data.column("AVAX", _facts(), period="24h", pair="AVAXUSDT", books="binance:AVAXUSDT",
                               series="/s?coin=avax")
     names = [re.sub(r"<[^>]+>", "", n).strip() for n in re.findall(r'<span class="mdn">(.*?)</span>(?=<span class="mdp)', html)]
     assert names == ROWS, names
-    assert "Positioning" not in html and "OB ±5%" not in html
+    #: POSITIONING LAST (lot 7), « Not available » on a market not collected (`not-collected-1280`); no order book
+    assert html.rindex("Positioning") > html.rindex('class="mdn"') and "OB ±5%" not in html
+    assert text(html[html.index('class="ldb"'):]).endswith("Not available")
     #: TWO FIGURES SIDE BY SIDE, NEVER JOINED BY A MIDDLE DOT; NO PERIOD IN A ROW'S NAME
     assert " · " not in text(html) and "· 24h" not in html

@@ -458,7 +458,7 @@ CSS = """
 .ldc{height:22px;color:var(--oi-sub)}
 .ldr>:nth-child(n+2),.ldc>:nth-child(n+2){text-align:right}.ldr b{font-weight:500}.ldr em{font-style:normal}
 .ldr{background:linear-gradient(to left,var(--c) var(--w),transparent var(--w))}
-.ldr.lo{--c:rgba(45,212,191,.14)}.ldr.lo em{color:#2DD4BF}.ldr.sh{--c:rgba(244,114,182,.14)}.ldr.sh em{color:#F472B6}
+.ldr.lo{--c:rgba(45,212,191,.14)}.ldr.lo em{color:var(--oi-long)}.ldr.sh{--c:rgba(244,114,182,.14)}.ldr.sh em{color:var(--oi-short)}
 .ldr.lq{--c:rgba(240,97,109,.14)}.ldr.lq em{color:var(--oi-down)}
 .ldm{display:flex;align-items:center;gap:8px;height:28px;margin:2px 0;padding:0 12px;border:solid var(--oi-line);border-width:1px 0;font-size:var(--oi-fs-xs)}
 .ldm b{color:var(--oi-text);font-size:var(--oi-fs-sm);font-weight:600;font-variant-numeric:tabular-nums}.ldm span,.ldn{color:var(--oi-sub)}

@@ -304,7 +304,8 @@ def test_levels_not_collected_have_no_place_and_old_ones_say_their_age(tmp_path,
     p.wait_for_function("() => !document.querySelector('.ilg[data-lk=\"liq\"]')")
     #: THE DESK NO LONGER ANSWERS: what is drawn goes on ageing, then goes
     p.route("**/api/asset/levels*", lambda r: r.abort())
-    assert p.evaluate(f"(()=>{{var j={C}.oiLv;j.got-=400*60000;oiLvAge(j);return j.state}})()") == "na"
+    p.evaluate(f"(()=>{{var c={C};c.oiLv.got-=400*60000;Object.keys(OI_LVC).forEach(k=>delete OI_LVC[k]);oiLvOn(c)}})()")
+    p.wait_for_function("() => /Not available/.test((document.querySelector('.ilg[data-lk=\"oip\"]')||{}).innerText||'')")
     p.unroute("**/api/asset/levels*")
     #: SEVEN HOURS OLD: « Not available », never an old level
     _levels(s, age_ms=7 * 3_600_000)
