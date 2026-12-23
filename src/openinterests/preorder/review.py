@@ -58,6 +58,11 @@ def hash_of(ticket: dict, shown) -> str:
 JOURNAL = "portfolio/journal/"
 
 
+#: BEFORE THE ROWS OF A REVIEW READ ON A PARTIAL MAP (`worker.Worker.first`): the page asks again until the whole one. A
+#: comment: nothing drawn, no part of the state's hash nor of the record
+MORE = "<!--more-->"
+
+
 def rows_html(shown) -> str:
     """The rows' markup: one block per row, its consequence left and its proof right, in its colour's class; a proof
     with a filter (G1's R, PROFILE's; S3.6) a link to the Trade journal on those trades."""
@@ -126,4 +131,4 @@ def run(order: dict, now_ms: int, *, maps, account: "dict | None", catalogue, sa
             "dropped": sel["dropped"], "worst_fill": None if worst is None else {k: _s(v) for k, v in worst.items()},
             "map_close_ms": m.get("close_ms"), "inputs": inputs, "catalogue": catalogue.version,
             "said": list(said) if said is not None else None, "ticket": ticket, "hash": hash_of(ticket, shown),
-            "html": rows_html(shown), "flagged": record.flagged(shown), "book_needs": needs}
+            "html": (MORE if m.get("partial") else "") + rows_html(shown), "flagged": record.flagged(shown), "book_needs": needs}
