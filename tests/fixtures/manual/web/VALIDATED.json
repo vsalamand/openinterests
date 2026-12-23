@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "d49f62936a39a7d0de732541d3b0f16c05f3a6355362152892352d38223137af",
-  "asset-empty": "d49f62936a39a7d0de732541d3b0f16c05f3a6355362152892352d38223137af",
-  "asset-history": "57c92a767f3e75d5489b914ee92dde96f96f691a1981b77337497f5306a0ed82",
-  "asset-order-on-the-book": "c4a453055b0c4154f2304e141618537a35c36074304b9827856afad9fc03c40f",
-  "asset-position": "adeb8e6736c6f69d6c40a526b21085a1a42a270219a379620c027df9c4951ef9",
-  "asset-prepared": "d49f62936a39a7d0de732541d3b0f16c05f3a6355362152892352d38223137af",
-  "asset-signal-ready": "db8e702f9a41e3af45ec5f12aeddaa918578012031f4433d7cccdde0f3a82186",
-  "asset-signal-watching": "bd5b52aba9a36813344dd649f46cad087164b507f7fdbe8fbf5f896e988208fe"
+  "asset-confirm": "1eeb54c77fd6220135541b7907d64499d4df009cfa0ade1a4b2075a61e229154",
+  "asset-empty": "1eeb54c77fd6220135541b7907d64499d4df009cfa0ade1a4b2075a61e229154",
+  "asset-history": "261df535e1748cd6f2173e31fe12daba99ec2e8c5c2be896f26315f0a23076cc",
+  "asset-order-on-the-book": "c8a78a2105d66ca7085e4f734936c8b092641d11edfa4e1f4b4c390205a6cd6a",
+  "asset-position": "cd3b689ad9d32cdf2c2d3850fe137c2ec9781fec610f76e3a58df774ceac466a",
+  "asset-prepared": "1eeb54c77fd6220135541b7907d64499d4df009cfa0ade1a4b2075a61e229154",
+  "asset-signal-ready": "04fac1e471288677420f4ad6defc59afad7ef67727501863b805ca6a7845aa15",
+  "asset-signal-watching": "0ed328646f1ddc6bee6d3751932e32edfee8634feb83e68a3748e2931c53b409"
  },
  "validated": {
   "by": "Vincent",
@@ -1250,7 +1250,7 @@
    "asset-signal-watching"
   ],
   "from": "openinterests-reviews 106-asset-page, screens chart-settings-1280, drawing-1280, default-400 (2026-12-21)",
-  "head": "241603281d2b2f8a17650adaadbb562ac3ecab4a",
+  "head": "ed1c8612e343fc68ca66854a961f8cc088039dd2",
   "status": "validated by Vincent, 2026-12-23"
  }
 }
