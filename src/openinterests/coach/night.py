@@ -9,6 +9,7 @@ it does not name is a person of its own): the replays of every original still ru
 the next catalogue version (`coach.versions`), and the week's and the month's files of the week and the month before
 (`coach.week`), written again each night while outcomes still end in them. Then, last, each account's watchlist
 (`app.watchlist_pass`, `app.watchlist_report`: the agent's pass, rehearsed only while it is off, and the month's report).
+After everything else, each new position's entry context (`coach.entry_context`: the market's map at its first fill).
 
 Hyperliquid is read through `read` only (the insights pass's account reads, the 15-minute candles and the funding of
 the originals replayed), as the background reader « night » within the background's one ceiling, the other background
@@ -404,6 +405,12 @@ def run(root, net: str, *, now_ms: int, read, person_path=None, insights_run=Non
         for address, acc in done.items():
             watchlist_step(root, net, address, acc, start_ms=now_ms, read=read,
                            now_ms=now_ms if clock is None else int(clock() * 1000))
+        #: THE ENTRY CONTEXT, AFTER ALL THE REST: silent, its refused reads and its failure cost nothing else
+        try:
+            from openinterests.coach import entry_context
+            out["entry_context"] = entry_context.run(root, net, sorted(done), now_ms=now_ms, read=read)
+        except Exception as exc:                        # noqa: BLE001 — said; the next night catches up
+            out["entry_context"] = {"failed": [f"{type(exc).__name__}: {exc}"[:200]]}
     except Incomplete:
         #: A READ REFUSED (`paced`): THE NIGHT STOPS THERE, AS A KILL — the account it was reading left as far as its
         #: pass had written it (S1's record before its reads' end, the context's after; `join.carried` keeps G1's
@@ -415,7 +422,7 @@ def run(root, net: str, *, now_ms: int, read, person_path=None, insights_run=Non
         out["incomplete"] = unread
     if log is not None:
         log(f"night {net}: {len(out['accounts'])} accounts {out['accounts']}; {len(out['persons'])} persons "
-            f"{out['persons']}" + (f"; incomplete, not read: {', '.join(unread)}" if unread else ""))
+            f"{out['persons']}; entry context {out.get('entry_context')}" + (f"; incomplete, not read: {', '.join(unread)}" if unread else ""))
     return out
 
 
@@ -429,6 +436,7 @@ def failures(got: dict) -> list:
             if s.get("failed") or not str(s.get("insights")).startswith(("complete", "pass "))]
     out += [f"watchlist {a[:10]}: {s['watchlist_failed']}" for a, s in got["accounts"].items()
             if s.get("watchlist_failed")]
+    out += [f"entry context {x}" for x in (got.get("entry_context") or {}).get("failed") or ()]
     return out + [f"person {p}: {s['failed']}" for p, s in got["persons"].items() if "failed" in s]
 
 
