@@ -15,6 +15,7 @@ import pytest
 
 from openinterests.preorder import account as paccount
 from openinterests.preorder import catalogue as cm
+from openinterests.preorder import facts as fx
 from openinterests.preorder import review as rv
 from openinterests.preorder.select import select
 from tests import test_preorder_facts as tf
@@ -300,7 +301,7 @@ def test_round_29_c1_is_last_after_not_read_and_no_target_and_never_alone():
     order = tf.ticket(target=tf.ID_TARGET)
     momentum = list(tf.momentum_of(order, m, tf.ID_H).values())
     no_target = _flag(cm.NO_TARGET, "white")
-    unread = _flag("D4", colour=None, fired=False, unread=["Spot flow"])
+    unread = _flag("D1", colour=None, fired=False, unread=["Flows"])
     #: A FLAG AND « NO TARGET »: C1 THIRD
     got = select([_flag("I3")] + momentum + [no_target], tf.V6, side="long")
     assert [(r["id"], r["colour"]) for r in got["rows"]] == [("I3", "amber"), (cm.NO_TARGET, "white"), ("C1", "white")]
@@ -382,3 +383,18 @@ def test_nothing_at_all_when_every_flag_was_already_said_or_the_review_fails(tmp
     assert p.query_selector("#rv") is None
     assert p.is_visible('#oiprep [data-go="place"]')
     srv.server.shutdown()
+
+
+@pytest.mark.parametrize("style,said", [("swing", cm.NOTHING), ("intraday", cm.NOT_READ)])
+def test_a_series_only_recorded_facts_lack_is_no_not_read_and_keeps_the_tick(style, said):
+    """The team's review of 2026-12-23: on a swing order only I6 and T6, recorded and never shown at v0006, read the
+    profile; « Not read | Profile » stood two minutes for a check that could show nothing, the tick withheld. Intraday,
+    T1 and T2 show what they read there: said not read."""
+    m = tf.world(profiles=None)
+    m["inputs"] = dict(m["inputs"], Profile={"state": "not_read", "age_s": None, "why": "no room"})
+    order, h = ((tf.ticket(target=tf.QUIET_TARGET), tf.SW_H) if style == "swing" else
+                (tf.ticket(target=tf.ID_TARGET), tf.ID_H))
+    facts = fx.evaluate(order, m, tf.account(), h, tf.V6)
+    assert any("Profile" in f["unread"] for f in facts if f["applicable"])          # the record keeps what it lacked
+    [row] = select([f for f in facts if not f["fired"]], tf.V6)["rows"]
+    assert row["id"] == said and ("Profile" in row["right"]) == (style == "intraday")

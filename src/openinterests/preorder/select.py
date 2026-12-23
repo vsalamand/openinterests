@@ -109,9 +109,12 @@ def select(facts: "list | None", catalogue, ranks: "dict | None" = None, *, side
     chosen.sort(key=lambda f: (0 if f["colour"] == "red" else 1, catalogue.family_rank(family(f))))
     rows = [_drawn(catalogue, f, side) for f in chosen]
     #: STEP 8: the free slots, « Not read | <series> » first, then « No target | Path not checked »
+    #: OF THE FACTS THIS VERSION CAN SHOW ONLY (the team's review, 2026-12-23): a series only recorded facts lack (the
+    #: profile on a swing order) could add no row; it neither says « Not read » nor withholds the tick, the record alone
+    #: keeps it. A row his answer brings back to shown counts again
     unread = []
     for f in facts:
-        if f["applicable"]:
+        if f["applicable"] and not _row(catalogue, f).get("trace_only"):
             unread += [u for u in f.get("unread") or () if u not in unread]
     no_target = any(f["id"] == cat_mod.NO_TARGET and f["fired"] for f in facts)
     if unread and len(rows) < ROWS:
