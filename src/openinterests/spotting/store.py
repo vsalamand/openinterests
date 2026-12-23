@@ -5,6 +5,7 @@
   done), replaced atomically; a market no longer watched kept 40 days after its last close;
 - `<root>/spotting/runs-<YYYY-MM-DD>.jsonl`: one line per run, its duration, weight, served share, markets unread, late
   sends and drops, which the day's digest reads (AD-19);
+- `<root>/spotting/trending.json`, `trending-hours.json`, `scan-runs-<YYYY-MM-DD>.jsonl`: the Home's « Trending » (`scan`);
 - `<account>/spotting/log-<YYYY-MM>.jsonl`: every fate of an event for that account, appended under a lock (AD-8);
 - `<root>/spotting/opened-since.jsonl`: the first instant an alert's opening was logged, for any account (S5), no address;
 - `<account>/spotting/report-<YYYY-MM>.json`: the account's monthly spotting report (S5, `spotting.report`)."""
@@ -13,6 +14,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -36,21 +38,37 @@ def _months(t_ms: int) -> list:
     return [_month(int(first.timestamp() * 1000) - 1), first.strftime("%Y-%m"), after.strftime("%Y-%m")]
 
 
+#: A RUN TRIES ITS LOCK AGAIN FOR THIS LONG: the scan of the Home's « Trending » tries it for an instant before each of
+#: its reads (`running`), and that instant never turns an alert run away
+RETRY_S = 1.0
+
+
 @contextmanager
-def run_lock(root):
+def run_lock(root, name: str = "run.lock", *, retry_s: float = RETRY_S):
     """One run at a time: yields False when another holds it."""
-    path = Path(root) / DIR / "run.lock"
+    path = Path(root) / DIR / name
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a") as fh:
-        try:
-            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            yield False
-            return
+        until = time.monotonic() + retry_s
+        while True:
+            try:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= until:
+                    yield False
+                    return
+                time.sleep(0.05)
         try:
             yield True
         finally:
             fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+def running(root) -> bool:
+    """Does spotting's hourly run hold its lock now?"""
+    with run_lock(root, retry_s=0) as free:
+        return not free
 
 
 def append(path: Path, line: dict) -> None:

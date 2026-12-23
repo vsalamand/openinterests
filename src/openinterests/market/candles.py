@@ -731,6 +731,9 @@ BACKGROUND = BACKGROUND | {"spotting"}
 #: SPOTTING'S DAY COUNTERS (epic-spotting-notifications, S3, AD-12): the followed account's positions every 5 minutes,
 #: its fills when they moved, its funding hourly — about 2 weight a minute at rest, within the same ceiling
 BACKGROUND = BACKGROUND | {"spotting-counters"}
+#: THE HOME'S « TRENDING » (framing 109-spotting, `scripts/machine/spotting_scan.py`): each hour, the candles just closed of
+#: the markets with $1M in the hour, within the same ceiling
+BACKGROUND = BACKGROUND | {"spotting-scan"}
 #: THE PRE-ORDER REVIEW'S MAP WORKER (epic-pre-order-review, AD-49): a 1h tail per market a ticket asks a map for at a
 #: close, when the kept series has not reached it — the 4h and Daily tails composed from those hours —, within the same
 #: ceiling, waited for in its own thread
@@ -890,8 +893,10 @@ NIGHT_RUNNING, NIGHT_S, NIGHT_ASK_S, NIGHT_TOO_HEAVY = "night-running", 20.0, 5.
 #: WHAT READS BESIDE THE NIGHT (review of #1825): the capture and its own funding reads (« series »: the predicted
 #: funding, AD-94, and the funding kept per hour, stale past the night otherwise), and the reads a person waits on — a
 #: ticket's proposed prices, the pre-order review's map worker, the strategy editor; and spotting's hourly run, whose
-#: 01:00 close is never dropped late for the night (adversarial review of #1825)
-NIGHT_BESIDE = frozenset(("capture", "series", PROPOSED, "preorder", "strategy-editor", "spotting", NIGHT))
+#: 01:00 close is never dropped late for the night (adversarial review of #1825), nor the Home's « Trending » left at
+#: midnight's
+NIGHT_BESIDE = frozenset(("capture", "series", PROPOSED, "preorder", "strategy-editor", "spotting", "spotting-scan",
+                          NIGHT))
 
 
 def night_running(folder, now: float) -> bool:
@@ -1062,10 +1067,11 @@ class ReviewPacer(SharedPacer):
         return _until_room(both, now, w, room) if sum(s[1] for s in both) + w > room else None
 
 
-#: THE READER THAT STANDS ASIDE WHILE A REVIEW'S READ WAITS (`REVIEWING`, dated at each of its asks, REVIEWING_S long):
-#: the hourly pass over every market, which no trader waits for (xyz:GOOGL, 2026-12-23, 20:00 UTC: 126 of the 184 the
-#: background held). A coin's four reads a close at most. Not the kept series: refused, their reads are not made
-REVIEWING, REVIEWING_S, ASIDE_FOR_REVIEWS = "reviewing", 3.0, ("markets-facts",)
+#: THE READERS THAT STAND ASIDE WHILE A REVIEW'S READ WAITS (`REVIEWING`, dated at each of its asks, REVIEWING_S long):
+#: the hourly pass over every market and spotting's scan, which no trader waits for (xyz:GOOGL, 2026-12-23, 20:00 UTC: 126
+#: of the 184 the background held). A coin's four reads a close at most. Not the kept series: refused, their reads are
+#: not made
+REVIEWING, REVIEWING_S, ASIDE_FOR_REVIEWS = "reviewing", 3.0, ("markets-facts", "spotting-scan")
 
 
 def reviewing(folder, now: float) -> bool:

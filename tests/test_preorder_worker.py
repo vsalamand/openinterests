@@ -772,18 +772,19 @@ def test_a_map_built_before_the_hour_s_flows_takes_them_once_the_facts_pass_has_
     assert reads.pacer.total == spent and w.run_once() == 0
 
 
+@pytest.mark.parametrize("reader", cd.ASIDE_FOR_REVIEWS)
 @pytest.mark.parametrize("minute,within", (({"markets-facts": 40}, 15), (
     #: the minute behind xyz:GOOGL's opening, as Mainnet's ledger has it
     {"markets-facts": 126, "preorder": 38, cd.PROPOSED: 20, cd.REVIEW: 21}, 35)))
 def test_a_review_s_candles_go_before_the_markets_pass_which_stands_aside_while_they_wait(tmp_path, mainnet, minute,
-                                                                                          within):
+                                                                                          within, reader):
     """Vincent, xyz:GOOGL, 2026-12-23, 20:00 UTC, a 4h candle just closed: its 1h, its 4h, its day and BTC's 4h read one
     behind the other at the background's rate, the markets' pass asking all along: over 100 s for the whole map."""
     clock = Clock(NOW)
     (tmp_path / "reads").mkdir()
     spends = [[clock.t - 60 * (i + 1) / (w + 1), 1, who] for who, w in minute.items() for i in range(w)]
     (tmp_path / "reads" / "window.json").write_text(json.dumps(sorted(spends)))
-    facts = cd.pacer_for(tmp_path, "markets-facts", clock=clock)
+    facts = cd.pacer_for(tmp_path, reader, clock=clock)         # spotting's scan as the pass (framing 109)
     turns = []
 
     def sleep(s):
@@ -798,6 +799,7 @@ def test_a_review_s_candles_go_before_the_markets_pass_which_stands_aside_while_
     took = clock.t - NOW / 1000
     print(f"the four reads: {took:.1f} s")
     assert took <= within
+    assert "spotting-scan" in cd.ASIDE_FOR_REVIEWS and all(wait is not None for wait in turns)
     clock.t += cd.REVIEWING_S                           # nothing waits any longer: the pass reads again
     assert not cd.reviewing(tmp_path / "reads", clock.t)
 

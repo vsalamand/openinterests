@@ -11,11 +11,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 #: the units running the momentum, strategies, approval and dashboard code, and spotting (epic-spotting-notifications, S1);
 #: Hyperliquid's own taker flow (epic-pre-order-review, S7, design 2.8.0, AD-117); the OI levels' collector and pull
-#: (study 102-oi-levels, slice 1)
+#: (study 102-oi-levels, slice 1); the scan behind the Home's « Trending » (framing 109-spotting)
 UNITS = ("approval", "paper", "admin", "momentum-capture", "momentum-charts", "momentum-follow", "momentum-trader",
          "momentum-watch", "recommendations-notify", "strategies-engine", "strategies-scan", "strategy-editor",
          "markets-facts", "signer", "markets-ws", "hypotheses", "hypotheses-admin", "spotting", "spotting-counters",
-         "night", "hl-flow", "positions", "oi-levels-pull")
+         "night", "hl-flow", "positions", "oi-levels-pull", "spotting-scan")
 #: a unit that reads the approval's environment for its Telegram token only, and runs no trading code
 NOT_TRADING = ("alert@", "outside-watch", "disk-watch")
 
