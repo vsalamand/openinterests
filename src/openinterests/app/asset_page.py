@@ -563,9 +563,9 @@ def level_pnl(qty, at, level, *, short: bool) -> D:
 def level_hat(qty, at, level, *, short: bool) -> str:
     """A POSITION'S P&L BESIDE ITS STOP OR ITS TARGET (framing 88, C17, Vincent 2026-12-08: « une fois que j'ai passé
     l'ordre, pourquoi je ne vois plus, à côté de stop et target, le PNL ? »): the ticket's figure at the same place,
-    red when lost, green when gained."""
+    red when lost, green when gained; at the entry « $0.00 », no sign, in the text's colour (`111-raise-stop`)."""
     x = level_pnl(qty, at, level, short=short)
-    return f'<em class="hat {"neg" if x < 0 else "pos"}">{"−" if x < 0 else "+"}${abs(x):,}</em>'
+    return f'<em class="hat {"neg" if x < 0 else "pos" if x else "nil"}">{"−" if x < 0 else "+" if x else ""}${abs(x):,}</em>'
 
 
 def lev_sheet(lev: int, auto, top: int) -> str:
@@ -1757,7 +1757,7 @@ TAG_COLOURS = {"Stop": "#F0616D", "Target": "#3DD68C", "Liquidation": "#F0616D",
 
 def _money_pnl(x: D) -> str:
     """A P&L AS THE TICKET AND THE BLOCK WRITE IT (`level_hat`): « −$25.35 », « +$94.65 »."""
-    return f'{"−" if x < 0 else "+"}${abs(x):,}'
+    return f'{"−" if x < 0 else "+" if x else ""}${abs(x):,}'
 
 
 def _num(text) -> "D | None":
@@ -2832,7 +2832,7 @@ function paintOffer(){var me=PROP;unpaint();if(!me||!me.block)return;
     rr=[].filter.call(P.querySelectorAll(".hr"),function(x){var s=x.querySelector("span");return s&&s.textContent==="RR";})[0],
     rb=rr&&rr.querySelector("b"),keep=b.firstChild?b.firstChild.nodeValue:"";
   OF={back:[[w,w.innerHTML]].concat(rb?[[rb,rb.innerHTML]]:[]),hide:[],row:null};
-  function hat(x){return '<em class="hat '+(x.charAt(0)==="\u2212"?"neg":"pos")+'">'+x+"</em>";}
+  function hat(x){return '<em class="hat '+(x.charAt(0)==="\u2212"?"neg":x.charAt(0)==="+"?"pos":"nil")+'">'+x+"</em>";}
   w.innerHTML=(was&&now?"<s>"+hat(was)+"</s>"+hat(now):"")+b.outerHTML;
   var nb=w.querySelector(".eb");if(nb&&nb.firstChild)nb.firstChild.nodeValue=pxw(me.v);
   if(rb&&tb){var en=+P.dataset.entry,tg=+tb.dataset.v,a=rrOf(en,me.was,tg),z=rrOf(en,me.v,tg);
@@ -3364,12 +3364,24 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
   if(!WL||WBUSY)return;var on=b.getAttribute("aria-pressed")!=="true",kept=WL;
   starIn(dict(WL,b.dataset.coin,on));WL=kept;starSave(b,on,false);});
 function filled(){FILLED=true;if(window.oiToolRefresh)oiToolRefresh();if(window.oiVisitor)window.oiVisitor(false);unblur();if(window.oiRepaint)window.oiRepaint();toClosed();warm();originMarks();checkOpts();
-  visit(false);done();setStop();noStop();}
+  visit(false);done();setStop();stopEntry();noStop();}
 //: A POSITION WITHOUT A STOP, ITS BANNER (UX-B1 10c, `ui.LIVE_JS`), for an account: read with the page, and each minute
 function noStop(){if(FILLED&&!NOBODY&&window.oiNoStop)window.oiNoStop();}
 //: « SET STOP » OF THE BANNER (UX-B1 10c, `ui.LIVE_JS`): the position's page opened on its stop's window, once
 function setStop(){if(location.hash!=="#stop")return;try{history.replaceState(null,"",location.pathname+location.search);}catch(x){}
   var s=P.querySelector('.set[data-menu="stop"]');if(s)s.click();}
+//: « MOVE STOP » OF THE +1R MESSAGE (`openinterests-reviews/111-raise-stop`, Vincent, 2026-12-23: « Ok »): `?stop=entry`
+//: opens « Move stop »'s own window filled at the entry the page reads now — the link names no price —, once; its checks,
+//: its Confirm and its relay call today's, nothing sent before it. The price back past the entry: the proposal in the
+//: block, « Wrong side of the price », « Move stop » held (`offer`). No position: « Position closed »; the stop at the
+//: entry or better: « Stop already moved ». The block without « Move stop » (`mayDrag`): the page as it opens
+function stopEntry(){var u=new URLSearchParams(location.search);if(u.get("stop")!=="entry")return;u.delete("stop");
+  var q=u.toString();try{history.replaceState(history.state,"",location.pathname+(q?"?"+q:"")+location.hash);}catch(x){}
+  if(P.dataset.kind!=="held")return note("Position closed");
+  var b=stopBtn(),v=+String(pxw(+P.dataset.entry)).replace(/[$,]/g,""),short=P.dataset.dir==="short",m=markPx(),on=shownOn("stop");
+  if(!b||!(v>0))return;if(window.innerWidth<900&&PB&&!sheetOn()){tsheet(true);SHEETBY=true;}
+  if(short?+b.dataset.v<=v:+b.dataset.v>=v){SHEETBY=false;return note("Stop already moved");}
+  if(m>0&&(short?m>=v:m<=v))return offer(v,on);propose("stop",v,on);sheetAfter();}
 //: « SET STOP » ON A LINE OF THIS VERY ASSET (framing 74, lot 1: the banner's gesture on the position's line): the page
 //: is not opened again — its stop's window opens here
 window.addEventListener("hashchange",function(){if(FILLED&&!NOBODY)setStop();});
@@ -3911,7 +3923,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tb.prep .hr b.rkrow{display:inline-flex;align-items:center;gap:10px}
 .tb .hr b.hwb{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 10px;min-width:0}
 .tb .hr b.hwb em.hat{font-style:normal;font-weight:500;font-variant-numeric:tabular-nums;color:var(--oi-up)}
-.tb .hr b.hwb em.hat.neg{color:var(--oi-down)}
+.tb .hr b.hwb em.hat.neg{color:var(--oi-down)}.tb .hr b.hwb em.hat.nil{color:var(--oi-text)}
 .tb.prep .sgz.off{opacity:.5}.tb.prep .sgz.off .sgr{cursor:default}
 .tb.prep .hr b.hwb .rkhat{border:0;background:none;padding:0;font:inherit;font-weight:500;
  font-variant-numeric:tabular-nums;color:var(--oi-down);cursor:pointer;white-space:nowrap}
