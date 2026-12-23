@@ -142,7 +142,8 @@ def _bounded(s) -> None:
     """AT EVERY INSTANT: the pages within their share, the background within its ceiling (a signed asset page open),
     the whole minute under the entries' line — the exits' reserve whole."""
     pages, back = _spent(s, "pages"), _spent(s, cd.BACKGROUND)
-    assert _spent(s, "review") <= cd.sized(s.net, "builder")["margin"]
+    review = _spent(s, "review")
+    assert review <= cd.REVIEW_MOST and (review == 0 or back + review <= cd.beside_room(s.net)), (back, review)
     assert pages <= B.PAGES and back <= cd.BACKGROUND_SHARE[s.net][1] and _spent(s) <= LINE, (pages, back, _spent(s))
 
 
@@ -1239,13 +1240,13 @@ def test_the_review_s_room_is_mainnet_s_margin_the_whole_addition_under_the_line
     """The day's candles of the longest session pair (48 h of 5 m) fit; with every compartment at its most, the
     dearest journey's early press and its entry still hold under the line."""
     monkeypatch.setenv("OI_NETWORK", "mainnet")
-    room = cd.review_pacer(tmp_path).share
-    assert cd.weight(48 * 12 + 1) <= room
+    room = cd.beside_room()
+    assert cd.weight(48 * 12 + 1) <= room - cd.BACKGROUND_SHARE["mainnet"][1] and cd.REVIEW_MOST + 140 <= room
     for market in ("own", "builder"):
         j = cd.ENTRY_JOURNEY["mainnet", market]
-        assert j["pages"] + cd.BACKGROUND_SHARE["mainnet"][1] + room + j["early"] + j["entry"] <= LINE
+        assert j["pages"] + room + j["early"] + j["entry"] <= LINE
     monkeypatch.setenv("OI_NETWORK", "testnet")
-    assert cd.review_pacer(tmp_path).share == 0
+    assert cd.beside_room() == 0 and cd.review_pacer(tmp_path)._try(20) is not None
 
 
 def test_the_margin_the_review_s_day_takes_is_given_back_by_the_background_within_seconds(tmp_path, monkeypatch,
@@ -1283,3 +1284,47 @@ def test_the_review_s_day_never_delays_a_ticket_s_proposed_prices_nor_the_captur
     reader = cd.SharedPacer(tmp_path / "reads", who, budget_per_min=cd.ENTRIES_LINE, clock=clock)
     spends = [[clock() - 50, room, "markets-facts"], [clock(), 30, cd.REVIEW]]
     assert reader._over_background(spends, w, clock()) == reader._over_background(spends[:1], w, clock())
+
+
+#: MAINNET'S MINUTES BEHIND VINCENT'S OWN TRY, 2026-12-23, 19:57 to 20:00 UTC: what was spent when the second coin and the
+#: third were opened, the days before them apart
+TRIED = ({"capture": 140, "preorder": 4, cd.PROPOSED: 20, "pages": 126},
+         {"markets-facts": 63, "preorder": 28, "series": 20, cd.PROPOSED: 40, "pages": 84})
+
+
+def _minute(root, now, spent) -> None:
+    (root / "reads").mkdir(exist_ok=True)
+    (root / "reads" / "window.json").write_text(json.dumps([[now - 30, w, who] for who, w in spent.items()]))
+
+
+@pytest.mark.parametrize("n,spent", list(enumerate(TRIED, 1)))
+def test_the_second_coin_and_the_third_opened_in_the_minute_have_their_day_at_once(tmp_path, monkeypatch, n, spent):
+    """BTC, xyz:SPCX, xyz:GOLD opened within 80 s: the profile read at once, 28 s later, 42 s later."""
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    now = 1_798_055_906.0
+    _minute(tmp_path, now, {**spent, cd.REVIEW: 21 * n})
+    assert cd.review_pacer(tmp_path, clock=lambda: now)._try(21) is None
+
+
+@pytest.mark.parametrize("first", ("days", "others"))
+def test_however_many_days_are_read_the_background_and_they_leave_the_pages_and_an_entry_whole(tmp_path, monkeypatch,
+                                                                                               first):
+    """Days as long as they come, the background's readers, a ticket's prices and the capture, all asking at once, in
+    either order: together never past what the line leaves beside the pages, an early press and an entry."""
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    t = [1_798_055_906.0]
+    kw = {"clock": lambda: t[0]}
+    days = [(cd.review_pacer(tmp_path, **kw), 30)]
+    others = [(cd.pacer_for(tmp_path, "capture", **kw), 20), (cd.SharedPacer(tmp_path / "reads", cd.PROPOSED, budget_per_min=LINE, **kw), 20),
+              (cd.pacer_for(tmp_path, "markets-facts", **kw), 21), (cd.pacer_for(tmp_path, "preorder", **kw), 30)]
+    j = cd.ENTRY_JOURNEY["mainnet", "builder"]
+    left, seen = LINE - B.PAGES - j["early"] - j["entry"], 0
+    for _ in range(180):
+        for pacer, w in (days + others if first == "days" else others + days):
+            pacer._try(w)
+        spent = [s for s in json.loads((tmp_path / "reads" / "window.json").read_text()) if s[0] > t[0] - 60]
+        both = sum(s[1] for s in spent if s[2] != "pages")
+        seen = max(seen, both)
+        assert both <= left, (both, left)
+        t[0] += 1
+    assert seen > cd.BACKGROUND_SHARE["mainnet"][1]

@@ -579,6 +579,11 @@ class SharedPacer(Pacer):
                 return max(s[0] + 60 - now, 0.05)
         if over > 0:
             return 1.0
+        if beside is BACKGROUND:
+            #: APART, YET NEVER WITH IT PAST WHAT THE LINE LEAVES BOTH (`beside_room`)
+            both, room = [s for s in spends if len(s) > 2 and (s[2] in BACKGROUND or s[2] == REVIEW)], beside_room()
+            if room and len(both) > len(ours) and sum(s[1] for s in both) + w > room:
+                return _until_room(both, now, w, room)
         if self.who == PROPOSED:
             return None                                 # a trader's few reads, lent at once: the others smoothed after
         #: AND SMOOTHED — AT MOST share/60 A SECOND, ONE READ OF SLACK (framing 67, « Décision consolidée », 2026-11-24:
@@ -998,19 +1003,72 @@ def pages_pacer(root, **kwargs) -> Pacer:
                          within=PAGES_WITHIN_S, **kwargs)
 
 
-def review_pacer(root, **kwargs) -> Pacer:
-    """THE PRE-ORDER REVIEW'S DAY CANDLES, WHICH A TRADER WAITS FOR, IN A ROOM OF THEIR OWN (Mainnet, 2026-12-23, 16:52
-    UTC: in the pages' share, ZEC's were read 50 s after its opening, its cold ticket before them): the margin its
-    network's journey keeps under the entries' line (`sized`, 34 on Mainnet: one coin's day a minute), so that the pages
-    and an entry lose nothing and the whole stays under the line; the background, which counts it, gives the margin back
-    as its reads leave the minute (`_over_background`). None on Testnet, whose journey leaves
-    no margin, nor on a network unread. Never waited for inside (`Deferred`): past it, the background's room."""
-    try:
-        net = network_declared()
-    except ValueError:
-        net = None
-    room = min((sized(n, m)["margin"] for n, m in ENTRY_JOURNEY if n == net), default=0)
-    return SharedPacer(Path(root) / "reads", REVIEW, budget_per_min=ENTRIES_LINE, share=room, within=0, **kwargs)
+#: THE MOST THE REVIEW'S READS TAKE OF A MINUTE: four coins' day, or nearly a coin never read just after a 4h close (its
+#: 1h, 4h and day, BTC's 4h). What it leaves beside itself holds a turn of captures (140 in a minute, Mainnet, 2026-12-23)
+REVIEW_MOST = 84
+
+
+def beside_room(net: "str | None" = None) -> int:
+    """WHAT THE LINE LEAVES THE BACKGROUND AND THE REVIEW'S READS TOGETHER, the pages, an early press and an entry whole
+    (`sized`, the dearest journey: 226 on Mainnet); 0 on a network whose journey leaves no margin (Testnet) or unread."""
+    if net is None:
+        try:
+            net = network_declared()
+        except ValueError:
+            return 0
+    got = [sized(n, m) for n, m in ENTRY_JOURNEY if n == net]
+    return min(x["rest"] for x in got) if got and min(x["margin"] for x in got) > 0 else 0
+
+
+class ReviewPacer(SharedPacer):
+    """THE PRE-ORDER REVIEW'S READS, WHICH A TRADER WAITS FOR, IN THE ROOM THE MINUTE REALLY HAS (Vincent's own try on
+    Mainnet, 2026-12-23, 19:57 to 20:01 UTC: with a fixed room of 34, the second coin's profile came 28 s later, the
+    third's 42 s, a fourth's whole map more than 100 s, some 300 of 800 spent): `beside_room` less what the background and
+    these reads have spent, REVIEW_MOST at most. The pages and an entry lose nothing; the background, which counts these
+    reads, slows down after them (`_over_background`)."""
+
+    def _over_share(self, spends, w: int, now: float) -> "float | None":
+        room = beside_room()
+        if w > min(room, REVIEW_MOST):
+            return 60.0
+        mine = [s for s in spends if len(s) > 2 and s[2] == REVIEW]
+        both = [s for s in spends if len(s) > 2 and (s[2] == REVIEW or s[2] in BACKGROUND)]
+        if sum(s[1] for s in mine) + w > REVIEW_MOST:
+            return _until_room(mine, now, w, REVIEW_MOST)
+        return _until_room(both, now, w, room) if sum(s[1] for s in both) + w > room else None
+
+
+def review_pacer(root, **kwargs) -> ReviewPacer:
+    """`ReviewPacer`, never waited for inside (`Deferred`): past it, the caller asks the background's room."""
+    return ReviewPacer(Path(root) / "reads", REVIEW, budget_per_min=ENTRIES_LINE, within=0, **kwargs)
+
+
+class AwaitedPacer(ReviewPacer):
+    """A REVIEW'S OTHER CANDLES (its coin's 1h, 4h and days, BTC's): in the review's room, else in the background's under
+    `then`'s name, whichever comes first, asked again every AWAITED_ASK_S at most."""
+    AWAITED_ASK_S = 1.0
+
+    def __init__(self, folder, then: str, **kwargs):
+        super().__init__(folder, REVIEW, budget_per_min=ENTRIES_LINE, **kwargs)
+        self.then = SharedPacer(folder, then, budget_per_min=ENTRIES_LINE, **kwargs)
+
+    def spend(self, w: int) -> None:
+        still = 0
+        while True:
+            wait = self._try(w)
+            if wait is not None:
+                other = self.then._try(w)
+                wait = None if other is None else min(wait, other, self.AWAITED_ASK_S)
+            if wait is None:
+                self.total += w
+                self.then.yielded = 0.0
+                return
+            self.then.yielded += wait
+            before = self.clock()
+            self.sleep(wait)
+            still = still + 1 if self.clock() <= before else 0
+            if still >= 3:
+                raise FrozenClock(f"{self.who}: {wait:.2f} s slept three times, its clock still at {before}")
 
 
 class ProposedPacer(SharedPacer):
