@@ -1,11 +1,9 @@
 """THE HOME IN A REAL BROWSER (framing `openinterests-reviews/107-app-pages`, mock-ups validated by Vincent on
 2026-12-22), through the dashboard, the common pages and the desk's real routes, two accounts and a visitor:
 
-- one period for the page, an account's being Markets' own (`scope.tf`);
-- an account's watchlist in its order, a star taking a market out; none for a visitor;
-- each list's first rows are those Markets draws for the same account (its themes, its scope, its filters); the list
-  chosen kept on the device, never a value the page does not know;
-- an arrow opens Markets on its list with the account's types, nothing of its setting saved."""
+- Trending (framing `109-spotting`, `mock4/final`): the cards at both widths, the detail under the pointer or a finger held,
+  the minute's new version, an opening kept for the account;
+- an account's watchlist in its order at Markets' own period (`scope.tf`), a star taking a market out; none for a visitor."""
 from __future__ import annotations
 
 import functools
@@ -68,6 +66,8 @@ def home_site(tmp_path, monkeypatch, sdk_types):
     files = ui.pages([], capture=cap, now_ms=now, bases=bases, extra=facts, common=True)
     for _ in range(9):                                      # one day of captures a call (`kept_series.marks`)
         drawn = pages._curves(s.root, cap, bases)
+    home_scene.write_trending(s.root, home_scene.record(
+        now - 8 * 60_000, Crypto=("SOL", "ETH", "BTC", "AERO", "TINY", "ZEC"), TradFi=("xyz:NVDA", "xyz:SP500")))
     files[ui.HOME_FILE] = pages.home(s.root, cap, bases, dict(facts, curves=drawn), now_ms=now)
     files[chart.LIBRARY_FILE] = chart.library()
     site = tmp_path / "home-site"
@@ -112,51 +112,158 @@ def _page(browser, base, width, now, cookie=None, height=900):
 
 
 def _home(p, base):
-    p.goto(base + "/home/")
-    p.wait_for_selector("#hmkc:not(.hwait)")
-
-
-def _lists(p) -> dict:
-    """{theme: {list: [coin, …]}}, every list of the page: the one open and those behind its title."""
-    return p.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#hmkc .hth')].map(t => [t.dataset.view,
-        Object.fromEntries([...t.querySelectorAll('[data-l]')].map(l => [l.dataset.l,
-            [...(l.content || l).querySelectorAll('.hr')].map(r => r.dataset.coin)]))]))""")
-
-
-def _open(p, view) -> str:
-    return p.locator(f'#hmkc .hth[data-view="{view}"] .hl').get_attribute("data-l")
-
-
-def _choose(p, view, key):
-    p.locator(f'#hmkc .hth[data-view="{view}"] .httl').click()
-    p.locator(f'.cpop [data-l="{key}"]').click()
+    """The page opened, its account's part in place; a visitor's, answered."""
+    with p.expect_response("**/api/home/part") as part:
+        p.goto(base + "/home/")
+    if part.value.ok:
+        p.wait_for_selector("#hwl:not(.hwait) .hwr:not(.hsk)")
 
 
 def _watched(p) -> list:
     return p.evaluate("[...document.querySelectorAll('#hwl .hwr:not(.hsk)')].map(r => r.dataset.coin)")
 
 
-@pytest.mark.parametrize("width", (1280, 400))
-def test_one_group_of_periods_shows_and_the_strip_follows_it(browser, home_site, width):
+def _cards(p, half="Crypto") -> list:
+    return p.evaluate("h => [...document.querySelectorAll(`#htr [data-c=${h}] .tcd`)].filter(a => a.offsetWidth).map(a => a.dataset.coin)", half)
+
+
+# -- trending ----------------------------------------------------------------------------------------------------------
+
+def test_trending_on_a_computer_five_cards_a_list_then_show_more_and_the_detail_beside(browser, home_site):
     s, base, _cookies = home_site
-    p = _page(browser, base, width, s.now_ms())
+    p = _page(browser, base, 1280, s.now_ms())
+    asked = []
+    p.on("request", lambda r: asked.append(r.url) if "hyperliquid.xyz/info" in r.url else None)
     _home(p, base)
-    assert re.fullmatch(r"\$\d+\.\d\dB", p.locator("#hoi .tot").inner_text())
-    assert p.locator("main .htf:visible").count() == 1
-    seven = p.locator('main [data-tf="7d"]:visible')
-    with p.expect_response("**/api/home/markets?tf=7d"):
-        seven.click()
-    p.wait_for_selector("#hmkc:not(.hwait)")
-    assert seven.get_attribute("aria-pressed") == "true"
-    assert p.locator("#hoi em:visible").get_attribute("data-w") == "7d"
-    assert "7d" in p.locator('#hmkc [data-view="levels"] .hl .fh').inner_text()
-    #: NOTHING WIDER THAN THE SCREEN
+    assert _cards(p) == ["SOL", "ETH", "BTC", "AERO", "TINY"] and _cards(p, "TradFi") == ["xyz:NVDA", "xyz:SP500"]
+    #: EACH ITS CURVE from what the app kept, a market under $5M a day too; nothing asked of Hyperliquid
+    assert p.locator('.tcd[data-coin="TINY"] .tcv path').count() >= 1 and not asked
+    assert p.locator("#htr [data-more]:visible").count() == 1
+    p.get_by_role("button", name="Show more").click()
+    assert _cards(p)[5:] == ["ZEC"] and p.get_by_role("button", name="Show less").count() == 1
+    sol, eth = (p.locator(f'.tcd[data-coin="{c}"]') for c in ("SOL", "ETH"))
+    sol.hover()
+    tip, over = p.locator(".tday").bounding_box(), eth.bounding_box()
+    assert (tip["x"], tip["width"]) == (over["x"], over["width"])                  # over its neighbour, never on itself
+    said = p.locator(".tday").inner_text().split("\n")
+    assert said[0] == "Price" and "Broke Prev week High" in said and "Hour" in said and re.fullmatch(r"\d\d:\d\d to \d\d:\d\d", said[-1])
+    p.mouse.move(2, 2)
+    assert p.locator(".tday").count() == 0
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_trending_on_a_phone_a_row_swiped_a_finger_held_says_more_and_a_tap_opens_and_is_kept(browser, home_site):
+    from openinterests.app import usage
+    s, base, cookies = home_site
+    p = _page(browser, base, 400, s.now_ms(), cookies["B"])
+    p.clock.resume()
+    _home(p, base)
+    boxes = [p.locator(f'.tcd[data-coin="{c}"]').bounding_box() for c in ("SOL", "ETH")]
+    assert boxes[0]["y"] == boxes[1]["y"] and boxes[0]["width"] == 250 and boxes[1]["x"] < 400 < boxes[1]["x"] + 250
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    row = p.locator('#htr [data-c="Crypto"] .tcs')
+    row.evaluate("e => { e.scrollLeft = 258; }")
+    #: THE MINUTE'S NEW VERSION leaves the row where it was swiped to
+    p.evaluate(AGAIN)
+    p.wait_for_timeout(100)
+    assert row.evaluate("e => e.scrollLeft") > 200
+    #: HELD: the sheet, the page still; its button opens the market
+    eth = p.locator('.tcd[data-coin="ETH"]')
+    eth.hover()
+    p.mouse.down()
+    p.wait_for_selector(".cpop.sheet .tgo")
+    p.mouse.up()
+    assert "/home/" in p.url and "RSI" in p.locator(".cpop.sheet").inner_text()
+    p.locator(".cpop.sheet .tgo").click()
+    p.wait_for_url("**/asset/eth/")
+    _home(p, base)
+    p.locator('.tcd[data-coin="SOL"]').click()
+    p.wait_for_url("**/asset/sol/")
+    for _ in range(50):
+        with af.account(B):
+            path = af.mine(s.root) / usage.OPENS
+            kept = [json.loads(x)["coin"] for x in path.read_text().splitlines()] if path.exists() else []
+        if len(kept) == 2:
+            break
+        p.wait_for_timeout(100)
+    assert kept == ["ETH", "SOL"]
+
+
+def test_an_unchanged_minute_touches_no_card_and_asks_nothing(browser, home_site):
+    """The page's own minute read (`ui.LIVE_JS`), an account's watchlist and its curves in place."""
+    s, base, cookies = home_site
+    p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
+    p.clock.install(time=s.now_ms() / 1000)
+    _home(p, base)
+    p.wait_for_function("document.querySelectorAll('#hwl .hsp polyline').length === 2")
+    asked = []
+    p.on("request", lambda r: asked.append(r.url) if re.search(r"/api/home/|hyperliquid", r.url) else None)
+    p.evaluate("document.querySelectorAll('.tcd').forEach(a => { a.kept = 1; })")
+    kept = "[...document.querySelectorAll('.tcd')].filter(a => a.kept).length"
+    for _ in range(2):
+        with p.expect_response("**/home/"):
+            p.clock.run_for(61_000)
+        p.wait_for_timeout(200)
+        assert p.evaluate(kept) == 8 and asked == []
+    #: ANOTHER VERSION IS DRAWN, and the one after it is compared to it
+    p.route("**/home/", lambda r: r.fulfill(body=re.sub(r'data-served="\w+"', 'data-served="new"', r.fetch().text()),
+                                            content_type="text/html"))
+    with p.expect_response("**/api/home/part"):
+        p.clock.run_for(61_000)
+    assert p.evaluate(kept) == 0 and len(_cards(p)) == 5
+
+
+def test_a_finger_held_on_a_tablet_opens_the_detail_and_a_touch_elsewhere_closes_it(browser, home_site):
+    s, base, _cookies = home_site
+    p = _page(browser, base, 1000, s.now_ms())
+    p.clock.resume()
+    _home(p, base)
+    touch = """([sel, kind]) => { const e = document.querySelector(sel), b = e.getBoundingClientRect(); e.dispatchEvent(
+        new PointerEvent(kind, {bubbles: true, pointerType: 'touch', button: 0, clientX: b.x + 9, clientY: b.y + 9})); }"""
+    p.evaluate(touch, ['.tcd[data-coin="ETH"]', "pointerdown"])
+    p.wait_for_selector(".tday")
+    p.evaluate(touch, ['.tcd[data-coin="ETH"]', "pointerup"])
+    assert p.locator(".tday").count() == 1
+    p.evaluate(touch, ["#hoi", "pointerdown"])
+    assert p.locator(".tday").count() == 0
+
+
+def test_a_detail_says_no_price_while_the_data_are_delayed(browser, home_site):
+    """The account's part says it, the page itself still the last minute's; a detail already open too."""
+    s, base, cookies = home_site
+    p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
+    _home(p, base)
+    p.locator('.tcd[data-coin="SOL"]').hover()
+    assert "$" in p.locator(".tday").inner_text().split("\n")[1] and p.locator(".tday .wt").count() == 0
+    _next_part(p, lambda doc: doc["markets"].update(late=True))
+    p.evaluate(AGAIN)
+    p.wait_for_selector("#hm.late")
+    assert p.locator(".tday .wt").count() == 1
+    p.locator('.tcd[data-coin="ETH"]').hover()
+    assert p.locator(".tday .wt").count() == 1
+
+
+def test_under_a_resting_pointer_a_card_never_keeps_an_old_figure(browser, home_site):
+    s, base, _cookies = home_site
+    p = _page(browser, base, 1280, s.now_ms())
+    _home(p, base)
+    p.locator('.tcd[data-coin="ETH"]').hover()
+    #: SOL LEAVES THE LIST; ETH'S CHANGE IS NEW
+    p.evaluate("""() => fetch('/home/').then(r => r.text()).then(t => { const d = new DOMParser().parseFromString(t, 'text/html');
+        d.querySelector('.tcd[data-coin="SOL"]').remove(); d.querySelector('.tcd[data-coin="ETH"] .tpc b').textContent = '+55.5%';
+        window.oiInPlace(d); })""")
+    p.wait_for_function("document.querySelector('.tcd[data-coin=\"ETH\"] .tpc b').textContent === '+55.5%'")
+    assert _cards(p)[0] == "SOL" and p.locator('.tcd[data-coin="SOL"] .tpc b .wt').count() == 1
+    p.mouse.move(2, 2)
+    p.wait_for_function("document.querySelector('#htr .tcd').dataset.coin === 'ETH'")
+
+
+# -- the watchlist -----------------------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("width", (1280, 400))
 def test_the_account_s_part_arrives_blurred_in_its_place_and_nothing_moves(browser, home_site, width):
-    """« Nothing jumps »: the watchlist's place held by this browser's count of it, Markets blurred, until the part."""
+    """« Nothing jumps »: the watchlist's place held by this browser's count of it until the part."""
     s, base, cookies = home_site
     p = _page(browser, base, width, s.now_ms(), cookies["B"])
     _home(p, base)
@@ -165,12 +272,12 @@ def test_the_account_s_part_arrives_blurred_in_its_place_and_nothing_moves(brows
     p.route("**/api/home/part", lambda r: held.append(r))
     p.reload()
     p.wait_for_function("document.querySelectorAll('#hwl .hwr.hsk').length === 2")
-    tops = "[...document.querySelectorAll('#hmk, #hmk .hth')].filter(e => e.offsetHeight).map(e => e.getBoundingClientRect().top + scrollY)"
+    tops = "[...document.querySelectorAll('.tcd, #hwl h2, #hwl .hwr')].map(e => e.getBoundingClientRect().top + scrollY)"
     before = p.evaluate(tops)
-    assert p.locator("#hmkc.hwait").count() == 1 and p.locator("#hwl.hwait").count() == 1 and held
+    assert p.locator("#hwl.hwait").count() == 1 and held
     p.unroute("**/api/home/part")
     held[0].continue_()
-    p.wait_for_function("!document.querySelector('#hmkc.hwait') && document.querySelectorAll('#hwl .hwr:not(.hsk)').length === 2")
+    p.wait_for_function("document.querySelectorAll('#hwl .hwr:not(.hsk)').length === 2")
     assert p.evaluate(tops) == before
 
 
@@ -224,7 +331,7 @@ def test_a_watched_market_with_a_live_event_carries_its_emoji_and_close_and_no_r
     mark.click()
     assert p.get_by_role("tooltip").inner_text() == "Swept Prev day Low" and "/home/" in p.url
     #: NOTHING MOVES ONCE THE WATCHLIST SHOWS; NOTHING ELSE ON THE HOME FOR SPOTTING
-    tops = "[...document.querySelectorAll('#hwl .hwr, #hmk')].map(e => e.getBoundingClientRect().top + scrollY)"
+    tops = "[...document.querySelectorAll('#hwl .hwr')].map(e => e.getBoundingClientRect().top + scrollY)"
     before = p.evaluate(tops)
     p.wait_for_timeout(300)
     assert p.evaluate(tops) == before
@@ -245,7 +352,7 @@ def test_no_row_is_marked_while_spotting_is_quiet_or_held(browser, home_site, wi
     assert "No alerts" not in p.locator("main").inner_text()
 
 
-def test_the_account_s_watchlist_and_lists_are_markets_own(browser, home_site):
+def test_the_account_s_watchlist_in_its_order_with_its_curves(browser, home_site):
     s, base, cookies = home_site
     p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
     _home(p, base)
@@ -253,42 +360,9 @@ def test_the_account_s_watchlist_and_lists_are_markets_own(browser, home_site):
     #: NOTHING WITHOUT A SPOT MARKET (NVDA), its curve drawn by the browser
     assert p.locator('#hwl .hwr[data-coin="xyz:NVDA"] .ws').inner_text().strip() == ""
     p.wait_for_function("document.querySelectorAll('#hwl .hsp polyline').length === 2")
-    home = {v: [c for k, c in ls.items() if k != "all"] for v, ls in _lists(p).items()}
-    assert list(home) == [v for v, _ in columns.VIEWS] and sum(len(c) for cs in home.values() for c in cs) >= 10, home
-    #: EACH LIST IS MARKETS' OWN, THEME BY THEME, FOR THE SAME ACCOUNT (its Crypto filter)
-    m = _page(browser, base, 1280, s.now_ms(), cookies["B"])
-    m.goto(base + "/markets/")
-    for view, got in home.items():
-        m.click(f'#oithemes [data-view="{view}"]')
-        m.wait_for_selector(f'#oithemes [data-view="{view}"].on')
-        want = []
-        for at in m.eval_on_selector_all('.mls [data-l]:not([data-l="-1"])', "l=>l.map(b=>b.dataset.l)"):
-            if m.get_attribute(f'.mls [data-l="{at}"]', "aria-pressed") != "true":      # a tap on the open one is its menu
-                m.click(f'.mls [data-l="{at}"]')
-            want.append(m.eval_on_selector_all("#oitable tr[data-coin]", "l=>l.slice(0,7).map(r=>r.dataset.coin)"))
-        assert got == want, view
-    assert "xyz:NVDA" not in json.dumps(home)                  # Crypto only, as B's Markets
-
-
-def test_back_from_the_browser_s_cache_the_curves_are_read_with_the_figures(browser, home_site):
-    s, base, cookies = home_site
-    p = _page(browser, base, 400, s.now_ms(), cookies["B"])
-    _home(p, base)
-    p.get_by_role("tab", name="Movers").click()
-    one = "document.querySelector('#hmkc [data-view=movers] .hl .md polyline')?.getAttribute('points')"
-    was = p.evaluate(one)
-    assert was
-    back = "window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))"
-    page = p.request.get(base + "/home/").text()
-    new = re.sub(r'(<template id="hcv">)(.*?)(</template>)', lambda m: m[1] + re.sub(r"(?<=&quot;)[0-9A-Za-z]{2,}(?=&quot;[,\]])", "0z0z", m[2]) + m[3], page)
-    p.route(base + "/home/", lambda r: r.fulfill(body=new, content_type="text/html"))
-    p.evaluate(back)
-    p.wait_for_function(f"({one} || '').split(' ').length === 4")
-    #: NOT READ: no curve older than its figures
-    p.route(base + "/home/", lambda r: r.abort())
-    p.evaluate(back)
-    p.wait_for_function(f"!document.querySelector('#hmkc.hwait') && !({one})")
-    assert p.locator('#hmkc [data-view="movers"] .hl .hr').count() > 0
+    v = _page(browser, base, 1280, s.now_ms())
+    _home(v, base)
+    assert v.locator("#hwl").is_hidden() and v.locator("main .htf").count() == 0       # a visitor's: none, no period
 
 
 @pytest.mark.parametrize("width", (1280, 400))
@@ -329,7 +403,7 @@ def test_a_star_takes_its_market_out_and_the_last_one_takes_the_block(browser, h
     p.locator('#hwl [data-star="ETH"]').click()
     assert _watched(p) == ["xyz:NVDA"] and p.evaluate("document.activeElement.dataset.star") == "xyz:NVDA"
     p.keyboard.press("Enter")
-    assert p.locator("#hwl").is_hidden() and p.evaluate("document.querySelector('#hm.w')") is None
+    assert p.locator("#hwl").is_hidden()
     for _ in range(50):
         with af.account(B):
             kept = watchlist.load(s.root)["coins"]
@@ -348,32 +422,6 @@ def test_a_star_refused_puts_the_list_back_as_kept_and_says_so(browser, home_sit
         p.locator('#hwl [data-star="ETH"]').click()
     p.wait_for_function("document.querySelectorAll('#hwl .hwr').length === 2")
     assert _watched(p) == ["ETH", "xyz:NVDA"] and p.get_by_text("Not saved").count() == 1
-
-
-def test_a_list_chosen_is_kept_on_the_device_and_no_unknown_value_is_taken(browser, home_site):
-    s, base, _cookies = home_site
-    p = _page(browser, base, 1280, s.now_ms())
-    _home(p, base)
-    first = _open(p, "positioning")
-    _choose(p, "positioning", "shorts-pay")
-    assert _open(p, "positioning") == "shorts-pay" and p.locator(".cpop").count() == 0
-    assert p.evaluate("document.activeElement.textContent") == "Shorts pay"
-    p.reload()
-    p.wait_for_selector("#hmkc:not(.hwait)")
-    assert _open(p, "positioning") == "shorts-pay"
-    #: ITS ARROW FOLLOWS IT
-    assert "col=shorts-pay" in p.locator('#hmkc [data-view="positioning"] .hl .hct').get_attribute("href")
-    #: A VALUE THE PAGE DOES NOT HOLD, ANOTHER SESSION'S: the page's own list, no error
-    errors = []
-    p.on("pageerror", lambda e: errors.append(str(e)))
-    for kept in ('{"g":"v","l":{"positioning":"\\"><img src=x>","nope":"x","levels":7}}', '{"g":"other","l":{"positioning":"shorts-pay"}}',
-                 '{"g":"v","l":null}', "[", "7"):
-        p.evaluate("k => { localStorage.setItem('oi.home.l', k); sessionStorage.setItem('oi.home.t', k); }", kept)
-        p.reload()
-        p.wait_for_selector("#hmkc:not(.hwait)")
-        assert _open(p, "positioning") == first, kept
-        assert p.locator("#hmkc").get_attribute("data-t") == "levels"
-    assert not errors
 
 
 #: THE MINUTE'S NEW VERSION, as the shell hands it over
@@ -401,7 +449,6 @@ def test_under_a_resting_pointer_figures_are_new_at_once_and_only_the_order_wait
     _live_event(s, "ETH")
     p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
     _home(p, base)
-    _choose(p, "flows", "spot-selling")
     assert p.locator("#hwl .hev").count() == 1
     p.locator("#hwl .hwr").first.hover()
 
@@ -418,32 +465,6 @@ def test_under_a_resting_pointer_figures_are_new_at_once_and_only_the_order_wait
     assert _watched(p) == ["ETH", "xyz:NVDA"] and p.locator("#hwl .hsp polyline").count() == 2
     p.mouse.move(2, 2)
     p.wait_for_function("document.querySelector('#hwl .hwr').dataset.coin === 'xyz:NVDA'")
-    assert _open(p, "flows") == "spot-selling"
-
-
-def test_under_a_resting_pointer_a_list_never_keeps_an_old_figure(browser, home_site):
-    s, base, cookies = home_site
-    p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
-    _home(p, base)
-    rows = p.locator('#hmkc [data-view="movers"] .hl .hr')
-    first, second = rows.nth(0).get_attribute("data-coin"), rows.nth(1).get_attribute("data-coin")
-    rows.nth(1).hover()
-
-    def change(doc):
-        #: THE FIRST LEAVES THE LIST; THE SECOND'S FIGURE IS NEW
-        def th(m):
-            t = re.sub(rf'<a class="hr"[^>]*data-coin="{first}".*?</a>', "", m.group(0), flags=re.S)
-            return re.sub(rf'(data-coin="{second}".*?<span class="fg[^"]*">)[^<]*', r"\g<1>+55.5%", t, flags=re.S)
-        doc["markets"]["html"] = re.sub(r'<section class="hth" data-view="movers".*?</section>', th, doc["markets"]["html"], flags=re.S)
-    _next_part(p, change)
-    old = rows.nth(0).locator(".fg").inner_text()
-    p.evaluate(AGAIN)
-    p.wait_for_function("[...document.querySelectorAll('#hmkc [data-view=\"movers\"] .hl .fg')].some(e => e.textContent === '+55.5%')")
-    #: NOTHING MOVED; the one that left has no figure any more
-    assert rows.nth(0).get_attribute("data-coin") == first and rows.nth(1).get_attribute("data-coin") == second
-    assert rows.nth(0).locator(".fg .wt").count() == 1 and old not in rows.nth(0).inner_text()
-    p.mouse.move(2, 2)
-    p.wait_for_function(f"document.querySelector('#hmkc [data-view=\"movers\"] .hl .hr').dataset.coin === '{second}'")
 
 
 def test_data_delayed_is_said_at_once_under_a_resting_pointer(browser, home_site):
@@ -457,139 +478,6 @@ def test_data_delayed_is_said_at_once_under_a_resting_pointer(browser, home_site
     assert p.get_by_text("Data delayed").locator("visible=true").count() == 1
     #: THE STRIP'S FIGURES TOO
     assert p.evaluate("getComputedStyle(document.querySelector('#hoi .tot')).filter") == "blur(4px)"
-
-
-@pytest.mark.parametrize("who", ("account", "visitor"))
-def test_a_period_chosen_before_the_part_is_held_then_applied(browser, home_site, who):
-    s, base, cookies = home_site
-    p = _page(browser, base, 1280, s.now_ms(), cookies["B"] if who == "account" else None)
-    held, asked = [], []
-    p.route("**/api/home/part", lambda r: held.append(r))
-    p.on("request", lambda r: asked.append(r.url) if "/api/home/markets" in r.url or "/api/markets/scope" in r.url else None)
-    p.goto(base + "/home/")
-    p.locator('#hoi [data-tf="4h"]').click()
-    p.wait_for_timeout(300)
-    #: HIS CHOICE SHOWN, NOTHING ASKED FOR ANYONE YET
-    assert p.locator('#hoi [data-tf="4h"]').get_attribute("aria-pressed") == "true" and not asked and len(held) == 1
-    p.unroute("**/api/home/part")
-    held[0].continue_()
-    p.wait_for_selector("#hmkc:not(.hwait)")
-    p.wait_for_function("document.querySelector('#hmkc [data-view=\"movers\"] .fh').textContent.includes(' 4h')")
-    assert p.locator('#hoi [data-tf="4h"]').get_attribute("aria-pressed") == "true"
-    if who == "account":
-        assert _watched(p) == ["ETH", "xyz:NVDA"] and "xyz:NVDA" not in json.dumps(_lists(p))
-        with af.account(B):
-            assert columns.load(s.root)["scope"]["tf"] == "4h" and columns.load(s.root)["scope"]["types"] == ["Crypto"]
-    else:
-        assert all("/api/home/markets" in u for u in asked) and p.locator("#hwl").is_hidden()
-
-
-@pytest.mark.parametrize("status", (500, 0))
-def test_a_period_chosen_after_the_part_failed_asks_again(browser, home_site, status):
-    s, base, cookies = home_site
-    p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
-    p.route("**/api/home/part", lambda r: r.fulfill(status=status, body="") if status else r.abort())
-    p.goto(base + "/home/")
-    p.wait_for_selector("#hmkc:not(.hwait)")
-    p.unroute("**/api/home/part")
-    p.locator('#hoi [data-tf="4h"]').click()
-    p.wait_for_function("document.querySelector('#hmkc:not(.hwait) [data-view=\"movers\"] .hl .fh')?.textContent.includes(' 4h')")
-    assert _watched(p) == ["ETH", "xyz:NVDA"]
-
-
-def test_under_a_resting_pointer_a_list_s_head_changes_with_its_figures(browser, home_site):
-    """The period changed elsewhere (another page, the phone): never « 24h » over figures of 4 hours."""
-    s, base, cookies = home_site
-    p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
-    _home(p, base)
-    p.locator('#hmkc [data-view="movers"] .hl .hr').first.hover()
-    with af.account(B):
-        columns.save_scope(s.root, {"tf": "4h", "types": ["Crypto"], "where": [columns.FLOOR],
-                                    "v": columns.load(s.root).get("scope_v")}, at_ms=s.now_ms() + 5)
-    p.evaluate(AGAIN)
-    p.wait_for_function("document.querySelector('#hmkc [data-view=\"movers\"] .hl .fh').textContent.includes(' 4h')")
-    assert "tf=4h" in p.locator('#hmkc [data-view="movers"] .hl .hct').get_attribute("href")
-    #: THE OPEN LIST TAKEN OUT ELSEWHERE: another opens, drawn whole
-    _choose(p, "movers", "losers")
-    p.locator('#hmkc [data-view="movers"] .hl .hr').first.hover()
-
-    def change(doc):
-        doc["markets"]["html"] = re.sub(r'<template data-l="losers">.*?</template>', "", doc["markets"]["html"], flags=re.S)
-    _next_part(p, change)
-    p.evaluate(AGAIN)
-    p.wait_for_function("document.querySelector('#hmkc [data-view=\"movers\"] .hl').dataset.l === 'all'")
-    assert p.locator('#hmkc [data-view="movers"] .hl .fg .wt').count() == 0
-
-
-@pytest.mark.parametrize("width", (1280, 400))
-@pytest.mark.parametrize("who", ("account", "visitor"))
-def test_an_arrow_opens_the_same_list_the_same_period_and_the_same_rows(browser, home_site, who, width):
-    s, base, cookies = home_site
-    p = _page(browser, base, width, s.now_ms(), cookies["B"] if who == "account" else None)
-    _home(p, base)
-    p.locator('main [data-tf="4h"]:visible').click()
-    p.wait_for_function("document.querySelector('#hmkc:not(.hwait) [data-view=\"movers\"] .hl .fh')?.textContent.includes(' 4h')")
-    seen = 0
-    for view, key in (("levels", "all"), ("movers", "all"), ("movers", "losers"), ("trend", "downtrend"),
-                      ("positioning", "shorts-pay"), ("flows", "spot-selling")):
-        p.goto(base + "/home/")
-        p.wait_for_selector("#hmkc:not(.hwait)")
-        if who == "visitor":                                    # the visit's own period, chosen again
-            p.locator('main [data-tf="4h"]:visible').click()
-            p.wait_for_function("document.querySelector('#hmkc:not(.hwait) [data-view=\"movers\"] .hl .fh')?.textContent.includes(' 4h')")
-        if width == 400:
-            p.locator(f'.htabs [data-t="{view}"]').click()
-        if _open(p, view) != key:
-            _choose(p, view, key)
-        coins = _lists(p)[view][key]
-        name = p.locator(f'#hl-{view}').evaluate(f"(t) => t.content.querySelector('[data-l=\"{key}\"] span').textContent")
-        p.locator(f'#hmkc [data-view="{view}"] .hl .hct').click()
-        p.wait_for_selector(f'#oithemes [data-view="{view}"].on')
-        p.wait_for_function("document.documentElement.dataset.oiPart !== 'wait'")
-        got = p.evaluate("""() => [document.querySelector('.mls [aria-pressed="true"] span').textContent,
-            [...document.querySelectorAll('#oitable tr[data-coin]')].map(r => r.dataset.coin)]""")
-        assert got[0] == name and got[1][:len(coins)] == coins, (view, key, got, coins)
-        if view != "trend":
-            assert p.locator('.mtf [aria-pressed="true"]').first.get_attribute("data-tf") == "4h"
-        assert p.evaluate("oiColumns.config().scope.types") == (["Crypto"] if who == "account" else [])
-        seen += len(coins)
-    assert seen >= 8
-
-
-@pytest.mark.parametrize("who", ("account", "visitor"))
-def test_a_phone_s_movers_and_positioning_carry_the_kept_curve(browser, home_site, who):
-    """From the marks this app kept (`columns.curves`), at the page's period; no read of Hyperliquid."""
-    s, base, cookies = home_site
-    p = _page(browser, base, 400, s.now_ms(), cookies["B"] if who == "account" else None)
-    asked = []
-    p.on("request", lambda r: asked.append(r.url) if "hyperliquid.xyz/info" in r.url else None)
-    _home(p, base)
-    drawn = """v => [...document.querySelectorAll('#hmkc [data-view="' + v + '"] .hl .hr')].map(r =>
-        [r.dataset.coin, r.querySelector('.md polyline')?.getAttribute('points') || null])"""
-    p.get_by_role("tab", name="Movers").click()
-    day = dict(p.evaluate(drawn, "movers"))
-    assert sum(1 for x in day.values() if x) >= 2, day
-    assert p.locator('#hmkc [data-view="movers"] .hl .md svg').first.bounding_box()["width"] == 60
-    p.get_by_role("tab", name="Positioning").click()
-    assert any(x for _c, x in p.evaluate(drawn, "positioning")), (p.evaluate(drawn, "positioning"), p.evaluate("document.querySelector('#hcv').content.textContent"))
-    #: THE PERIOD'S OWN
-    p.locator('main [data-tf="4h"]:visible').click()
-    p.wait_for_function("document.querySelector('#hmkc:not(.hwait) [data-view=\"movers\"] .hl .fh')?.textContent.includes(' 4h')")
-    now = dict(p.evaluate(drawn, "movers"))
-    assert any(now.get(c) and x and now[c] != x for c, x in day.items()), (day, now)
-    assert not asked
-
-
-def test_a_phone_shows_one_theme_at_a_time(browser, home_site):
-    s, base, _cookies = home_site
-    p = _page(browser, base, 400, s.now_ms())
-    _home(p, base)
-    assert p.locator("#hmkc .hth:visible").count() == 1
-    p.get_by_role("tab", name="Flows").click()
-    assert p.locator("#hmkc .hth:visible").get_attribute("data-view") == "flows"
-    p.reload()
-    p.wait_for_selector("#hmkc:not(.hwait)")
-    assert p.get_by_role("tab", name="Flows").get_attribute("aria-selected") == "true"
 
 
 @pytest.mark.parametrize("width", (1280, 400))
@@ -619,56 +507,18 @@ def test_the_market_banner_is_drawn_twice_and_scrolls_by_itself(browser, home_si
     assert p.evaluate("document.querySelector('#oitape .tl').scrollLeft") >= left - 2
 
 
-def test_a_visitor_sees_no_watchlist_and_the_product_s_setting(browser, home_site):
-    s, base, _cookies = home_site
-    p = _page(browser, base, 400, s.now_ms())
-    _home(p, base)
-    assert p.locator("#hwl").is_hidden() and p.locator("#hwl .hwr").count() == 0
-    assert "xyz:NVDA" in json.dumps(_lists(p))                 # every type, the product's setting
-
-
-def test_an_arrow_opens_markets_on_its_list_with_the_account_s_types(browser, home_site):
-    s, base, cookies = home_site
-    with af.account(B):
-        before = columns.load(s.root)
-    p = _page(browser, base, 400, s.now_ms(), cookies["B"])
-    _home(p, base)
-    p.get_by_role("tab", name="Movers").click()
-    _choose(p, "movers", "losers")
-    p.locator('#hmkc .hth[data-view="movers"] .hl .hct').click()
-    p.wait_for_selector('#oithemes [data-view="movers"].on')
-    p.wait_for_function("document.documentElement.dataset.oiPart !== 'wait'")
-    assert p.evaluate("oiColumns.config().scope.types") == ["Crypto"]
-    assert p.get_attribute('.mls [aria-pressed="true"]', "data-l") == "1"
-    with af.account(B):
-        assert columns.load(s.root) == before
-    #: USAGE COUNTED (framing 93, lot 5): the theme opened from the Home's card, then one opened on Markets' tabs — B's
-    from openinterests.app import usage
-    p.click('#oithemes [data-view="trend"]')
-    want = {"theme|movers|home": 1, "theme|trend|markets": 1}
-    for _ in range(50):
-        with af.account(B):
-            got = {k: n for d in usage.load(s.root).values() for k, n in d.items()}
-        if got == want:
-            break
-        p.wait_for_timeout(100)
-    assert got == want
-
-
-def test_an_account_s_period_is_markets_own_for_the_whole_page(browser, home_site):
+def test_the_watchlist_s_period_is_markets_own(browser, home_site):
     s, base, cookies = home_site
     p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
     _home(p, base)
     with p.expect_response("**/api/home/part"):
         p.locator('main [data-tf="4h"]:visible').click()
-    p.wait_for_selector("#hmkc:not(.hwait)")
+    p.wait_for_selector("#hwl:not(.hwait)")
     with af.account(B):
         assert columns.load(s.root)["scope"]["tf"] == "4h" and columns.load(s.root)["scope"]["types"] == ["Crypto"]
         assert watchlist.load(s.root)["coins"] == ["ETH", "xyz:NVDA"]
-    p.reload()
-    p.wait_for_selector("#hmkc:not(.hwait)")
+    _home(p, base)
     assert p.locator('main [aria-pressed="true"][data-tf]:visible').inner_text() == "4h"
-    assert " 4h" in p.locator('#hmkc [data-view="movers"] .hl .fh').inner_text()
 
 
 @pytest.mark.parametrize("width, said", ((1280, "N/A"), (400, "Level N/A")))

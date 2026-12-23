@@ -22,8 +22,9 @@ DAY = 24 * H
 #: THE CANDLES KEPT PER MARKET AND INTERVAL, enough for the Builder's indicators (`indicators.WINDOW`, 300) and for
 #: a change over two weeks of 1h candles (Volume % 7d, lot L2: 2 × 168 + 1)
 KEEP = 340
-#: MORE KEPT ON THE HOURS (Trade Ideas mandate §5.5): 720 closed hours for VWAP 30D
-KEEP_OF = {"1h": 721,
+#: MORE KEPT ON THE HOURS: 45 days, the same hour of 44 days before (« Trending », framing 109-spotting: a closed day of
+#: TradFi against closed days); 720 of them for VWAP 30D (Trade Ideas mandate §5.5)
+KEEP_OF = {"1h": 1_081,
            #: THE REVIEW'S PROFILES (pre-order review, design 2.8.0, AD-111): two weeks of 5m and of 15m candles, the
            #: previous session's open to the close
            "5m": 4_040, "15m": 1_350}

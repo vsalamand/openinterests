@@ -1,12 +1,12 @@
 {
  "rule": "Every state of the Home Vincent validated (lot H1, 2026-12-01), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "home-none": "137930a132dbccda9a58116cb6c2761751900bb9c7dfcaaf121b058a03eb37d6",
-  "home-one": "be82dfe3aad9a6f4958c99224f54f96b963338069c43d91db220bedea7b05bb3",
-  "home-out": "d443780d411eb5c6c5cde78d3ac61c05cefed101efd4f040c501e7f77d524e98",
-  "home-several": "9814f61747159ecc8fce40a5fe585d541d31ab98c175906576103c542eff1c1a",
-  "home-stale": "d443780d411eb5c6c5cde78d3ac61c05cefed101efd4f040c501e7f77d524e98",
-  "home-watching": "07264c26e381f95ae101f0bf6e1636d9d886b4e67ed2c9ba4388a4e2ce690352"
+  "home-none": "526603e859db2005be674642dc13005fe61e8c1f68683e35fb581e3066fd6ade",
+  "home-one": "c935c5d025450d994d24699b13500b82d2488099084b61fcbca53cef9c762632",
+  "home-out": "9ec5103946c22df3610e13a5af3ed59848f94181941c0bca9b21594540564472",
+  "home-several": "cd23c30d09af3db16bdb6a2f570bd3f5f18d7ae7cc6c837005ac50af114bc6a5",
+  "home-stale": "5e353b82a4d53d40ddc6d3cdf7597e3ce96bebf89578d2c92c12cdd8408c0996",
+  "home-watching": "637472d403a28c28eabf20ec738d0aa9042d92271a532a4d4c49fa4e35541aba"
  },
  "validated": {
   "by": "Vincent",
@@ -228,5 +228,21 @@
   "from": "framing 107-app-pages, mock-ups 60e7c847 and a25f46e2 of openinterests-reviews: top bar, Markets, Home, Risk, Set my risk, Trade journal; the other pages move by the bar and the colours only",
   "head": "4ffe055d6",
   "status": "validated by Vincent, 2026-12-22"
+ },
+ "spotting-home-2026-12-23": {
+  "at": "2026-12-23",
+  "by": "Vincent",
+  "words": "« Oui »",
+  "pages": [
+   "home-none",
+   "home-one",
+   "home-out",
+   "home-several",
+   "home-stale",
+   "home-watching"
+  ],
+  "from": "openinterests-reviews/109-spotting, mock4/page: Home (Trending) and Telegram mock-ups",
+  "head": "40a599b5",
+  "status": "validated by Vincent, 2026-12-23"
  }
 }
