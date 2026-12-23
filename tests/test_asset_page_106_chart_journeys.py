@@ -14,7 +14,7 @@ import re
 import pytest
 
 from openinterests.app import market_page as market
-from openinterests.market import chart
+from openinterests.market import chart, chart_tools
 from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
 from tests.test_chart_network_without_candles import MAIN, candles, payload
 from tests.test_chart_unit_fallback import Reads
@@ -34,6 +34,7 @@ def _chart(browser, p, store: dict):
         route.fulfill(status=200, content_type="application/json", body=json.dumps(candles(req, SEC[req["interval"]])))
     page.route(MAIN, info)
     page.route("**/lwc.js", lambda r: r.fulfill(status=200, content_type="application/javascript", body=chart.library()))
+    page.route("**/oi-chart.js", lambda r: r.fulfill(status=200, content_type="application/javascript", body=chart_tools.tools()))
     page.route(PAGE, lambda r: r.fulfill(status=200, content_type="text/html",
                                          body=f'<!doctype html><base href="{PAGE}">{market.chart_html(p)}'))
     page.route(re.compile(r"^(?!http://oi\.test/|https://api\.hyperliquid\.xyz/).*"), lambda r: r.abort())
@@ -113,3 +114,122 @@ def test_volume_s_visibility_is_judged_at_the_unit_drawn_and_its_eye_says_what_i
         assert page.evaluate("document.getElementById('oichart').oiChart.oiVol.options().visible") is shown, tf
         assert page.get_attribute('.ilg[data-lk="vol"] [data-i3="eye"]', "aria-label").startswith("Hide")
     page.close()
+
+
+# -- the drawing bar and the chart's settings (framing 106, lots 4 and 5) ----------------------------------------------
+
+DRAWN = "oiDrState().d"
+
+
+@pytest.fixture()
+def served(tmp_path, sdk_types, browser):  # noqa: F811
+    """The asset page itself, its style with it: `served(unit)` opens it at 1280."""
+    s = scene(tmp_path)
+    srv, pages = Served(s, tmp_path), []
+
+    def open_(tf, **kw):
+        p = browser.new_page(viewport={"width": 1280, "height": 900}, service_workers="block", **kw)
+        pages.append(p)
+        Reads(p, serve=True)
+        p.goto(srv.url())
+        p.wait_for_function("(c => c && c.oiSeries.data().length)(document.getElementById('oichart').oiChart)", timeout=15000)
+        if tf != "4h":
+            p.click(f'#oitf [data-tf="{tf}"]')
+            p.wait_for_function(f"document.getElementById('oichart').oiChart.oiTfS === {SEC[tf]}", timeout=8000)
+        return p
+    yield open_
+    for p in pages:
+        p.close()
+    srv.server.shutdown()
+
+
+def _at(page, x, y):
+    """The point at these shares of the price pane."""
+    r = page.evaluate("(c => { const b = c.chartElement().getBoundingClientRect(), z = c.paneSize();"
+                      " return [b.left, b.top, z.width, z.height]; })(document.getElementById('oichart').oiChart)")
+    return r[0] + r[2] * x, r[1] + r[3] * y
+
+
+def _drag(page, a, b):
+    page.mouse.move(*_at(page, *a))
+    page.mouse.down()
+    page.mouse.move(*_at(page, *b), steps=5)
+    page.mouse.up()
+
+
+def test_a_trend_line_drawn_moved_undone_and_kept_for_its_asset_the_chart_still(served):
+    page = served("4h")
+    view = "JSON.stringify(document.getElementById('oichart').oiChart.timeScale().getVisibleLogicalRange())"
+    #: THE FILE OF THE TOOLS IS READ ON THE FIRST USE, never before
+    assert page.evaluate("!window.oiDt")
+    page.click('#oidb [data-dt="lines"]')
+    page.wait_for_function("window.oiDt && oiDrState().tool === 'trend'")
+    before = page.evaluate(view)
+    _drag(page, (.3, .6), (.6, .3))
+    page.wait_for_function(f"{DRAWN}.length === 1 && oiDrState().tool === 'cross'")
+    assert page.evaluate(view) == before, "drawing never moves the chart"
+    first = page.evaluate(f"{DRAWN}[0].p")
+    _drag(page, (.45, .45), (.45, .55))
+    page.wait_for_function(f"{DRAWN}[0].p[0].v < {first[0]['v']}")
+    page.keyboard.press("Control+z")
+    page.wait_for_function(f"{DRAWN}[0].p[0].v === {first[0]['v']}")
+    #: KEPT FOR THIS ASSET ALONE, read again with the page
+    key = page.evaluate("oiDrKey(document.getElementById('oichart').oiChart)")
+    assert key.startswith("oi.dr.") and len(json.loads(page.evaluate(f"localStorage.getItem('{key}')"))) == 1
+    page.reload()
+    page.wait_for_function(f"window.oiDrState && {DRAWN}.length === 1", timeout=8000)
+    page.mouse.click(*_at(page, .45, .45))
+    page.keyboard.press("Delete")
+    page.wait_for_function(f"{DRAWN}.length === 0")
+
+
+def test_a_locked_drawing_stays_and_a_key_typed_in_a_field_never_removes_one(served):
+    page = served("4h")
+    page.keyboard.press("Alt+KeyH")
+    page.wait_for_function("window.oiDt && oiDrState().tool === 'hline'")
+    page.mouse.click(*_at(page, .5, .4))
+    page.wait_for_function(f"{DRAWN}.length === 1")
+    v = page.evaluate(f"{DRAWN}[0].p[0].v")
+    page.click('#oidb [data-dt="dlk"]')
+    _drag(page, (.5, .4), (.5, .6))
+    assert page.evaluate(f"{DRAWN}[0].p[0].v") == v
+    page.click('#oidb [data-dt="dlk"]')
+    page.click(".indb")
+    page.fill(".iq input", "rsi")
+    page.keyboard.press("Backspace")
+    assert page.evaluate(f"{DRAWN}.length") == 1
+
+
+def test_the_settings_apply_live_cancel_gives_back_what_was_and_ok_keeps(served):
+    page = served("4h")
+    up = "document.getElementById('oichart').oiChart.oiSeries.options().upColor"
+    was = page.evaluate(up)
+    for end, then in (("cancel", was), ("ok", "#4F86F7")):
+        page.click(".tvb [data-cset]")
+        page.click('.cset [data-csw="bu"]')
+        page.click('.cset [data-v="#4F86F7"]')
+        assert page.evaluate(up) == "#4F86F7"
+        page.click(f'.cset [data-sx="{end}"]:not(.dx)')
+        page.wait_for_function("!document.querySelector('.cset')")
+        assert page.evaluate(up) == then
+    page.reload()
+    page.wait_for_function(f"document.getElementById('oichart').oiChart && {up} === '#4F86F7'")
+
+
+def test_the_clock_pressed_puts_the_axis_in_local_time_a_day_changing_at_its_own_midnight(served):
+    page = served("1h", timezone_id="Asia/Tokyo")
+    c = "document.getElementById('oichart').oiChart"
+    page.click("#oiclk")
+    page.wait_for_function("document.getElementById('oiclk').textContent.endsWith('UTC+9')")
+    page.wait_for_function(f"{c} && {c}.oiSeries.data().length")
+    #: THE LIBRARY'S OWN WEIGHTS (`fillWeightsForPoints`), on the points it holds: a day's mark at Tokyo's midnight
+    page.evaluate("""() => { const L = Object.assign({}, LightweightCharts), make = L.createChartEx;
+        window.OI_W = []; window.LightweightCharts = L;
+        L.createChartEx = (el, b, o) => { const f = b.fillWeightsForPoints;
+          b.fillWeightsForPoints = (p, i) => { f.call(b, p, i); window.OI_W = p; }; return make(el, b, o); };
+        document.getElementById('oichart').oiRedraw(); }""")
+    page.wait_for_function("window.OI_W.length > 48", timeout=8000)
+    got = page.evaluate("OI_W.filter(x => x.timeWeight >= 50).map(x => new Date(x.originalTime * 1000).getUTCHours())")
+    assert len(got) >= 2 and set(got[1:]) == {15}, got
+    assert page.evaluate("oiTzTick(Date.UTC(2026, 11, 21, 15) / 1000, 2)") == "22"
+    assert page.evaluate("oiTzTime(Date.UTC(2026, 11, 21, 15) / 1000)") == "Tue 22 Dec '26 00:00"

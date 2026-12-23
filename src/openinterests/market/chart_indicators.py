@@ -869,7 +869,8 @@ function oiIv(o, k, q) { var v = oiObj(o.i)[q]; return v === undefined ? oiObj(O
 function oiPl(o, k, q) { var d = OI_K[k].p.filter(function (x) { return x[0] === q; })[0], s = oiObj(oiObj(o.p)[q]), h = s.c || d[2] || o.c || "#C9CDD4",
     a = s.a === undefined ? d[3] : s.a, off = s.off === undefined ? !!d[5] : !!s.off;
   return {h: h, a: a, w: s.w || d[4] || 1, off: off, c: off ? "rgba(0,0,0,0)" : a === 1 ? h : oiRgba(h, a)}; }
-function oiFlag(o, k, f) { return o[f] !== undefined ? !!o[f] : f === "lg" || !!OI_K[k].sc; }
+//: « Indicator values on the scale » (the chart's settings, lot 4) turns on those he left as they came
+function oiFlag(o, k, f) { return o[f] !== undefined ? !!o[f] : f === "lg" || !!OI_K[k].sc || OI_K[k].sc !== undefined && !!oiCs("iv"); }
 //: SHOWN AT THIS UNIT (its Visibility): minutes under an hour, hours under a day, days from there
 function oiVis(o) { var g = OI_U < 3600 ? ["m", 60] : OI_U < 86400 ? ["h", 3600] : ["d", 86400], v = oiObj(o.v)[g[0]], n = OI_U / g[1];
   return !v || !v.off && n >= v.a && n <= v.b; }
@@ -1048,12 +1049,12 @@ function oiIlDraw() { if (!OI_IL) return; var q = OI_IL.querySelector("input").v
 //: once none is (a sheet opened from another keeps it)
 var OI_BK = false;
 function oiBackOn() { if (OI_BK || !oiP5Phone()) return; try { history.pushState({oii3: 1}, ""); OI_BK = true; } catch (e) {} }
-function oiBack() { if (OI_BK) setTimeout(function () { if (OI_BK && !OI_IL && !OI_SD) { OI_BK = false; history.back(); } }, 0); }
-window.addEventListener("popstate", function () { if (!OI_BK) return; OI_BK = false; if (OI_SD) oiSdCancel(); oiIlClose(); });
+function oiBack() { if (OI_BK) setTimeout(function () { if (OI_BK && !OI_IL && !OI_SD && !window.oiCsUp) { OI_BK = false; history.back(); } }, 0); }
+window.addEventListener("popstate", function () { if (!OI_BK) return; OI_BK = false; if (window.oiCsUp) window.oiCsCancel(); if (OI_SD) oiSdCancel(); oiIlClose(); });
 function oiIlClose() { if (!OI_IL) return; OI_IL.remove(); OI_IL = null; oiBack(); document.documentElement.classList.remove("ilon"); var b = document.querySelector(".indb");
   if (b) { b.setAttribute("aria-expanded", "false"); b.focus({preventScroll: true}); } }
 function oiHost() { return document.fullscreenElement || document.webkitFullscreenElement || document.body; }
-function oiIlOpen() { if (OI_IL) return; if (OI_SD) oiSdCancel(); var w = document.createElement("div"); w.className = "i3d ilw";
+function oiIlOpen() { if (OI_IL) return; if (window.oiCsUp) window.oiCsCancel(); if (OI_SD) oiSdCancel(); var w = document.createElement("div"); w.className = "i3d ilw";
   w.innerHTML = '<div class="ild" role="dialog" aria-modal="true" aria-label="Indicators"><i class="hd"></i><div class="dh"><h2>Indicators</h2><button type="button" class="dx" data-ilx aria-label="Close">' + OI_X
     + '</button><button type="button" class="dn" data-ilx>Done</button></div><label class="iq"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4.5 4.5"></path></svg>'
     + '<input type="text" placeholder="Search" aria-label="Search" autocomplete="off" spellcheck="false" enterkeyhint="done"></label><div class="il"></div></div>';
@@ -1136,7 +1137,7 @@ function oiPpOff() { var p = OI_SD && OI_SD.el.querySelector(".pp"); if (p) p.re
 function oiPp(b, html, cls) { var w = OI_SD.el, p = document.createElement("div"), r = b.getBoundingClientRect(), f = w.getBoundingClientRect(); oiPpOff();
   p.className = "pp " + cls; p.innerHTML = html; w.appendChild(p); p.style.left = Math.max(8, Math.min(w.clientWidth - p.offsetWidth - 8, r.right - f.left - p.offsetWidth)) + "px";
   p.style.top = Math.max(8, r.bottom - f.top + 4 + p.offsetHeight > w.clientHeight - 8 ? r.top - f.top - 4 - p.offsetHeight : r.bottom - f.top + 4) + "px"; }
-function oiSdOpen(id) { if (OI_SD && OI_SD.id === id) return; if (OI_SD) oiSdCancel(); oiIlClose();
+function oiSdOpen(id) { if (OI_SD && OI_SD.id === id) return; if (window.oiCsUp) window.oiCsCancel(); if (OI_SD) oiSdCancel(); oiIlClose();
   var x = oiInst(id), k = x ? x.k : id, K = OI_K[k], w = document.createElement("div"), tabs = (K.i && !K.ni ? ["Inputs"] : []).concat("Style", "Visibility"), t; if (!K || !K.p) return;
   w.className = "i3d sd"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", K.n);
   w.innerHTML = '<i class="hd"></i><div class="dh"><h2>' + K.n + '</h2><button type="button" class="dx" data-sx="cancel" aria-label="Close">' + OI_X + '</button></div><div class="st" role="tablist">' + tabs.map(function (t) {

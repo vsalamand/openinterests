@@ -94,7 +94,7 @@ OiCount.prototype.priceAxisViews = function () { var c = this.c; return [{
   text: function () { var k = oiLastBar(c); return k ? oiCountdown(k.time + (c.oiTfS || 14400) - Date.now() / 1000) : ""; },
   textColor: function () { return oiInk(oiLastColour(c)); },
   backColor: function () { return oiLastColour(c); },
-  visible: function () { return !!oiLastBar(c) && !(c.oiP && c.oiP.to); },
+  visible: function () { return !!oiLastBar(c) && !(c.oiP && c.oiP.to) && !!oiCs("cd") && !!oiCs("rp"); },
   tickVisible: function () { return false; }}]; };
 //: THE RANGES (TradingView's bottom bar): its interval chosen, then the span shown back from now — as soon as the
 //: interval's candles cover it (its whole history arrives after its first candles), within 20 s of the press
@@ -255,13 +255,15 @@ function oiBarInit(el, first) {
     t.content.querySelector('[data-rg="to"]').setAttribute("value", oiDay(z.time)); }, true);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") oiFullOff(); });
   document.addEventListener("fullscreenchange", oiFullMark);
-  //: THE UTC CLOCK AND THE COUNTDOWN, EACH SECOND; autoscale said as the library holds it (a drag of the scale stops it)
+  //: THE CLOCK (UTC, or his own time: a press changes it, lot 4) AND THE COUNTDOWN, EACH SECOND; autoscale said as the library holds it (a drag of the scale stops it)
   var clk = document.getElementById("oiclk");
   function tick() { var d = new Date(), z = function (v) { return (v < 10 ? "0" : "") + v; };
-    if (clk) clk.textContent = z(d.getUTCHours()) + ":" + z(d.getUTCMinutes()) + ":" + z(d.getUTCSeconds()) + " UTC";
+    d = new Date(+d + oiTzOff(+d / 1000) * 1000);
+    if (clk) clk.textContent = z(d.getUTCHours()) + ":" + z(d.getUTCMinutes()) + ":" + z(d.getUTCSeconds()) + " " + oiTzName();
     (window.oiCharts || []).forEach(function (c) { if (c.oiCount && c.oiCount.a) c.oiCount.a.requestUpdate(); });
     oiScaleMarks(); }
-  tick(); setInterval(tick, 1000);
+  tick(); setInterval(tick, 1000); window.oiClock = tick;
+  oiToolsInit(el);
 }
 window.oiFullLeave = oiFullLeave; window.oiFavsBar = oiFavsBar; window.oiTfButton = oiTfButton; window.oiTfMark = oiTfMark; window.oiFavToggle = oiFavToggle;
 window.oiCtIcon = oiCtIcon; window.oiBarInit = oiBarInit; window.oiShotCanvas = oiShotCanvas; window.oiRange = oiRange;

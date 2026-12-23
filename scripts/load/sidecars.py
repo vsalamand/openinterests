@@ -64,7 +64,7 @@ def render(root: Path, site: Path, every: float, times: int) -> None:
     from openinterests.app import strategy_pages as spages
     from openinterests.app import ui
     from openinterests.market import capture
-    from openinterests.market import chart
+    from openinterests.market import chart, chart_tools
     from openinterests.app import columns
     for _ in range(times):
         t0 = time.perf_counter()
@@ -72,7 +72,7 @@ def render(root: Path, site: Path, every: float, times: int) -> None:
         cap = capture.latest(root, now_ms=now)
         with account_files.common():
             files = ui.pages([], capture=cap, now_ms=now, held={}, config=columns.default(), common=True)
-        files[chart.LIBRARY_FILE] = chart.library()
+        files[chart.LIBRARY_FILE], files[chart_tools.TOOLS_FILE] = chart.library(), chart_tools.tools()
         with account_files.account(NOBODY):
             files.update(spages.render(root, now_ms=now))
         for rel, text in files.items():

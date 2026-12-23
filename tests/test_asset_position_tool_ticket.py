@@ -254,11 +254,17 @@ def test_prepare_with_nothing_open_writes_a_limit_at_the_tool_s_three_prices_in_
 def test_the_bar_s_long_and_short_tools_draw_it_with_tradingview_s_small_labels(stack, browser, width):
     """Framing 88, C1 (Vincent, 2026-12-08: Long / Short « en raccourci dans la barre, au niveau des timeframes, du menu
     indicateur ») and C2 (« Open P&L: 0, Qty: n » and « Risk/Reward Ratio: x », TradingView's, small, one line each; on
-    a phone « Qty n · RR x »): the bar's two buttons draw the tool, pressed while it is theirs."""
+    a phone « Qty n · RR x »): the bar's two buttons draw the tool, pressed while it is theirs. Since
+    framing 106, lot 5, they are the drawing bar's Position group, the pencil's list on a phone."""
     p = _blank(stack, browser, width)
-    p.click('.tvb .ptb[data-tool="long"]')
+
+    def pick(k):
+        p.click('#oidb [data-dt="pos"] > i' if width >= 900 else '.tvb [data-dt="pen"]')
+        p.click(f'.dfy [data-go="{k}"]')
+    pick("long")
     p.wait_for_function(f"{TOOL} && {TOOL}.dir === 'long' && {TOOL}.sel", timeout=10000)
-    assert p.get_attribute('.tvb .ptb[data-tool="long"]', "aria-pressed") == "true"
+    if width >= 900:
+        assert p.get_attribute('#oidb [data-dt="pos"]', "aria-pressed") == "true"
     _set(p, "10.2", "10.1", "10.6")
     qty, mid = p.evaluate(f"{TOOL}.q.qty"), p.locator('#oichart .oiptl[data-l="m"]')
     #: TRADINGVIEW'S WORDS AND ITS OPEN PNL (Vincent, 2026-12-09: « recopie le même style, le même design »): the last
@@ -283,11 +289,10 @@ def test_the_bar_s_long_and_short_tools_draw_it_with_tradingview_s_small_labels(
              "m=document.querySelector('#oichart .oiptl[data-l=\"m\"]'),t=parseFloat(m.style.top);"
              "return (" + TOOL + ".dir==='long')?G.ye-(t+m.offsetHeight):t-G.ye;})()")
     assert p.evaluate(clear) > 0
-    p.click('.tvb .ptb[data-tool="short"]')
+    pick("short")
     p.wait_for_function(f"{TOOL} && {TOOL}.dir === 'short'", timeout=10000)
     p.wait_for_function(f"!isNaN({clear})", timeout=10000)
     assert p.evaluate(clear) > 0
-    assert [p.get_attribute(f'.tvb .ptb[data-tool="{k}"]', "aria-pressed") for k in ("long", "short")] == ["false", "true"]
 
 
 @signed_scene

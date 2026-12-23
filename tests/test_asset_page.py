@@ -16,7 +16,7 @@ import pytest
 
 from openinterests.orders import manual
 from openinterests.market import capture
-from openinterests.market import chart
+from openinterests.market import chart, chart_tools
 from openinterests.app import ui
 from tests.manual_scene import Manual
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -100,6 +100,7 @@ class Served:
                 v = _one_swap(v, f"SEED_MS={ui.SEED_MS},", f"SEED_MS={int(seed_ms)},")
             (site / k).write_text(v)
         (site / chart.LIBRARY_FILE).write_text(chart.library())
+        (site / chart_tools.TOOLS_FILE).write_text(chart_tools.tools())
         desk = s.desk
 
         class H(SimpleHTTPRequestHandler):

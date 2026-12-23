@@ -21,7 +21,7 @@ from contextvars import ContextVar
 from decimal import ROUND_HALF_UP, Decimal
 
 from openinterests.market import capture as cap
-from openinterests.market import chart
+from openinterests.market import chart, chart_tools
 from openinterests.app import ui
 from openinterests.app.trade_view import CSS as _V6_CSS, cvd_param as _cvd_param
 from openinterests.orders.record import ms
@@ -519,15 +519,6 @@ FULL = '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"></path>'
 CALENDAR = ('<rect x="4" y="5.5" width="16" height="14" rx="1.5"></rect><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4M9 '
             '14.5h6M12 12v5"></path>')
 CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>'
-#: TRADINGVIEW'S LONG AND SHORT POSITION ICONS (framing 88, C1, mock-up v8c): a box split at the entry, the profit part
-#: above (Long) or below (Short)
-POSITION_TOOLS = (
-    ("long", "Long", '<rect x="4" y="4" width="16" height="16" rx="1.5"></rect><path d="M4 12.5h16"></path>'
-     '<path d="M4 4h16v8.5H4z" fill="#089981" fill-opacity=".55" stroke="none"></path>'
-     '<path d="M4 12.5h16v7.5H4z" fill="#F23645" fill-opacity=".35" stroke="none"></path>'),
-    ("short", "Short", '<rect x="4" y="4" width="16" height="16" rx="1.5"></rect><path d="M4 11.5h16"></path>'
-     '<path d="M4 4h16v7.5H4z" fill="#F23645" fill-opacity=".35" stroke="none"></path>'
-     '<path d="M4 11.5h16V20H4z" fill="#089981" fill-opacity=".55" stroke="none"></path>'))
 
 
 def _icon(path: str) -> str:
@@ -557,13 +548,10 @@ def tv_bar() -> str:
             f'aria-label="Chart type">{candles}</button><span class="tvs"></span>'
             '<button type="button" class="indb" data-ind aria-haspopup="dialog">'
             f'<svg viewBox="0 0 24 24" aria-hidden="true">{FX}</svg>Indicators</button>'
-            #: THE LONG / SHORT POSITION TOOLS IN THE BAR (framing 88, C1, Vincent 2026-12-08: « en raccourci dans la barre,
-            #: au niveau des timeframes, du menu indicateur »), TradingView's icons; pressed while drawn — until the drawing
-            #: bar of lot 5 holds them
-            '<span class="tvs"></span>' + "".join(
-                f'<button type="button" class="ctb ptb" data-tool="{k}" aria-pressed="false" aria-label="{n} position" '
-                f'title="{n} position">{_icon(i)}</button>' for k, n, i in POSITION_TOOLS)
-            + '<i class="tvgrow"></i>'
+            #: THE PENCIL, A PHONE'S DOOR TO THE DRAWING TOOLS (framing 106, lot 5; a computer has the left bar, `chart_tools`)
+            '<span class="tvs tvpen"></span><button type="button" class="ctb tvpen" data-dt="pen" aria-haspopup="menu" aria-label="Drawing">'
+            f'{_icon(chart_tools.ICONS["pen"])}</button><i class="tvgrow"></i>'
+            f'<button type="button" class="ctb" data-cset aria-haspopup="dialog" aria-label="Settings" title="Settings">{_icon(chart_tools.ICONS["gear"])}</button>'
             f'<button type="button" class="ctb" data-shot aria-label="Take a snapshot" title="Take a snapshot">{_icon(CAMERA)}</button>'
             f'<button type="button" class="ctb" data-full aria-pressed="false" aria-label="Fullscreen" title="Fullscreen">{_icon(FULL)}</button>'
             '</div>' + ui.sheet("oitfl", "", rows) + ui.sheet("oictl", "", types))
@@ -577,7 +565,7 @@ def bottom_bar() -> str:
     return ('<div class="cbb" id="oicbb">' + "".join(f'<button type="button" data-rng="{k}">{k}</button>' for k, _t, _s in RANGES)
             + '<span class="tvs"></span><button type="button" class="ctb" data-sheet="oirng" data-anchor="left" '
             f'aria-haspopup="dialog" aria-label="Date range" title="Date range">{_icon(CALENDAR)}</button>'
-            '<i class="tvgrow"></i><span class="cbclk" id="oiclk"></span><span class="tvs"></span>'
+            '<i class="tvgrow"></i><button type="button" class="cbclk" id="oiclk" title="Time zone"></button><span class="tvs"></span>'
             '<button type="button" data-scale="pct" aria-pressed="false" title="Percent scale">%</button>'
             '<button type="button" data-scale="log" aria-pressed="false" title="Log scale">log</button>'
             '<button type="button" data-auto aria-pressed="true" title="Autoscale">auto</button></div>'
@@ -603,6 +591,8 @@ def chart_html(p) -> str:
     box = ('<div class="chartbox" id="oichart">' + ('<div class="cab" data-noshot><button type="button" data-auto '
            'aria-pressed="true" aria-label="Autoscale">A</button><button type="button" data-scale="log" '
            'aria-pressed="false" aria-label="Log scale">L</button></div>' if tools else "") + '</div>')
+    if tools:
+        box = f'<div class="cmid">{chart_tools.bar_html()}{box}</div>'
     return ('<div class="chartcard">' + bar + box + cvd + (bottom_bar() if tools else "")
             + chart.web_script("oichart", "oitf", p, library_src="lwc.js") + "</div>")
 
