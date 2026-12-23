@@ -695,9 +695,9 @@ class Worker:
             got = self.days.candles(coin, interval, close_ms, since)
             #: READS GIVEN BY THE CALLER (spotting's run, bounded): asked once, their own bound kept
             if isinstance(got, str) and self.days is not self.reads and self.days.later is not None:
-                later = self.days.later
+                ahead = self.days.later
                 got = self.weeks.candles(coin, interval, close_ms, since)
-                later = min(later, self.weeks.later) if isinstance(got, str) and self.weeks.later is not None else None
+                later = min(ahead, self.weeks.later) if isinstance(got, str) and self.weeks.later is not None else None
         finally:
             if later is None:
                 with self._lock:
