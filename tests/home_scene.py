@@ -108,6 +108,53 @@ def write_history(root, hours: int, last_ms: "int | None" = None) -> None:
     (root / home_oi.NOW).write_text(json.dumps({"t_ms": last_ms, **dict(zip(home_oi.FAMILIES, levels(hours)))}))
 
 
+#: THE MARKETS THE SCENES' SCAN FOUND, in its order (framing 109-spotting, `build/LOT-1.md`)
+SPOTTED = {"Crypto": ("ZEC", "HYPE", "SOL", "SUI", "ETH", "XRP", "BTC"),
+           "TradFi": ("xyz:MU", "xyz:SILVER", "xyz:TSLA", "xyz:SNDK", "xyz:CL", "xyz:GOLD")}
+#: A CARD'S FIVE READINGS: strong ones, an ordinary one, a minus, one without its z-score, one not read
+STRIPS = ([("OI", "+4.2%", 4.3), ("Volume", "$312M", 6.1), ("CVD", "+$8.4M", 2.7), ("Funding APR", "+11.0%", 0.4), ("Longs opened", "+$22M", 2.2)],
+          [("CVD spot", "−$1.9M", -3.4), ("OI", "−0.3%", -0.2), ("Volume", "$41.7M", 1.1), ("Funding APR", "−6.2%", -0.04), ("Shorts closed", None, None)],
+          [("Volume", "$9.8M", 5.0), ("OI", "+0.6%", None), ("CVD", None, None), ("Funding APR", "+3.1%", 0.8), ("Longs closed", "−$1.2M", -2.1)])
+
+
+def record(to_ms: int, **lists) -> dict:
+    """THE SCAN'S RECORD as it writes it, `{class: coins}` in their order, the hours ending at `to_ms`, the third card's two
+    hours before; one card in three without a level, one with an RSI divergence."""
+    def row(i, coin):
+        end = to_ms - (2 * H if i % 5 == 2 else 0)
+        return {"coin": coin, "hour_from_ms": end - H, "hour_to_ms": end,
+                "strip": [{"label": k, "value": v, "z": z, "strong": z is not None and abs(z) >= 2} for k, v, z in STRIPS[i % 3]],
+                "level": None if i % 3 == 2 else {"words": ("Broke Prev week High", "Near Prev day Low")[i % 3], "price": ("1.02", "0.98")[i % 3]},
+                "level_strong": i % 3 == 0, "rsi": "Bullish RSI divergence" if i % 3 == 1 else None}
+    return {"v": 1, "close_ms": to_ms, "written_ms": to_ms + 90_000,
+            "lists": {c: [row(i, x) for i, x in enumerate(lists.get(c, ()))] for c in ("Crypto", "TradFi")}}
+
+
+def write_trending(root, doc: dict) -> None:
+    from openinterests.app import home_page
+    path = Path(root) / home_page.TRENDING
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc))
+
+
+def write_marks(root, cap: dict, coins) -> None:
+    """The last day's marks as `kept_series.marks` keeps them, one a quarter of an hour: a wave from the price a day ago to
+    the capture's. The scenes' levels, written as a share of the price, are put on it."""
+    from openinterests.app import home_page
+    from openinterests.market import kept_series
+    t, at = cap["t_ms"], {}
+    for k in range(1, 96):
+        at[t - DAY + k * 15 * 60_000] = {c: (lambda now, was: round((was + (now - was) * k / 96) * (1 + 0.006 * math.sin(k / (6 + i))), 8))(
+            float(cap["ctx"][c][1]), float(cap["prev_day"][c])) for i, c in enumerate(coins)}
+    path = Path(root) / kept_series.MARKS
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"at": at}))
+    doc = json.loads((Path(root) / home_page.TRENDING).read_text())
+    for r in (r for rows_ in doc["lists"].values() for r in rows_ if r["level"]):
+        r["level"]["price"] = f'{float(r["level"]["price"]) * float(cap["ctx"][r["coin"]][1]):.5g}'
+    write_trending(root, doc)
+
+
 def window(state: str, w: str = "All", *, with_history: bool = True) -> dict:
     """A period of a scene's open interest (All by default), read by `home_oi.window` from its files."""
     from openinterests.market import home_oi
@@ -124,9 +171,12 @@ def now_of(state: str) -> int:
 def page(state: str, *, with_history: bool = True, hours: "int | None" = None) -> str:
     """The Home of a scene, as the common pass renders it (`pages.home`), a minute after the capture — « stale »,
     2 h 18 min after it; « none » and « out » without a capture. `hours`: another length of capture than the
-    state's (a test's own)."""
+    state's (a test's own). The scan's record in every state but « none », the marks of the capture's last day."""
     from openinterests.app import pages
     cap, bases, facts = real()
     with tempfile.TemporaryDirectory() as d, history(with_history):
         write_history(d, HISTORY[state] if hours is None else hours)
+        if state != "none":
+            write_trending(d, record(cap["t_ms"] // H * H, **SPOTTED))
+            write_marks(d, cap, [c for cs in SPOTTED.values() for c in cs])
         return pages.home(Path(d), None if state in ("none", "out") else cap, bases, facts, now_ms=now_of(state))

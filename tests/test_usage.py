@@ -8,7 +8,7 @@ import re
 import pytest
 
 from openinterests.account import files as af
-from openinterests.app import columns, home_page, ui, usage
+from openinterests.app import columns, ui, usage
 from tests import home_scene as S
 
 A, B = "0x" + "a" * 40, "0x" + "b" * 40
@@ -58,19 +58,29 @@ def test_a_read_that_fails_for_another_cause_keeps_the_file(tmp_path, monkeypatc
         assert path.read_text() == kept and not list(path.parent.glob(usage.FILE + ".unread-*"))
 
 
+def test_a_card_of_trending_opened_is_kept_with_its_market_and_time_in_its_own_account_s_file(tmp_path):
+    with af.account(A):
+        usage.count(tmp_path, "trending", "ZEC", "home", at_ms=DAY)
+        usage.count(tmp_path, "trending", "xyz:SPCX", "home", at_ms=DAY + 5)
+        for bad in ("a b", "../x", "x" * 40, 7, None):
+            with pytest.raises(ValueError):
+                usage.count(tmp_path, "trending", bad, "home", at_ms=DAY)
+        lines = (af.mine(tmp_path) / usage.OPENS).read_text().splitlines()
+        assert [json.loads(x) for x in lines] == [{"at_ms": DAY, "coin": "ZEC"}, {"at_ms": DAY + 5, "coin": "xyz:SPCX"}]
+        assert usage.load(tmp_path) == {}
+    with af.account(B):
+        assert not (af.mine(tmp_path) / usage.OPENS).exists()
+
+
 def test_every_theme_and_level_group_is_an_event():
     assert usage.events() == {"theme": tuple(v for v, _ in columns.VIEWS), "level": tuple(columns.LEVEL_GROUPS)}
 
 
 def test_a_levels_row_names_its_group_and_every_page_sends_the_use():
-    from tests.test_markets_levels import market
-    f = market("101", "100", "80")
-    spec = columns.PROPOSED["levels"][0]
     cap, bases, extra = S.real()
     page = columns.board(cap, bases=bases, extra=extra, now_ms=cap["t_ms"] + 60_000, config=columns.default())
     #: IN « ALL » A ROW NAMES THE LEVEL IT SPEAKS OF (framing 107), an asset's link each
     assert set(re.findall(r'<a class="lk" href="[^"]+" data-lv=(\w+)>', page)) >= {"day", "week"}
-    assert 'data-lv="day"' in home_page.card_row("BTC", dict(f), spec)
     #: ONLY A ROW THAT OPENS ITS ASSET (adverse review of 5efcd6ef: the asset's own row, a div, is no opening)
     assert 'closest("a[data-lv][href],' in ui.assets()[ui.SCRIPT_FILE]
     assert '"/api/usage"' in ui.assets()[ui.SCRIPT_FILE]

@@ -80,9 +80,9 @@ def test_the_candles_are_kept_and_read_again_from_their_tail_only(tmp_path):
     read = Reader()
     mf.kept(tmp_path, "AVAX", "1h", now_ms=NOW, read=read)
     assert len(read.calls) == 1                                  # whole, the first time
-    #: THE HOURS KEPT LONGER (Trade Ideas mandate §5.5, VWAP 30D): up to `keep("1h")`, never more
+    #: THE HOURS KEPT LONGER (« Trending », framing 109-spotting: 45 days): up to `keep("1h")`, never more
     assert len(mf.kept(tmp_path, "AVAX", "1h", now_ms=NOW, read=read)) <= mf.keep("1h") and len(read.calls) == 1
-    assert mf.keep("4h") == mf.KEEP and mf.keep("1h") == 721
+    assert mf.keep("4h") == mf.KEEP and mf.keep("1h") == 1081
     got = mf.kept(tmp_path, "AVAX", "1h", now_ms=NOW + 2 * H, read=read)
     assert len(read.calls) == 2 and read.calls[-1][1] == got[-3]["t"]       # its tail, from the last kept candle
     assert got[-1]["t"] == (NOW + 2 * H) // H * H - H
