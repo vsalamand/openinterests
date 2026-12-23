@@ -3278,8 +3278,11 @@ class Desk:
         with _PREORDER_START:
             if self.preorder is None:
                 from openinterests.preorder import worker
-                #: ON THE DESK'S CLOCK, the one the entries' minute is counted on: a spend dated by another is unreadable to it
-                self.preorder = worker.Worker(self.service._momentum, clock=self.clock).start()
+                #: ON THE CLOCK THE ENTRIES' MINUTE IS COUNTED ON (`orders.budget`), a spend dated by another being unreadable
+                #: to them — never `self.clock`, whole seconds, on which a wait of a fraction of one never ends
+                budget = getattr(self.trading, "budget", None)
+                self.preorder = worker.Worker(self.service._momentum,
+                                              clock=budget.clock if budget else time.time).start()
             return self.preorder
 
     def _review_ahead(self, coin) -> None:

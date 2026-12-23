@@ -379,3 +379,19 @@ def test_the_page_opened_by_an_account_prepares_its_review_and_a_failure_never_t
         raise RuntimeError("disk full")
     desk.preorder.opened = broken
     assert _call(scene.port, "GET", W.ASSET_VIEW_PATH + "?coin=COINA", cookie=scene.cookies["B"])[0] == 200
+
+
+def test_the_worker_counts_its_reads_on_the_entries_own_clock_never_the_desk_s_whole_seconds(scene, monkeypatch):
+    """The review of 3a093ea3: `Desk.clock` tells whole seconds, on which a wait of a fraction of one never ends
+    (`FrozenClock`); a spend dated by another clock than the entries' makes their shared minute unreadable."""
+    import time
+    from types import SimpleNamespace
+
+    from openinterests.preorder import worker
+    desk = scene.desk
+    monkeypatch.setattr(worker.Worker, "start", lambda self: self)
+    entries = lambda: 1_700_000_000.25                  # noqa: E731
+    for trading, clock in ((SimpleNamespace(budget=SimpleNamespace(clock=entries)), entries), (None, time.time)):
+        monkeypatch.setattr(desk, "trading", trading)
+        monkeypatch.setattr(desk, "preorder", None)
+        assert desk._preorder_worker().clock is clock
