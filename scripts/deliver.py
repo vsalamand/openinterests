@@ -894,28 +894,27 @@ def answered_red(run_id) -> bool:
         played and any(step(s, "Every required test played", "failure") for _, s in steps))
 
 
-#: THE DAILY FULL PROOF'S HOUR, UTC (browser-nightly.yml's schedule)
-DAILY_HOUR = 3
+#: A CAPITAL DELIVERY'S OWN RED IS LEFT THIS LONG TO ITS REPAIR (`own_red`), in hours
+OWN_RED_H = 24
 
 
 def own_red(run: dict) -> bool:
-    """A CAPITAL DELIVERY'S OWN RED, STOPPED BEFORE ITS INSTALLATION AND NOT YET A DAY'S ANSWER: its log says the capital
-    lane, never installed nor served, the run is the one it dispatched (a scheduled run is the day's answer, counted at
-    once), and the daily run's hour after it has not come. From 2026-12-16 to 22 the five roll backs were all of this
-    kind: seven fast releases taken back for the fault of a capital delivery merged above them, that Mainnet never
-    served. From the next 03:00 UTC on it counts as any red: the daily run proves nothing
-    again on a head already answered, so a release never stays served past the day's proof on such a red. A commit
-    without its log, an instant unread: counted at once."""
+    """A CAPITAL DELIVERY'S OWN RED, STOPPED BEFORE ITS INSTALLATION, FOR A DAY: its log says the capital lane, never
+    installed nor served, and names this very run (`proof_run`). From 2026-12-16 to 22 the five roll backs were all of
+    this kind: seven fast releases taken back for the fault of a capital delivery merged above them, that Mainnet never
+    served. Its repair's green proof proves them; OWN_RED_H after the run started, it counts as any red. A day from the
+    run, never the daily run's hour: GitHub starts that one minutes to hours late, and it proves nothing again on a head
+    already answered (adversarial review, 2026-12-23). The accepted limit: a fast release truly at fault may stay served
+    that day. Any other run, a commit without its log, an instant unread: counted at once."""
     log = dict(delivery_logs()).get(_title_sha(run)) or {}
-    if (run.get("event") != "workflow_dispatch" or log.get("path") != "capital" or log.get("installed")
-            or log.get("served")):
+    if (log.get("path") != "capital" or log.get("installed") or log.get("served") or run.get("databaseId") is None
+            or log.get("proof_run") != run.get("databaseId")):
         return False
     try:
-        at = dt.datetime.strptime(str(run.get("createdAt")), "%Y-%m-%dT%H:%M:%SZ")
-        due = at.replace(hour=DAILY_HOUR, minute=0, second=0)
-        return dt.datetime.strptime(now(), "%Y-%m-%dT%H:%M:%SZ") < (due if at < due else due + dt.timedelta(days=1))
+        at, seen = (dt.datetime.strptime(str(x), "%Y-%m-%dT%H:%M:%SZ") for x in (run.get("createdAt"), now()))
     except ValueError:
         return False
+    return seen - at < dt.timedelta(hours=OWN_RED_H)
 
 
 def fetch_main() -> None:
@@ -955,7 +954,7 @@ def settle(act: bool) -> tuple:
        back (`rollback`, PENDING.json held while it runs) and the next delivery takes the capital lane; without `act`,
        only said. A run lost, cancelled or refused before its tests answered nothing, as the daily gate reads it: the
        next daily run proves the head again. Any red full proof of a commit containing a release unproven counts; a
-       capital delivery's own, stopped before its installation, from the next daily run's hour only (`own_red`)."""
+       capital delivery's own, stopped before its installation, only a day after it started (`own_red`)."""
     waiting = unproven()
     if not waiting:
         return "none", ""

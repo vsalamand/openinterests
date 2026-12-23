@@ -83,7 +83,7 @@ partis sans qu'une alerte l'atteigne à temps. Le repérage passe donc en premie
 - **La page d'actif** (cadrage 106, session à part) : reste « OI profile » allumé par défaut, à partir du 2026-12-29 si
   la collecte n'a pas eu de trou.
 - **La relecture avant l'ordre** : son catalogue validé est construit en entier. « Liquidations near stop » s'affiche sur
-  les deux horizons ; mesuré par approximation sur ses vrais stops (2 à 10 % en intraday, 6 à 17 % en swing), à relire sur
+  les deux horizons ; mesuré par approximation sur ses vrais stops (3 à 10 % en intraday, 11 à 17 % en swing), à relire sur
   les relectures réelles.
 - **Début janvier 2027** : premier rapport mensuel du repérage, à rapprocher de ses vrais trades.
 - **Non commencés** : coupe-circuit (dernier du premier palier, il demande une révision du contrat de capital), brief de

@@ -88,7 +88,7 @@ READS_V0005 = dict(READS_V0004, profiles=True, hl_flow=True, ratio=True, dvol=Tr
 #: trace list
 TRACE_V0006 = TRACE_V0005
 #: v0007'S SETTINGS (design 2.10.0, AD-124): v0006's rows as served and I4, shown on both horizons: on his 80 kept stops
-#: it fires on 2 to 10 % intraday and 6 to 17 % swing, on the month's alerts on 2 to 19 % by kind
+#: it fires on 3 to 10 % intraday and 11 to 17 % swing, on the month's alerts on 2 to 19 % by kind
 #: (`97-pre-order-review/FIRE-RATES-I4.md`), under the third that keeps a row recorded only; its read, the liquidations by
 #: price
 TRACE_V0007 = TRACE_V0006

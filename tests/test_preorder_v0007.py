@@ -74,6 +74,14 @@ def test_i4_s_row_is_the_one_the_asset_s_page_says():
     assert (whole["values"]["top_usd"], float(whole["values"]["top_price"])) == (row[2], row[6])
 
 
+def test_i4_says_a_row_a_bound_cuts_whole_and_fires_on_what_the_zone_holds():
+    """The zone ends at 655: 15 K$ of the row lie inside, 30 K$ under it. The row is said as the asset's page says it."""
+    doc = document((15_000, 655.5), (30_000, 654.3))
+    f = i4(doc)
+    [row] = doc["rows"]["long_liq"]
+    assert f["fired"] and f["values"]["liquidated_usd"] == 15_000 and f["values"]["top_usd"] == row[2] == 45_000
+
+
 def test_i4_is_not_read_past_an_hour_and_not_applicable_without_a_stop_or_a_collected_market():
     doc = document((12_000, 659.0))
     assert i4(doc, at=CLOSE + 59 * MIN)["fired"]
@@ -104,6 +112,8 @@ def test_the_review_draws_i4_from_the_document_the_pull_keeps(tmp_path):
     row = next(r for r in got["shown"] if r["id"] == "I4")
     assert (row["left"], row["right"], row["colour"]) == ("Liquidations near stop", "$12K at $659.00", "amber")
     assert w.live("ZEC", CLOSE)["liquidations"] is None
+    #: A DOCUMENT LATER THAN THE INSTANT (an event's typical order, read after its close): never read
+    assert w.live("ETH", CLOSE)["liquidations"] and w.live("ETH", CLOSE - 1)["liquidations"] is None
 
 
 def test_v0007_is_v0006_s_rows_and_i4_shown():
