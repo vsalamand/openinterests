@@ -65,11 +65,11 @@ def test_at57_an_hour_s_buy_and_sell_per_coin_the_start_s_and_a_disconnection_s_
     assert h.closed(t0 + 4 * H + hf.GRACE_MS) == [t0 + 2 * H, t0 + 3 * H]
     doc = h.doc()
     btc, mstr = doc["hours"]["BTC"], doc["hours"]["xyz:MSTR"]
-    assert doc["t_ms"] == btc["t_ms"] == t0 + 3 * H and len(btc["buy"]) == len(btc["sell"]) == hf.KEEP == 100
+    assert doc["t_ms"] == btc["t_ms"] == t0 + 3 * H and len(btc["buy"]) == len(btc["sell"]) == hf.KEEP == 360
     assert (btc["buy"][-3], btc["sell"][-3]) == (300.0, 100.0) and (mstr["buy"][-3], mstr["sell"][-3]) == (0.0, 10.0)
     #: 13:00 WHOLE AND QUIET for BTC: a true zero; the start's hour, the drop's, and the hours before the start: gaps
     assert (btc["buy"][-1], btc["sell"][-1]) == (0, 0) and t0 + 3 * H not in btc["gaps"]
-    assert {t0, t0 + 2 * H} <= set(btc["gaps"]) and t0 + H not in btc["gaps"] and len(btc["gaps"]) == 98
+    assert {t0, t0 + 2 * H} <= set(btc["gaps"]) and t0 + H not in btc["gaps"] and len(btc["gaps"]) == hf.KEEP - 2
     assert t0 + 3 * H in mstr["gaps"]
     #: THE FILE THE MAP READS: 1h whole, 4h with two gaps not read
     got = hf.window(doc, "BTC", t0 + 4 * H)
@@ -85,6 +85,18 @@ def _doc(gap_hours=(), last=CLOSE - H) -> dict:
     return {"t_ms": last, "start_ms": 0, "hours": {"xyz:MSTR": {
         "t_ms": last, "buy": [0 if t in gap_hours else 400_000.0 for t in hours],
         "sell": [0 if t in gap_hours else 700_000.0 for t in hours], "gaps": [t for t in hours if t in gap_hours]}}}
+
+
+def test_the_hours_of_a_file_kept_100_stay_when_the_collector_keeps_360():
+    #: THE FILE WRITTEN BEFORE THE CHANGE, 100 hours a coin: read again, its oldest hour outlives the next closes
+    last = CLOSE - H
+    old = {"t_ms": last, "start_ms": 0, "hours": {"BTC": {"t_ms": last, "buy": [float(i) for i in range(1, 101)], "sell": [1.0] * 100, "gaps": []}}}
+    h = hf.Hours(["BTC"], old, now_ms=CLOSE + 1)
+    h.closed(CLOSE + 24 * H + hf.GRACE_MS)
+    btc = h.doc()["hours"]["BTC"]
+    at = lambda t: hf.KEEP - 1 - (btc["t_ms"] - t) // H                       # noqa: E731
+    assert btc["t_ms"] == last + 24 * H and btc["buy"][at(last - 99 * H)] == 1.0 and btc["buy"][at(last)] == 100.0
+    assert last - 99 * H not in btc["gaps"] and last - 100 * H in btc["gaps"]
 
 
 def test_at57_one_gap_in_4h_two_in_24h_are_read_more_are_not_and_the_1h_needs_its_hour():

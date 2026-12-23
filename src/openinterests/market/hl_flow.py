@@ -46,8 +46,9 @@ OPEN = Path("markets-ws") / "hl-flow-open.json"
 RESUME_MS = 120_000
 #: THE MARKETS SUBSCRIBED: the per-IP plan's `candle_feed.TRADES_RESERVED`
 MARKETS = 150
-#: THE CLOSED HOURS KEPT PER COIN
-KEEP = 100
+#: THE CLOSED HOURS KEPT PER COIN: fifteen days, a flow's usual being its 14 days before (spotting's z-score, 200 whole
+#: hours at least); 150 markets, 1.5 MB in all
+KEEP = 360
 #: AN HOUR CLOSED THIS LONG AFTER ITS END (its last trades received), the file written then
 GRACE_MS = 2_000
 #: THE WINDOWS THE MAP READS, in hours, and the gap hours each tolerates: 1h needs its hour whole, 4h one, 24h the daily
