@@ -3,7 +3,7 @@
 
 - Lightweight Charts 5.4.0, the file npm publishes, its attribution shown as the mock-ups' badge.
 - One versioned store (`oi.chart`) reading the eight keys served before it; `oi.tf` still written for the price window.
-  A first visit draws EMA 20 and 50, the legend folded as served (its redesign is lot 3).
+  A first visit draws EMA 20 and 50, the legend open, a row per indicator (lot 3).
 - The bar: favourite intervals and the menu of every interval with its stars; the chart type's one button and its menu
   (Bars, Candles, Hollow candles, Volume candles, Line, Area, Heikin Ashi); Indicators; the camera; fullscreen.
 - Heikin Ashi with the real price on the axis, the legend its HA prices only; hollow candles.
@@ -61,11 +61,11 @@ def test_its_attribution_is_shown_as_the_mock_ups_round_badge():
 
 # -- the one store -----------------------------------------------------------------------------------------------------
 
-def test_a_first_visit_holds_no_choice_and_draws_ema_20_and_50_the_legend_folded():
+def test_a_first_visit_holds_no_choice_and_draws_ema_20_and_50_the_legend_open():
     assert run({}, "[oiStoreGet('ind', null), oiStoreGet('ct', 'candles'), oiStoreGet('favs', null)]") == [None, "candles", None]
     emas = 'var OI_EMAS = [[20, "a"], [50, "b"], [200, "c"]];'
     assert json.loads(_node(_browser({}) + emas + _fn(chart.SWITCH_JS, "oiIndShown"), "oiIndShown()")) == [20, 50]
-    assert 'function lgOpen() { return oiStoreGet("lg", false) === true; }' in chart.DRAW_JS
+    assert 'function lgOpen() { return oiStoreGet("lg", true) !== false; }' in chart.DRAW_JS
 
 
 def test_the_eight_served_keys_are_read_into_the_one_store():
@@ -205,7 +205,7 @@ def test_the_bar_holds_the_favourites_the_interval_menu_with_stars_the_type_indi
     names = [re.sub(r"<[^>]+>", "", x) for x in re.findall(r'aria-label="([^"]+)"', bar)]
     for k in ("Intervals", "Chart type", "Take a snapshot", "Fullscreen"):
         assert k in names, (k, names)
-    assert 'data-sheet="oiind"' in bar and ">Indicators</button>" in bar
+    assert 'data-ind aria-haspopup="dialog"' in bar and ">Indicators</button>" in bar
     menu = html[html.index('<template id="oitfl"'):html.index("</template>", html.index('<template id="oitfl"'))]
     assert re.findall(r'<div class="tvg">(\w+)</div>', menu) == ["Minutes", "Hours", "Days"]
     chips = re.findall(r'class="tfc([^"]*)" data-tfl="(\w+)"', menu)
@@ -261,6 +261,6 @@ def test_the_ranges_draw_the_span_back_from_now_once_the_candles_cover_it():
 # -- the EMA colours (rule 5 of the axis) ------------------------------------------------------------------------------
 
 def test_no_ema_colour_reuses_a_meaning():
-    assert chart.EMA_COLOURS == {20: "#7FD4FF", 50: "#3B6EF5", 200: "#C9CDD4"}
+    assert chart.EMA_COLOURS == {20: "#7FD4FF", 50: "#3B6EF5", 200: "#C9CDD4", 800: "#A78BFA"}
     taken = {"#3DD68C", "#F0616D", "#E9B44C", "#2DD4BF", "#F472B6"}
     assert not taken & set(chart.EMA_COLOURS.values())

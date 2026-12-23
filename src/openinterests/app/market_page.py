@@ -555,7 +555,7 @@ def tv_bar() -> str:
             f'aria-label="Intervals"><span class="tvcur">4h</span>{CHEV}</button><span class="tvs"></span>'
             '<button type="button" class="ctb ctbtn" data-sheet="oictl" data-anchor="left" aria-haspopup="dialog" '
             f'aria-label="Chart type">{candles}</button><span class="tvs"></span>'
-            '<button type="button" class="indb" data-sheet="oiind" data-anchor aria-haspopup="dialog">'
+            '<button type="button" class="indb" data-ind aria-haspopup="dialog">'
             f'<svg viewBox="0 0 24 24" aria-hidden="true">{FX}</svg>Indicators</button>'
             #: THE LONG / SHORT POSITION TOOLS IN THE BAR (framing 88, C1, Vincent 2026-12-08: « en raccourci dans la barre,
             #: au niveau des timeframes, du menu indicateur »), TradingView's icons; pressed while drawn — until the drawing
@@ -595,25 +595,9 @@ def chart_html(p) -> str:
     #: 200, the ones drawn named with their value (`chart.SWITCH_JS`, `oiIndOn`)
     bar = chart.switch_bar("oitf")
     if (p or {}).get("indicators"):
-        from openinterests.market import chart_indicators
-        #: AND THOSE OF FRAMING 88, LOT 3 under TradingView's names, after a rule, each off until chosen
-        bar = tv_bar() + ui.sheet("oiind", "", "".join(f'<button type="button" class="srow mrow" data-ema="{n}" '
-                                                       f'aria-pressed="false"><span style="color:{c}">EMA {n}</span><b>✓</b>'
-                                                       '</button>' for n, c in chart.EMA_COLOURS.items())
-                                  + '<i class="msep"></i>' + "".join(
-                                      f'<button type="button" class="srow mrow" data-i3="menu" data-k="{k}" '
-                                      f'aria-pressed="false"><span>{name}</span><b>✓</b></button>'
-                                      for k, name, *_ in chart_indicators.MENU)
-                                  #: AND LOT 5'S PANES, MARKET DATA'S TILES, under the column's own name (mock-ups v9b)
-                                  + '<i class="msep"></i><div class="mgl">Market data</div>' + "".join(
-                                      f'<button type="button" class="srow mrow" data-i3="menu" data-k="{k}" '
-                                      f'aria-pressed="false"><span>{name}</span><b>✓</b></button>'
-                                      for k, name, *_ in chart_indicators.PANES if chart_indicators.has_pane(p, k))
-                                  #: AND LOT 4'S LONG / SHORT POSITION TOOL, TradingView's group (Vincent, 2026-12-07, 14:37:
-                                  #: « le point d'entrée, il est dans les indicateurs »)
-                                  + '<i class="msep"></i><div class="mgl">Forecasting and measurement</div>' + "".join(
-                                      f'<button type="button" class="srow mrow" data-tool="{k}"><span>{n} Position</span>'
-                                      '</button>' for k, n in (("long", "Long"), ("short", "Short"))))
+        #: ITS INDICATORS IN THEIR OWN DIALOG (framing 106, lot 3), drawn by the chart's script when it is opened
+        #: (`chart_indicators.SET_JS`)
+        bar = tv_bar()
     #: THE ASSET PAGE'S BOTTOM BAR UNDER THE CHART, ITS A AND L OVER THE CHART ON A PHONE (framing 106, lot 2)
     tools = (p or {}).get("indicators")
     box = ('<div class="chartbox" id="oichart">' + ('<div class="cab" data-noshot><button type="button" data-auto '

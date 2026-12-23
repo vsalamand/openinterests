@@ -112,7 +112,7 @@ def test_the_tool_s_size_refused_says_the_ticket_s_reason_and_writes_nothing(tmp
 def _tool(p, direction):
     """The tool chosen in « Indicators », drawn and selected."""
     p.click(".indb")
-    p.click(f'.cpop [data-tool="{direction}"]')
+    p.click(f'.ilw [data-tool="{direction}"]')
     p.wait_for_function(f"{TOOL} && {TOOL}.sel && document.querySelector('#oichart .oipt .oiptl')", timeout=10000)
 
 

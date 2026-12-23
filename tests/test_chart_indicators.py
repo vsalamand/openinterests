@@ -222,3 +222,58 @@ def test_key_levels_of_a_coin_the_market_does_not_list_read_no_candle(tmp_path, 
 def test_no_candle_is_not_available_and_a_read_short_of_the_range_says_where_it_starts():
     assert run("[oiFrom([], 0, 300), oiFrom(%s, 0, 300), oiFrom(%s, 0, 300), oiProfile([])]"
                % (json.dumps([k(100, 1, 2, 1, 2, 5)]), json.dumps([k(900, 1, 2, 1, 2, 5)]))) == [None, 0, 900, None]
+
+
+# -- framing 106, lot 3: the averages, the bands, MACD, ATR and VWAP on fixed values; the store; the dialog's search ----
+
+def _whole(expr: str, items: "dict | None" = None, setup: str = ""):
+    """The chart's own scripts whole, in node, over an empty document: what a function alone cannot show."""
+    from openinterests.market import chart
+    from tests.test_asset_page_106_chart import _browser
+    from tests.test_compact_money_boundary import _node
+    doc = ("var document = {addEventListener: function () {}, querySelector: function () { return null; }, querySelectorAll: "
+           "function () { return []; }, getElementById: function () { return null; }, documentElement: {classList: {add: "
+           "function () {}, remove: function () {}}}}; var OI_EMAS = %s; window.oiCharts = [];"
+           % json.dumps([[n, c] for n, c in chart.EMA_COLOURS.items()]))
+    js = (_browser(items or {}) + doc + _fn(chart.SWITCH_JS, "oiIndShown") + _fn(chart.SWITCH_JS, "oiEma")
+          + ci.IND_JS + ci.SET_JS + setup)
+    return json.loads(_node(js, expr))
+
+
+def dialog(payload: dict) -> list:
+    """The kinds the Indicators dialog offers on a market of this payload."""
+    return _whole("oiIlRows('', {oiP: %s}, []).reduce(function (a, s) { return a.concat(s[1].map(function (r) { return r[0]; "
+                  "})); }, [])" % json.dumps(payload))
+
+
+def test_the_averages_bands_macd_atr_and_vwap_are_tradingview_s():
+    xs = [1, 2, 3, 4, 10]
+    assert _whole("oiMean(%s, 3)" % xs) == pytest.approx([2, 3, 17 / 3])
+    #: the population's deviation, as `ta.stdev`
+    assert _whole("oiDev(%s, 3)" % xs) == pytest.approx([(2 / 3) ** .5, (2 / 3) ** .5, (86 / 9) ** .5])
+    d = [{"time": i * 3600, "open": 0, "high": h, "low": l, "close": c}
+         for i, (h, l, c) in enumerate([(10, 8, 9), (12, 9, 11), (11, 7, 8), (20, 18, 19)])]
+    #: true ranges 2, 3, 4, 12 (the gap from 8 to 20): the mean of the first two, then Wilder's
+    assert _whole("oiAtr(%s, 2)" % json.dumps(d)) == pytest.approx([2.5, 3.25, 7.625])
+    m = _whole("oiMacd([1, 2, 3, 4, 5, 6, 7, 8], 2, 4, 3)")
+    #: on a line of slope 1 each average lags by (n - 1) / 2: the gap is 1.5 - 0.5, its signal the same
+    assert m["at"] == 3 and m["m"] == pytest.approx([1] * 5) and m["gat"] == 5 and m["g"] == pytest.approx([1] * 3)
+    v = [dict(k, time=86400 - 7200 + i * 3600) for i, k in enumerate(d)]
+    vol = {str(k["time"]): q for k, q in zip(v, (1, 3, 2, 2))}
+    #: SUMMED AGAIN FROM 00:00 UTC: (9 + 33) / 4, then the third candle alone, then (16 + 38) / 4
+    assert _whole("oiVwap(%s, [9, 11, 8, 19], %s, 'd')" % (json.dumps(v), json.dumps(vol))) == pytest.approx([9, 10.5, 8, 13.5])
+
+
+def test_the_averages_kept_by_the_versions_before_are_carried_into_the_new_store():
+    assert _whole("oiInds().map(function (x) { return x.id; })", {"oi.ind": "[20,200]"}) == ["ema20", "ema200"]
+    assert _whole("oiInds().map(function (x) { return x.id; })", {"oi.ind": "[]"}) == []
+    #: ONE ADDED: the ones carried are kept with it, in their order
+    got = _whole("(oiAdd('ema', 100), oiAdd('sma'), oiInds().map(function (x) { return [x.id, x.i.n]; }))", {"oi.ind": "[20,200]"})
+    assert got == [["ema20", 20], ["ema200", 200], ["ema100", 100], ["sma20", 20]]
+
+
+def test_the_dialog_s_search_reads_a_length_an_initial_and_a_full_name():
+    rows = "oiIlRows(%s, {oiP: {panes: {spot: 'A', perp: 'A', series: 's'}}}, []).map(function (s) { return s[1]; })"
+    assert _whole(rows % '"ema 200"')[0][0] == ["ema", 200]
+    assert _whole(rows % '"oi"') == [[["oi", 0]]]
+    assert [["atr", 0]] in _whole(rows % '"average true"') and _whole(rows % '"zzz"') == []

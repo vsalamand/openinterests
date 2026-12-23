@@ -72,7 +72,7 @@ VENDOR = Path(__file__).with_name("vendor") / "lightweight-charts.standalone.pro
 #: CHANGED WITH THE ASSET PAGE'S MOCK-UPS (framing 106, rule 5 of the axis, validated by Vincent on 2026-12-21: « j'adore,
 #: bravo. Je valide ! »): NO INDICATOR COLOUR REUSES A MEANING — red is the stop, Liq. price and down, amber the heat —:
 #: EMA 20 sky, 50 blue, 200 light grey (the violet of the chosen limit's EMA, `oiEmaOn`, kept)
-EMA_COLOURS = {20: "#7FD4FF", 50: "#3B6EF5", 200: "#C9CDD4"}
+EMA_COLOURS = {20: "#7FD4FF", 50: "#3B6EF5", 200: "#C9CDD4", 800: "#A78BFA"}
 
 
 # -- the candles, kept from the detection -------------------------------------------------
@@ -450,7 +450,12 @@ function oiLayout(el, c, s) {
   if (!items.length || (window.oiCharts || []).indexOf(c) < 0) return;
   var hgt = el.clientHeight, size = c.paneSize ? c.paneSize() : {}, pane = size.height || hgt, wide = size.width || el.clientWidth;
   //: NEVER OVER THE LEGEND (independent review of df7f6d4b: « Target » over the OHLC line on a phone): under it
-  var lg = el.querySelector(".ohlc"), floor = lg ? lg.offsetTop + lg.offsetHeight + 2 : -83, logo = oiLogoBox(el);
+  //: ON THE ASSET PAGE (framing 106, lot 3), beside its indicators' rows on a computer, under them on a phone (`beside`)
+  var lg = el.querySelector(".ohlc"), lh = lg && el.clientWidth >= 600 && lg.querySelector(".olgh"), logo = oiLogoBox(el),
+      floor = lg ? lg.offsetTop + (lh ? lh.offsetTop + lh.offsetHeight : lg.offsetHeight) + 2 : -83,
+      rows = lh ? [].map.call(lg.querySelectorAll(".ilg,.olgc"), function (r) { var y = lg.offsetTop + r.offsetTop;
+        return {top: y, bottom: y + r.offsetHeight, right: r.offsetWidth ? lg.offsetLeft + r.offsetLeft + r.offsetWidth + 6 : 0}; }) : [];
+  function beside(top, base) { rows.forEach(function (r) { if (top < r.bottom && top + 15 > r.top) base = Math.max(base, r.right); }); return base; }
   var dd = c.oiLast ? s.data() : [], py = dd.length ? s.priceToCoordinate(dd[dd.length - 1].close) : null;
   //: A LINE THE SCALE GIVES NO COORDINATE, NAMED ON ITS SIDE OF THE FRAME (framing 88, B7, the adverse review's finding
   //: « every real line has its edge name »): over the price at the frame's top, or under the price at its bottom — ONLY
@@ -529,7 +534,7 @@ function oiLayout(el, c, s) {
   grips.sort(function (a, b) { return a.top - b.top; }).forEach(function (q) { var left = after(q.top, 14, 8);
     placed.push({top: q.top, bottom: q.top + 14, next: left + 26 + 6});
     q.it.el.style.top = q.top + "px"; q.it.el.style.left = left + "px"; });
-  function put(q, top, base) { var t = q.it.el, left = after(top, 15, base);
+  function put(q, top, base) { var t = q.it.el, left = after(top, 15, beside(top, base));
     t.style.top = top + "px"; t.style.left = left + "px"; t.style.maxWidth = Math.max(0, wide - left - 4) + "px"; }
   //: 2. THE EDGES' NAMES, row k of their band, in their lines' order
   function byAt(a, b) { return a.at - b.at; }
@@ -691,31 +696,41 @@ function oiLegend(el, c, s, p) {
   if (vols.length && L.HistogramSeries) {
     var v = c.oiVol = c.addSeries(L.HistogramSeries, {priceScaleId: "vol", priceFormat: {type: "volume"}, lastValueVisible: false,
       priceLineVisible: false});
-    c.priceScale("vol").applyOptions({scaleMargins: {top: .87, bottom: 0}, visible: false});
+    c.priceScale("vol").applyOptions({scaleMargins: {top: p.indicators ? .82 : .87, bottom: 0}, visible: false});
     v.setData(vols.map(function (k) { return {time: k.time, value: k.volume,
       color: k.close >= k.open ? "rgba(61,214,140,.45)" : "rgba(240,97,109,.45)"}; }));
+    if (p.indicators && window.oiVolSty) window.oiVolSty(c, p);
   }
   var box = el.querySelector(".ohlc");
   if (!box) { box = document.createElement("div"); box.className = "ohlc"; el.appendChild(box); }
   //: FOLDED, AS TRADINGVIEW'S (framing 88, lot 2; Vincent, 2026-12-07 14:51): the symbol's line and the count of the
   //: indicators drawn, a chevron; open, the candle's OHLC and volume and each indicator's value — the choice kept in this
   //: browser (`oi.lg`). The EMAs' values live in it (`#oiindl`, `oiIndData`), never in the bar
-  var fold = !!p.indicators, head = null, body = box, inds = null;
+  //: SINCE FRAMING 106, LOT 3 (the shots `legend-hover-1280`, `default-400`): the symbol, its unit and the candle's OHLC on
+  //: one line, then a row per indicator, a chevron under them folding the rows to their count
+  var fold = !!p.indicators, head = null, body = box, inds = null, foot = null;
   if (fold) {
     box.textContent = "";
+    box.classList.add("olg");
     head = document.createElement("div"); head.className = "olgh"; box.appendChild(head);
-    body = document.createElement("div"); body.className = "olgb"; box.appendChild(body);
+    head.innerHTML = '<span class="olgn"></span><i class="olgd" hidden></i><span class="olgb"></span>';
+    head.firstChild.textContent = unit + "-USD · " + oiTfLabel(p.tf || "4H") + " · Hyperliquid" + (p.net === "test" ? " Testnet" : "");
+    body = head.lastChild;
+    var rows = document.createElement("div"); rows.className = "olgr"; box.appendChild(rows);
     inds = document.getElementById("oiindl");
     if (!inds) { inds = document.createElement("div"); inds.id = "oiindl"; inds.className = "indl"; }
-    box.appendChild(inds);
+    rows.appendChild(inds);
     //: AND THE LINE OF EACH INDICATOR OF FRAMING 88, LOT 3 (`chart_indicators`): its inputs, show / hide, settings, remove
     var i3 = document.getElementById("oiind3l");
     if (!i3) { i3 = document.createElement("div"); i3.id = "oiind3l"; i3.className = "ind3l"; }
-    box.appendChild(i3);
-    if (window.oiI3Legend) window.oiI3Legend();
+    rows.appendChild(i3);
+    foot = document.createElement("button"); foot.type = "button"; foot.className = "olgc"; foot.setAttribute("aria-label", "Legend");
+    foot.setAttribute("data-noshot", ""); foot.innerHTML = '<b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"></path></svg>';
+    box.appendChild(foot);
+    if (window.oiI3Legend) window.oiI3Legend(c);
   }
-  //: FOLDED ON A FIRST VISIT (framing 88, C5), then as he left it; the legend of framing 106 is lot 3
-  function lgOpen() { return oiStoreGet("lg", false) === true; }
+  //: OPEN ON A FIRST VISIT (framing 106, lot 3, the mock-ups validated on 2026-12-21), then as he left it
+  function lgOpen() { return oiStoreGet("lg", true) !== false; }
   function f(x) { return oiPrice(x); }
   function vol(x) { var a = Math.abs(x), u = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
     for (var i = 0; i < u.length; i++) if (a >= u[i][0]) {
@@ -731,17 +746,22 @@ function oiLegend(el, c, s, p) {
     var ch = a ? (b.close / a.close - 1) * 100 : null, cls = ch === null || ch >= 0 ? "pos" : "neg";
     //: ON A PHONE, THE CLOSE AND ITS CHANGE (2026-11-15: three lines of legend ran over the price lines) — `.ohl`
     if (fold) {
-      var open = lgOpen(), n = (window.oiIndShown ? window.oiIndShown().length : 0) + (window.oiI3Count ? window.oiI3Count() : 0);
-      head.innerHTML = '<span class="olgn"></span><button type="button" class="olgc" aria-expanded="' + open
-        + '" aria-label="Legend">' + (n ? '<b>' + n + '</b>' : "") + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button>';
-      head.firstChild.textContent = (p.net === "test" ? "Hyperliquid Testnet · " : "Hyperliquid · ") + unit + " · " + oiTfLabel(p.tf || "4H");
-      body.hidden = !open; inds.hidden = !open; i3.hidden = !open; box.classList.toggle("open", open);
+      var open = lgOpen(), n = window.oiLgCount ? window.oiLgCount() : 0;
+      foot.setAttribute("aria-expanded", open); foot.hidden = open && n < 3 || !n;
+      foot.firstChild.textContent = open ? "" : n + " indicator" + (n > 1 ? "s" : "");
+      box.classList.toggle("open", open);
+      head.children[1].hidden = !(c.oiLiveAt && Date.now() - c.oiLiveAt < 30000);
+      if (window.oiLgVals) window.oiLgVals(c, i, b);
     }
     //: ON HEIKIN ASHI, ITS OPEN, HIGH, LOW AND CLOSE ONLY, MARKED « HA » (framing 106, the r2 reviews): the real price
     //: is on the axis, no real change beside an averaged close
     var hb = c.oiHa && c.oiHa[i];
     if (hb) { b = hb; ch = null; cls = hb.close >= hb.open ? "pos" : "neg"; }
-    body.innerHTML = '<div class="' + cls + '">' + (hb ? '<span class="oha">HA</span> ' : "") + '<span class="ohl">O ' + f(b.open) + " H " + f(b.high) + " L " + f(b.low) + " </span>C " + f(b.close)
+    if (fold) body.innerHTML = '<span class="' + cls + '">' + (hb ? '<span class="oha">HA</span> ' : "") + '<span class="ohl"><i>O</i> ' + f(b.open)
+      + ' <i>H</i> ' + f(b.high) + ' <i>L</i> ' + f(b.low) + ' <i>C</i> </span>' + f(b.close) + "</span>"
+      + (ch === null ? "" : ' <span class="' + cls + '">' + (ch >= 0 ? "+" : "\u2212") + f(Math.abs(b.close - a.close)) + " (" + (ch >= 0 ? "+" : "\u2212")
+        + Math.abs(ch).toFixed(2) + "%)</span>");
+    else body.innerHTML = '<div class="' + cls + '">' + (hb ? '<span class="oha">HA</span> ' : "") + '<span class="ohl">O ' + f(b.open) + " H " + f(b.high) + " L " + f(b.low) + " </span>C " + f(b.close)
       + (ch === null ? "" : " " + (ch >= 0 ? "+" : "\u2212") + Math.abs(ch).toFixed(2) + "%") + "</div>"
       + (k.volume === undefined ? "" : '<div class="vl">Volume ' + vol(k.volume) + " " + unit + "</div>");
     under();
@@ -1095,7 +1115,8 @@ function oiShare(c) {
 //: one line of the legend is its volume's, 3 px above it)
 function oiReserve(c) {
   var ps = c.paneSize ? c.paneSize() : null, h = ps && ps.height, box = c.oiEl && c.oiEl.querySelector(".ohlc");
-  if (!h || !box || box.hidden || !box.children.length) return .18;
+  //: THE ASSET PAGE'S LEGEND LIES OVER THE CANDLES (framing 106, lot 3, its shots; TradingView's): no more room kept for it
+  if (!h || !box || box.hidden || !box.children.length || box.classList.contains("olg")) return .18;
   var key = ps.width + "|" + h;
   if (c.oiReserveAt && c.oiReserveAt.key === key) return c.oiReserveAt.top;
   var line = Math.min.apply(null, [].slice.call(box.children).map(function (d) { return d.offsetHeight; }));
@@ -1468,55 +1489,13 @@ function oiEma(closes, n) {
   for (i = n; i < closes.length; i++) { v = a * closes[i] + (1 - a) * v; out.push(v); }
   return out;
 }
+//: THE SET SERVED BEFORE FRAMING 106's LOT 3 (`ind`), read into the instances (`chart_indicators`, `oiInds`)
 function oiIndShown() {
   var k = oiStoreGet("ind", null); if (Array.isArray(k)) return k.filter(function (n) {
     return OI_EMAS.some(function (e) { return e[0] === n; }); });
   return [20, 50];
 }
-function oiIndData(c) {
-  var d = c.oiSeries.data(), cl = d.map(function (k) { return k.close; }), last = {};
-  OI_EMAS.forEach(function (e) { var ser = (c.oiIndN || {})[e[0]]; if (!ser) return; var v = oiEma(cl, e[0]);
-    ser.setData(v ? v.map(function (x, i) { return {time: d[i + e[0] - 1].time, value: x}; }) : []);
-    if (v) last[e[0]] = v[v.length - 1]; });
-  c.oiIndLast = last;
-  if (window.oiI3Tick) window.oiI3Tick(c);
-  var l = document.getElementById("oiindl");
-  if (l) l.replaceChildren.apply(l, oiIndShown().filter(function (n) {
-    return last[n] !== undefined; }).map(function (n) { var s = document.createElement("span"), e = OI_EMAS.filter(function (x) {
-      return x[0] === n; })[0]; s.style.color = e[1]; s.textContent = "EMA " + n + " " + oiPrice(last[n]); return s; }));
-}
-function oiIndOn(c) {
-  Object.keys(c.oiIndN || {}).forEach(function (k) { try { c.removeSeries(c.oiIndN[k]); } catch (e) {} });
-  c.oiIndN = {};
-  var on = oiIndShown();
-  OI_EMAS.forEach(function (e) { if (on.indexOf(e[0]) < 0) return;
-    //: AN INDICATOR NEVER WIDENS THE FRAME (review 85: the EMA 200 at $0.13–0.22 squeezed ENA's candles into the axis'
-    //: lower third) — TradingView's « Scale price chart only »: out of the frame, it is cut
-    c.oiIndN[e[0]] = c.addSeries(LightweightCharts.LineSeries, {color: e[1], lineWidth: 1, priceLineVisible: false,
-      lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: function () { return null; }}); });
-  oiIndData(c);
-}
-//: AN INDICATOR CHECKED OR UNCHECKED: kept, every chart of the page drawn again with it
-function oiIndSet(n, on) {
-  var k = oiIndShown().filter(function (x) { return x !== n; });
-  if (on) k.push(n);
-  oiStoreSet("ind", k);
-  (window.oiCharts || []).forEach(function (c) { if (c.oiIndN) { try { oiIndOn(c); } catch (e) {} } });
-  oiIndMenu();
-}
-//: ITS MENU SAYS WHAT IS CHECKED (the sheet `oiind`, its copy open and its template)
-function oiIndMenu() {
-  var on = oiIndShown();
-  [].forEach.call(document.querySelectorAll("[data-ema]"), function (b) {
-    b.setAttribute("aria-pressed", on.indexOf(+b.dataset.ema) >= 0 ? "true" : "false"); });
-  var t = document.getElementById("oiind");
-  if (t) [].forEach.call(t.content.querySelectorAll("[data-ema]"), function (b) {
-    b.setAttribute("aria-pressed", on.indexOf(+b.dataset.ema) >= 0 ? "true" : "false"); });
-}
-document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest(".cpop [data-ema]");
-  if (b) oiIndSet(+b.dataset.ema, b.getAttribute("aria-pressed") !== "true"); });
-window.oiEma = oiEma; window.oiIndOn = oiIndOn; window.oiIndData = oiIndData; window.oiIndShown = oiIndShown;
-window.oiIndMenu = oiIndMenu;
+window.oiEma = oiEma; window.oiIndShown = oiIndShown;
 window.oiHeldLine = oiHeldLine; window.oiHeldLines = oiHeldLines; window.oiOnBook = oiOnBook;
 //: THE PRICE PROPOSED FOR AN OPEN POSITION'S STOP (framing 84), on every chart of the page beside the stop in force:
 //: moved in place while it is dragged; proposed, pending or gone (`price` null), the held lines drawn again with it
@@ -1610,7 +1589,6 @@ function oiTimeframes(el, bar, p) {
                      q.to ? ((q.end || q.to) + (q.tf_s || 14400)) * 1000 : null, p.cvd.coinbase); }
   //: THE SIGNAL'S TIMEFRAME FIRST (Vincent, 2026-10-13: a Daily divergence opens on 1D)
   var first = p.open_tf || "4h";
-  if (p.indicators) oiIndMenu();
   //: THE ASSET PAGE'S BAR (framing 106, lot 2, `chart_bar.BAR_JS`): the favourite intervals he kept, the type's icon, the
   //: scale, the ranges, the camera, fullscreen and the countdown — before the first chart is drawn
   if (p.indicators && window.oiBarInit) window.oiBarInit(el, first);
@@ -1628,8 +1606,10 @@ function oiTimeframes(el, bar, p) {
     else if (k) chart.oiSeries.update({time: k.time, open: k.open, high: Math.max(k.high, x), low: Math.min(k.low, x), close: x});
     //: THE TYPE'S LAST CANDLE FIRST (Heikin Ashi's recomputed), THEN THE LEGEND THAT SAYS IT (review of #1818)
     if (k) oiCtLast(chart);
+    if (k) { chart.oiLiveAt = Date.now(); clearTimeout(chart.oiLiveT); var live = chart; live.oiLiveT = setTimeout(function () {
+      if (live.oiLegend && (window.oiCharts || []).indexOf(live) >= 0) live.oiLegend(); }, 30500); }
     if (k && chart.oiLegend) chart.oiLegend();
-    if (k && chart.oiIndN) oiIndData(chart);
+    if (k && chart.oiIndN) window.oiIndData(chart);
     //: THE LONG / SHORT TOOL'S OPEN PNL FOLLOWS THE PRICE, as TradingView's (review of 6f83443b)
     if (k && window.oiToolText) window.oiToolText();
     //: THE NAMES PLACED AGAIN AS THE PRICE MOVES (independent review of lot 2, second pass: a name kept off the price's
@@ -1657,7 +1637,8 @@ function oiTimeframes(el, bar, p) {
                     .filter(function (q) { return q.time >= from; });
         if (!got.length) return;
         var dd = c.oiSeries.data(), last = dd[dd.length - 1];
-        function vol(q) { return {time: q.time, value: q.v, color: q.close >= q.open ? "rgba(61,214,140,.45)" : "rgba(240,97,109,.45)"}; }
+        function vol(q) { return {time: q.time, value: q.v, color: c.oiIndN && window.oiVolCol ? window.oiVolCol(q.close >= q.open)
+          : q.close >= q.open ? "rgba(61,214,140,.45)" : "rgba(240,97,109,.45)"}; }
         if (got[0].time < last.time) {
           //: A CANDLE BEFORE THE LAST REWRITTEN: the series set again with it, the zoom kept
           var ts = c.timeScale(), zoom = ts.getVisibleLogicalRange(), by = {};
@@ -1680,7 +1661,7 @@ function oiTimeframes(el, bar, p) {
             if (c.oiVol && q.v !== undefined) c.oiVol.update(vol(q)); });
         }
         if (c.oiLegend) c.oiLegend();
-        if (c.oiIndN) oiIndData(c);
+        if (c.oiIndN) window.oiIndData(c);
         if (p.indicators) oiCt(c); })
       .catch(function () {});
   };
@@ -1876,10 +1857,10 @@ def _ind_js() -> str:
     page's chart bar of framing 106, lot 2 (`chart_bar.BAR_JS`), and its order tags of lot 6b (`chart_tags.TAGS_JS`),
     the same way."""
     from .chart_bar import BAR_JS
-    from .chart_indicators import IND_JS
+    from .chart_indicators import IND_JS, SET_JS
     from .chart_position_tool import TOOL_JS
     from .chart_tags import TAGS_JS
-    return "\n".join(x.strip() for x in (IND_JS + TOOL_JS + BAR_JS + TAGS_JS).splitlines()
+    return "\n".join(x.strip() for x in (IND_JS + SET_JS + TOOL_JS + BAR_JS + TAGS_JS).splitlines()
                      if x.strip() and not x.strip().startswith("//")) + "\n"
 
 
