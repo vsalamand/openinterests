@@ -395,3 +395,46 @@ def test_the_worker_counts_its_reads_on_the_entries_own_clock_never_the_desk_s_w
         monkeypatch.setattr(desk, "trading", trading)
         monkeypatch.setattr(desk, "preorder", None)
         assert desk._preorder_worker().clock is clock
+
+
+def test_the_review_reads_the_open_interest_the_price_and_the_flows_the_page_shows_at_its_instant(scene, monkeypatch):
+    """Winston's review of the shared data (2026-12-23): the review read them at the last close, the page beside it now:
+    one hour's change had the opposite sign in half of the cases at the hour's end. Levels, candles and the volume
+    against its usual stay the close's."""
+    from decimal import Decimal as D
+    from openinterests.app import columns
+    s = scene
+    H = 3_600_000
+    t = s.t // H * H + 50 * MIN
+    _at(s.desk, t)
+    row = {"cvd_perps_pct": {"1h": "-7.5"}, "spot_cvd_pct": {"1h": "3"}, "volume_x": {"1h": "9"}}
+    cap = {"t_ms": t - MIN, "ctx": {"COINA": ["1100", "660", "660", "0.00001", "9000000"]}, "prev_day": {"COINA": "600"},
+           "categories": {}}
+    bases = {"1h": {"COINA": ["1000", "550", "550", "0", "1"]}, "4h": {"COINA": ["2200", "330", "330", "0", "1"]},
+             "24h": {"COINA": ["1000", "600", "600", "0", "1"]}}
+    extra = {"markets": {"COINA": row}, "at": {"COINA": t - 40 * MIN}}
+    monkeypatch.setattr(s.desk, "_left_table", lambda root, now_ms, per=True: (
+        cap, bases, extra, (columns.facts(cap, bases, extra, now_ms=now_ms), None)))
+    seen, run = [], rv.fx.evaluate
+    monkeypatch.setattr(rv.fx, "evaluate", lambda order, m, *a, **k: seen.append(m) or run(order, m, *a, **k))
+    held = s.desk.preorder.m
+    before = json.dumps(held, default=str, sort_keys=True)
+    assert _review(s, {"coin": "COINA", "base": 7, "why": "change"})[0] == 200
+    got, shown = seen[-1], columns.facts(cap, bases, extra, now_ms=t)["COINA"]
+    for w in ("1h", "4h", "24h"):
+        assert D(got["oi"]["change"][w]) == shown["oi_change"][w] and D(got["moves"][w]["pct"]) == shown["price_change"][w]
+        assert got["moves"][w].get("volume_x") == (held["moves"].get(w) or {}).get("volume_x")
+    assert D(got["moves"]["1h"]["usd"]) == 110 and D(got["oi"]["usd"]["1h"]) == 66_000
+    assert got["flow"]["row"]["cvd_perps_pct"] == {"1h": "-7.5"}
+    assert got["inputs"]["Flows"] == {"state": "read", "age_s": 2400, "why": None}
+    assert got["inputs"]["Open interest"]["state"] == "read" and got["inputs"]["Open interest"]["age_s"] == 60
+    assert got["levels"] == held["levels"] and got["profiles"] == held["profiles"]
+    #: THE MAP HELD, shared by every account, never changed
+    assert json.dumps(held, default=str, sort_keys=True) == before
+
+    #: A CAPTURE LATE, a coin it lacks or figures that break: the close's, never an old figure as now's, never no review
+    for left in (lambda *a, **k: (dict(cap, t_ms=t - 3 * H), bases, extra, ({}, None)),
+                 lambda *a, **k: (dict(cap, ctx={}), bases, {}, ({}, None)), lambda *a, **k: 1 / 0):
+        monkeypatch.setattr(s.desk, "_left_table", left)
+        assert _review(s, {"coin": "COINA", "base": 7, "why": "change"})[0] == 200
+        assert seen[-1]["oi"] == held["oi"] and seen[-1]["moves"] == held["moves"] and seen[-1]["flow"] == held["flow"]
