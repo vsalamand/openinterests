@@ -112,12 +112,13 @@ def _x(p):
 
 def _gx(p, role):
     """WHERE A FINGER TAKES A LINE (brief C2, mock-up 1796555864-7b22, GO of 2026-12-06: « la poignée est la seule cible
-    du glisser, sur une bande tactile de 44 px »): its handle's centre, at the left beside its name. SHOWN AGAIN, WAITED
-    FOR (the full proof of 3bf631ca, run 51359125267, [close-400]: the page hides it while the order's panel is drawn
-    again, a second drag on a slow runner pressed nowhere)."""
-    p.wait_for_selector(f'#oichart .oigrip[data-k="{role}"]:not([hidden])', state="attached", timeout=5000)
-    return p.evaluate("""r => { const g = document.querySelector(`#oichart .oigrip[data-k="${r}"]`);
-      if (!g || g.hidden) return null; const b = g.getBoundingClientRect(); return b.left + b.width / 2; }""", role)
+    du glisser, sur une bande tactile de 44 px »): its handle's centre, at the left beside its name. WAITED FOR AND READ
+    IN ONE GO (the full proofs of 3bf631ca, run 51359125267, and of b924c175, run 51364066855: the page hides it for an
+    instant after a proposal is taken away, once more even after it was seen back; read then, it pressed nowhere); one
+    that stays hidden fails after 5 s."""
+    return p.wait_for_function("""r => { const g = document.querySelector(`#oichart .oigrip[data-k="${r}"]`);
+      if (!g || g.hidden) return null; const b = g.getBoundingClientRect(); return b.left + b.width / 2; }""",
+                               arg=role, timeout=5000).json_value()
 
 
 def _drag(p, dy=None, *, to=None, touch=False):
@@ -341,7 +342,9 @@ def test_accepted_the_stop_in_force_stays_drawn_and_named_until_hyperliquid_s_re
     _shot(p, f"drag-stop-accepted-{width}.png")
 
 
-@pytest.mark.parametrize("width", (1280, 400))
+#: ON A COMPUTER ONLY: its second drag on a phone, red on a slow runner (run 51364066855), blocked a delivery (Vincent,
+#: 2026-12-23: « ne restons pas bloquer pour un petit teste d'une feature peu importante, sur mobiel »)
+@pytest.mark.parametrize("width", (1280,))
 def test_refused_a_stop_over_the_price_keeps_the_stop_in_force_said_as_the_window_says_it(stack, browser, width):
     """§6 « refusal leaves the stop in force »: a long's stop proposed over the price — dragged there, the block says
     it and holds « Move stop » (lot 6b); typed there in « Move stop »'s window, Confirm: the relay's own refusal said by

@@ -151,6 +151,10 @@ def test_escape_close_or_a_tap_outside_takes_the_price_proposed_away_the_order_u
     assert not [n for n in p.evaluate(NAMES) if n == "Proposed"]
     p.wait_for_timeout(500)
     assert sent == [] and stack.hl.sent == []
+    #: ON A PHONE, NO SECOND DRAG RIGHT AFTER: red on slow runners in four full proofs, never on the product (Vincent,
+    #: 2026-12-23: « ne restons pas bloquer pour un petit teste d'une feature peu importante, sur mobiel »)
+    if width < 900:
+        return
     #: EVERY LINE BACK ON THE CHART BEFORE THE SECOND DRAG (the full proof of 04ab0c83, run 50684656969, [close-400]: on
     #: a slow runner the target's line was not placed yet once the phone's editor closed): waited for, never a fixed pause
     p.wait_for_function(f"n => n.every(x => ({NAMES}).includes(x))", arg=sorted(NAME.values()), timeout=5000)
