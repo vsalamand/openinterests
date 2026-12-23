@@ -345,13 +345,13 @@ ROWS = [(r["id"], h) for r in CAT.rows if r["family"] != "Checks" for h in r["ho
 
 def test_every_row_of_the_packaged_version_has_its_fixture():
     assert sorted(ROWS) == sorted(set(FIXTURES) | set(LIQ))
-    #: EVERY FACT IS v0003'S, S5'S, S6'S, S7'S OR S8'S, EACH IN THE SERVED VERSION (v0006); NONE BUILT AHEAD (AD-62); I4
-    #: IN NONE (design 2.8.0: epic-positioning's bins not served); S8'S G14 AND C1 PROVED BELOW (AT-65)
+    #: EVERY FACT IS v0003'S, S5'S, S6'S, S7'S, S8'S OR S9'S, EACH IN THE SERVED VERSION (v0007); NONE BUILT AHEAD
+    #: (AD-62); S9'S I4 PROVED IN `tests/test_preorder_v0007.py`; S8'S G14 AND C1 PROVED BELOW (AT-65)
     from scripts import catalogue_build as cb
     ids = {r["id"] for r in CAT.rows if r["family"] != "Checks"}
     served = {r["id"] for r in cm.load().rows if r["family"] != "Checks"}
-    new = set(cb.S5) | set(cb.S6) | set(cb.S7) | set(cb.S8)
-    assert set(fx.FACTS) == ids | new == served and fx.AHEAD == () and "I4" not in fx.FACTS
+    new = set(cb.S5) | set(cb.S6) | set(cb.S7) | set(cb.S8) | set(cb.S9)
+    assert set(fx.FACTS) == ids | new == served and fx.AHEAD == ()
 
 
 # -- AT-3: each row long and short, per horizon, mirrored silent --------------------------------------------------------

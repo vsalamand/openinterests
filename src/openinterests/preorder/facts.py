@@ -16,7 +16,7 @@ from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 
 from openinterests.account import profiles
 from openinterests.market import horizon as hz
-from openinterests.market import readings
+from openinterests.market import oi_levels, readings
 #: THE MARKET HOURS (S5), loaded with the facts: their time zone is read once here, never while a fact runs
 from openinterests.market import sessions
 from openinterests.market.chart import price_decimals
@@ -929,7 +929,43 @@ def g6(ctx: Ctx) -> dict:
                  unit=f"ATR 14 {unit}", levels=[name])
 
 
-# -- Liquidations and rules on the order's own liquidation (G11, UR-2) ---------------------------------------------------
+# -- Liquidations and rules on the order's own liquidation (I4, G11, UR-2) -----------------------------------------------
+
+#: THE MARKET'S LIQUIDATIONS BY PRICE (S9, AD-124), by the name the « Not read » row says
+LIQUIDATIONS = "Liquidations"
+
+
+def i4(ctx: Ctx) -> dict:
+    """I4 (AD-124; `CATALOGUE.md`: « Observed long liquidations summing 1 % or more of OI lie between the entry and the
+    stop or within 0.5 ATR 1h beyond it »): the longs' for a long, the shorts' for a short, on the document the pull
+    keeps (`market.oi_levels`), as of the order's instant. The proof is the fullest 0.5 % row there, its dollars at its
+    price, never the sum at one price. A market whose liquidations are not collected (no document, or under half of its
+    open interest read): not applicable; a document over an hour old: « Liquidations » not read."""
+    fid, row = "I4", ctx.cat.row("I4", ctx.h)
+    if ctx.stop is None:
+        return _na(ctx, fid, "no stop")
+    doc = ctx.live.get("liquidations")
+    share = ((doc or {}).get("coverage") or {}).get("share")
+    if share is None or share < oi_levels.MIN_SHARE:
+        return _na(ctx, fid, "liquidations not collected for this market")
+    if ctx.at_ms is None:
+        return _na(ctx, fid, "no instant")
+    a = ctx.atr.get("1h")
+    if not a or ctx.unread(CANDLES):
+        return _fact(ctx, fid, row, unread=[CANDLES])
+    if oi_levels.state(doc, ctx.at_ms)[0] == oi_levels.NOT_READ:
+        return _fact(ctx, fid, row, unread=[LIQUIDATIONS], values={"as_of_ms": doc["as_of_ms"]})
+    zone = rules.I4_ATR_1H * a
+    far = ctx.stop - zone if ctx.long else ctx.stop + zone
+    got = oi_levels.between(doc, "long_liq" if ctx.long else "short_liq", float(min(ctx.entry, far)),
+                            float(max(ctx.entry, far)))
+    held, top = D(str(got["share"])), got["top"] or {}
+    return _fact(ctx, fid, row, fired=held >= rules.I4_OI_SHARE,
+                 figures={"usd": usd_text(top["usd"]), "price": price_text(top["price"])} if top else None,
+                 values={"liquidated_usd": got["usd"], "oi_share": held, "top_usd": top.get("usd"),
+                         "top_price": _s(top.get("price")), "zone_far": far, "atr_1h": a, "as_of_ms": doc["as_of_ms"]},
+                 unit="share of the open interest liquidated from the entry to 0.5 ATR 14 1h beyond the stop")
+
 
 def _liquidation(ctx: Ctx) -> "D | None":
     """THE TICKET'S « Liq. price » (AD-71): `margin.liquidation(entry, leverage, max_leverage, short=…)`, computed by the
@@ -1944,7 +1980,7 @@ FACTS = {"I1": i1, "I2": i2, "I3": i3, "T1": t1, "T2": t2, "T5": t5, "NO-TARGET"
          "PROFILE": profile_fact, "D11": d11,
          "G7": g7, "G9": g9, "I5": i5, "D5": d5, "T3": t3,
          "I6": i6, "T6": t6, "D10": d10, "G13": g13, "I8": i8, "G8": g8,
-         "G14": g14, "C1": c1}
+         "G14": g14, "C1": c1, "I4": i4}
 #: BUILT AHEAD OF THEIR VERSION (AD-62): a fact no packaged version names yet runs nowhere. S6's I6 and T6 (design
 #: 2.8.0, AD-113) until v0005 (AD-121): none since
 AHEAD = ()
