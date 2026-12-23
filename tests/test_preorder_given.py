@@ -116,7 +116,47 @@ def test_another_account_never_sees_them(world):
     assert not w.take("0xcd", COIN, _page(Venue(truth), next(iter(w._given.values())).asked[2]))
 
 
-@pytest.mark.parametrize("wrong", ("an hour differs", "not a figure", "not asked"))
+def test_two_windows_giving_the_same_tail_never_cut_the_two_weeks_short(world):
+    """Adversarial review of 72c37dea, N1."""
+    root, truth = world
+    clock, venue = Clock(NOW - H), Venue(truth)
+    w = _worker(root, clock)
+    w.take(WHO, COIN, _page(venue, w.needs(WHO, COIN)))
+    clock.t += 3600
+    tails = _page(venue, w.needs(WHO, COIN))
+    page = next(iter(w._given.values()))
+    before = {iv: len(cs) for iv, cs in page.rows.items()}
+    parsed = gv.parsed
+    try:                                                # the second window answers while the first one's is parsed
+        def meanwhile(*a):
+            gv.parsed = parsed
+            assert w.take(WHO, COIN, tails)
+            return parsed(*a)
+        gv.parsed = meanwhile
+        w.take(WHO, COIN, tails)
+    finally:
+        gv.parsed = parsed
+    assert page.rows["5m"][-1]["t"] == CLOSE - M5 and len(page.rows["5m"]) == before["5m"] + 12
+
+
+def test_btc_s_hour_not_given_or_a_series_no_file_holds_leaves_the_review_to_the_server(world):
+    """N3 and N4 of the same review: BTC's state a 4h candle late, or the Daily missing, never served as whole."""
+    root, truth = world
+    w = _worker(root, Clock(NOW))
+    got = _page(Venue(truth), w.needs(WHO, COIN))
+    w.take(WHO, COIN, got[:-1])
+    w.run_firsts()
+    page = next(iter(w._given.values()))
+    assert page.map is None and [b["req"]["coin"] for b in w.needs(WHO, COIN)] == ["BTC"]
+    daily_cache._path(root, COIN).unlink()
+    w.take(WHO, COIN, got[-1:])
+    w.run_firsts()
+    assert page.map is None and page.failed == CLOSE and page.rows == {}
+    w.map(COIN, who=WHO)
+    assert w.status()["queue"] == 1
+
+
+@pytest.mark.parametrize("wrong", ("an hour differs", "not a figure", "not asked", "a hole", "cut short"))
 def test_candles_that_are_not_the_market_s_are_refused_and_the_server_reads(world, wrong):
     root, truth = world
     w = _worker(root, Clock(NOW))
@@ -125,6 +165,10 @@ def test_candles_that_are_not_the_market_s_are_refused_and_the_server_reads(worl
         got[0][1][-20][5] = str(D(got[0][1][-20][5]) * 2 + 1)
     elif wrong == "not a figure":
         got[0][1][-20][1] = "NaN"
+    elif wrong == "a hole":
+        del got[0][1][-20]
+    elif wrong == "cut short":
+        del got[0][1][:-24]
     else:
         got[0][0]["req"]["startTime"] += M5
     w.take(WHO, COIN, got)
@@ -209,9 +253,51 @@ def test_the_page_reads_what_is_named_once_on_mainnet_and_gives_it_with_its_coin
     p.route(f"{origin}/api/asset/review", post)
     p.route(info, hl)
     p.goto(f"{origin}/")
+    p.evaluate("() => localStorage.clear()")
     for _ in range(2):                                  # the view asked again: read once
         with p.expect_response(re.compile("asset/view")):
             p.evaluate("u => { window.oiOwnRead(u, {}); }", "/api/asset/view?coin=xyz%3AGOOGL&ideas=1")
     p.wait_for_timeout(300)
     assert [a for a in asked if a["type"] == "candleSnapshot"] == named
     assert given == [{"coin": COIN, "candles": [[named[0], [[0, "1", "2", "1", "2", "3"]]]]}]
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("why", ("refused", "no room"))
+def test_a_refusal_or_a_full_minute_never_holds_the_account_s_own_reads(browser, why):  # noqa: F811
+    """Adversarial review of 72c37dea, B1: a 429 on these candles held every read of the account 10 s, its position's lines
+    greyed, a stop's Confirm withheld."""
+    from openinterests.app import ui
+    from openinterests.market import chart
+    #: THE CHART'S OWN COUNT, by its own code (`oiCandleSpend`)
+    store = chart.DRAW_JS[chart.DRAW_JS.index("var OI_STORE ="):]
+    store = store[:store.index("window.oiStoreSet = oiStoreSet;") + len("window.oiStoreSet = oiStoreSet;")]
+    spend = chart.SWITCH_JS[chart.SWITCH_JS.index("var OI_CANDLE_SHARE"):chart.SWITCH_JS.index("function oiTimeframes")]
+    origin, p = "http://oi.test", browser.new_page()
+    main, account, asked, views = "https://api.hyperliquid.xyz/info", {"type": "clearinghouseState", "user": "0xabc"}, [], []
+    p.route(re.compile(r"^(?!" + re.escape(origin) + r").*"), lambda r: r.abort())
+    p.route(f"{origin}/", lambda r: r.fulfill(status=200, content_type="text/html", body=(
+        f"<!doctype html><html><body><script>var OI_CANDLES_ALL = 5000;{store}{spend}</script>"
+        f"<script>{ui.LIVE_JS}</script></body></html>")))
+
+    def view(r):
+        given = r.request.method == "POST"
+        views.append(given)
+        r.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"candles": [gv.body(COIN, "5m", 0, H)]} if given else {"reads": [account], "info": main}))
+
+    def hl(r):
+        body = json.loads(r.request.post_data)
+        asked.append(body["type"])
+        r.fulfill(status=429 if body["type"] == "candleSnapshot" else 200, content_type="application/json", body="{}",
+                  headers={"Access-Control-Allow-Origin": "*"})
+    p.route(re.compile(re.escape(origin) + "/api/asset/view.*"), view)
+    p.route(main, hl)
+    p.goto(f"{origin}/")
+    p.evaluate("w => { if (w) oiCandleSpend(890); }",
+               why == "no room")
+    for _ in range(2):
+        p.evaluate("() => window.oiOwnRead('/api/asset/view?coin=AVAX', {}).then(r => r.json())")
+        p.wait_for_timeout(200)
+    assert views == [False, True, False, True] and asked.count("clearinghouseState") == 2
+    assert asked.count("candleSnapshot") == (1 if why == "refused" else 0)

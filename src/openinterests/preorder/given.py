@@ -86,20 +86,23 @@ def parsed(asked: dict, rows) -> list:
         if (not isinstance(r, list) or len(r) != 6 or type(r[0]) is not int or r[0] in seen
                 or not all(isinstance(x, str) and _FIGURE.fullmatch(x) for x in r[1:])):
             raise cd.Unavailable("the page's candles: a row is not a candle")
+        if raw and r[0] != raw[-1]["t"] + step:
+            raise cd.Unavailable(f"the page's candles: a hole before {r[0]}")
         seen.add(r[0])
         raw.append({"t": r[0], "T": r[0] + step - 1, "s": coin, "i": interval, **dict(zip("ohlcv", r[1:]))})
     return [k for k in cd.read(coin, interval, start, close, post=lambda _b: raw) if k["t"] >= start]
 
 
 def take(page: Page, asked: dict, rows: list) -> None:
-    """The answer to `asked` joined to what the page gave before."""
+    """The answer to `asked` joined to what the page gave before; a tail that does not follow it is left out."""
     interval, start = asked["req"]["interval"], asked["req"]["startTime"]
     if interval == "1h":
         page.rows["BTC"] = (page.rows.get("BTC", []) + rows)[-48:]
         return
     held = page.rows.get(interval)
     if held and held[-1]["t"] + cd.INTERVAL_MS[interval] == start:
-        page.rows[interval] = (held + rows)[-ROWS:]
+        if rows and rows[0]["t"] == start:
+            page.rows[interval] = (held + rows)[-ROWS:]
         return
     page.rows[interval], page.begun[interval] = rows, start
 
@@ -122,10 +125,11 @@ def _grouped(rows: list, step: int, since: int, close_ms: int, whole: "int | Non
     return [longer(by[t], t) for t in sorted(by) if t + step <= close_ms and (whole is None or len(by[t]) == whole)]
 
 
-def hours_of(kept: list, fine: list, close_ms: int) -> "list | None":
-    """The kept hours carried to `close_ms` by the page's fine candles; None when nothing is kept, when the two do not
-    meet, or when an hour both hold differs: the page's candles are then not used at all."""
-    if not kept or not fine or fine[0]["t"] > kept[-1]["t"] + H:
+def hours_of(kept: list, fine: list, close_ms: int, since: int) -> "list | None":
+    """The kept hours carried to `close_ms` by the page's fine candles, asked from `since`; None when nothing is kept, when
+    the two do not meet, when the page's begin after both `since` and the market's first kept hour (cut short), or when an
+    hour both hold differs: the page's candles are then not used at all."""
+    if not kept or not fine or fine[0]["t"] > kept[-1]["t"] + H or fine[0]["t"] >= max(since, kept[0]["t"]) + H:
         return None
     mine = {k["t"]: k for k in kept[-COMPARED:]}
     composed = _grouped(fine, H, -(-fine[0]["t"] // H) * H, close_ms)

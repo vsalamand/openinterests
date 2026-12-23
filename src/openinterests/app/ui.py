@@ -1293,13 +1293,25 @@ function hl(bodies,fresh){if(Date.now()<HOLD)return Promise.reject(429);return P
 //: 2026-11-24: its page's reads made first, then 1 to 3 more rounds, 0.45–0.69 s each, before « Closed »): the desk names
 //: at once every read it needs but the relay's read-back (`Trading.said`) — one round of this browser's reads, all now
 //: THE CANDLES THE PRE-ORDER REVIEW LACKS (`candles`, `Worker.needs`), READ HERE, ON THIS BROWSER'S MINUTE, and given to
-//: the desk (Vincent, 2026-12-23): Mainnet's, whatever the order's network; each request at most once a minute, none
-//: under Hyperliquid's hold; one that fails leaves the review to the desk's own reads
-var CANDLES={};
-function candles(coin,bodies){var now=Date.now();if(now<HOLD)return;
-  bodies=bodies.filter(function(b){var k=JSON.stringify(b);if(now-(CANDLES[k]||0)<60000)return false;CANDLES[k]=now;return true;});
-  bodies.forEach(function(b){fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(b)}).then(function(r){if(r.status===429)HOLD=Date.now()+10000;if(!r.ok)throw r.status;return r.json();})
+//: the desk (Vincent, 2026-12-23): Mainnet's, whatever the order's network; each request at most once a minute; one that
+//: fails, or is not made, leaves the review to the desk's own reads. THE ACCOUNT'S READS NEVER PAY FOR THEM (adversarial
+//: review of 72c37dea): one refused holds these alone (`CHOLD`), never the view; the browser's minute counted with the
+//: chart's (its store's `candleW`, `chart.oiCandleSpend`), sent only while both stay within 900 of the 1 200, the chart's share
+//: untouched (`oi.candleR`, their own count)
+var CANDLES={},CHOLD=0,COWN=[];
+function weighed(own,now){return (Array.isArray(own)?own:[]).filter(function(x){return x&&now-x[0]<60000&&now>=x[0];});}
+function room(b,now){var q=b.req,s=q.interval==="1h"?3600000:q.interval==="15m"?900000:300000,mine=COWN,
+    w=20+Math.ceil((q.endTime-q.startTime)/s/60),used=w;
+  try{mine=JSON.parse(localStorage.getItem("oi.candleR"))||mine;}catch(x){}
+  mine=weighed(mine,now);
+  mine.concat(weighed(window.oiStoreGet?window.oiStoreGet("candleW",[]):[],now)).forEach(function(x){used+=+x[1]||0;});if(used>900)return false;
+  mine.push([now,w]);COWN=mine;try{localStorage.setItem("oi.candleR",JSON.stringify(mine));}catch(x){}return true;}
+function candles(coin,bodies){var now=Date.now();if(now<HOLD||now<CHOLD)return;
+  bodies.filter(function(b){var k=JSON.stringify(b);if(now-(CANDLES[k]||0)<60000||!room(b,now))return false;CANDLES[k]=now;return true;})
+  .forEach(function(b){var ac=window.AbortController?new AbortController():null,t=ac&&setTimeout(function(){ac.abort();},8000);
+    fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(b),signal:ac?ac.signal:undefined}).then(function(r){if(t)clearTimeout(t);
+        if(r.status===429)CHOLD=Date.now()+10000;if(!r.ok)throw r.status;return r.json();})
     .then(function(x){return fetch("/api/asset/review",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
       body:JSON.stringify({coin:coin,candles:[[b,x.map(function(k){return [k.t,k.o,k.h,k.l,k.c,k.v];})]]})});})
     .catch(function(){});});}

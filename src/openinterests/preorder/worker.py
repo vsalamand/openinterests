@@ -453,13 +453,6 @@ def own_events(root, coin: str, close_ms: int, hours, daily, *, keep: bool = Tru
     return events
 
 
-def kept_last(root, coin: str) -> "int | None":
-    """The opening of the last 1h candle kept for `coin`, None when none is."""
-    from openinterests.market.kept_candles import stored
-    rows = stored(root, coin, "1h")
-    return rows[-1]["t"] if rows else None
-
-
 class Worker:
     """THE DECISIONS SERVICE'S MAPS (AD-49), one thread for the whole ones, one for the first ones. `map` is all a review calls: memory and files, never a read."""
 
@@ -499,6 +492,7 @@ class Worker:
         #: from it, on the first maps' thread
         self._given: OrderedDict = OrderedDict()
         self._pages: deque = deque()
+        self._btc_kept: tuple = (None, None)
         self._status = {"built": 0, "last_error": None, "last_build_s": None}
 
     # -- what a review asks -------------------------------------------------------------------------------------------
@@ -573,7 +567,7 @@ class Worker:
             page = self._given.get((who.lower(), coin))
             if page is not None and page.map is not None and page.map["close_ms"] == close:
                 return []
-        btc = kept_last(self.root, "BTC") if coin != "BTC" else None
+        btc = self._btc_last(coin)
         with self._lock:
             page = self._given.setdefault((who.lower(), coin), gv.Page())
             self._given.move_to_end((who.lower(), coin))
@@ -590,7 +584,7 @@ class Worker:
 
     def take(self, who: str, coin: str, answers) -> bool:
         """THE CANDLES THE PAGE READ, `[[the body named, its rows], …]`: only those the desk named to this account; its map
-        queued once nothing lacks, the coin's own reads by the server then dropped. False: nothing taken."""
+        queued once nothing lacks. False: nothing taken."""
         from openinterests.market import candles as cd
         key, close = (who.lower(), coin), int(self.clock() * 1000) // H * H
         with self._lock:
@@ -607,22 +601,38 @@ class Worker:
                 self._said(f"{coin} {close}, page: {exc}")
         if not got:
             return False
-        btc = kept_last(self.root, "BTC") if coin != "BTC" else None
+        btc = self._btc_last(coin)
         with self._lock:
+            #: UNDER THE LOCK, STILL ASKED: two windows giving the same tail together, the second one left out
+            named = list(page.asked[2])
             for body, rows in got:
-                gv.take(page, body, rows)
-            page.asked = (close, page.asked[1], asked)
-            #: BTC'S HOUR NOT GIVEN never holds the coin's own map: its row says what it lacks
-            whole = not [b for b in gv.lacks(page, coin, close, btc) if b["req"]["coin"] == coin]
+                if body in named:
+                    named.remove(body)
+                    gv.take(page, body, rows)
+            page.asked = (page.asked[0], page.asked[1], named)
+            #: BTC'S HOUR TOO: without it, its state would be a 4h candle late and nothing would say so
+            whole = page.gave_ms != close and not gv.lacks(page, coin, close, btc)
             if whole:
                 page.gave_ms = close
                 self._pages.append((key, close))
-                #: NOTHING LEFT TO READ FOR IT, unless it is being built (the queue's head)
-                self._queue = deque(j for i, j in enumerate(self._queue) if i == 0 or j[0] != coin)
         if whole:
             self._outside_page(key, close)
             self._wake_first.set()
         return True
+
+    def _btc_last(self, coin: str) -> "int | None":
+        """The last hour kept of BTC for another coin's review, its file read again only when it changed."""
+        from openinterests.market.kept_candles import _path, stored
+        if coin == "BTC":
+            return None
+        try:
+            stamp = _path(self.root, "BTC", "1h").stat().st_mtime_ns
+        except OSError:
+            return None
+        if self._btc_kept[0] != stamp:
+            rows = stored(self.root, "BTC", "1h")
+            self._btc_kept = (stamp, rows[-1]["t"] if rows else None)
+        return self._btc_kept[1]
 
     def _said(self, why: str) -> None:
         with self._lock:
@@ -684,11 +694,15 @@ class Worker:
                     "1d": gv.carried(days, later, DAY, close)}
         #: EACH FINE SERIES HELD TO THE HOURS KEPT, the one that reaches furthest back carrying them
         kept_hours, hours = stored(self.root, coin, "1h"), None
-        for cs in sorted(fine.values(), key=lambda cs: cs[0]["t"] if cs else close, reverse=True):
-            hours = gv.hours_of(kept_hours, cs, close)
+        since = {name: at for name, (_iv, at) in pmap.fine_needs(close).items()}
+        for name in sorted(fine, key=since.get, reverse=True):
+            hours = gv.hours_of(kept_hours, fine[name], close, since[name])
             if hours is None:
                 return None
-        s = {"1h": hours, **of(coin, hours), "events": f.spotting_events(coin, close), "fine": fine,
+        own = of(coin, hours)
+        if not own["4h"] or not own["1d"]:
+            return None                                 # a series no file holds: the server's own reads fetch it
+        s = {"1h": hours, **own, "events": f.spotting_events(coin, close), "fine": fine,
              "premium": "not read yet", "funding": f.funding(coin, close), "sessions": f.sessions(coin, now_ms),
              "flow": f.flow(coin), "flow_hours": f.flow_hours(coin), "oi": f.oi(coin, close), "btc": None,
              **f.listing(coin, now_ms)}
@@ -740,7 +754,8 @@ class Worker:
                 with self._lock:
                     page = self._given.get(key)
                     if page is not None:
-                        page.failed, page.map = close, None
+                        #: NOTHING OF IT KEPT: the next close asks for the whole again
+                        page.failed, page.map, page.rows, page.begun = close, None, {}, {}
 
     def opened(self, coin: str) -> None:
         """A SIGNED ACCOUNT HAS THE COIN'S PAGE OPEN and its browser did not give the candles (`needs`): the day's read by
