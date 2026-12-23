@@ -45,6 +45,11 @@ LATE_MS = 3 * H
 #: THE DOCUMENT IS PUBLISHED EVERY `PUBLISH_EVERY` MARKETS, so that an interrupted pass keeps what it read and a market
 #: valued is in Markets within minutes (measured 2026-11-03: by 25, the stale count fell in steps of 25)
 PUBLISH_EVERY = 5
+#: THE MARKETS TRADED MOST FIRST, AT EACH CLOSE (Winston's review of the shared data, 2026-12-23: the oldest first whatever
+#: its volume, 51 of the 72 markets above $5M had facts over two hours old, BTC's 144 minutes): valued again once a close,
+#: `SETTLED_MS` after it, before the others, which go from the oldest. AT MOST `LIQUID_MAX`: the others keep most of the
+#: hour and their two hours (`FRESH_MS`)
+LIQUID_USD, LIQUID_MAX, SETTLED_MS = 5_000_000, 80, 60_000
 #: THE METRICS THE BUILDER'S JUDGE VALUES, its criterion and windows: the indicators on candles of the unit (24h is
 #: their 1D, 7d their 1W) — 12h and the price over 30 days retired with Markets' windows (D1, lot L3)
 METRICS = {
@@ -676,6 +681,18 @@ def daily_close_first(root, coins, *, now_ms: int, daily_read, stop=lambda: Fals
     return n
 
 
+def traded_most(root, coins, *, now_ms: int) -> list:
+    """THE MARKETS TRADED MOST, `LIQUID_USD` a day at least, the largest volume first, `LIQUID_MAX` at most: the last
+    capture's 24h volume, no read. No capture: none, the pass goes from the oldest as before."""
+    from . import capture
+    try:
+        ctx = (capture.latest(root, now_ms=now_ms) or {}).get("ctx") or {}
+        usd = {c: float(ctx[c][capture.DAY_NOTIONAL]) for c in coins if ctx.get(c) and ctx[c][capture.DAY_NOTIONAL] is not None}
+    except (OSError, ValueError, TypeError, IndexError, KeyError):
+        return []
+    return sorted((c for c, v in usd.items() if v >= LIQUID_USD), key=lambda c: (-usd[c], c))[:LIQUID_MAX]
+
+
 def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_rows, perps_rows=None,
         coinbase_rows=coinbase_hours, markets_spot_rows=binance.facts_spot_rows, sources=None, readers=None,
         stop=lambda: False, progress=lambda coin: None,
@@ -730,7 +747,14 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
         os.replace(tmp, p)
         return doc
 
-    order = sorted(coins, key=lambda c: (at.get(c, -1), c))
+    liquid = traded_most(root, coins, now_ms=now_ms)
+
+    def due(c: str, t: int) -> bool:
+        """A market traded most not valued since the last close settled."""
+        return at.get(c, -1) < (t - SETTLED_MS) // H * H + SETTLED_MS
+
+    order = [c for c in liquid if due(c, now_ms)]
+    order += sorted((c for c in coins if c not in set(order)), key=lambda c: (at.get(c, -1), c))
     early = 0
     if DAILY_FIRST:
         early = daily_close_first(root, order, now_ms=now_ms, daily_read=daily_read, stop=stop,
@@ -743,10 +767,14 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
     #: never moves an ordinary pass to its start
     first_of_day = prev.get("t_ms") is None or int(prev["t_ms"]) // 86_400_000 < int(now_ms) // 86_400_000
     at_start = bool(early) and first_of_day
-    for coin in order:
-        if stop():
-            break
+    left, valued = dict.fromkeys(order), set()
+    while left and not stop():
         t = instant()
+        #: A CLOSE PASSED DURING THE PASS: the markets traded most come first again — never in a pass held to its start's
+        #: candles, which would read nothing newer
+        coin = next((c for c in liquid if due(c, t)), None) if not at_start else None
+        coin = coin if coin is not None else next(iter(left))
+        left.pop(coin, None)
         renew = state["renewals"] < renew_per_pass and renewal_due(root, coin, now_ms=t)
         try:
             r, perps = reading(root, coin, now_ms=now_ms if at_start else t, read=read, daily_read=daily_read,
@@ -784,6 +812,7 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
         if why:
             unknown[coin] = why
         at[coin] = t
+        valued.add(coin)
         state["done"] += 1
         try:
             on_valued(coin, r, got, t)
@@ -795,7 +824,7 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
         progress(coin)
         if state["done"] % PUBLISH_EVERY == 0:
             publish()
-    state["complete"] = state["done"] == len(coins)
+    state["complete"] = len(valued) == len(coins)
     return publish()
 
 
