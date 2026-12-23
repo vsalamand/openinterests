@@ -9,9 +9,16 @@ is whole, understood, and carries no account's address (`oi_levels.public`): the
 `<OI_MOMENTUM_DIR>/oi-levels/<coin>.json` and `summary.json` are replaced, a market no longer published removed.
 `pull.json` says the last run: its instant, `ok`, and why not. The source unreachable or refused, nothing is replaced:
 the documents age, and every consumer reads them « stale », then « not read » (`oi_levels.state`). Exit 0 whatever the
-source answers (a five-minute alert for a machine away would be noise); 1 on a defect of its own."""
+source answers (a five-minute alert for a machine away would be noise); 1 on a defect of its own.
+
+THE HOURS (epic positioning): Mainnet's own history, the one every feature reads for a change or for what is unusual on a
+market. The first pull of an hour, HOUR_LATE_MS after it at most, adds the hour closed to `oi-levels/hours/<day>.jsonl.gz`:
+one line, `{t_ms, markets: {coin: {as_of_ms, mark, sides, levels, oi_usd, share}}}`, dated as the collector dates its own
+(`t_ms` the closed hour's start). Never pruned, in the state's backup. An hour not seen closing stays missing: the
+collecting machine keeps its own 180 days."""
 from __future__ import annotations
 
+import gzip
 import json
 import math
 import os
@@ -33,6 +40,10 @@ TIMEOUT_S = 30
 MAX_BYTES = 10_000_000
 MAX_UNZIPPED = 15_000_000
 MAX_MARKETS = 1_000
+#: THE HOURS: what a market keeps of one; how long after the hour a pull still says how it closed
+H = 3_600_000
+HOUR_KEYS = ("as_of_ms", "mark", "sides", "levels")
+HOUR_LATE_MS = 15 * 60_000
 COIN = re.compile(r"[A-Za-z0-9@_.:-]{1,40}")
 
 
@@ -58,7 +69,7 @@ def _doc_ok(doc) -> bool:
             and (doc.get("mark_ms") is None or type(doc["mark_ms"]) is int)
             and all(doc["coverage"].get(k) is None or _num(doc["coverage"][k]) for k in ("oi_usd", "share", "accounts"))
             and all(isinstance(doc.get(k), list) for k in ("entries", "long_liq", "short_liq"))
-            and _rows_ok(doc.get("rows")))
+            and _rows_ok(doc.get("rows")) and _sides_ok(doc.get("sides")))
 
 
 def _num(x) -> bool:
@@ -72,6 +83,29 @@ def _rows_ok(rows) -> bool:
                 and r[0] > 0 and r[2] + r[3] > 0)
     return rows is None or (isinstance(rows, dict)
                             and all(isinstance(got, list) and all(map(ok, got)) for got in rows.values()))
+
+
+def _sides_ok(got) -> bool:
+    """Who holds each side by account size (`oi_levels.sides`): seven figures a row, none negative; None from a collector
+    that does not publish them yet."""
+    return got is None or (isinstance(got, list) and all(
+        isinstance(r, list) and len(r) == 7 and all(_num(x) and x >= 0 for x in r) for r in got))
+
+
+def keep_hour(out: Path, docs: dict, now_ms: int) -> None:
+    """THE HOUR JUST CLOSED, KEPT ONCE. The day's file is rewritten whole and replaced: a run stopped leaves the old one;
+    one that no longer reads raises, untouched."""
+    t = now_ms // H * H - H
+    if now_ms - t - H > HOUR_LATE_MS:
+        return
+    path = out / "hours" / (time.strftime("%Y-%m-%d", time.gmtime(t / 1000)) + ".jsonl.gz")
+    kept = gzip.decompress(path.read_bytes()) if path.exists() else b""
+    if any(json.loads(x)["t_ms"] == t for x in kept.splitlines()):
+        return
+    line = {"t_ms": t, "markets": {c: {**{k: d[k] for k in HOUR_KEYS if d.get(k) is not None},
+                                       "oi_usd": d["coverage"].get("oi_usd"), "share": d["coverage"].get("share")}
+                                   for c, d in docs.items()}}
+    _write(path, gzip.compress(kept + json.dumps(line, separators=(",", ":")).encode() + b"\n", 6))
 
 
 def _gunzip(data: bytes) -> bytes:
@@ -109,7 +143,7 @@ def pull(root: Path, *, source: str = SOURCE, get=fetch, now_ms: "int | None" = 
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     said = {"at": now_ms, "ok": False, "why": None, "source": source}
     try:
-        for p in out.glob(".*.tmp"):                    # a run stopped mid-write (a swap): its partial files
+        for p in [*out.glob(".*.tmp"), *(out / "hours").glob(".*.tmp")]:    # a run stopped mid-write (a swap): its partial files
             p.unlink(missing_ok=True)
         doc = bundle(get(source + "latest.json.gz"), now_ms)
     except Exception as exc:                            # noqa: BLE001 — unreachable, refused or not understood
@@ -119,7 +153,7 @@ def pull(root: Path, *, source: str = SOURCE, get=fetch, now_ms: "int | None" = 
     #: WRITTEN, ELSE SAID (adversarial review of #1808: a full disk raised every five minutes): the files left are each
     #: whole, older ones age to « not read » by their own `as_of_ms`
     try:
-        names = {"summary.json", "pull.json"}
+        names, shown = {"summary.json", "pull.json"}, {}
         for coin, d in doc["docs"].items():
             names.add(f"{safe(coin)}.json")
             #: THE LEVELS THE PAGE SHOWS, from the ones it showed (`oi_levels.levels`): one stays while the price is at it
@@ -128,6 +162,7 @@ def pull(root: Path, *, source: str = SOURCE, get=fetch, now_ms: "int | None" = 
             said_levels = levels(d, load(root, coin))
             if said_levels is not None:
                 d["levels"] = said_levels
+            shown[coin] = d
             _write(out / f"{safe(coin)}.json", json.dumps(d, separators=(",", ":")).encode())
         _write(out / "summary.json", json.dumps({k: doc[k] for k in ("as_of_ms", "collector", "markets")},
                                                 separators=(",", ":")).encode())
@@ -139,6 +174,10 @@ def pull(root: Path, *, source: str = SOURCE, get=fetch, now_ms: "int | None" = 
         _said(out, said)
         return said
     said.update({"ok": True, "as_of_ms": doc["as_of_ms"], "markets": len(doc["docs"])})
+    try:
+        keep_hour(out, shown, now_ms)
+    except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as exc:     # the documents are served all the same
+        said["why"] = f"hour not kept ({type(exc).__name__}: {str(exc)[:120]})"
     _said(out, said)
     return said
 

@@ -132,6 +132,51 @@ def test_a_file_s_own_levels_are_never_kept_and_figures_that_are_not_refuse_it(t
         assert not pull.pull(tmp_path, source=SRC, get=serve(files), now_ms=NOW)["ok"], k
 
 
+def _hours(root):
+    return [json.loads(x) for p in sorted((root / "oi-levels" / "hours").glob("*.jsonl.gz"))
+            for x in gzip.decompress(p.read_bytes()).splitlines()]
+
+
+def test_each_closed_hour_is_kept_once_with_who_holds_each_side_and_an_hour_missed_stays_missing(tmp_path):
+    """THE HISTORY EVERY FEATURE READS (epic positioning, 2026-12-23): Mainnet overwrote its documents at each pull, so no
+    change and no « unusual for this market » could be told. The first pull of an hour keeps the hour closed, every
+    market in one line; the pulls after it add nothing; a source back at half past keeps no hour it did not see close."""
+    H, start = 3_600_000, NOW // 3_600_000 * 3_600_000
+    sides = [[10_000, 100, 0, 1, 0, 100, 0], [100_000, 0, 100, 0, 1, 0, 100], [1_000_000] + [0] * 6, [10_000_000] + [0] * 6]
+
+    def at(t):
+        docs = {"BTC": {**doc(at=t), "sides": sides}, "xyz:GOLD": doc("xyz:GOLD", at=t)}
+        return pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle(docs)}), now_ms=t)
+
+    assert at(start + 60_000)["ok"] and at(start + 360_000)["ok"]
+    line, = _hours(tmp_path)
+    assert line["t_ms"] == start - H and set(line["markets"]) == {"BTC", "xyz:GOLD"}
+    btc = line["markets"]["BTC"]
+    assert btc["sides"] == sides and btc["mark"] == 100.0 and btc["as_of_ms"] == start + 60_000
+    assert btc["levels"] == json.loads((tmp_path / "oi-levels" / "BTC.json").read_text())["levels"]
+    assert (btc["oi_usd"], btc["share"]) == tuple(doc()["coverage"][k] for k in ("oi_usd", "share"))
+    at(start + H + 30 * 60_000)
+    assert len(_hours(tmp_path)) == 1
+    at(start + 2 * H + 60_000)
+    assert [x["t_ms"] for x in _hours(tmp_path)] == [start - H, start + H]
+
+
+def test_an_unreadable_day_is_left_as_it_is_and_said_while_the_documents_are_replaced(tmp_path):
+    start = NOW // 3_600_000 * 3_600_000
+    files = {SRC + "latest.json.gz": bundle({"BTC": doc(at=start)})}
+    pull.pull(tmp_path, source=SRC, get=serve(files), now_ms=start)
+    day, = (tmp_path / "oi-levels" / "hours").glob("*.jsonl.gz")
+    day.write_bytes(b"torn")
+    said = pull.pull(tmp_path, source=SRC, get=serve(files), now_ms=start + 60_000)
+    assert said["ok"] and "hour not kept" in said["why"] and day.read_bytes() == b"torn"
+
+
+def test_sides_not_understood_refuse_the_file_whole(tmp_path):
+    for bad in ("x", [[1, 2]], [[10_000, float("nan"), 0, 0, 0, 0, 0]], [[10_000, -1, 0, 0, 0, 0, 0]], [["10", 0, 0, 0, 0, 0, 0]]):
+        said = pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": {**doc(), "sides": bad}})}), now_ms=NOW)
+        assert not said["ok"], bad
+
+
 def test_a_market_no_longer_published_is_removed(tmp_path):
     pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": doc(), "ETH": doc("ETH")})}),
               now_ms=NOW)
