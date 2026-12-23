@@ -242,8 +242,8 @@
   "profile-notifications-close": "6c0b28d86390e051d55b1d682a7fa844ecd31216c000f843149ae28da2232411",
   "profile-notifications-times": "20d402e41040cbda0bdf78f43058e192fdba488ba1daacd0414589c2d4d78c8e",
   "scan-0600": "141581c6fa7fa40d881b5ed11cd281784557fc6e3f5e1f6ba2149998e95becbe",
-  "screener-0601": "ac2e4778deee42cc9e4062b9a9f25fe8053a4aa5def248a69a6c7062f310a7e0",
-  "screener": "e424bd3a9a119a5570bf65d5d37b4ac41556af75c37dbad53f8328fd649d08a7",
+  "screener-0601": "f1e3973b4b2cfc51c331db24568699e1327b5a46b63b9a623c4fa5558b69cb50",
+  "screener": "eb04ed9212a63915c93322271aadcb3866b87622417052950d3f800cf354be41",
   "search": "3f68f03cded0660892b0f997edb1d77c57f0dc8ad9d19e2bd5a366dcb012d499",
   "trade-closed": "1de8cb3c82667f3743f45eacb8ff63143fc61cee1f54ac99b5c69969ccb8a527"
  },
@@ -1296,5 +1296,17 @@
   "from": "framing 107-app-pages, group 2 (Portfolio's stops and Targets, each with its gestures): inline scripts and styles only, no visible text moved",
   "head": "46589968d2788e6e81e77a4f2cfb3c205f74adbd",
   "status": "validated by Vincent, 2026-12-22"
+ },
+ "positioning-110": {
+  "at": "2026-12-23",
+  "by": "Vincent",
+  "words": "« Ok »",
+  "pages": [
+   "screener",
+   "screener-0601"
+  ],
+  "from": "framing 110-positioning: the asset page's Positioning rows and Markets' Positioning columns (page/index.html, commit 560541bd)",
+  "head": "b39bfb944129720a263ce6511edf4e80ac98e39d",
+  "status": "validated by Vincent, 2026-12-23"
  }
 }

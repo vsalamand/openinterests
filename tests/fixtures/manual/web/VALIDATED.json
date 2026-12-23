@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "ae351607a85decb4345f229ad17dabaf69e1d7fa2c920b7677bd6847dd593dda",
-  "asset-empty": "ae351607a85decb4345f229ad17dabaf69e1d7fa2c920b7677bd6847dd593dda",
-  "asset-history": "e7380e47e2e7f55fec9f004d265769ab67d3b09890872841cdce2df958e0617d",
-  "asset-order-on-the-book": "b2873382ec708c444746ecdcb5116812db835c93d2da51778aaaf23b4dd057ee",
-  "asset-position": "b220cbe0725138d6a95380a48eb48ebade11d02c5e577aebbd029e842577737a",
-  "asset-prepared": "ae351607a85decb4345f229ad17dabaf69e1d7fa2c920b7677bd6847dd593dda",
-  "asset-signal-ready": "18e051eada10e4667ac358545a316f7743a4c5225e7674dd16f2cda10f401843",
-  "asset-signal-watching": "df1afa2e864cc502d383274cc289647aadf967724c875fc304fba70b1f06afe7"
+  "asset-confirm": "5351ce7cfa9a6602642ebb118c8497025fde33f2ce4523b15eb11c1b44a30b7b",
+  "asset-empty": "5351ce7cfa9a6602642ebb118c8497025fde33f2ce4523b15eb11c1b44a30b7b",
+  "asset-history": "f236efce613daf43a9bfc8d67c2fd54b9f78321c81b1365e33d5e8646ca466d9",
+  "asset-order-on-the-book": "219309949bb43fc811a69a7f7ca2777518123495689b153773f36599fdcb8bf5",
+  "asset-position": "8e2a310fe5d2c87b2a967c55678965a17c7fc8398a0afc37ce2d6f229c0d407f",
+  "asset-prepared": "5351ce7cfa9a6602642ebb118c8497025fde33f2ce4523b15eb11c1b44a30b7b",
+  "asset-signal-ready": "63a7d16fbb4290d754a73c5e7d3d115038ea2573930e6eecc0adf2a18c1cdfda",
+  "asset-signal-watching": "e2beef49c20429d263def3392ff5d5c0c7041399cca29dcf65d3f165d41db00b"
  },
  "validated": {
   "by": "Vincent",
@@ -1269,6 +1269,24 @@
   ],
   "from": "openinterests-reviews 106-asset-page, review-at-once (2026-12-23; https://claude.ai/artifact/CrHLWYiHtKmZaLqWkoFhhW): on a phone « Place order » never moves, « Checking… » while a series is read, and these eight reference pages brought up to date; in them only the review's script changed",
   "head": "6f5593a203a15a914da79452dbf976117e3bd61d",
+  "status": "validated by Vincent, 2026-12-23"
+ },
+ "positioning-110": {
+  "at": "2026-12-23",
+  "by": "Vincent",
+  "words": "« Ok »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "framing 110-positioning: the asset page's Positioning rows and Markets' Positioning columns (page/index.html, commit 560541bd)",
+  "head": "b39bfb944129720a263ce6511edf4e80ac98e39d",
   "status": "validated by Vincent, 2026-12-23"
  }
 }
