@@ -671,3 +671,22 @@ def test_a_coin_seen_again_after_days_reads_the_day_alone_and_a_second_coin_s_da
     day, week = pm.fine_needs(CLOSE)["day"][1], pm.fine_needs(CLOSE)["week"][1]
     assert order == [("ETH", day), ("ZEC", day), ("ETH", week), ("ZEC", week)]
 
+
+
+def test_a_day_whose_read_breaks_never_stops_the_thread_nor_the_coins_behind(tmp_path, mainnet, monkeypatch):
+    """The architect's round 6 (2026-12-23): a full disk while a page's day is saved ended the maps' thread."""
+    truth = _keep(tmp_path, ("ETH", "BTC"))
+    _fine(truth, "ETH")
+    w, reads, _asked = _with_firsts(tmp_path, truth, Clock(NOW), monkeypatch)
+    candles = reads.candles
+
+    def broken(coin, *a):
+        if coin == "ZEC":
+            raise OSError("disk full")
+        return candles(coin, *a)
+    monkeypatch.setattr(reads, "candles", broken)
+    w.opened("ZEC")
+    assert w.run_once() == 0 and "disk full" in w.status()["last_error"]
+    w.map("ETH")
+    w.opened("ZEC")
+    assert w.run_once() == 1 and "partial" not in w.map("ETH")

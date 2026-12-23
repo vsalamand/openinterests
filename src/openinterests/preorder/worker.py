@@ -687,7 +687,11 @@ class Worker:
             opened, self._opened = self._opened, None
             due = [j for j in [*self._queue, *([opened] if opened else [])] if self._dayed.get(j[0]) != j[1]]
         for coin, close_ms in dict(due).items():
-            self._day(coin, close_ms)
+            try:
+                self._day(coin, close_ms)
+            except Exception as exc:                    # noqa: BLE001 — one coin's day never stops the thread
+                with self._lock:
+                    self._status["last_error"] = f"{coin} {close_ms}, day: {type(exc).__name__}: {exc}"[:300]
         return bool(due)
 
     def _week(self, coin: str, close_ms: int):
