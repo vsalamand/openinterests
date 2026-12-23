@@ -22,6 +22,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import threading
 from decimal import Decimal
 from pathlib import Path
 
@@ -58,7 +59,7 @@ def _load(root, coin: str) -> "dict | None":
 def _save(root, coin: str, *, from_day: int, to_day: int, full_day: int, rows: list) -> None:
     path = _path(root, coin)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_bytes(gzip.compress(json.dumps({
         "coin": coin, "from_day": from_day, "to_day": to_day, "full_day": full_day,
         "rows": [[k["t"], *(str(k[f]) for f in FIELDS)] for k in rows]}).encode()))

@@ -36,6 +36,8 @@ from openinterests.preorder import map as pmap
 H, DAY = pmap.H, pmap.DAY
 #: THE BACKGROUND READER'S NAME (`candles.BACKGROUND`)
 WHO = "preorder"
+#: THE FIRST MAPS' ROLE, a writer of the kept files only: it never spends (`Worker.files`)
+FIRST = "preorder-first"
 DIR = Path("preorder")
 CACHE = DIR / "map-cache"
 SPENT = DIR / "spent"
@@ -431,8 +433,9 @@ class Worker:
         self.clock = clock
         self.reads = reads if reads is not None else Reads(root, clock=clock, sleep=sleep)
         #: THE FIRST MAPS' READS, THE FILES ALONE: `until` always past, so nothing is asked outside nor recorded as
-        #: refused. Its own instance: the two threads share no cache under way
-        self.files = files if files is not None else Reads(root, clock=clock, sleep=sleep, until=0) \
+        #: refused. Its own instance and its own writer's role: the two threads, woken together, share no cache under way
+        #: nor the temporary file of a tail both compose (review of 7f050f67)
+        self.files = files if files is not None else Reads(root, clock=clock, sleep=sleep, until=0, who=FIRST) \
             if reads is None else None
         self._firsts: deque = deque()
         self._wake_first = threading.Event()

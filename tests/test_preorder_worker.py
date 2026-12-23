@@ -236,6 +236,49 @@ def test_a_first_review_reads_the_files_alone_and_waits_for_nothing(tmp_path, ma
     assert w.map("ETH")["close_ms"] == CLOSE and not w._firsts
 
 
+def test_the_service_s_worker_reads_its_first_maps_from_the_files_alone(tmp_path, mainnet, monkeypatch):
+    """`Worker(root)` as the decisions service builds it: with hours missing, its first maps ask nothing outside."""
+    asked = []
+    monkeypatch.setattr(cd, "read", lambda *a, **k: asked.append(a))
+    _keep(tmp_path, ("ETH", "BTC"), hours_behind=3)
+    clock = Clock(NOW)
+    w = wk.Worker(tmp_path, clock=clock, sleep=clock.sleep)
+    assert isinstance(w.files.candles("ETH", "1h", NOW), str) and w._first_series("ETH", CLOSE) is None
+    assert asked == [] and clock.t == NOW / 1000
+
+
+@pytest.mark.parametrize("interval", ["4h", "1d"])
+def test_a_first_map_and_the_whole_one_keep_the_same_series_at_once(tmp_path, mainnet, monkeypatch, interval):
+    """Review of 7f050f67: woken together, both compose the 4h or the Daily tail the files lack and keep it; one
+    temporary name for the two, and the slower one's replace found no file, its map lost."""
+    import threading
+    truth = _keep(tmp_path, ("ETH",), hours_behind=0)
+    if interval == "4h":
+        kept_candles._save(tmp_path, "ETH", "4h", truth[("ETH", "4h")][:-1], NOW - DAY)
+    else:
+        end = NOW // DAY
+        daily_cache._save(tmp_path, "ETH", from_day=end - 800, to_day=end - 1, full_day=end - 1,
+                          rows=truth[("ETH", "1d")][:-1])
+    clock = Clock(NOW)
+    w = wk.Worker(tmp_path, clock=clock, sleep=clock.sleep)
+
+    def read(reads):
+        return reads.candles("ETH", "4h", NOW) if interval == "4h" else reads.daily("ETH", NOW)
+    module = kept_candles if interval == "4h" else daily_cache
+    replace, inside = module.os.replace, []
+
+    def meanwhile(src, dst):
+        if not inside:                                  # the whole one's file written, not yet in place
+            inside.append(True)
+            t = threading.Thread(target=lambda: inside.append(read(w.files)))
+            t.start()
+            t.join()
+        replace(src, dst)
+    monkeypatch.setattr(module.os, "replace", meanwhile)
+    rows = read(w.reads)
+    assert len(inside) == 2 and rows == inside[1] and rows[-1]["t"] == truth[("ETH", interval)][-1]["t"]
+
+
 def test_a_partial_map_whose_whole_one_failed_is_built_again(tmp_path, mainnet, monkeypatch):
     truth = _keep(tmp_path, ("ETH", "BTC"))
     clock = Clock(NOW)
