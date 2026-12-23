@@ -1,0 +1,24 @@
+[Unit]
+# THE SCAN BEHIND THE HOME'S « TRENDING » (framing 109-spotting): each hour closed of the markets with $1M traded in it,
+# judged against the same hours before; one record written at its end, spotting/trending.json, never replaced by a
+# poorer one. Hyperliquid read as the background reader « spotting-scan », within the background readers' one ceiling,
+# never while spotting's hourly run holds its lock; Binance's public hourly flows. No message, no account, no setting.
+Description=OpenInterests - the Home's Trending, scanned after each 1h close
+OnFailure=openinterests-alert@%n.service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# THE CIRCUIT'S NETWORK, declared once per deployment, without a default (Mainnet readiness plan, M1).
+Environment=OI_NETWORK=testnet
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/spotting_scan.py
+# IT ENDS ITSELF AT 23 MINUTES, the record in place left as it is: past this, a read that never came back
+TimeoutStartSec=1500
+# A RUN STOPPED BY SYSTEMD (a swap's step that stops the passes in flight) WRITES ITS LINE AND EXITS 143: a stop, never a
+# failure that would alert; SIGTERM, a stop before its handler is set
+SuccessExitStatus=143 SIGTERM
+Nice=10
+MemoryMax=300M
