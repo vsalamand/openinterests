@@ -339,10 +339,11 @@ def fold(root, *, now_ms: int, most: int = FOLD_HOURS) -> int:
 # -- the prices of a curve ---------------------------------------------------------------------------------------------
 
 #: THE MARKS MARKETS' CURVES ARE DRAWN ON (framing 107, BUILD-NOTES « Curves »): every capture of the last four hours, then
-#: the first after each hour for a day, then after each six hours for seven days — kept in one file, a capture added when it
-#: is new, never the seven days of captures read again (the minute's render: one processor, 200 MB)
+#: the first after each quarter of an hour for a day (the Home's Trending, framing 109; Markets draws one an hour), then after
+#: each six hours for seven days — kept in one file, a capture added when it is new, never the seven days of captures read
+#: again (the minute's render: one processor, 200 MB)
 MARKS = DIR / "marks.json"
-MARK_EVERY = ((4 * H, 0), (DAY, H), (7 * DAY, 6 * H))
+MARK_EVERY = ((4 * H, 0), (DAY, Q), (7 * DAY, 6 * H))
 _SLOT_MS = 12 * 60_000
 
 
@@ -359,6 +360,8 @@ def marks(root, capture: dict) -> dict:
     doc = _load(root / MARKS, {})
     doc = doc if isinstance(doc, dict) and isinstance(doc.get("at"), dict) else {}
     kept, days = {int(k): v for k, v in (doc.get("at") or {}).items()}, set(doc.get("days") or ())
+    if doc.get("day_step") != MARK_EVERY[1][1]:
+        days -= {cap._day(t), cap._day(t - DAY)}        # kept at another spacing: the last day's captures read again
     past = [k for k in kept if k <= t]
     if t in kept and len(days) > OI15_DAYS:
         return {k: kept[k] for k in sorted(past)}
@@ -381,8 +384,15 @@ def marks(root, capture: dict) -> dict:
                     continue
         days.add(day)
     kept = {k: kept[k] for k in sorted(kept) if _mark_kept(k, t) and k <= t}
-    _save(root / MARKS, {"days": sorted(d for d in days if d in wanted), "at": kept})
+    _save(root / MARKS, {"day_step": MARK_EVERY[1][1], "days": sorted(d for d in days if d in wanted), "at": kept})
     return kept
+
+
+def kept_marks(root) -> dict:
+    """The marks as `marks` last kept them, `{t_ms: {coin: mark}}`; empty without a file: read, no capture added."""
+    doc = _load(Path(root) / MARKS, {})
+    at = doc.get("at") if isinstance(doc, dict) else None
+    return {int(k): v for k, v in at.items()} if isinstance(at, dict) else {}
 
 
 def whole(root) -> bool:

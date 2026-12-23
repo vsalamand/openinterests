@@ -1220,32 +1220,33 @@ def _curves(root, cap, bases) -> dict:
 
 
 def home(root, cap, bases, extra, *, now_ms: int) -> str:
-    """THE HOME (framing 107, `app/home_page.py`), nobody's, from what the common pass holds: the open interest's last
-    hours (`home_oi.window`, the capture's files) and Markets' facts at the minute, as Markets' own page ranks them
-    (`ui.pages`, `columns.board`) — the product's setting; the account's part put in place by the page. A capture late
-    or absent gives no figure: their places blurred, « Data delayed » beside the period. Market Outlook and Trade
-    Signals no longer on it (Vincent, 2026-12-09: « Oui, tout retirer »): their bricks still run, nothing here reads
-    them."""
+    """THE HOME (framings 107 and 109, `app/home_page.py`), nobody's, from what the common pass holds: the open interest's
+    last hours (`home_oi.window`, the capture's files), the scan's record (`home_page.trending`), Markets' facts at the
+    minute and the marks kept for the curves (`_curves` ran before); the account's part put in place by the page. A capture
+    late or absent gives no live figure: their places blurred, « Data delayed » said once; what was spotted stays, dated.
+    Market Outlook and Trade Signals no longer on it (Vincent, 2026-12-09: « Oui, tout retirer »): their bricks still run,
+    nothing here reads them."""
     from openinterests.app import columns, home_page
-    from openinterests.market import home_oi
+    from openinterests.market import home_oi, kept_series
     late = columns.is_stale(cap, now_ms) or not cap
-    win, changes, oi_late, table, failed = {}, {}, False, {}, False
+    win, change, oi_late, table, lines = {}, None, False, {}, {}
+    trend = home_page.trending(root)
     try:
         table = columns.facts(cap, bases, extra, now_ms=now_ms) if cap else {}
-    except Exception:                                   # noqa: BLE001 — the lists say « Data delayed »
+        lines = home_page.trend_lines(trend, cap, kept_series.kept_marks(root)) if cap and trend else {}
+    except Exception:                                   # noqa: BLE001 — the block says « Data delayed », or draws no curve
         import logging
-        failed = True
         logging.getLogger(__name__).exception("home facts not read")
     try:
         win = home_oi.window(root, "24H")
         #: THE STRIP'S OWN AGE: its sums come from a file of their own, which can stop while the capture goes on
         oi_late = bool(win) and columns.is_stale({"t_ms": win["t"][-1]}, now_ms)
-        changes = home_page.total_changes(cap, bases)
+        change = home_page.total_change(cap, (bases or {}).get("24h"))
     except Exception:                                   # noqa: BLE001 — unread: « N/A », never a page unrendered
         import logging
         logging.getLogger(__name__).exception("home open interest not read")
-    return home_page.page(win, table, cats=columns.categories_read(cap), late=late, read=bool(table) and not late, oi_late=oi_late,
-                          changes=changes, failed=failed)
+    return home_page.page(win, table, late=late, change=change, oi_late=oi_late, trend=trend, lines=lines,
+                          at_ms=int((cap or {}).get("t_ms") or (trend or {}).get("written_ms") or 0))
 
 
 def outlook_doc(root) -> "dict | None":

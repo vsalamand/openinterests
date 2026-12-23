@@ -229,7 +229,7 @@ a.oi-pressed{opacity:.55}
  --oi-nav:48px;--oi-tape:44px;
  --oi-bg:#0B0C0E;--oi-raise:#14161A;--oi-chip:#1C1F24;--oi-panel:#15171B;--oi-hover:#22252B;
  --oi-line:#1A1C21;--oi-div:#23262C;--oi-line2:#262A31;--oi-field:#3A3F48;--oi-check:#4A505A;
- --oi-text:#ECEDEF;--oi-soft:#ECEDEF;--oi-sub:#9299A3;--oi-dim:#5C626C;
+ --oi-text:#ECEDEF;--oi-soft:#ECEDEF;--oi-sub:#9299A3;--oi-quiet:#7D838D;--oi-trace:#6B717B;--oi-dim:#5C626C;
  --oi-up:#3DD68C;--oi-down:#F0616D;--oi-amber:#E9B44C;--oi-long:#2DD4BF;--oi-short:#F472B6;--oi-blue:#58A6FF;--oi-logo:#4ADE80;
  --oi-scrim:rgba(0,0,0,.55);--oi-shadow:0 16px 48px rgba(0,0,0,.55)}
 @media (max-width:899px){:root{--oi-nav:56px}}
@@ -1123,7 +1123,9 @@ fund();setInterval(fund,1000);
 //: THE LISTS REFRESH IN PLACE (Vincent, 2026-10-13: the page jumped every minute): the new version is read in the
 //: background; unchanged, nothing moves; changed, its content is swapped in place (the scroll kept, the last
 //: prices applied again); a content holding its own script (the Profile's sheets) still reloads, only when changed
-var pg=document.querySelector(".page"),served=pg?pg.innerHTML:null;
+//: A PAGE THAT NAMES ITS VERSION (`data-served`, the Home) is compared by it: its scripts have changed it since
+function sent(x){var m=x.querySelector("[data-served]");return m?m.dataset.served:x.innerHTML;}
+var pg=document.querySelector(".page"),served=pg?sent(pg):null;
 //: THE TAB IT WAS OPENED FROM (revue 52, 2026-11-10): an asset's page lights the last tab page seen, Markets or
 //: Portfolio — never Markets for a position opened from Portfolio
 try{var tn=document.querySelector("nav.desk a.on"),here=tn?tn.textContent.trim():"";
@@ -1163,9 +1165,9 @@ function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip,.k
     ||document.documentElement.hasAttribute("data-oi-gesture"))return setTimeout(again,60000);
   fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
     var nw=new DOMParser().parseFromString(t,"text/html").querySelector(".page");
-    if(!nw||!pg||nw.innerHTML===served)return;
+    if(!nw||!pg||sent(nw)===served)return;
     //: A PAGE THAT DRAWS ITS OWN NEW VERSION (Strategies › Ideas, mandate §3.4): it takes it, its filters and scroll kept
-    try{if(window.oiInPlace&&window.oiInPlace(nw)){served=nw.innerHTML;tabs();if(window.oiPfDraw)window.oiPfDraw();if(window.oiNewDraw)window.oiNewDraw();
+    try{if(window.oiInPlace&&window.oiInPlace(nw)){served=sent(nw);tabs();if(window.oiPfDraw)window.oiPfDraw();if(window.oiNewDraw)window.oiNewDraw();
       ["main","test"].forEach(function(k){if(last[k]){upd(k,last[k]);held(k,last[k]);}});return;}}catch(e){}
     //: MARKETS' NEW FIGURES DRAWN IN PLACE (Vincent's test, 2026-11-03): its columns' rows loaded and the scroll kept
     var od=nw.querySelector("#oidata");
@@ -2462,15 +2464,13 @@ TAPE_CSS = """
 .tape .tl{cursor:grab}.tape .tl.drag{cursor:grabbing;user-select:none}
 @media (max-width:899px){.tape .tl{padding:0 16px}.tape .set,.tape .trk{gap:18px}.tape .tpx{display:none}}
 """
-#: USAGE COUNTED (framing 93-markets-levels, lot 5; `app/usage.py`): a theme opened on Markets' tabs or from a Home
-#: card's title, a Levels row opened to its asset; sent as the page leaves (`keepalive`), never waited for, never retried;
-#: a visitor's refused by the route (401), nothing counted
+#: USAGE COUNTED (framing 93-markets-levels, lot 5; `app/usage.py`): a theme opened on Markets' tabs, a Levels row opened to
+#: its asset; sent as the page leaves (`keepalive`), never waited for, never retried; a visitor's refused by the route (401),
+#: nothing counted. The Home's cards are counted by its own script (`home_page.JS`)
 USAGE_JS = r"""(function(){function use(what,v,where){try{fetch("/api/usage",{method:"POST",keepalive:true,
   headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({what:what,v:v,where:where})}).catch(function(){});}catch(x){}}
-document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("a[data-lv][href],#oithemes [data-view],.hth .hct");if(!t)return;
-  var where=t.closest("#hmk,.hth")?"home":"markets";
-  if(t.hasAttribute("data-lv"))return use("level",t.getAttribute("data-lv"),where);
-  if(t.classList.contains("hct")){var th=t.closest(".hth");return th&&use("theme",th.getAttribute("data-view"),"home");}
+document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("a[data-lv][href],#oithemes [data-view]");if(!t)return;
+  if(t.hasAttribute("data-lv"))return use("level",t.getAttribute("data-lv"),"markets");
   if(!t.classList.contains("on"))use("theme",t.getAttribute("data-view"),"markets");},true);})();
 """
 #: THE GREEN DOT ON « PORTFOLIO » (history report S5, HR-REQ-100 to HR-REQ-104, HR-REQ-112; the validated mock-ups'
