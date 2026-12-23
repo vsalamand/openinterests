@@ -15,6 +15,7 @@ Each on BOTH paths: Testnet's discovery (R0 509, a builder's market 578) and Mai
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -80,6 +81,9 @@ def _signed_scene(tmp_path, monkeypatch, path, market, net="testnet"):
     s.waited = []
     s.desk.trading.budget.sleep = lambda dt: (s.waited.append(dt), setattr(s.tn.sc, "t", s.tn.sc.t + dt))
     s.net = net
+    #: THE PAGE'S OPENING ALSO ASKS THE REVIEW'S DAY CANDLES, by the background, in a thread: its own test below holds them
+    #: within the ceiling; here the scenes set the background's minute themselves
+    s.desk.preorder = SimpleNamespace(opened=lambda coin: None)
     return s
 
 
@@ -1142,3 +1146,32 @@ def test_06_39_replayed_the_press_to_order_placed_time_with_the_background_smoot
     low, high = BOUND_0639[(net, smooth)]
     print(f"06:39 {net} smoothed={smooth}: press -> placed {took:.1f} s, the pass before it {read}")
     assert low <= took <= high, (took, read, answers)
+
+
+@pytest.mark.parametrize("net", ("mainnet", "testnet"))
+def test_a_page_opened_reads_the_review_s_day_within_the_background_s_ceiling_never_the_entries_room(
+        tmp_path, monkeypatch, sdk_types, net):
+    """Pre-order review, 2026-12-23: the profile's day candles read from the signed page's opening. The background's
+    minute full, the read waits for its room; made, the compartments hold and an entry finds its own whole."""
+    from openinterests.preorder import worker as wk
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
+    _open(s)
+    _usable(_cold_ticket(s))
+    _background_full(s)
+    waits = []
+
+    def sleep(dt):
+        assert _spent(s, wk.WHO) == 0                   # full: nothing of it spent
+        _open(s)                                        # the page stays open
+        _bounded(s)
+        waits.append(dt)
+        s.tn.sc.t += max(dt, 0.05)
+    w = wk.Worker(s.root, clock=_clock(s), sleep=sleep)
+    w.opened(s.coin)
+    assert w.run_once() == 0 and waits
+    assert 0 < _spent(s, wk.WHO) <= 30
+    _bounded(s)
+    s.waited.clear()
+    out, _answers = _press(s, _usable(_prepare(s, {"target": "12.5"})))
+    assert out == {"done": True, "say": None} and s.waited == [] and s.hl.position > 0
+    _bounded(s)
