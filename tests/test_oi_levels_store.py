@@ -480,6 +480,21 @@ def test_portfolios_are_read_whales_first_each_day_then_every_three_days_and_nev
     assert s.next_portfolio(T0 + 3 * P.DAY_MS + P.RETRY_MS) == B
 
 
+def test_a_side_is_said_only_from_enough_accounts_none_above_half_and_the_large_ones_read():
+    doc = {"groups": {"top": [300, 700, 5, 5, 200, 400], "whales": [300, 700, 5, 5, 200, 501], "retail": [600, 400, 6, 3, 90, 80],
+                      "known": 0.9}}
+    got = L.held(doc)
+    assert got["top"] == {"long": 0.3, "pct": 30, "long_usd": 300, "short_usd": 700, "long_n": 5, "short_n": 5}
+    assert got["whales"] is None and got["retail"] is None                                # one account over half; nine accounts
+    doc["groups"].update(known=0.79, retail=[600, 400, 6, 4, 90, 80])
+    got = L.held(doc)                                                                     # the profits not read enough
+    assert got["top"] is None and got["whales"] is None and got["retail"]["long"] == 0.6
+    #: ONE ROUNDING FOR EVERY SCREEN: 56.5 % is 57 %, as Markets says it
+    doc["groups"]["retail"] = [565, 435, 6, 4, 90, 80]
+    assert L.held(doc)["retail"]["pct"] == 57
+    assert L.held({}) is None and L.held({"groups": "x"}) is None
+
+
 # -- a replay of a recorded stream --------------------------------------------------------------------------------------
 
 def test_a_recorded_stream_and_its_reads_give_the_index_and_the_documents():

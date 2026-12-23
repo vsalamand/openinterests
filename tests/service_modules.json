@@ -3607,6 +3607,7 @@
  "openinterests-oi-levels-pull.service": {
   "modules": [
    "market/__init__.py",
+   "market/figures.py",
    "market/oi_levels.py"
   ],
   "scripts": [
@@ -4143,6 +4144,7 @@
    "market/candle_tails.py",
    "market/candles.py",
    "market/capture.py",
+   "market/figures.py",
    "market/hl_flow.py",
    "market/hl_info.py",
    "market/oi_levels.py",

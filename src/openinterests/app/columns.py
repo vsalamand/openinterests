@@ -295,6 +295,12 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None, *, close
         #: THE OTHER SOURCES A COLUMN ASKED (§0quinquies.12)
         f["src"] = {src: {m: {w: _d(v) for w, v in ws.items()} for m, ws in ms.items()}
                     for src, ms in (got.get("src") or {}).items()}
+        #: THE SHARE EACH GROUP HOLDS LONG (`oi_levels.held`), never a line past its hour nor beside a price not current
+        line = ((extra or {}).get("held") or {}).get(coin)
+        at = now_ms if now_ms is not None else (capture or {}).get("t_ms")
+        held = (line.get("held") or {}) if line and at and not stale \
+            and _oi_levels.state(line, int(at))[0] != _oi_levels.NOT_READ else {}
+        f.update({m: D(str(held[g]["long"])) * 100 if held.get(g) else None for m, g in HELD.items()})
         #: THE TREND ON EACH UNIT, THE DATA TAB'S (`readings.trend`): « up », « down », « none », None when not read
         f["trend"] = {u: _readings.trend(f, u) for u in ("1D", "4h")}
         #: EACH LEVEL GROUP'S NEAREST HIGH OR LOW (framing 93): its distance in percent and its words; only from
@@ -394,6 +400,16 @@ def is_stale(capture, now_ms: "int | None") -> bool:
 
 #: THE CLOSED HOUR'S ROWS SPOTTING WRITES AND THE FACTS DOCUMENT WITH THEM: moved to Markets' facts pass
 #: (`markets_facts`), imported back unchanged, so that the pre-order review's worker reads them without this page module
+from openinterests.market import oi_levels as _oi_levels  # noqa: E402
+
+HELD, HELD_FILE = _figures.HELD, _oi_levels.SUMMARY
+
+
+def with_held(extra, root) -> dict:
+    """THE FACTS PASS'S DOCUMENT WITH THE SIDE EACH GROUP OF ACCOUNTS HOLDS (`oi_levels.lines`, framing 110)."""
+    return {**(extra or {}), "held": _oi_levels.lines(root)}
+
+
 from openinterests.market.markets_facts import CLOSED_HOURS, _read, with_closed_hours  # noqa: E402,F401
 
 
@@ -418,7 +434,7 @@ def value(f: dict, metric: str, window: "str | None" = None, source: "str | None
             x = got.get("")
             return None if x is None else x * FUNDING_HOURS[window or "%/yr"] * 100
         return got.get("") if metric == "oi" else got.get(window or default_window(metric))
-    if metric in ("oi", "volume"):
+    if metric in ("oi", "volume") or metric in HELD:
         return f.get(metric)
     if metric == "funding":
         return None if f.get("funding") is None else f["funding"] * FUNDING_HOURS[window or "%/yr"] * 100
@@ -1064,6 +1080,8 @@ pct = _figures.pct
 
 
 def value_text(metric: str, x, window: "str | None" = None) -> str:
+    if metric in HELD:
+        return _figures.side_text(x)
     if metric == "volume_x":
         #: « 1.4× », « 434× »: a ratio, one decimal under 100 (`figures.ratio_text`, Data's « N× the usual » too)
         return _figures.ratio_text(x)
@@ -1181,7 +1199,7 @@ FIGURES = {"price_change": "Change", "rsi": "RSI", "adx": "ADX", "volatility": "
            "volume_x": "Rel. volume", "volume_change": "Volume %", "volume_spot": "Volume spot",
            "spot_volume_change": "Volume spot %", "oi": "Open interest", "oi_change": "OI %", "funding": "Funding APR",
            "spot_cvd": "CVD spot $", "cvd_perps": "CVD perps $", "spot_cvd_pct": "CVD spot %", "cvd_perps_pct": "CVD perps %",
-           "level": "Level"}
+           "top_long": "Top traders", "whales_long": "Whales", "retail_long": "Retail", "level": "Level"}
 #: ITS WORD ON A PHONE'S SECOND LINE
 SHORT = {"volume_usd": "Vol", "oi": "OI", "oi_change": "OI", "funding": "APR", "volume_x": "Rel. vol",
          "spot_cvd_pct": "CVD spot", "cvd_perps_pct": "CVD perps"}
@@ -1206,7 +1224,8 @@ ZONES = {
     "movers": (("m-dr m-cv", "", None, "curve"), ("m-rv", "", "volume_x", "")),
     "trend": (("m-t1", "Trend 1d", None, "1D"), ("m-ax", "", "adx", ""), ("m-t4", "Trend 4h", None, "4h"),
               ("m-rs", "", "rsi", ""), ("m-dr m-ga", "", None, "gauge")),
-    "positioning": (("m-dr m-cv", "", None, "curve"),),
+    "positioning": (("m-sd m-tt", "", "top_long", "split"), ("m-sd m-rt", "", "retail_long", "split"),
+                    ("m-dr m-cv mo", "", None, "curve")),
     "flows": (("m-cs", "", "spot_cvd_pct", ""), ("m-dr m-fs", "", "spot_cvd_pct", "flow"), ("m-cp", "", "cvd_perps_pct", ""),
               ("m-dr m-fp", "", "cvd_perps_pct", "flow"),
               ("m-dr m-cv mo", "", None, "curve"))}
@@ -1404,7 +1423,7 @@ def phone_figures(view: str, metric: str) -> tuple:
     if view == "levels":
         return None, "oi_change" if metric in ("level", "price_change") else metric
     other = {"trend": "adx" if metric == "rsi" else "rsi", "movers": "volume_x" if metric == "volume_usd" else "volume_usd",
-             "positioning": "oi_change" if metric == "funding" else "funding",
+             "positioning": {"top_long": "retail_long", "funding": "oi_change"}.get(metric, "funding"),
              "flows": "funding" if metric == "oi_change" else "oi_change"}[view]
     return metric, other
 
@@ -1413,6 +1432,15 @@ def arrow(order: str) -> str:
     size, up = order in ("largest", "smallest"), order in ("lowest", "smallest")
     return (('<span class="pms" title="Largest move, up or down">±</span>' if size else "")
             + f'<span class="mar{" asc" if up else ""}">{ICONS["sort"]}</span>')
+
+
+def split(x, words: str) -> str:
+    """A GROUP'S SIDE (framing 110): its longs and shorts drawn, then said; « N/A » alone."""
+    return f'<i class="lsb" style="--l:{x:.0f}%"></i><b>{words}</b>' if x is not None else f"<b>{words}</b>"
+
+
+#: THE LISTS WHOSE PHONE ROW KEEPS THE PRICE'S CURVE: those not ranked by the figure their theme draws
+DRAWN = {"flows": ("spot_cvd_pct", "cvd_perps_pct"), "positioning": ("top_long",)}
 
 
 def _table_row(c: str, f: dict, cols: list, *, view: str, spec: dict, scope: dict, name: str, group: "str | None",
@@ -1446,6 +1474,8 @@ def _table_row(c: str, f: dict, cols: list, *, view: str, spec: dict, scope: dic
             body = {"up": "Up", "down": "Down", "none": '<span class="lab">None</span>'}.get(t, NA)
         else:
             body, tone_ = figure(f, metric, scope, spec)
+            if kind == "split":
+                body = split(_shown(f, _figure_key(metric, scope, spec)), body)
             if metric == main:
                 cls += " fa"
             elif metric == second_:
@@ -1514,7 +1544,7 @@ def periods(tf: str) -> str:
 def source_button(metric: "str | None") -> str:
     """A FLOW'S VENUES BEHIND ITS ⓘ (Vincent, 2026-12-01: « cache les toujours derrière des i »)."""
     return (f'<button type="button" class="mii" data-g="source" data-m="{metric}" aria-label="Sources of {FIGURES[metric]}">'
-            f'{ICONS["info"]}</button>' if metric in ("spot_cvd_pct", "cvd_perps_pct") else "")
+            f'{ICONS["info"]}</button>' if metric in ("spot_cvd_pct", "cvd_perps_pct", "top_long") else "")
 
 
 def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: "int | None" = None,
@@ -1603,7 +1633,7 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     more = (f'<button type="button" class="mmore" data-g="more">Show {min(TOP, len(shown) - TOP)} more</button>'
             if len(shown) > TOP else "")
     cls = view + (" ex" if any(c[0] == "m-ex" for c in cols) else "") + (" one" if spec.get("trend") else "") \
-        + (" nc" if view == "flows" and spec["metric"] not in ("spot_cvd_pct", "cvd_perps_pct") else "")
+        + (" nc" if view in DRAWN and spec["metric"] not in DRAWN[view] else "")
     return (f'<div class="oi-markets">{bars}<div class="mtw{wait}" id="oitable"><table class="mt {cls}"><thead><tr><th class="m-st"></th>{heads}'
             f'</tr></thead><tbody>{body}</tbody></table>{more}{f"<div class=mfoot>{foot_}</div>" if foot_ and shown else ""}</div></div>'
             + data(per, config, states=states or {}, hrefs=hrefs or {}, stale=stale, late_at=late_at(capture), at=at)
@@ -1757,6 +1787,8 @@ CSS += GAUGE_CSS + scoped("""
 .oi-markets .mii{position:absolute;right:-10px;top:0;height:28px;padding:0 4px;color:var(--oi-dim)}.mii:hover{color:var(--oi-text)}.mii .mi{width:12px;height:12px;vertical-align:-2px}
 .pms{margin-left:3px}.mar{display:inline-flex;margin-left:2px;vertical-align:-1px}.mar .mi{width:11px;height:11px}.mar.asc{transform:rotate(180deg)}
 .mt .m-dr{padding:0 12px 0 28px}.mt td.m-rg{padding-left:8px}.mt .m-ga,.mt .m-fs,.mt .m-fp{padding-left:14px}.mt .mo{display:none}
+.mt .m-sd{width:auto;padding:0 0 0 28px;text-align:left}.m-sd b{font-weight:400}.m-sd .lsb{display:inline-block;width:calc(100% - 90px);max-width:88px;margin-right:12px;vertical-align:middle}
+.oi-markets th.m-sd button{vertical-align:middle}.oi-markets th.m-sd .mii{position:static}
 .crv{display:block;width:100%;max-width:120px;height:22px}.crv polyline{fill:none;stroke:var(--oi-sub);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .crv.pos polyline{stroke:var(--oi-up)}.crv.neg polyline{stroke:var(--oi-down)}
 .flw{position:relative;display:block;width:100%;max-width:130px;height:12px}.m-ga .oigauge{max-width:130px}
@@ -1773,7 +1805,7 @@ CSS += GAUGE_CSS + scoped("""
  .mt.trend:not(.one) .m-ga{display:none}
  .mt.levels.ex .m-rg{display:none}
 }
-@media(min-width:900px) and (max-width:1023px){.m-mk{--n:154}.m-px,.m-oc{--n:74}.m-ch{--n:78}.m-oi{--n:92}.m-fd{--n:104}}
+@media(min-width:900px) and (max-width:1023px){.mt .m-sd{padding-left:18px}.m-mk{--n:154}.m-px,.m-oc{--n:74}.m-ch{--n:78}.m-oi{--n:92}.m-fd{--n:104}}
 @media(min-width:900px) and (max-width:1099px){.mt .m-vo{display:none}}
 @media(min-width:900px) and (max-width:1179px){.mt.flows.ex .m-fs,.mt.flows.ex .m-fp,.mt.trend.one.ex .m-ga{display:none}}
 @media(min-width:900px) and (max-width:909px){.mt.trend.one .m-ga{display:none}}
@@ -1794,6 +1826,8 @@ CSS += GAUGE_CSS + scoped("""
  .mt tr{display:grid;grid-template-columns:auto auto minmax(0,1fr) 60px 108px;height:60px;padding:9px 16px 9px 52px;border-bottom:1px solid var(--oi-line);align-items:center}
  .mt.levels tr{grid-template-columns:auto auto minmax(0,1fr) 90px 76px}
  .mt td.m-mk,.mt td.m-px,.mt td.m-ch,.mt td.fa,.mt td.fb,.mt td.m-dr:not(.po):not(.mo),.mt td.m-lv,.mt.nc td.mo{display:block;height:auto;padding:0;border:0;line-height:20px}
+ .mt td.m-sd.fa{display:contents}.mt td.m-sd.fa .lsb{grid-area:1/4/3/5;width:48px;margin:0}.mt td.m-sd.fa b{grid-area:1/5/2/6;text-align:right;line-height:20px}.mt td.m-sd.fb .lsb{display:none}
+ .mt:not(.nc):has(td.m-sd.fa) tr{grid-template-columns:auto auto minmax(0,1fr) 48px 130px}
  .mt.nc td.m-fs,.mt.nc td.m-fp{display:none}
  .mt tbody tr[data-coin]:hover td{background:none}.mt tbody tr[data-coin]:active{background:var(--oi-raise)}
  .mt td.m-mk{grid-area:1/1/2/4;min-width:0}.m-mk .lk{font-size:var(--oi-fs-ph);line-height:20px}.m-mk .logo{position:absolute;left:16px;top:18px;width:24px;height:24px;margin:0}
@@ -1812,7 +1846,7 @@ CSS += GAUGE_CSS + scoped("""
 #: WHAT THE SCRIPT DRAWS WITH, THE SERVER'S OWN: the names, the columns, the icons
 _K = {"say": SAY, "changed": "Changed on another page", "fn": FIGURES, "short": SHORT, "icons": ICONS, "all": ALL_LISTS, "groups": list(LEVEL_GROUPS), "periods": PERIODS,
       "zones": ZONES, "ends": ENDS, "toned": TONED, "units": FIXED_UNITS, "ab": CURVE_ALPHABET, "wait": WAIT_ROWS, "na": NA,
-      "nomatch": NO_MATCH}
+      "nomatch": NO_MATCH, "drawn": DRAWN}
 #: THE PAGE'S SCRIPT (framing 107): it draws the table from the page's facts exactly as `board` writes it — the same ranking,
 #: statuses and texts —, keeps the theme, the list and its place, and the lists on the server (`/api/markets/columns`)
 SCRIPT = r"""(function(){
@@ -1919,7 +1953,7 @@ function tagOf(st){return st&&st!=="On the book"?'<span class="'+(st==="Short"?"
 function cols(){var s=spec(),z=K.zones[C.view].filter(function(c){return !(c[3]==="1D"&&s.trend);}),all=K.ends[0].concat(z,K.ends[1]);
   if(!all.some(function(c){return c[2]===s.metric;}))z.unshift(["m-ex","",s.metric,""]);return K.ends[0].concat(z,K.ends[1]);}
 function pair(m){var v=C.view;if(v==="levels")return [null,m==="level"||m==="price_change"?"oi_change":m];
-  return [m,v==="trend"?(m==="rsi"?"adx":"rsi"):v==="movers"?(m==="volume_usd"?"volume_x":"volume_usd"):v==="positioning"?(m==="funding"?"oi_change":"funding")
+  return [m,v==="trend"?(m==="rsi"?"adx":"rsi"):v==="movers"?(m==="volume_usd"?"volume_x":"volume_usd"):v==="positioning"?(m==="top_long"?"retail_long":m==="funding"?"oi_change":"funding")
     :m==="oi_change"?"funding":"oi_change"];}
 function arrow(o){var z=o==="largest"||o==="smallest",up=o==="lowest"||o==="smallest";
   return (z?'<span class="pms" title="Largest move, up or down">±</span>':"")+'<span class="mar'+(up?" asc":"")+'">'+I.sort+"</span>";}
@@ -1936,6 +1970,7 @@ function row(c,cs,pr,m){var f=F[c],g=group(c),l=g&&f.lv[g],nm=C.phone===-1?"All"
     else if(k==="flow"){b=flow(f.v[fkey(mt)]);cl+=mt===m?"":" po";}
     else if(k==="1D"||k==="4h"){t=(f.tr||{})[k];b=t==="up"?"Up":t==="down"?"Down":t==="none"?'<span class="lab">None</span>':K.na;}
     else{var fk=fkey(mt);t=f.t[fk];b=t==null?(mt.indexOf("spot")>=0&&f.type!=="Crypto"?"":K.na):esc(t);if(t!=null&&K.toned.indexOf(mt)>=0)tn=sign(sv(f,fk));
+      if(k==="split")b=(t==null?"":'<i class="lsb" style="--l:'+sv(f,fk).toFixed(0)+'%"></i>')+"<b>"+b+"</b>";
       if(mt===pr[0])cl+=" fa";else if(mt===pr[1]){cl+=" fb";ex=' data-n="'+esc(K.short[mt]||K.fn[mt])+'"';}}
     return '<td class="'+cl+(tn?" "+tn:"")+'"'+ex+">"+b+"</td>";}).join("")+"</tr>";}
 function none(){return !!D.stale||!Object.keys(F).length;}
@@ -1952,7 +1987,7 @@ function foot(){var cs=Object.keys(F).filter(function(c){return admit(F[c])==="i
   return n?"<span>"+(v==="movers"?"<b>Rel. volume</b> ":"")+"No data for "+n+"</span>":"";}
 function narrowed(){var sc=C.scope||{},w=sc.where||[],f=D.floor;return !!(sc.types||[]).length||w.length!==1||w[0].metric!==f.metric||w[0].op!==f.op||JSON.stringify(w[0].v)!==JSON.stringify(f.v);}
 function empty(ft){if(narrowed()&&rowsIn(C.phone,{tf:(C.scope||{}).tf,types:[],where:[D.floor]}).length)return K.nomatch;return ft&&C.view!=="movers"?ft:"None right now";}
-function src(m){return m==="spot_cvd_pct"||m==="cvd_perps_pct"?'<button type="button" class="mii" data-g="source" data-m="'+m+'" aria-label="Sources of '+K.fn[m]+'">'+I.info+"</button>":"";}
+function src(m){return m==="spot_cvd_pct"||m==="cvd_perps_pct"||m==="top_long"?'<button type="button" class="mii" data-g="source" data-m="'+m+'" aria-label="Sources of '+K.fn[m]+'">'+I.info+"</button>":"";}
 function periods(){var t=(C.scope||{}).tf||"24h";return '<span class="mpl mtf" role="group" aria-label="Period">'+D.tfs.map(function(x){
   return '<button type="button" data-tf="'+x+'" aria-pressed="'+(x===t)+'">'+x+"</button>";}).join("")+"</span>";}
 function set(e,html){if(e&&e.innerHTML!==html)e.innerHTML=html;}
@@ -1976,7 +2011,7 @@ function draw(){if(!has(C,C.phone))C.phone=landing();var a=document.activeElemen
   if(b)body=new Array(K.wait+1).join('<tr class="wait"><td class="m-st"></td>'+cs.map(function(x){return '<td class="'+x[0]+'">'+(x[0].indexOf("m-dr")===0?"":'<span class="wt">'+(x[3]==="market"?"MARKET":"00.0%")+"</span>")+"</td>";}).join("")+"</tr>");
   else body=r.slice(0,N).map(function(c){return row(c,cs,pr,o.m);}).join("")||'<tr class="no"><td colspan="'+(cs.length+1)+'"><div class="mnone">'+empty(ft)+"</div></td></tr>";
   var ex=cs.some(function(x){return x[0]==="m-ex";});
-  set(B,'<table class="mt '+C.view+(ex?" ex":"")+(s.trend?" one":"")+(C.view==="flows"&&!/^(spot_cvd|cvd_perps)_pct$/.test(o.m)?" nc":"")+'"><thead><tr><th class="m-st"></th>'+cs.map(function(x){var m=x[2];
+  set(B,'<table class="mt '+C.view+(ex?" ex":"")+(s.trend?" one":"")+(K.drawn[C.view]&&K.drawn[C.view].indexOf(o.m)<0?" nc":"")+'"><thead><tr><th class="m-st"></th>'+cs.map(function(x){var m=x[2];
       if(m==null||x[3]==="flow")return '<th class="'+x[0]+'" scope="col">'+x[1]+"</th>";var on=m===o.m,w=x[1]||named(m);if(fixed()&&(m==="price_change"||m==="oi_change"))w+=" 24h";
       return '<th class="'+x[0]+(on?" sorted":"")+'" scope="col"'+(on?" aria-sort="+(/largest|smallest/.test(o.o)?"other":o.o==="lowest"?"ascending":"descending"):"")
         +'><button type="button" data-sort="'+m+'">'+esc(w)+(on?arrow(o.o):"")+"</button>"+src(m)+"</th>";}).join("")+"</tr></thead><tbody>"+body+"</tbody></table>"

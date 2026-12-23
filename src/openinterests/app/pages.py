@@ -1198,7 +1198,7 @@ def common_pages(root, *, rendered_ms: int) -> dict:
     from openinterests.market import chart
     with account_files.common():
         cap = capture.latest(root, now_ms=rendered_ms)
-        bases, extra = columns.bases(root, cap), _markets_facts(root)
+        bases, extra = columns.bases(root, cap), columns.with_held(_markets_facts(root), root)
         extra = dict(extra or {}, curves=_curves(root, cap, bases))
         got = ui.pages([], capture=cap, now_ms=rendered_ms, held={}, bases=bases,
                        config=columns.default(), extra=extra, common=True)

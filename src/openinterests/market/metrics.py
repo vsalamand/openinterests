@@ -17,7 +17,7 @@ FAMILIES = (
     {"id": "price", "name": "Price", "question": "How is price moving?",
      "metrics": ("price_change", "rsi", "adx")},
     {"id": "positioning", "name": "Positioning", "question": "How is exposure changing, and at what cost?",
-     "metrics": ("oi_change", "funding"),
+     "metrics": ("oi_change", "funding", "top_long", "whales_long", "retail_long"),
      #: OBSERVATION, THEN A POSSIBLE READING AND WHAT THE DATA DOES NOT SHOW (§1.7, `index.html` §5 the reference)
      "readings": (
          ("Price up, open interest up", "More contracts are open while price rose. May be read as positions added "
@@ -101,6 +101,19 @@ REGISTRY = {
                   "venue": "Hyperliquid", "freq": CAPTURE,
                   "desc": "Open contracts change", "short": "OI",
                   "sheet": "Change in the number of open contracts over the period."},
+    #: WHO HOLDS EACH SIDE (framing 110, `oi_levels.held`): the share of a group's dollars held long, none under ten accounts
+    "top_long": {"name": "Top traders", "family": "positioning", "unit": "%", "windows": (), "source": "Hyperliquid",
+                 "venue": "Hyperliquid", "freq": CAPTURE, "desc": "$100K+ all-time closed PnL", "short": "Top traders",
+                 "sheet": "The side held by accounts with $100K+ of all-time closed PnL, in % of their dollars in this "
+                          "market. Excludes market makers, not hedges."},
+    "whales_long": {"name": "Whales", "family": "positioning", "unit": "%", "windows": (), "source": "Hyperliquid",
+                    "venue": "Hyperliquid", "freq": CAPTURE, "desc": "$1M+ in positions", "short": "Whales",
+                    "sheet": "The side held by accounts with $1M+ in positions, in % of their dollars in this market. "
+                             "Excludes market makers, not hedges."},
+    "retail_long": {"name": "Retail", "family": "positioning", "unit": "%", "windows": (), "source": "Hyperliquid",
+                    "venue": "Hyperliquid", "freq": CAPTURE, "desc": "$10K to $100K in positions", "short": "Retail",
+                    "sheet": "The side held by accounts with $10K to $100K in positions, in % of their dollars in this "
+                             "market."},
     "volume_change": {"name": "Volume %", "family": "activity", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),
                       "default": "24h", "source": "Hyperliquid", "sources": ("Hyperliquid", "Binance"),
                       "venue": "Hyperliquid", "freq": HOURLY,

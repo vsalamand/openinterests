@@ -49,6 +49,24 @@ def test_the_one_file_is_written_per_market_with_its_summary(tmp_path):
     assert L.nearest(summary["markets"][0], "long_liq", NOW) not in (L.STALE, L.NOT_READ)
 
 
+def test_the_side_each_group_holds_is_said_once_for_every_market_from_figures_understood(tmp_path):
+    docs = {"BTC": doc(), "ETH": doc("ETH"), "SOL": doc("SOL")}
+    docs["BTC"]["groups"] = {"top": [30, 70, 5, 6, 9, 20], "whales": [1, 1, 1, 1, 1, 1], "retail": [2, 1, 9, 9, 1, 1], "known": 1}
+    docs["ETH"]["groups"] = {"top": "0"}
+    got = json.loads(gzip.decompress(bundle(docs)))
+    got["markets"] = [dict(x, held={"top": {"long": 9}}, as_of_ms=NOW + 9, share="0.9") for x in got["markets"]] + ["x", {"held": 1}, {"coin": []}]        # never the file's own
+    assert pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": gzip.compress(json.dumps(got).encode())}), now_ms=NOW)["ok"]
+    lines = L.lines(tmp_path)
+    assert lines["BTC"]["held"]["top"]["long"] == 0.3 and lines["BTC"]["held"]["whales"] is None
+    assert lines["BTC"]["as_of_ms"] == NOW and set(lines) == {"BTC"} and L.lines(tmp_path / "none") == {}
+    #: A LINE NOT UNDERSTOOD IS LEFT OUT ALONE: every page's render reads this file
+    good, path = lines["BTC"], tmp_path / L.SUMMARY
+    bad = [dict(good, coin="A", share="0.9"), dict(good, coin="B", held="x"), dict(good, coin="C", held={"top": {"long": None}}),
+           dict(good, coin="D", as_of_ms="1"), {"coin": []}, {}, 3]
+    path.write_text(json.dumps({"markets": [*bad, good, dict(good, coin="E", share=1.02)]}))      # read a little over the open interest
+    assert L.lines(tmp_path) == {"BTC": good, "E": dict(good, coin="E", share=1.02)}
+
+
 def test_a_file_carrying_an_address_is_refused_whole_and_nothing_replaced(tmp_path):
     pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": doc()})}), now_ms=NOW)
     before = (tmp_path / "oi-levels" / "BTC.json").read_bytes()

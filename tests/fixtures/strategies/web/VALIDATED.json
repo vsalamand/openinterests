@@ -1,7 +1,7 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "a084a44f001d3ab70aa21158f0e836c9f8d9ec4a265a9291ca849441fa8c6c13",
+  "rec-markets": "b68058a8f49d3e80e4818f607d5aa049ff23a1e5cd0df8134bfb26a830b8ea47",
   "rec-trade-page-conditions-roles": "6448b382f0b4a7d0d0ed36661a065c5cb9e43437748b1d6dd30c3242c4166e32",
   "rec-trade-page-conditions": "c714b7f1a4498db6789f864e704fa3b0d7b81ef9fb25948fe178a4a086f5e187",
   "rec-trade-page-thesis-exit": "61df1e81653acb9f9dba6d9eb948867af958d12fefd0801f78e4171b1b85c73a",
@@ -833,5 +833,16 @@
   "from": "framing 107-app-pages, group 3 of openinterests-reviews (2026-12-22): Settings, Notifications, the account menu carried by every page, the signed-out pages",
   "head": "0ed176aa1",
   "status": "validated by Vincent, 2026-12-22"
+ },
+ "positioning-110": {
+  "at": "2026-12-23",
+  "by": "Vincent",
+  "words": "« Ok »",
+  "pages": [
+   "rec-markets"
+  ],
+  "from": "framing 110-positioning: the asset page's Positioning rows and Markets' Positioning columns (page/index.html, commit 560541bd)",
+  "head": "b39bfb944129720a263ce6511edf4e80ac98e39d",
+  "status": "validated by Vincent, 2026-12-23"
  }
 }

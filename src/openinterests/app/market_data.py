@@ -356,6 +356,13 @@ function range(){var R=document.querySelector("[data-range]");if(!R)return;
 //: POSITIONING (framing 106, lot 7): the walls and the liquidation levels around the mark, the fullest the longest bar;
 //: their distance from the mark the page shows, written again as it streams; read each minute while the page is seen
 var LD=M.querySelector("[data-ld]"),LJ=null,LM=0,LQ=false;
+//: WHO HOLDS EACH SIDE (framing 110, Vincent's « Ok » of 2026-12-23; `asset-1280`): the group, its split, the side that leads
+var HELD=[["top","Top traders"],["whales","Whales"],["retail","Retail"]],
+  HELD_TIP="Top traders: $100K+ all-time closed PnL\nWhales: $1M+ in positions\nRetail: $10K to $100K in positions\n% of dollars in this market\nExcludes market makers, not hedges\nN/A: too few accounts";
+function who(n,x){if(!x)return '<div class="ldw"><span>'+n+"</span><i></i><em class=\"na\">N/A</em></div>";
+  var l=x.pct,t=[["Longs",x.long_usd,x.long_n],["Shorts",x.short_usd,x.short_n]].map(function(s){
+    return s[0]+" "+window.oiLvM(s[1])+", "+s[2].toLocaleString("en-US")+" account"+(s[2]===1?"":"s");}).join("\n");
+  return '<div class="ldw" title="'+t+'"><span>'+n+'</span><i class="lsb" style="--l:'+l+'%"></i><em>'+(l===50?"Even":l<50?"Shorts "+(100-l)+"%":"Longs "+l+"%")+"</em></div>";}
 function ladder(){if(!LD||!LJ)return;var b=LD.querySelector(".ldb"),j=LJ,e=document.querySelector(".kmk [data-px]"),out;
   if(j.state==="none")j={state:"na"};
   if(!LM&&e&&!e.classList.contains("oi-sk"))LM=parseFloat(e.textContent.replace(/[^0-9.]/g,""))||0;
@@ -363,6 +370,7 @@ function ladder(){if(!LD||!LJ)return;var b=LD.querySelector(".ldb"),j=LJ,e=docum
   b.removeAttribute("aria-busy");LD.classList.toggle("old",j.state==="stale");
   LD.querySelector(".oii").dataset.tip=j.state==="na"?"Not available":"From "+j.accounts.toLocaleString("en-US")+" accounts holding "+Math.round(j.share*100)
     +"% of Hyperliquid's "+M.dataset.coin.split(":").pop()+" open interest."+(j.state==="stale"?" Read "+(j.age_min<120?j.age_min+" min":Math.floor(j.age_min/60)+"h")+" ago.":"");
+  if(j.held&&j.state!=="na")LD.querySelector(".oii").dataset.tip=HELD_TIP+"\n"+LD.querySelector(".oii").dataset.tip;
   if(j.state==="na"){b.innerHTML='<div class="ldn">Not available</div>';return;}
   var d=Math.max(0,Math.min(6,4-Math.floor(Math.log10(LM)))),rows=[],mx;
   function px(x){return x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
@@ -374,7 +382,7 @@ function ladder(){if(!LD||!LJ)return;var b=LD.querySelector(".ldb"),j=LJ,e=docum
   function line(r){var q=(r.w.price/LM-1)*100;return '<div class="ldr '+r.k+'" title="'+r.t+'" style="--w:'+(r.w.usd/mx*100).toFixed(1)+'%"><span>'+px(r.w.price)
     +"</span><span>"+(q<0?"\u2212":"+")+Math.abs(q).toFixed(1)+"%</span><b>"+window.oiLvM(r.w.usd)+"</b><em>"+r.n+"</em></div>";}
   out=rows.filter(function(r){return r.w.price>=LM;}).map(line).join("")+'<div class="ldm"><b>'+px(LM)+"</b><span>Mark</span></div>"
-    +rows.filter(function(r){return r.w.price<LM;}).map(line).join("");
+    +rows.filter(function(r){return r.w.price<LM;}).map(line).join("")+(j.held?'<div class="ldg">'+HELD.map(function(x){return who(x[1],j.held[x[0]]);}).join("")+"</div>":"");
   if(b.innerHTML!==out)b.innerHTML=out;}
 function levels(){if(!LD||!window.oiLvRead)return;
   window.oiLvRead(M.dataset.levels).then(function(j){LJ=j;ladder();},function(){LJ=LJ?window.oiLvAge(LJ):{state:"na"};ladder();});}
@@ -462,8 +470,12 @@ CSS = """
 .ldr.lq{--c:rgba(240,97,109,.14)}.ldr.lq em{color:var(--oi-down)}
 .ldm{display:flex;align-items:center;gap:8px;height:28px;margin:2px 0;padding:0 12px;border:solid var(--oi-line);border-width:1px 0;font-size:var(--oi-fs-xs)}
 .ldm b{color:var(--oi-text);font-size:var(--oi-fs-sm);font-weight:600;font-variant-numeric:tabular-nums}.ldm span,.ldn{color:var(--oi-sub)}
+.ldg{margin-top:6px;padding:4px 0;border-top:1px solid var(--oi-line)}
+.ldw{display:grid;grid-template-columns:92px minmax(0,1fr) 72px;column-gap:8px;align-items:center;height:26px;padding:0 12px;font-size:var(--oi-fs-xs);color:var(--oi-text)}
+.ldw em{font-style:normal;text-align:right;white-space:nowrap}.ldw em.na{color:var(--oi-sub)}
 .ldn{padding:4px 12px;font-size:var(--oi-fs-xs)}.ldp.old .ldb{opacity:.45}.ldsk{display:block;height:20px;margin:4px 12px}
 @media (max-width:899px){.ldh{height:44px;padding:0 16px}.ldh h3{font-size:var(--oi-fs-md)}.ldh .oii{width:36px;height:36px}
  .ldc,.ldr{grid-template-columns:76px 64px minmax(0,1fr) 104px;height:36px;padding:0 16px;font-size:var(--oi-fs-md)}.ldc{height:28px;font-size:var(--oi-fs-xs)}
+ .ldw{grid-template-columns:104px minmax(0,1fr) 90px;height:34px;padding:0 16px;font-size:var(--oi-fs-md)}
  .ldm{height:36px;padding:0 16px;font-size:var(--oi-fs-md)}.ldm b{font-size:var(--oi-fs-lg)}.ldn{padding:4px 16px;font-size:var(--oi-fs-md)}}
 """
