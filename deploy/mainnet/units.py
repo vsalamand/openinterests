@@ -74,6 +74,10 @@ RENDERED = {
     "openinterests-spotting-counters.service": "spotting's day counters: the followed account's day loss and trades "
                                                "when a limit is set, the quiet notice once a day",
     "openinterests-spotting-counters.timer": "every five minutes",
+    #: RAISE THE STOP (framing 111-raise-stop, Vincent, 2026-12-23: « Ok »): one message at +1R of an open intraday trade,
+    #: to the account's own chat. A long service in spotting's sandbox, started best effort with the collectors
+    #: (deploy/mainnet-env.sh, COLLECTORS): no state of it stops a switch, its failure alerted
+    "openinterests-stop-watch.service": "the stop to raise: one message when an open intraday trade touches +1R",
     #: THE PRE-ORDER REVIEW'S NIGHT (epic-pre-order-review, technical design 2.3.0, AD-81, AD-83): per account a
     #: complete insights pass and the review sessions' outcomes, per person (deploy/person.json) the replays, the
     #: outcomes register, the effects, the next catalogue version, the week's and month's files; Hyperliquid's public
@@ -240,8 +244,9 @@ ENGINE_HIDDEN = (ETC, f"{DATA}/approval", f"{DATA}/agents", f"{DATA}/paper")
 #: nothing else; Mainnet's settings and the accounts' registers out of its reach. Its bot's settings reach it by
 #: systemd's `EnvironmentFile=`, read before the sandbox applies.
 SPOTTING = "spotting"
-#: ITS DAY COUNTERS (S3), AS NARROW: the accounts' folders under the engine's (their counters, their log), nothing else
-SPOTTING_UNITS = (SPOTTING, "spotting-counters")
+#: ITS DAY COUNTERS (S3), AS NARROW: the accounts' folders under the engine's (their counters, their log), nothing else;
+#: the stop watch (framing 111-raise-stop), the same: the fates of its messages, the background's read ledger
+SPOTTING_UNITS = (SPOTTING, "spotting-counters", "stop-watch")
 SPOTTING_WRITES = f"{ENGINE_WRITES} {DATA}/spot"
 #: THE NIGHT, AS NARROW (AD-81): it writes the engine's folder only (the accounts' history records and review lines,
 #: the persons' coach folders, the background's read ledger); Mainnet's settings, the approval's and the agents'

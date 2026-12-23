@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 UNITS = ("approval", "paper", "admin", "momentum-capture", "momentum-charts", "momentum-follow", "momentum-trader",
          "momentum-watch", "recommendations-notify", "strategies-engine", "strategies-scan", "strategy-editor",
          "markets-facts", "signer", "markets-ws", "hypotheses", "hypotheses-admin", "spotting", "spotting-counters",
-         "night", "hl-flow", "positions", "oi-levels-pull")
+         "night", "hl-flow", "positions", "oi-levels-pull", "stop-watch")
 #: a unit that reads the approval's environment for its Telegram token only, and runs no trading code
 NOT_TRADING = ("alert@", "outside-watch", "disk-watch")
 
