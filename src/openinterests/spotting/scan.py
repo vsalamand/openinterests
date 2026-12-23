@@ -1,14 +1,19 @@
 """ONE HOURLY SCAN BEHIND THE HOME'S « TRENDING » (framing 109-spotting, build/DESIGN-SCAN.md), its reads passed in so that
 a test runs it whole: the markets worth a read chosen from what is already kept, their candles read, every hour closed
-since they were last read judged (`trending`), one record written. It sends nothing, reads no account and no settings.
+since they were last read judged (`trending`), one record written. It sends nothing and reads no setting; no account either,
+by its code alone: the accounts' folders are under the root it writes, within its sandbox's reach.
 
 THE RECORD IN PLACE IS NEVER REPLACED BY A POORER ONE. It is written once, at the end, when every market chosen has been
-tried; a run killed, out of time (`Late`), without a capture or without Hyperliquid (`Stays`) writes nothing, and the
-candles it read are kept, so that the next one starts ahead. A market unread keeps the hours judged before.
+tried; a run stopped, out of time (`Late`), without a capture or without Hyperliquid (`Stays`) leaves it. A market unread
+keeps the hours judged before.
+
+A RUN CUT IS NOT LOST: a market's read costs the same for one hour as for thirty, so the hours it judged are kept, each
+market with the close it was judged to (`last_ms`), and the next run reads only the markets not reached and those whose new
+hour deserves it. A run killed outright (SIGKILL) keeps only its candles.
 
 Under `<root>/spotting/`: `trending.json`, the record, all that a page reads; `trending-hours.json`, every hour of $1M of
-the last 24 as judged, with its strength, its strip and its level, both classes, shown or not; `scan-runs-<day>.jsonl`, one
-line a run."""
+the last 24 as judged, with its strength, its strip and its level, both classes, shown or not, its `close_ms` the last close
+judged WHOLE, null before the first; `scan-runs-<day>.jsonl`, one line a run."""
 from __future__ import annotations
 
 import json
@@ -80,14 +85,26 @@ def record(root) -> dict:
     return _load(root, RECORD)
 
 
-def choose(closes, *, newest: dict, hourly: dict, flow_hours: dict, stored) -> list:
-    """THE MARKETS TO READ, FREE OF ANY REQUEST, the largest first: those with an hour of `READ_USD` among `closes`. An
-    hour's dollars are the flow collector's; where it has none, the change of the 24h volume plus the same hour a day
-    before, which left it. One that cannot be told is read when its day allows such an hour."""
-    got, kept = {}, {}
+def missing_ms(root, close: int) -> int:
+    """How long the record has been waited for at `close`: since its own close or, without one, since the first run's."""
+    since = record(root).get("close_ms")
+    if since is None:
+        for path in sorted((Path(root) / store.DIR).glob("scan-runs-*.jsonl"))[:1]:
+            since = next((x["close_ms"] for x in store._lines(path) if "close_ms" in x), None)
+    return 0 if since is None else close - since
+
+
+def choose(closes, *, newest: dict, hourly: dict, flow_hours: dict, stored, judged: dict) -> list:
+    """THE MARKETS TO READ, FREE OF ANY REQUEST, the largest first: those with an hour of `READ_USD` among `closes`, past
+    the last one each was `judged` to. An hour's dollars are the flow collector's; where it has none, the change of the 24h
+    volume plus the same hour a day before, which left it. One that cannot be told is read when its day allows such an
+    hour, AFTER ALL THE OTHERS: a gap in both sources makes it every market of the day."""
+    got, untold, kept = {}, {}, {}
     for t in closes:
         now, before = hourly.get(t) or {}, hourly.get(t - H) or {}
         for coin, values in newest.items():
+            if t <= judged.get(coin, 0):
+                continue
             usd = (flow_hours.get(coin) or {}).get(t - H)
             if usd is None:
                 day = now[coin][2] if coin in now else float(values[cap.DAY_NOTIONAL] or 0)
@@ -96,10 +113,13 @@ def choose(closes, *, newest: dict, hourly: dict, flow_hours: dict, stored) -> l
                 if coin not in kept:
                     kept[coin] = {k["t"]: float(k["v"] * k["c"]) for k in stored(coin)}
                 left = kept[coin].get(t - H - DAY)
-                usd = day if coin not in now or coin not in before or left is None else day - before[coin][2] + left
+                if coin not in now or coin not in before or left is None:
+                    untold[coin] = max(untold.get(coin, 0), day)
+                    continue
+                usd = day - before[coin][2] + left
             if usd >= READ_USD:
                 got[coin] = max(got.get(coin, 0), usd)
-    return sorted(got, key=lambda c: (-got[c], c))
+    return sorted(got, key=lambda c: (-got[c], c)) + sorted(untold.keys() - got.keys(), key=lambda c: (-untold[c], c))
 
 
 class Scan:
@@ -223,15 +243,16 @@ class Scan:
         now = self._now(ctx)
         return {cls: tr.ranked(cls, {c: m for c, m in now.items() if m["class"] == cls}, see) for cls in tr.CLASSES}
 
-    def hours(self, ctx: dict, see: int) -> dict:
-        """`trending-hours.json`: the hours of the last 24, each as it stands at `see`."""
-        out = {}
+    def hours(self, ctx: dict, see: int, *, close_ms: "int | None", unread) -> dict:
+        """`trending-hours.json`: the hours of the last 24, each as it stands at `see`; a market read in that time and
+        quiet since too, for its `last_ms`. `close_ms`: the last close judged whole; `unread`: the markets to try again."""
+        first, out = self.close - tr.SHOWN_HOURS * H, {}
         for c, m in self._now(ctx).items():
-            hours = [h for h in m["hours"] if h["t"] > self.close - tr.SHOWN_HOURS * H]
-            if hours:
+            hours = [h for h in m["hours"] if h["t"] > first]
+            if hours or m["last_ms"] > first:
                 out[c] = dict(self.markets[c], hours=[
                     dict(h, strength=tr.strength(m, h, see)[0], strip=tr.strip(h)) for h in hours])
-        return {"v": 1, "close_ms": self.close, "unread": sorted(set(self.unread)), "markets": out}
+        return {"v": 1, "close_ms": close_ms, "unread": sorted(set(unread)), "markets": out}
 
 
 def _newest(x: Inputs) -> dict:
@@ -249,32 +270,42 @@ def _scan(root, x: Inputs, line: dict) -> None:
         raise Stays("this close is judged already")
     newest = _newest(x)
     hourly = x.hourly(close - CAPTURES_MS, close)
-    #: EVERY CLOSE SINCE THE LAST ONE JUDGED, 24 at most; the first run fills them all
+    scan = Scan(x, close, kept, newest, hourly)
+    #: EVERY CLOSE SINCE THE LAST ONE JUDGED WHOLE, 24 at most, each market from where a run cut left it; the first run
+    #: fills them all
     closes = range(max(int(last or 0) + H, close - (tr.SHOWN_HOURS - 1) * H), close + H, H)
-    order = choose(closes, newest=newest["ctx"], hourly=hourly, flow_hours=x.flow_hours(), stored=x.stored)
+    order = choose(closes, newest=newest["ctx"], hourly=hourly, flow_hours=x.flow_hours(), stored=x.stored,
+                   judged={c: m["last_ms"] for c, m in scan.markets.items()})
     line["chosen"] = len(order)
     #: THEN THOSE IN PLACE, whose divergence may have ended, and those the last run could not read
     order += [r["coin"] for rows in (shown.get("lists") or {}).values() for r in rows]
     order += [c for c in kept.get("unread") or () if float((newest["ctx"].get(c) or [0] * 5)[cap.DAY_NOTIONAL] or 0)
               >= READ_USD]
-    scan = Scan(x, close, kept, newest, hourly)
     line.update(tried=scan.tried, unread=scan.unread)           # the lists themselves: a run cut says how far it went
-    for coin in dict.fromkeys(order):
-        scan.read(coin)
-    if scan.tried and len(scan.unread) == len(scan.tried):
-        raise Stays("no market read")
-    scan.ask_again()
-    while True:
-        ctx, see = _newest(x)["ctx"], min(x.now(), close + H - 1)
-        lists = scan.lists(ctx, see)
-        #: A MARKET THAT COMES IN BY AN OLDER HOUR IS READ TOO, so that no row says a divergence that has ended
-        late = [r["coin"] for rows in lists.values() for r in rows
-                if scan.markets[r["coin"]]["last_ms"] < close and r["coin"] not in scan.tried]
-        if not late:
-            break
-        for coin in late:
+    try:
+        for coin in dict.fromkeys(order):
             scan.read(coin)
-    store.replace(root, HOURS, scan.hours(ctx, see))
+        if scan.tried and len(scan.unread) == len(scan.tried):
+            raise Stays("no market read")
+        scan.ask_again()
+        while True:
+            ctx, see = _newest(x)["ctx"], min(x.now(), close + H - 1)
+            lists = scan.lists(ctx, see)
+            #: A MARKET THAT COMES IN BY AN OLDER HOUR IS READ TOO, so that no row says a divergence that has ended
+            late = [r["coin"] for rows in lists.values() for r in rows
+                    if scan.markets[r["coin"]]["last_ms"] < close and r["coin"] not in scan.tried]
+            if not late:
+                break
+            for coin in late:
+                scan.read(coin)
+    except BaseException:
+        #: STOPPED BEFORE ITS END, systemd's SIGTERM included: what it judged is kept, the close not said judged, and the
+        #: markets still to try again with it
+        if any(m["last_ms"] == close for m in scan.markets.values()):
+            store.replace(root, HOURS, scan.hours(newest["ctx"], min(x.now(), close + H - 1), close_ms=last, unread=[
+                *scan.unread, *(c for c in kept.get("unread") or () if c not in scan.tried)]))
+        raise
+    store.replace(root, HOURS, scan.hours(ctx, see, close_ms=close, unread=scan.unread))
     store.replace(root, RECORD, tr.record(lists, close_ms=close, written_ms=x.now()))
     line["rows"] = {cls: len(rows) for cls, rows in lists.items()}
 

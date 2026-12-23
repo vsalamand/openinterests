@@ -75,7 +75,8 @@ RENDERED = {
                                                "when a limit is set, the quiet notice once a day",
     "openinterests-spotting-counters.timer": "every five minutes",
     #: THE HOME'S « TRENDING » (framing 109-spotting): each hour closed judged against the same hours before, one record
-    #: written; Hyperliquid's and Binance's public reads, no account, no message, no setting: the night's sandbox (SCAN)
+    #: written; Hyperliquid's and Binance's public reads, no message; the night's sandbox (SCAN): settings out of
+    #: its reach, the accounts' folders not (no account read, by its code alone)
     "openinterests-spotting-scan.service": "the scan behind the Home's « Trending », after each 1h close",
     "openinterests-spotting-scan.timer": "five minutes after each 1h close",
     #: THE PRE-ORDER REVIEW'S NIGHT (epic-pre-order-review, technical design 2.3.0, AD-81, AD-83): per account a

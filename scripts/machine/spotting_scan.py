@@ -6,9 +6,11 @@
 Run at :05 UTC by `openinterests-spotting-scan.timer`: the markets worth a read chosen from the captures and the flow
 collector, their closed candles read from Hyperliquid as the background reader « spotting-scan » (the background's one
 ceiling, behind a capture), Binance's hourly taker flows, then one record, `<root>/spotting/trending.json`. It stands aside
-while spotting's hourly run holds its lock. It sends nothing; it reads no key, no account, no settings.
-Exit 0 on a run, one that left the record in place included; 1 when the record in place is two closes old, or missing;
-2 when refused."""
+while spotting's hourly run holds its lock. It sends nothing; it reads no key and no settings (refused beside a key; both
+out of its sandbox's reach on Mainnet); it reads no account by its code alone, their folders being under the root it writes.
+Out of time or stopped (SIGTERM), it keeps the hours it judged: the next run goes on from there (`spotting.scan`).
+Exit 0 on a run, one that left the record in place included; 1 when the record in place is two closes old, or still
+missing two closes after the first run; 2 when refused; 143 when stopped."""
 from __future__ import annotations
 
 import json
@@ -202,7 +204,7 @@ def main(environ=None, *, clock=time.time, sleep=time.sleep) -> int:
         return 2
     root = environ["OI_MOMENTUM_DIR"]
     from openinterests.spotting import scan
-    #: STOPPED BY SYSTEMD, AN EXIT: the run's line is written in its `finally`, the record in place untouched
+    #: STOPPED BY SYSTEMD, AN EXIT: the hours judged and the run's line are written on the way out, the record untouched
     main_thread = threading.current_thread() is threading.main_thread()
     before = signal.signal(signal.SIGTERM, lambda *_: sys.exit(143)) if main_thread else None
     try:
@@ -215,7 +217,7 @@ def main(environ=None, *, clock=time.time, sleep=time.sleep) -> int:
           f"{len(line.get('unread') or [])} unread, weight {line.get('weight')}, {line.get('duration_s')} s", flush=True)
     for note in line.get("notes") or []:
         print(note, file=sys.stderr)
-    return 1 if line["close_ms"] - (scan.record(root).get("close_ms") or 0) >= 2 * H else 0
+    return 1 if scan.missing_ms(root, line["close_ms"]) >= 2 * H else 0
 
 
 if __name__ == "__main__":
