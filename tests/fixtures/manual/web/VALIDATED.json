@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "1eeb54c77fd6220135541b7907d64499d4df009cfa0ade1a4b2075a61e229154",
-  "asset-empty": "1eeb54c77fd6220135541b7907d64499d4df009cfa0ade1a4b2075a61e229154",
-  "asset-history": "261df535e1748cd6f2173e31fe12daba99ec2e8c5c2be896f26315f0a23076cc",
-  "asset-order-on-the-book": "c8a78a2105d66ca7085e4f734936c8b092641d11edfa4e1f4b4c390205a6cd6a",
-  "asset-position": "cd3b689ad9d32cdf2c2d3850fe137c2ec9781fec610f76e3a58df774ceac466a",
-  "asset-prepared": "1eeb54c77fd6220135541b7907d64499d4df009cfa0ade1a4b2075a61e229154",
-  "asset-signal-ready": "04fac1e471288677420f4ad6defc59afad7ef67727501863b805ca6a7845aa15",
-  "asset-signal-watching": "0ed328646f1ddc6bee6d3751932e32edfee8634feb83e68a3748e2931c53b409"
+  "asset-confirm": "ae351607a85decb4345f229ad17dabaf69e1d7fa2c920b7677bd6847dd593dda",
+  "asset-empty": "ae351607a85decb4345f229ad17dabaf69e1d7fa2c920b7677bd6847dd593dda",
+  "asset-history": "e7380e47e2e7f55fec9f004d265769ab67d3b09890872841cdce2df958e0617d",
+  "asset-order-on-the-book": "b2873382ec708c444746ecdcb5116812db835c93d2da51778aaaf23b4dd057ee",
+  "asset-position": "b220cbe0725138d6a95380a48eb48ebade11d02c5e577aebbd029e842577737a",
+  "asset-prepared": "ae351607a85decb4345f229ad17dabaf69e1d7fa2c920b7677bd6847dd593dda",
+  "asset-signal-ready": "18e051eada10e4667ac358545a316f7743a4c5225e7674dd16f2cda10f401843",
+  "asset-signal-watching": "df1afa2e864cc502d383274cc289647aadf967724c875fc304fba70b1f06afe7"
  },
  "validated": {
   "by": "Vincent",
@@ -1251,6 +1251,24 @@
   ],
   "from": "openinterests-reviews 106-asset-page, screens chart-settings-1280, drawing-1280, default-400 (2026-12-21)",
   "head": "ed1c8612e343fc68ca66854a961f8cc088039dd2",
+  "status": "validated by Vincent, 2026-12-23"
+ },
+ "framing_106_review_whole_at_once": {
+  "at": "2026-12-23",
+  "by": "Vincent",
+  "words": "« Oui »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "openinterests-reviews 106-asset-page, review-at-once (2026-12-23; https://claude.ai/artifact/CrHLWYiHtKmZaLqWkoFhhW): on a phone « Place order » never moves, « Checking… » while a series is read, and these eight reference pages brought up to date; in them only the review's script changed",
+  "head": "6f5593a203a15a914da79452dbf976117e3bd61d",
   "status": "validated by Vincent, 2026-12-23"
  }
 }

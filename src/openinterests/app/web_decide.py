@@ -3278,8 +3278,21 @@ class Desk:
         with _PREORDER_START:
             if self.preorder is None:
                 from openinterests.preorder import worker
-                self.preorder = worker.Worker(self.service._momentum).start()
+                #: ON THE CLOCK THE ENTRIES' MINUTE IS COUNTED ON (`orders.budget`), a spend dated by another being unreadable
+                #: to them — never `self.clock`, whole seconds, on which a wait of a fraction of one never ends
+                budget = getattr(self.trading, "budget", None)
+                self.preorder = worker.Worker(self.service._momentum,
+                                              clock=budget.clock if budget else time.time).start()
             return self.preorder
+
+    def _review_ahead(self, coin) -> None:
+        """The pre-order review's slow read made from the page's opening (2026-12-23): asked, never waited for; a failure
+        never touches the view."""
+        try:
+            self._preorder_worker().opened(coin)
+        except Exception:                               # noqa: BLE001 — the review reads it itself later
+            import logging
+            logging.getLogger(__name__).warning("the review of %s not prepared", coin, exc_info=True)
 
     def review_order(self, coin: str, base) -> "tuple[str, dict | None]":
         """THE ORDER A REVIEW IS OF: the account's ticket as its last drawing kept it (`_preparation`), at the revision
@@ -3446,7 +3459,11 @@ class Desk:
         #: A SIGNED ACCOUNT'S READS ONCE FOR THE WHOLE VIEW, ITS ORDERS' TAB INCLUDED (`reading`)
         signed = self.trading.reading(self._account()) if self._signed() else nullcontext()
         with signed, ui.account(self._account(), profile.risk_steps(Path(self.service._momentum))):
-            return self._asset_view(coin, closed=closed, trade=trade, idea=idea, ideas=ideas, listing=listing)
+            out = self._asset_view(coin, closed=closed, trade=trade, idea=idea, ideas=ideas, listing=listing)
+        #: ONCE THE VIEW IS READ: a market that does not exist never gets here
+        if self._signed():
+            self._review_ahead(coin)
+        return out
 
     def _asset_view(self, coin, *, closed=None, trade=None, idea=None, ideas: bool = False, listing: bool = False) -> dict:
         """AN ASSET'S PAGE, WHAT CHANGES WITH ITS TRADE, FOR THE PAGE TO REDRAW IN PLACE (Vincent, 2026-11-03: « il faut

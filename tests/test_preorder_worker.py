@@ -326,6 +326,7 @@ def test_a_partial_map_whose_whole_one_failed_is_built_again(tmp_path, mainnet, 
     w.run_firsts()
     assert w.run_once() == 0
     assert w.map("ETH")["partial"] is True and w.status()["queue"] == 0      # it serves, the whole one a minute on
+    assert w.map("ETH")["failed"] is True                                    # what it lacks « Not read », no « Checking… »
     clock.t += 61
     monkeypatch.setattr(reads, "candles", candles)
     assert w.map("ETH")["partial"] is True and w.status()["queue"] == 1
@@ -502,3 +503,190 @@ def test_the_listing_says_binance_s_contract_the_spot_venue_and_the_type(tmp_pat
     stock = reads.listing("xyz:MSTR", NOW)
     assert stock == {"perps_market": True, "spot_market": False, "type": capture.CATEGORY["stocks"]}
     assert stock["type"] != "Crypto"
+
+
+def _fine(truth, coin):
+    for interval, step in (("5m", 300_000), ("15m", 900_000)):
+        truth[(coin, interval)] = walk(kept_candles.keep(interval), step, CLOSE // step * step, seed=500)
+
+
+def test_a_new_coin_s_day_profile_is_read_first_short_and_served_before_the_week_s(tmp_path, mainnet, monkeypatch):
+    """Mainnet, 2026-12-23: BTC's profile came two minutes late, both fine series read whole (131 of weight) before
+    either served. The day's from yesterday's open first, served at once to the review that waits; then the week's from
+    the previous Monday."""
+    truth = _keep(tmp_path, ("ETH", "BTC"))
+    _fine(truth, "ETH")
+    clock = Clock(NOW)
+    w, reads, _asked = _with_firsts(tmp_path, truth, clock, monkeypatch)
+    w.map("ETH")
+    w.run_firsts()
+    assert w.map("ETH")["profiles"] is None
+    seen, candles, spent = [], reads.candles, []
+
+    def watched(coin, interval, now_ms, since_ms=None):
+        if since_ms is not None:
+            w.run_firsts()                              # the first maps' thread, woken by the day's read
+            seen.append(sorted(w.map("ETH")["profiles"] or {}))
+        before = reads.pacer.total
+        out = candles(coin, interval, now_ms, since_ms)
+        if since_ms is not None:
+            spent.append(reads.pacer.total - before)
+        return out
+    monkeypatch.setattr(reads, "candles", watched)
+    assert w.run_once() == 1
+    assert seen == [[], ["day"]]                        # before the day's read, before the week's
+    whole = w.map("ETH")
+    assert "partial" not in whole and sorted(whole["profiles"]) == ["day", "week"]
+    assert spent[0] <= 30 and sum(spent) <= 105, spent
+
+
+def test_a_series_asked_from_an_instant_is_read_from_there_and_never_again_for_a_market_listed_later(tmp_path):
+    step, asked = 300_000, []
+    truth = walk(400, step, CLOSE, seed=7)
+
+    def read(coin, interval, start, end):
+        asked.append(start)
+        return [k for k in truth if start <= k["t"] <= end]
+
+    def kept(since, now=NOW):
+        return kept_candles.kept(tmp_path, "NEW", "5m", now_ms=now, read=read, renew=False, since_ms=since)
+    day, listed = truth[200]["t"], truth[0]["t"]
+    assert kept(day)[0]["t"] == day and asked == [day]
+    assert kept(day)[0]["t"] == day and len(asked) == 1
+    #: FROM EARLIER, BEFORE ITS LISTING: read whole once, then never again for candles that do not exist
+    assert kept(listed - DAY)[0]["t"] == listed and asked[1:] == [listed - DAY]
+    kept(listed - DAY), kept(day)
+    assert len(asked) == 2
+    #: A NEW CANDLE: its tail alone, the instant it was asked from kept
+    truth.append(dict(truth[-1], t=truth[-1]["t"] + step))
+    kept(listed - DAY, NOW + step)
+    assert asked[2:] == [truth[-2]["t"]]
+    kept(listed - DAY, NOW + step)
+    assert len(asked) == 3
+
+
+def test_a_page_left_open_reads_its_day_once_a_close_and_never_builds_a_map(tmp_path, mainnet, monkeypatch):
+    """Review of 00b826f0: the map built at the hour's turn by an open page held the flows of the close before until the
+    next one."""
+    truth = _keep(tmp_path, ("ETH", "ZEC", "BTC"))
+    for coin in ("ETH", "ZEC"):
+        _fine(truth, coin)
+    w, reads, _asked = _with_firsts(tmp_path, truth, Clock(NOW), monkeypatch)
+    asked, candles = [], reads.candles
+    monkeypatch.setattr(reads, "candles", lambda *a: asked.append(a) or candles(*a))
+    w.opened("ZEC"), w.opened("ETH")                    # the last page alone
+    assert w.run_once() == 0 and w._held("ETH") is None
+    interval, since = pm.fine_needs(CLOSE)["day"]
+    assert asked == [("ETH", interval, CLOSE, since)]
+    w.opened("ETH")                                     # the view read again, every 15 to 60 s
+    assert w.run_once() == 0 and len(asked) == 1
+
+
+def test_a_week_waiting_for_its_room_lets_a_coin_opened_meanwhile_read_its_day(tmp_path, mainnet, monkeypatch):
+    truth = _keep(tmp_path, ("ETH", "ZEC", "BTC"))
+    for coin in ("ETH", "ZEC"):
+        _fine(truth, coin)
+    clock = Clock(NOW)
+    w, reads, _asked = _with_firsts(tmp_path, truth, clock, monkeypatch)
+    w.weeks = wk.Reads(tmp_path, clock=clock, sleep=clock.sleep, post=Venue(truth), get=_outside, within=0)
+    order = []
+    for name, r in (("day", reads), ("week", w.weeks)):
+        def watched(coin, interval, start, end, name=name, read=r.read):
+            if interval in pm.FINE:
+                order.append((name, coin))
+            return read(coin, interval, start, end)
+        monkeypatch.setattr(r, "read", watched)
+    tries, room = [], w.weeks.pacer._try
+
+    def full(weight):                                   # no room twice, ZEC's page opened meanwhile
+        tries.append(weight)
+        if len(tries) == 1:
+            w.opened("ZEC")
+        return 30.0 if len(tries) < 3 else room(weight)
+    monkeypatch.setattr(w.weeks.pacer, "_try", full)
+    w.map("ETH")
+    assert w.run_once() == 1
+    assert [x for i, x in enumerate(order) if x != order[i - 1] or not i] == [
+        ("day", "ETH"), ("week", "ETH"), ("day", "ZEC"), ("week", "ETH")]
+    assert sorted(w.map("ETH")["profiles"]) == ["day", "week"]
+
+
+def test_a_day_read_before_a_5m_close_still_serves_a_review_after_it(tmp_path, mainnet, monkeypatch):
+    """The architect's round 4 (2026-12-23): the page opened, the day read; the review five minutes later asked the
+    files up to its own instant, refused them and waited for the week's read."""
+    truth = _keep(tmp_path, ("ETH", "BTC"), hours_behind=0)
+    _fine(truth, "ETH")
+    clock = Clock(NOW)
+    w, reads, asked = _with_firsts(tmp_path, truth, clock, monkeypatch)
+    interval, since = pm.fine_needs(CLOSE)["day"]
+    assert not isinstance(reads.candles("ETH", interval, CLOSE, since), str)
+    clock.t += 700
+    w.map("ETH")
+    w.run_firsts()
+    m = w.map("ETH")
+    assert m["partial"] is True and sorted(m["profiles"]) == ["day"] and not asked
+
+
+def test_a_day_read_while_the_first_map_is_built_is_served_by_one_more(tmp_path, mainnet, monkeypatch):
+    truth = _keep(tmp_path, ("ETH", "BTC"))
+    _fine(truth, "ETH")
+    clock = Clock(NOW)
+    w, reads, _asked = _with_firsts(tmp_path, truth, clock, monkeypatch)
+    premium = w.files.premium
+
+    def during(coin, close):                            # the files read, the first map under way
+        if not isinstance(reads.candles("ETH", *_day()), str):
+            w._first_again("ETH", CLOSE)
+        w.files.premium = premium
+        return premium(coin, close)
+    w.files.premium = during
+    w.map("ETH")
+    w.run_firsts()
+    assert sorted(w.map("ETH")["profiles"]) == ["day"] and not w._firsts
+
+
+def _day():
+    interval, since = pm.fine_needs(CLOSE)["day"]
+    return interval, CLOSE, since
+
+
+def test_a_coin_seen_again_after_days_reads_the_day_alone_and_a_second_coin_s_day_goes_before_the_first_s_week(
+        tmp_path, mainnet, monkeypatch):
+    truth = _keep(tmp_path, ("ETH", "ZEC", "BTC"))
+    for coin in ("ETH", "ZEC"):
+        _fine(truth, coin)
+    old = [k for k in truth[("ETH", "5m")] if k["t"] < CLOSE - 7 * DAY]
+    kept_candles._save(tmp_path, "ETH", "5m", old, NOW - 7 * DAY, writer="markets")
+    clock = Clock(NOW)
+    w, reads, _asked = _with_firsts(tmp_path, truth, clock, monkeypatch)
+    order, read = [], reads.read
+
+    def watched(coin, interval, start, end):
+        if interval in pm.FINE:
+            order.append((coin, start))
+        return read(coin, interval, start, end)
+    monkeypatch.setattr(reads, "read", watched)
+    w.map("ETH"), w.map("ZEC")
+    assert w.run_once() == 2
+    day, week = pm.fine_needs(CLOSE)["day"][1], pm.fine_needs(CLOSE)["week"][1]
+    assert order == [("ETH", day), ("ZEC", day), ("ETH", week), ("ZEC", week)]
+
+
+
+def test_a_day_whose_read_breaks_never_stops_the_thread_nor_the_coins_behind(tmp_path, mainnet, monkeypatch):
+    """The architect's round 6 (2026-12-23): a full disk while a page's day is saved ended the maps' thread."""
+    truth = _keep(tmp_path, ("ETH", "BTC"))
+    _fine(truth, "ETH")
+    w, reads, _asked = _with_firsts(tmp_path, truth, Clock(NOW), monkeypatch)
+    candles = reads.candles
+
+    def broken(coin, *a):
+        if coin == "ZEC":
+            raise OSError("disk full")
+        return candles(coin, *a)
+    monkeypatch.setattr(reads, "candles", broken)
+    w.opened("ZEC")
+    assert w.run_once() == 0 and "disk full" in w.status()["last_error"]
+    w.map("ETH")
+    w.opened("ZEC")
+    assert w.run_once() == 1 and "partial" not in w.map("ETH")

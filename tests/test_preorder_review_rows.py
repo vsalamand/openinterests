@@ -2,13 +2,14 @@
 AT-18; round 27's mock-ups, Vincent 2026-12-18: « Donc en termes de design, ça me va »). The ticket's script asks
 `/api/asset/review` after each ticket drawn that holds an entry and draws its rows in `#rv`, directly after the
 ticket's button: one request in flight, the last state asked next, an answer for an older revision dropped,
-« Checking… » until the current one, `held` 3 s after a new state, `ready` once 3 s after a pending answer, the
+« Checking… » until the current one, `held` 3 s after a new state, `ready` 250 ms after a pending or partial answer then twice as long each time (3 s at most), the
 `?spot=` alert sent with each. The rows never move « Place order » nor any row above it; every word at weight 400;
 the proof in the fact's colour; the same rows at 1280 and 400 px."""
 from __future__ import annotations
 
 import json
 import re
+import time
 
 import pytest
 
@@ -138,6 +139,56 @@ def test_three_rows_under_place_order_nothing_above_moves_every_word_at_400(tmp_
     #: A PHONE'S ROWS 40 PX, THE COMPUTER'S 34 (round 26)
     heights = p.eval_on_selector_all("#rv .rv-row", "rs => rs.map(r => r.getBoundingClientRect().height)")
     assert min(heights) >= (40 if width < 900 else 34), heights
+    srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_checking_never_stays_the_page_asks_until_the_whole_review_is_there(tmp_path, monkeypatch, sdk_types, browser):
+    """Mainnet, 2026-12-23 12:27 UTC, BTC: the page asked twice, 3 s apart, and « Checking… » stayed on a ticket whose
+    review was ready two minutes later. It asks until it is answered, then until what a first review lacked is read."""
+    s, srv = _served(tmp_path, monkeypatch)
+    p = _page(browser, 1280)
+    rq = Held(p)
+    p.goto(srv.url())
+    rq.wait(p, 1)
+    base, i, ready, first, soon = rq.body(0)["base"], 0, 0, None, None
+    while ready < 3:                                    # three « ready » in a row still pending
+        rq.wait(p, i + 1)
+        ready += rq.body(i)["why"] == "ready"
+        rq.answer(i, {"base": base, "pending": True})
+        i += 1
+        first = first or time.monotonic()
+        if ready == 1 and not soon:                     # AT ONCE: far under the 3 s of before, a slow machine allowed
+            soon = time.monotonic() - first
+            assert soon < 2, soon
+    p.wait_for_timeout(200)
+    assert _texts(p) == ["Checking\u2026"]
+    #: ONE THAT FAILS (the service restarting) leaves what is shown and is asked again
+    rq.wait(p, i + 1)
+    rq.reqs[i].fulfill(status=502, body="")
+    i += 1
+    rq.wait(p, i + 1)
+    assert _texts(p) == ["Checking\u2026"]
+    #: A FIRST REVIEW, its fine candles still awaited (`review.MORE`): its rows at once, asked again
+    rq.answer(i, {"base": base, "hash": "a" * 64, "html": rv.MORE + ROWS3})
+    i += 1
+    p.wait_for_selector('#rv .rv-row[data-id="I2"]')
+    assert len(_texts(p)) == 3
+    html = rows([("I2", "Stop likely hit", "7 lows at $656.60", "red")])
+    whole = False
+    while not whole:
+        rq.wait(p, i + 1)
+        whole = rq.body(i)["why"] == "ready"
+        rq.answer(i, {"base": base, "hash": ("b" if whole else "a") * 64, "html": html if whole else rv.MORE + ROWS3})
+        i += 1
+    p.wait_for_function("document.getElementById('rv').innerText.includes('7 lows')")
+    #: WHOLE: its own `held`, then nothing asked any more
+    rq.wait(p, i + 1)
+    assert rq.body(i)["why"] == "held"
+    rq.answer(i, {"base": base, "hash": "b" * 64, "html": html})
+    p.wait_for_timeout(3500)
+    assert len(rq.reqs) == i + 1
     srv.server.shutdown()
 
 
@@ -347,3 +398,38 @@ def test_a_series_only_recorded_facts_lack_is_no_not_read_and_keeps_the_tick(sty
     assert any("Profile" in f["unread"] for f in facts if f["applicable"])          # the record keeps what it lacked
     [row] = select([f for f in facts if not f["fired"]], tf.V6)["rows"]
     assert row["id"] == said and ("Profile" in row["right"]) == (style == "intraday")
+
+
+def test_a_series_still_being_read_is_checking_a_read_that_failed_is_not_read():
+    """The team's review of 2026-12-23: « Not read » says it gave up, while the page was still reading it."""
+    row = [{"id": cm.NOT_READ, "left": "Not read", "right": "Profile", "colour": "white"}]
+    assert ">Checking\u2026<" in rv.rows_html(row, True) and "Not read" not in rv.rows_html(row, True)
+    assert ">Not read<" in rv.rows_html(row) and row[0]["left"] == "Not read"
+
+
+@pytest.mark.render
+def test_on_a_phone_place_order_never_moves_whatever_the_review_shows(tmp_path, monkeypatch, sdk_types, browser):
+    """The team's review of 2026-12-23: the sheet stands on its foot, and each row pushed « Place order » up by 40 px,
+    80 from « Checking… » to three rows, under the thumb."""
+    s, srv = _served(tmp_path, monkeypatch)
+    p = _page(browser, 400)
+    p.set_viewport_size({"width": 400, "height": 844})
+    rq = Held(p)
+    p.goto(srv.url())
+    rq.wait(p, 1)
+    p.wait_for_selector(".pbar:not([hidden]) button")
+    p.locator(".pbar button").first.click()
+    p.wait_for_function("document.documentElement.classList.contains('oisheet')")
+    p.wait_for_timeout(500)                                     # the sheet opened takes no press for 400 ms
+    where = "Math.round(document.querySelector('.bact .go').getBoundingClientRect().top)"
+    assert _texts(p) == ["Checking\u2026"]
+    tops = [p.evaluate(where)]
+    #: EACH ANSWER PARTIAL, SO THAT THE PAGE ASKS AGAIN
+    for i, html in enumerate((ROWS3, rows([("Y1", "4th order today", "x", "amber")]), NOTHING, "")):
+        rq.wait(p, i + 1)
+        rq.answer(i, {"base": rq.body(i)["base"], "hash": str(i) * 64, "html": rv.MORE + html})
+        p.wait_for_function("n => document.querySelectorAll('#rv .rv-row').length === n && "
+                            "!document.querySelector('#rv [data-id=CHECKING]')", arg=html.count("rv-row"))
+        tops.append(p.evaluate(where))
+    assert len(set(tops)) == 1 and 0 < tops[0] < 844, tops
+    srv.server.shutdown()

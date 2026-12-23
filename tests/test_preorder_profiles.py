@@ -26,6 +26,7 @@ S = 1_000
 AT = CLOSE + 600 * S
 DAY0 = CLOSE // 1000 // 86_400 * 86_400
 WEEK0 = DAY0 - 0 * 86_400                    # 2026-12-14 is a Monday
+DAY_MS = 86_400_000
 INTRADAY, SWING = (hz.INTRADAY, hz.TARGET_NEAR), (hz.SWING, hz.TARGET_FAR)
 FIXTURE = Path(__file__).parent / "fixtures" / "profiles" / "sessions-2026-12-20.json"
 
@@ -97,11 +98,17 @@ def test_at52_the_map_draws_the_day_on_5m_and_the_week_on_the_unit_the_chart_s_f
     assert got["day"]["start_s"] == close // 1000 // 86_400 * 86_400
     v = got["day"]["current"]["volume"]
     assert v["val"] <= v["poc"] <= v["vah"]
-    #: ONE 5M CANDLE LATE: read; TWO: « Profile » not read (PO-REQ-32)
+    #: ONE 5M CANDLE LATE: read; TWO: that session not read (PO-REQ-32), the other served
     assert pmap.profiles_of({"5m": eth["5m"][:-1], "15m": eth["15m"]}, eth["1h"], eth["4h"], close)[1]["state"] == "read"
-    late, why = pmap.profiles_of({"5m": eth["5m"][:-2], "15m": eth["15m"]}, eth["1h"], eth["4h"], close)
-    assert late is None and why["state"] == "not_read"
-    assert pmap.profiles_of({"5m": "5m candles not read: 429", "15m": eth["15m"]}, eth["1h"], eth["4h"],
+    late, _why = pmap.profiles_of({"5m": eth["5m"][:-2], "15m": eth["15m"]}, eth["1h"], eth["4h"], close)
+    assert set(late) == {"week"}
+    #: THE DAY READ, THE WEEK NOT YET (2026-12-23): an intraday order's facts read theirs, a swing one's say « not read »
+    day, why = pmap.profiles_of({"day": eth["5m"], "week": "15m candles not read: 429"}, eth["1h"], eth["4h"], close)
+    assert day == {"day": got["day"]} and (why["state"], why["why"]) == ("read", "15m candles not read: 429")
+    m = world(profiles=day)
+    m["inputs"][pmap.PROFILE] = why
+    assert run("I6", m, stop="650")["unread"] == [] and run("I6", m, h=SWING, stop="650")["unread"] == ["Profile"]
+    assert pmap.profiles_of({"5m": "5m candles not read: 429", "15m": "15m"}, eth["1h"], eth["4h"],
                             close) == (None, {"state": "not_read", "age_s": None, "why": "5m candles not read: 429"})
 
 
@@ -131,16 +138,19 @@ def test_at52_the_map_reads_no_fine_candle_for_a_version_without_the_profiles(tm
     assert s["fine"] is None and not set(asked) & set(pmap.FINE)
     built = pmap.build("ETH", CLOSE, s)
     assert pmap.PROFILE not in built["inputs"] and built["profiles"] is None
-    #: A VERSION THAT READS THEM: both fine series read
+    #: A VERSION THAT READS THEM: both sessions' series read, each from its previous session's open, the day's first
     monkeypatch.setattr(wk, "reads_profiles", lambda: True)
 
     class Fine(Reads):
-        def candles(self, coin, interval, now_ms):
-            asked.append(interval)
+        def candles(self, coin, interval, now_ms, since_ms=None):
+            asked.append((interval, since_ms))
             return f"{interval} candles not read: test"
     asked.clear()
     w = wk.Worker(tmp_path, reads=Fine(), clock=lambda: CLOSE / 1000 + 5)
-    assert set(w.series("ETH", CLOSE)["fine"]) == set(pmap.FINE) and set(pmap.FINE) <= set(asked)
+    assert set(w.series("ETH", CLOSE)["fine"]) == {"day", "week"}
+    needs = pmap.fine_needs(CLOSE)
+    assert [a for a in asked if a[1] is not None] == [needs["day"], needs["week"]]
+    assert needs["day"] == ("5m", (CLOSE // DAY_MS - 1) * DAY_MS) and needs["week"][1] < needs["day"][1]
 
 
 # -- AT-54: I6 and T6 -------------------------------------------------------------------------------------------------------

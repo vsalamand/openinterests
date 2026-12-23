@@ -71,7 +71,7 @@ def stored(root, coin: str, interval: str) -> list:
     return list(doc["rows"]) if doc else []
 
 
-def _save(root, coin, interval, rows: list, full_ms: int, *, writer: str = "markets") -> None:
+def _save(root, coin, interval, rows: list, full_ms: int, *, writer: str = "markets", from_ms: "int | None" = None) -> None:
     p = _path(root, coin, interval)
     p.parent.mkdir(parents=True, exist_ok=True)
     #: ONE TEMPORARY FILE PER WRITER'S ROLE (a trading system's pass and Markets' pass may keep the same series, at
@@ -79,21 +79,31 @@ def _save(root, coin, interval, rows: list, full_ms: int, *, writer: str = "mark
     #: its role's, overwritten at its next save — never one more file a crash
     tmp = p.with_name(f".{p.name}.{writer}.tmp")
     #: ONE WRITE (2026-11-15): `json.dump` into the gzip file wrote each token apart — half of the heavy hour's time
-    text = json.dumps({"full_ms": full_ms, "rows": [{k: (str(v) if k in "ohlcv" else v) for k, v in r.items()}
+    text = json.dumps({"full_ms": full_ms, **({} if from_ms is None else {"from_ms": from_ms}), "rows": [{k: (str(v) if k in "ohlcv" else v) for k, v in r.items()}
                                                     for r in rows[-keep(interval):]]}, separators=(",", ":"))
     with gzip.open(tmp, "wt") as f:
         f.write(text)
     os.replace(tmp, p)
 
 
-def kept(root, coin: str, interval: str, *, now_ms: int, read, renew: bool = True, writer: str = "markets") -> list:
+def kept(root, coin: str, interval: str, *, now_ms: int, read, renew: bool = True, writer: str = "markets",
+         since_ms: "int | None" = None) -> list:
     """THE CLOSED CANDLES OF `coin` ON `interval`, the last `KEEP`: from the series kept when its last candle is the one
     closed last; its tail read and appended once a newer one has closed (the overlap must be the same candles, else the
     whole series is read again); read whole when missing or a week old (`renew`; otherwise its tail still serves). A
-    read that fails raises `cd.Unavailable`."""
+    read that fails raises `cd.Unavailable`.
+    `since_ms`: the series is needed from there only (the review's profiles, from a session's open): a whole read starts
+    there instead of `keep` candles back, and the file says from when it was asked (`from_ms`: a market listed later has
+    no older candle, never read again for it); a file asked from later than `since_ms`, or
+    that ends before it, is read whole again."""
     step = cd.INTERVAL_MS[interval]
     last_closed = now_ms // step * step - step
     doc = _load(root, coin, interval)
+    if since_ms is not None and doc and doc["rows"] and (
+            min(doc.get("from_ms", doc["rows"][0]["t"]), doc["rows"][0]["t"]) > since_ms
+            or doc["rows"][-1]["t"] < since_ms):
+        doc = None
+    begun = doc.get("from_ms") if doc else None
     if doc and doc["rows"] and (not renew or now_ms - doc["full_ms"] < REFRESH_MS):
         rows = doc["rows"]
         if rows[-1]["t"] >= last_closed:
@@ -102,14 +112,15 @@ def kept(root, coin: str, interval: str, *, now_ms: int, read, renew: bool = Tru
         same = {r["t"]: r for r in tail}
         if rows[-1]["t"] in same and same[rows[-1]["t"]] == rows[-1]:
             rows = rows + [r for r in tail if r["t"] > rows[-1]["t"]]
-            _save(root, coin, interval, rows, doc["full_ms"], writer=writer)
+            _save(root, coin, interval, rows, doc["full_ms"], writer=writer, from_ms=begun)
             return rows[-keep(interval):]
-    rows = read(coin, interval, now_ms - ((keep(interval) if interval in WHOLE else KEEP) + 2) * step, now_ms)
+    rows = read(coin, interval, now_ms - ((keep(interval) if interval in WHOLE else KEEP) + 2) * step
+                if since_ms is None else since_ms, now_ms)
     #: A SERIES KEPT LONGER (`KEEP_OF`) GROWS BY ITS TAILS, never by a longer read: its renewal reads the `KEEP` last
     #: candles, as before, and keeps the older ones it held — the pass's weight unchanged (the heavy hour's simulation)
     if interval in KEEP_OF and doc and doc["rows"] and rows and doc["rows"][-1]["t"] >= rows[0]["t"] - step:
         rows = [r for r in doc["rows"] if r["t"] < rows[0]["t"]] + rows          # only when they meet: no hole
-    _save(root, coin, interval, rows, now_ms, writer=writer)
+    _save(root, coin, interval, rows, now_ms, writer=writer, from_ms=since_ms)
     return rows[-keep(interval):]
 
 
