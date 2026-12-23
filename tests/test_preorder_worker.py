@@ -83,6 +83,20 @@ def _worker(root, truth, clock):
     return wk.Worker(root, reads=reads, clock=clock, sleep=clock.sleep), venue, reads
 
 
+def _with_firsts(root, truth, clock, monkeypatch):
+    """The worker as the decisions service starts it, its first maps read from the files alone: any request they would
+    make outside is counted in `asked`."""
+    monkeypatch.setattr(wk, "reads_profiles", lambda: True)
+    asked = []
+
+    def refused(x):
+        asked.append(x)
+        raise OSError("asked outside")
+    w, _venue, reads = _worker(root, truth, clock)
+    w.files = wk.Reads(root, clock=clock, sleep=clock.sleep, until=0, post=refused, get=refused)
+    return w, reads, asked
+
+
 def test_the_nine_watched_markets_maps_at_a_close_fit_the_background_budget(tmp_path, mainnet, monkeypatch):
     #: v0004'S READS (no profile, no outside series); v0005's below
     monkeypatch.setattr(cm, "PACKAGED", "v0004")
@@ -193,6 +207,78 @@ def test_a_review_never_reads_never_builds(tmp_path):
     w = wk.Worker(tmp_path, reads=Refuses(), clock=Clock(NOW))
     assert w.map("ETH") is None and w.map("ETH") is None
     assert w.status()["queue"] == 1                     # queued once
+
+
+@pytest.mark.parametrize("behind", [0, 1])
+def test_a_first_review_reads_the_files_alone_and_waits_for_nothing(tmp_path, mainnet, monkeypatch, behind):
+    """Mainnet, 2026-12-23 12:27 UTC, BTC: the 5m read (weight 88) waited two minutes for its room in the background's
+    minute and the whole review with it. A coin nothing serves has its first map from the files at once, at the close
+    they reach (`behind`: the hours kept stop one close before), then the whole one."""
+    truth = _keep(tmp_path, ("ETH", "BTC"), hours_behind=behind)
+    clock = Clock(NOW)
+    w, _reads, asked = _with_firsts(tmp_path, truth, clock, monkeypatch)
+    assert w.map("ETH") is None and w.map("ETH") is None and len(w._firsts) == 1
+    w.run_firsts()
+    m = w.map("ETH")
+    assert m["partial"] is True and m["close_ms"] == CLOSE - behind * H
+    assert {m["inputs"][k]["state"] for k in (wk.pmap.CANDLES, wk.pmap.CANDLES_4H, wk.pmap.DAILY)} == {"read"}
+    assert m["inputs"][wk.pmap.PROFILE]["state"] == "not_read" and m["inputs"][wk.pmap.LEVELS]["state"] == "read"
+    #: NOTHING ASKED, NOTHING WAITED, NOTHING WRITTEN TO THE CACHE
+    assert asked == [] and clock.t == NOW / 1000 and not (tmp_path / wk.CACHE).exists()
+    #: THE WHOLE ONE STILL QUEUED, then in its place, held and kept
+    assert w.status()["queue"] == 1 and w.run_once() == 1
+    whole = w.map("ETH")
+    assert "partial" not in whole and whole["close_ms"] == CLOSE and (tmp_path / wk.CACHE / "ETH.json").exists()
+    #: A PARTIAL ONE FINISHED AFTER IT never takes its place, and none is asked while a map one close old serves
+    w.first("ETH", CLOSE)
+    assert "partial" not in w.map("ETH")
+    clock.t += 3600
+    assert w.map("ETH")["close_ms"] == CLOSE and not w._firsts
+
+
+def test_a_partial_map_whose_whole_one_failed_is_built_again(tmp_path, mainnet, monkeypatch):
+    truth = _keep(tmp_path, ("ETH", "BTC"))
+    clock = Clock(NOW)
+    w, reads, _asked = _with_firsts(tmp_path, truth, clock, monkeypatch)
+    candles = reads.candles
+
+    def broken(*a):
+        raise RuntimeError("disk full")
+    monkeypatch.setattr(reads, "candles", broken)
+    w.map("ETH")
+    w.run_firsts()
+    assert w.run_once() == 0
+    assert w.map("ETH")["partial"] is True and w.status()["queue"] == 0      # it serves, the whole one a minute on
+    clock.t += 61
+    monkeypatch.setattr(reads, "candles", candles)
+    assert w.map("ETH")["partial"] is True and w.status()["queue"] == 1
+    assert w.run_once() == 1 and "partial" not in w.map("ETH")
+
+
+def test_a_first_map_is_served_while_another_coin_s_whole_one_waits(tmp_path, mainnet, monkeypatch):
+    """The two threads as started: the whole ones' held inside a read, the first one served all the same."""
+    import threading
+    import time
+    truth = _keep(tmp_path, ("ETH", "BTC"))
+    clock = Clock(NOW)
+    w, reads, _asked = _with_firsts(tmp_path, truth, clock, monkeypatch)
+    go = threading.Event()
+
+    def held(*a):
+        go.wait(30)
+        raise RuntimeError("released")
+    monkeypatch.setattr(reads, "candles", held)
+    w.start()
+    try:
+        for coin in ("BTC", "ETH"):
+            until = time.monotonic() + 20
+            while w.map(coin) is None:
+                assert time.monotonic() < until, f"no first map of {coin}"
+                time.sleep(0.02)
+            assert w.map(coin)["partial"] is True
+    finally:
+        go.set()
+        w.stop()
 
 
 def test_a_failed_build_keeps_serving_and_is_retried_at_most_once_a_minute(tmp_path, mainnet):

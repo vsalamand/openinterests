@@ -184,6 +184,17 @@ def test_an_answer_pending_while_no_map_serves_or_the_ticket_is_not_drawn_at_tha
     assert _lines(s.desk) == []
 
 
+def test_a_review_on_a_partial_map_says_it_has_more_to_read_and_is_the_same_state(scene):
+    """Vincent, 2026-12-23: « La revue doit être quasi instantanée »: drawn at once on what the files hold, its answer
+    opened by `review.MORE` so that the page asks again; the state's hash is the rows' alone."""
+    s, desk = scene, scene.desk
+    whole = _review(s, {"coin": "COINA", "base": 7, "why": "change"})[1]
+    desk.preorder.m = dict(desk.preorder.m, partial=True)
+    partial = _review(s, {"coin": "COINA", "base": 7, "why": "change"})[1]
+    assert partial == dict(whole, html=rv.MORE + whole["html"]) and not whole["html"].startswith(rv.MORE)
+    assert rv.MORE not in json.dumps(_lines(desk))
+
+
 def test_a_ticket_without_an_entry_computes_nothing(scene):
     """PO-REQ-55: no size, no review — no map asked, nothing written."""
     s = scene

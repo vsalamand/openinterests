@@ -15,6 +15,11 @@ and never builds: it asks `map`, which answers from memory or the cache and queu
 - THE LEVELS' SPENT STATE (AD-65): spotting's events when spotting judged that close for the coin; otherwise the
   worker's own run of `detect` in `<root>/preorder/spent/<coin>.json`, warmed once over the kept hours since the month's
   start, then advanced one close at a time.
+- THE FIRST MAP OF A COIN NOTHING SERVES (Vincent, 2026-12-23: « La revue doit être quasi instantanée. Sinon peu
+  d'intérêt »; BTC's first review waited two minutes that day for the 5m read's room in the background's minute): a
+  second thread builds it at once from the files alone (`Worker.first`), never a read, never a wait, at the last close
+  or the one before as the hours kept allow; said `partial`, held in memory only, what it lacks « not read ». The whole
+  one replaces it.
 - A BUILD THAT FAILS leaves the previous map serving and its error in `status`; the coin is retried at the next want, at
   most once a minute."""
 from __future__ import annotations
@@ -418,12 +423,19 @@ def own_events(root, coin: str, close_ms: int, hours, daily) -> "list | str":
 
 
 class Worker:
-    """ONE THREAD OF THE DECISIONS SERVICE (AD-49). `map` is all a review calls: memory and files, never a read."""
+    """THE DECISIONS SERVICE'S MAPS (AD-49), one thread for the whole ones, one for the first ones. `map` is all a review calls: memory and files, never a read."""
 
-    def __init__(self, root, *, reads: "Reads | None" = None, clock=time.time, sleep=time.sleep):
+    def __init__(self, root, *, reads: "Reads | None" = None, files: "Reads | None" = None, clock=time.time,
+                 sleep=time.sleep):
         self.root = Path(root)
         self.clock = clock
         self.reads = reads if reads is not None else Reads(root, clock=clock, sleep=sleep)
+        #: THE FIRST MAPS' READS, THE FILES ALONE: `until` always past, so nothing is asked outside nor recorded as
+        #: refused. Its own instance: the two threads share no cache under way
+        self.files = files if files is not None else Reads(root, clock=clock, sleep=sleep, until=0) \
+            if reads is None else None
+        self._firsts: deque = deque()
+        self._wake_first = threading.Event()
         self._memo: OrderedDict = OrderedDict()
         self._queue: deque = deque()
         self._lock = threading.Lock()
@@ -431,21 +443,29 @@ class Worker:
         self._stop = threading.Event()
         self._thread: "threading.Thread | None" = None
         self._failed: dict = {}
-        self._btc: tuple = (None, None)
+        self._btc: dict = {}
         self._status = {"built": 0, "last_error": None, "last_build_s": None}
 
     # -- what a review asks -------------------------------------------------------------------------------------------
 
     def map(self, coin: str, now_ms: "int | None" = None) -> "dict | None":
         """THE MAP OF THE LAST CLOSE, else the one of the close before while it is built, else None (pending); the
-        coin queued whenever the last close's map is not held. No read, no build, no wait."""
+        coin queued whenever the last close's whole map is not held, its first one too when nothing serves. No read, no
+        build, no wait."""
         now_ms = int(self.clock() * 1000) if now_ms is None else now_ms
         close = now_ms // H * H
         m = self._held(coin)
-        if m is not None and m["close_ms"] == close:
+        if m is not None and m["close_ms"] == close and not m.get("partial"):
             return m
         self.want(coin, close)
-        return m if m is not None and m["close_ms"] == close - H else None
+        if m is not None and m["close_ms"] in (close, close - H):
+            return m
+        if self.files is not None:
+            with self._lock:
+                if (coin, close) not in self._firsts:
+                    self._firsts.append((coin, close))
+            self._wake_first.set()
+        return None
 
     def live(self, coin: str, now_ms: int) -> dict:
         """WHAT THE REVIEW READS AS OF ITS OWN INSTANT, never the map's close (design 2.5.0, AD-94): the predicted
@@ -495,8 +515,9 @@ class Worker:
     def _remember(self, m: dict) -> None:
         with self._lock:
             held = self._memo.get(m["coin"])
-            if held is not None and held["close_ms"] > m["close_ms"]:
-                return
+            if held is not None and (held["close_ms"] > m["close_ms"] or m.get("partial") and not held.get("partial")
+                                     and held["close_ms"] >= m["close_ms"]):
+                return                                  # a newer one, or the whole one before its partial one
             self._memo[m["coin"]] = m
             self._memo.move_to_end(m["coin"])
             while len(self._memo) > MEMO:
@@ -506,9 +527,71 @@ class Worker:
 
     def _btc_series(self, close_ms: int, now_ms: int) -> dict:
         """BTC's 4h and Daily candles, read once per close for every map of that close."""
-        if self._btc[0] != close_ms:
-            self._btc = (close_ms, {"4h": self.reads.candles("BTC", "4h", now_ms), "1d": self.reads.daily("BTC", now_ms)})
-        return self._btc[1]
+        if self._btc.get("close_ms") != close_ms:
+            self._btc = {"close_ms": close_ms, "4h": self.reads.candles("BTC", "4h", now_ms),
+                         "1d": self.reads.daily("BTC", now_ms)}
+        return {u: self._btc[u] for u in ("4h", "1d")}
+
+    def _first_series(self, coin: str, close_ms: int) -> "tuple[int, dict] | None":
+        """WHAT THE FILES HOLD FOR A FIRST MAP: `(its close, map.build's series)`, the last close when the hours kept
+        reach it, else the one before (the map one close old already serves); None when they reach neither. The premium
+        and the levels' spent state of a coin spotting does not judge take longer (168 captures, the month's hours):
+        « not read yet » here, `first` adds them."""
+        f = self.files
+        for close in (close_ms, close_ms - H):
+            #: AS OF THAT CLOSE'S OWN HOUR: its candles are then all kept, nothing newer looked for
+            now_ms = min(int(self.clock() * 1000), close + H - 1)
+            hours = f.candles(coin, "1h", now_ms)
+            if not isinstance(hours, str):
+                break
+        else:
+            return None
+        s = {"1h": hours, "4h": f.candles(coin, "4h", now_ms), "1d": f.daily(coin, now_ms),
+             "events": f.spotting_events(coin, close), "fine": None, "premium": "not read yet",
+             "funding": f.funding(coin, close), "sessions": f.sessions(coin, now_ms),
+             "btc": None if coin == "BTC" else {"4h": f.candles("BTC", "4h", now_ms), "1d": f.daily("BTC", now_ms)},
+             "flow": f.flow(coin), "flow_hours": f.flow_hours(coin), "oi": f.oi(coin, close),
+             **f.listing(coin, now_ms)}
+        if s["events"] is None:
+            s["events"] = "not read yet"
+        if reads_profiles():
+            s["fine"] = {interval: f.candles(coin, interval, now_ms) for interval in pmap.FINE}
+        for source in ("hl_flow", "ratio", "dvol"):
+            if reads_source(source):
+                s[source] = getattr(f, source)(coin, close)
+        return close, s
+
+    def first(self, coin: str, close_ms: int) -> None:
+        """THE FIRST MAP OF A COIN NOTHING SERVES, served as soon as built, then again with what took longer; `partial`
+        until the whole one, never written to the cache."""
+        got = self._first_series(coin, close_ms)
+        if got is None:
+            return
+        close, s = got
+
+        def serve():
+            self._remember(dict(pmap.build(coin, close, s), built_ms=int(self.clock() * 1000), partial=True))
+        serve()
+        s["premium"] = self.files.premium(coin, close)
+        if s["events"] == "not read yet":
+            s["events"] = own_events(self.root, coin, close, s["1h"], s["1d"])
+        serve()
+
+    def run_firsts(self) -> None:
+        """Every first map asked, in order; one that fails is left to the whole one, its error in `status`."""
+        while True:
+            with self._lock:
+                if not self._firsts:
+                    return
+                coin, close_ms = self._firsts[0]
+            try:
+                self.first(coin, close_ms)
+            except Exception as exc:                    # noqa: BLE001 — a build that fails never stops the thread
+                with self._lock:
+                    self._status["last_error"] = f"{coin} {close_ms}, first: {type(exc).__name__}: {exc}"[:300]
+            finally:
+                with self._lock:
+                    self._firsts.popleft()
 
     def series(self, coin: str, close_ms: int) -> dict:
         """Everything `map.build` reads for the coin at `close_ms`."""
@@ -560,7 +643,7 @@ class Worker:
                 coin, close_ms = self._queue[0]
             held = self._memo.get(coin)
             try:
-                if held is None or held["close_ms"] < close_ms:
+                if held is None or held["close_ms"] < close_ms or held.get("partial"):
                     self.build(coin, close_ms)
                     n += 1
                 with self._lock:
@@ -577,9 +660,10 @@ class Worker:
     # -- the thread ---------------------------------------------------------------------------------------------------
 
     def start(self) -> "Worker":
-        """The thread, started once, a daemon: the service's stop ends it."""
+        """The threads, started once, daemons: the service's stop ends them."""
         with self._lock:
             if self._thread is None:
+                threading.Thread(target=self._loop_first, name="preorder-first", daemon=True).start()
                 self._thread = threading.Thread(target=self._loop, name="preorder-map", daemon=True)
                 self._thread.start()
         return self
@@ -587,6 +671,13 @@ class Worker:
     def stop(self) -> None:
         self._stop.set()
         self._wake.set()
+        self._wake_first.set()
+
+    def _loop_first(self) -> None:
+        while not self._stop.is_set():
+            self._wake_first.wait(timeout=60)
+            self._wake_first.clear()
+            self.run_firsts()
 
     def _loop(self) -> None:
         while not self._stop.is_set():
