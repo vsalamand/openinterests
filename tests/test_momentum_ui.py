@@ -110,8 +110,9 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     #: live from Hyperliquid (`oiLive`) — a list of markets, never a price kept; and usage counted (framing 93, lot 5):
     #: a theme or a Levels row opened, sent to the account's own file — nothing read back, never a price; and the green
     #: dot on « Portfolio » (history report S5, `ui.DOT_JS`): the account's own dot read, and its clears sent — never a
-    #: price
-    assert "allMids" in script and script.count("fetch(") == 16 and "fetch(location.href" in script
+    #: price; and the pre-order review's candles (`candles`), read by the browser at Hyperliquid and given to the desk for
+    #: the account's own review — never a price shown
+    assert "allMids" in script and script.count("fetch(") == 18 and "fetch(location.href" in script
     assert ui.DOT_JS in script
     assert 'fetch("/api/strategies/assisted",{method:"POST"' in script
     assert 'fetch("/api/asset/prepare",{method:"POST"' in script
@@ -126,7 +127,8 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     assert 'sessionStorage.setItem("oi.visit","")' in script
     assert 'fetch(url,{cache:"no-store"}).catch(function(){})' in script
     assert "function getj(u){return fetch(u)" in script
-    assert set(re.findall(r'"(https://[^/"]+)/', script)) == {"https://data-api.binance.vision", "https://api.exchange.coinbase.com"}
+    assert set(re.findall(r'"(https://[^/"]+)/', script)) == {
+        "https://data-api.binance.vision", "https://api.exchange.coinbase.com", "https://api.hyperliquid.xyz"}
     #: THE NETWORK IN THE ACCOUNT MENU (framing 61, N3), never a label of the bar
     assert "OpenInterests</span>" not in page and "netl" not in page
 

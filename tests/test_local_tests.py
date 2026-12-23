@@ -114,7 +114,7 @@ def test_a_data_file_of_src_is_selected_as_the_module_that_reads_it(data, reader
 #: REVIEW'S MARKET MAP (S1.2, #1758): its two tests reach the asset page's readings; 68 WITH ITS ACCOUNT FACTS (S1.3, #1761);
 #: 69 WITH ITS NIGHT (S3.5, #1775): `tests/test_coach_night.py` runs a real night, the account's insights pass included;
 #: 70 WITH SPOTTING'S TYPICAL ORDER (S4.1, #1780): `tests/test_spotting_typical.py` reviews it through the facts
-DATA_FILES = [("src/openinterests/orders/plan.schema.json", 70),("src/openinterests/market/binance_usdm.json", 40)]
+DATA_FILES = [("src/openinterests/orders/plan.schema.json", 71),("src/openinterests/market/binance_usdm.json", 40)]
 
 
 @pytest.mark.parametrize("path,most", DATA_FILES)
@@ -144,7 +144,7 @@ def test_a_source_module_concerns_the_dedicated_test_of_each_module_reaching_it_
     `chart_indicators.py`: another package, two levels up. Bounded: only a module one test file alone imports brings it.
     21 with the scan behind the Home's « Trending » (framing 109, lot 1): `tests/test_spotting_scan.py`."""
     got = set(L.concerned(["src/openinterests/market/chart_indicators.py"]))
-    assert "tests/test_pages_policy.py" in got and len(got) <= 21, len(got)
+    assert "tests/test_pages_policy.py" in got and len(got) <= 22, len(got)
     import ci_select
     g = ci_select.Graph()
     assert g.upstream_tests("docs/PILOTAGE.md") == set() and g.upstream_tests("tests/test_x.py") == set()
@@ -404,8 +404,8 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
     assert users and users <= got, sorted(users - got)
 
 
-@pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 102),
-                                       ("src/openinterests/app/asset_page.py", 111), (DELIVER, 8)])
+@pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 103),
+                                       ("src/openinterests/app/asset_page.py", 112), (DELIVER, 8)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
     rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of

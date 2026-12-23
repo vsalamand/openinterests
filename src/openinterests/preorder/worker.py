@@ -31,7 +31,7 @@ import time
 from collections import OrderedDict, deque
 from pathlib import Path
 
-from openinterests.preorder import map as pmap
+from openinterests.preorder import given as gv, map as pmap
 
 H, DAY = pmap.H, pmap.DAY
 #: THE BACKGROUND READER'S NAME (`candles.BACKGROUND`)
@@ -414,10 +414,11 @@ class Reads:
         return store.events_of(self.root, coin, first, close_ms)
 
 
-def own_events(root, coin: str, close_ms: int, hours, daily) -> "list | str":
+def own_events(root, coin: str, close_ms: int, hours, daily, *, keep: bool = True) -> "list | str":
     """THE WORKER'S OWN RUN OF `detect` (AD-65): its state in `<root>/preorder/spent/<coin>.json`, warmed once over the
     kept hours since the month's start (or since the oldest hour kept), then advanced one close at a time; the events it
-    found, the last 40 days kept. No funding is given: only the level events are judged."""
+    found, the last 40 days kept. No funding is given: only the level events are judged. `keep=False`: the state on disk
+    read, never advanced (candles an account's page gave, `Worker._page_series`)."""
     from openinterests.ideas.strategies import levels as key_levels
     from openinterests.spotting import detect
     if isinstance(hours, str) or isinstance(daily, str):
@@ -447,7 +448,7 @@ def own_events(root, coin: str, close_ms: int, hours, daily) -> "list | str":
         events += got
     floor = close_ms - detect.SPENT_KEPT_MS
     events = [e for e in events if int(e["close_ms"]) >= floor]
-    if done > last:
+    if keep and done > last:
         _replace(path, {"coin": coin, "last_close_ms": done, "state": state, "events": events})
     return events
 
@@ -487,22 +488,35 @@ class Worker:
         self._opened: "tuple | None" = None
         self._dayed: dict = {}
         self._btc: dict = {}
+        #: WHAT EACH ACCOUNT'S PAGE READ ITSELF (`given`), by `(account, coin)`, the last opened last; the maps to build
+        #: from it, on the first maps' thread
+        self._given: OrderedDict = OrderedDict()
+        self._pages: deque = deque()
+        self._btc_kept: tuple = (None, None)
         self._status = {"built": 0, "last_error": None, "last_build_s": None}
 
     # -- what a review asks -------------------------------------------------------------------------------------------
 
-    def map(self, coin: str, now_ms: "int | None" = None) -> "dict | None":
+    def map(self, coin: str, now_ms: "int | None" = None, who: "str | None" = None) -> "dict | None":
         """THE MAP OF THE LAST CLOSE, else the one of the close before while it is built, else None (pending); the
         coin queued whenever the last close's whole map is not held, its first one too when nothing serves, and
-        waited for FIRST_WAIT_S at most (the threads started). No read, no build."""
+        waited for FIRST_WAIT_S at most (the threads started). No read, no build. `who`: the account's own map first,
+        built from the candles its page gave; while its page is asked for them, nothing is queued, and what serves
+        meanwhile is `partial`: the page asks again."""
         now_ms = int(self.clock() * 1000) if now_ms is None else now_ms
         close = now_ms // H * H
-        m = self._held(coin)
+        m, due = self._page_map(who, coin, close)
+        if m is not None and m["close_ms"] == close:
+            return m
+        kept, m = m, self._held(coin)
         if m is not None and m["close_ms"] == close and not m.get("partial") and not self._flows_since(m):
             return m
-        self.want(coin, close)
+        if not due:
+            self.want(coin, close)
+        if due and kept is not None:
+            return dict(kept, partial=True)
         if m is not None and m["close_ms"] in (close, close - H):
-            return m
+            return dict(m, partial=True) if due else m
         if self.files is not None:
             with self._lock:
                 if (coin, close) not in self._firsts:
@@ -537,9 +551,215 @@ class Worker:
             out["liquidations"] = doc if doc is not None and doc["as_of_ms"] <= now_ms else None
         return out
 
+    # -- what an account's page gives ------------------------------------------------------------------------------------
+
+    def needs(self, who: str, coin: str) -> list:
+        """THE CANDLES THE ACCOUNT'S PAGE IS ASKED TO READ for the review of `coin` (`given.lacks`), none when a whole map
+        of the last close is held. Not answered within `given.ANSWER_S`, the server reads the day itself (`opened`)."""
+        if self.files is None or not reads_profiles():
+            return []
+        now = self.clock()
+        close = int(now * 1000) // H * H
+        held = self._held(coin)
+        if held is not None and held["close_ms"] == close and not held.get("partial"):
+            return []
+        with self._lock:
+            page = self._given.get((who.lower(), coin))
+            if page is not None and page.map is not None and page.map["close_ms"] == close:
+                return []
+        btc = self._btc_last(coin)
+        with self._lock:
+            page = self._given.setdefault((who.lower(), coin), gv.Page())
+            self._given.move_to_end((who.lower(), coin))
+            while len(self._given) > gv.MOST:
+                self._given.popitem(last=False)
+            if page.failed == close:
+                return []
+            bodies = gv.lacks(page, coin, close, btc)
+            page.asked = (close, page.asked[1] if page.asked[0] == close else now, bodies)
+            late = bool(bodies) and now - page.asked[1] > gv.ANSWER_S
+        if late:
+            self.opened(coin)
+        return bodies
+
+    def take(self, who: str, coin: str, answers) -> bool:
+        """THE CANDLES THE PAGE READ, `[[the body named, its rows], …]`: only those the desk named to this account; its map
+        queued once nothing lacks. False: nothing taken."""
+        from openinterests.market import candles as cd
+        key, close = (who.lower(), coin), int(self.clock() * 1000) // H * H
+        with self._lock:
+            page = self._given.get(key)
+            asked = list(page.asked[2]) if page is not None and page.asked[0] == close else []
+        got = []
+        for a in answers if isinstance(answers, list) else ():
+            if not isinstance(a, list) or len(a) != 2 or a[0] not in asked:
+                continue
+            asked.remove(a[0])                          # each body answered once
+            try:
+                got.append((a[0], gv.parsed(*a)))
+            except cd.Unavailable as exc:
+                self._said(f"{coin} {close}, page: {exc}")
+        if not got:
+            return False
+        btc = self._btc_last(coin)
+        with self._lock:
+            #: UNDER THE LOCK, STILL ASKED: two windows giving the same tail together, the second one left out
+            named = list(page.asked[2])
+            for body, rows in got:
+                if body in named:
+                    named.remove(body)
+                    gv.take(page, body, rows)
+            page.asked = (page.asked[0], page.asked[1], named)
+            #: BTC'S HOUR TOO: without it, its state would be a 4h candle late and nothing would say so
+            whole = page.gave_ms != close and not gv.lacks(page, coin, close, btc)
+            if whole:
+                page.gave_ms = close
+                self._pages.append((key, close))
+        if whole:
+            self._outside_page(key, close)
+            self._wake_first.set()
+        return True
+
+    def _btc_last(self, coin: str) -> "int | None":
+        """The last hour kept of BTC for another coin's review, its file read again only when it changed."""
+        from openinterests.market.kept_candles import _path, stored
+        if coin == "BTC":
+            return None
+        try:
+            stamp = _path(self.root, "BTC", "1h").stat().st_mtime_ns
+        except OSError:
+            return None
+        if self._btc_kept[0] != stamp:
+            rows = stored(self.root, "BTC", "1h")
+            self._btc_kept = (stamp, rows[-1]["t"] if rows else None)
+        return self._btc_kept[1]
+
+    def _said(self, why: str) -> None:
+        with self._lock:
+            self._status["last_error"] = why[:300]
+
+    def _page_map(self, who, coin: str, close: int) -> "tuple[dict | None, bool]":
+        """`(the account's own map or None, whether its page's candles or the map built of them are due)`."""
+        with self._lock:
+            page = self._given.get((who.lower(), coin)) if who else None
+            if page is None or page.failed == close:
+                return None, False
+            m = page.map
+        if m is not None and m["close_ms"] == close:
+            if not m.get("partial") and self._flows_since(m):
+                self._again((who.lower(), coin), close)
+            return m, False
+        m = m if m is not None and m["close_ms"] == close - H else None
+        now = self.clock()
+        asked = page.asked[0] == close and page.asked[2] and now - page.asked[1] <= gv.ANSWER_S
+        turn = page.gave_ms == close - H and now * 1000 - close <= gv.TURN_S * 1000
+        return m, bool(page.gave_ms == close or asked or turn)
+
+    def _again(self, key: tuple, close: int) -> None:
+        with self._lock:
+            if (key, close) not in self._pages:
+                self._pages.append((key, close))
+        self._wake_first.set()
+
+    def _outside_page(self, key: tuple, close: int) -> None:
+        """BINANCE'S RATIO AND DERIBIT'S DVOL, which spend nothing of Hyperliquid's minute, read beside the account's map;
+        built again once they ended, read or not."""
+        def read():
+            for name in ("ratio", "dvol"):
+                if reads_source(name):
+                    try:
+                        getattr(self.reads, name)(key[1], close)
+                    except Exception:                   # noqa: BLE001 — « not read », said by the map from the file
+                        pass
+            with self._lock:
+                page = self._given.get(key)
+                if page is not None:
+                    page.outside = close
+            self._again(key, close)
+        threading.Thread(target=read, name="preorder-outside", daemon=True).start()
+
+    def _page_series(self, page, coin: str, close: int) -> "dict | None":
+        """`map.build`'s series from the page's candles and the kept files, nothing read nor written; None when the two do
+        not meet (`given.hours_of`)."""
+        from openinterests.market import daily_cache
+        from openinterests.market.kept_candles import stored
+        f, now_ms = self.files, min(int(self.clock() * 1000), close + H - 1)
+        fine = {name: [k for k in page.rows[iv] if k["t"] >= since]
+                for name, (iv, since) in pmap.fine_needs(close).items()}
+
+        def of(c, later):
+            """One coin's hours, 4h and Daily, the kept ones carried by `later`, its hours since."""
+            days = ((daily_cache._load(self.root, c) or {}).get("rows") or [])[-DAILY_DAYS:]
+            return {"4h": gv.carried(stored(self.root, c, "4h"), later, pmap.H4, close),
+                    "1d": gv.carried(days, later, DAY, close)}
+        #: EACH FINE SERIES HELD TO THE HOURS KEPT, the one that reaches furthest back carrying them
+        kept_hours, hours = stored(self.root, coin, "1h"), None
+        since = {name: at for name, (_iv, at) in pmap.fine_needs(close).items()}
+        for name in sorted(fine, key=since.get, reverse=True):
+            hours = gv.hours_of(kept_hours, fine[name], close, since[name])
+            if hours is None:
+                return None
+        own = of(coin, hours)
+        if not own["4h"] or not own["1d"]:
+            return None                                 # a series no file holds: the server's own reads fetch it
+        s = {"1h": hours, **own, "events": f.spotting_events(coin, close), "fine": fine,
+             "premium": "not read yet", "funding": f.funding(coin, close), "sessions": f.sessions(coin, now_ms),
+             "flow": f.flow(coin), "flow_hours": f.flow_hours(coin), "oi": f.oi(coin, close), "btc": None,
+             **f.listing(coin, now_ms)}
+        if coin != "BTC":
+            kept = stored(self.root, "BTC", "1h")
+            s["btc"] = of("BTC", kept + [k for k in page.rows.get("BTC", ()) if not kept or k["t"] > kept[-1]["t"]])
+        if s["events"] is None:
+            s["events"] = "not read yet"
+        for source in ("hl_flow", "ratio", "dvol"):
+            if reads_source(source):
+                s[source] = getattr(f, source)(coin, close)
+        return s
+
+    def page(self, key: tuple, close: int) -> None:
+        """THE ACCOUNT'S OWN MAP, held in its page alone: served as soon as built, then again with what takes longer;
+        `partial` while Binance's or Deribit's read is under way."""
+        with self._lock:
+            page = self._given.get(key)
+            if page is None or page.gave_ms != close:
+                return
+        coin = key[1]
+        s = self._page_series(page, coin, close)
+        if s is None:
+            raise ValueError("the page's candles do not meet the kept ones")
+
+        def serve(partial):
+            m = dict(pmap.build(coin, close, s), built_ms=int(self.clock() * 1000), partial=partial)
+            with self._lock:
+                page.map = m
+                self._served.notify_all()
+        if page.map is None or page.map["close_ms"] != close:
+            serve(True)
+        s["premium"] = self.files.premium(coin, close)
+        if s["events"] == "not read yet":
+            s["events"] = own_events(self.root, coin, close, s["1h"], s["1d"], keep=False)
+        serve(page.outside != close)
+
+    def run_pages(self) -> None:
+        """Every account's map due, in order; one that fails: that close's review is the server's own reads again."""
+        while True:
+            with self._lock:
+                if not self._pages:
+                    return
+                key, close = self._pages.popleft()
+            try:
+                self.page(key, close)
+            except Exception as exc:                    # noqa: BLE001 — a build that fails never stops the thread
+                self._said(f"{key[1]} {close}, page: {type(exc).__name__}: {exc}")
+                with self._lock:
+                    page = self._given.get(key)
+                    if page is not None:
+                        #: NOTHING OF IT KEPT: the next close asks for the whole again
+                        page.failed, page.map, page.rows, page.begun = close, None, {}, {}
+
     def opened(self, coin: str) -> None:
-        """A SIGNED ACCOUNT HAS THE COIN'S PAGE OPEN (the team's review of 2026-12-23): its day's fine candles read while
-        the chart is, once a close, the last page's only. NEVER ITS MAP: built at the hour's turn by a page left open, it
+        """A SIGNED ACCOUNT HAS THE COIN'S PAGE OPEN and its browser did not give the candles (`needs`): the day's read by
+        the server while the chart is, once a close, the last page's only. NEVER ITS MAP: built at the hour's turn by a page left open, it
         would hold the flows of the close before for the whole hour (review of 00b826f0)."""
         close = int(self.clock() * 1000) // H * H
         with self._lock:
@@ -664,6 +884,7 @@ class Worker:
     def run_firsts(self) -> None:
         """Every first map asked, in order; one that fails is left to the whole one, its error in `status`."""
         while True:
+            self.run_pages()                            # an account's own go first: whole, nothing left to read
             with self._lock:
                 if not self._firsts:
                     return
