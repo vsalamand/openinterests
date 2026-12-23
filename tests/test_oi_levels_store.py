@@ -385,6 +385,64 @@ def test_each_market_s_longs_and_shorts_by_account_size_add_up_to_its_coverage()
                 sum(r[3] + r[4] for r in doc["sides"])) == (cov["long_usd"], cov["short_usd"], cov["accounts"])
 
 
+def portfolio(pnl, week_vlm):
+    """Hyperliquid's `portfolio`, the two windows read."""
+    return [["day", {}], ["perpWeek", {"vlm": str(week_vlm), "pnlHistory": [[T0, "0.0"]]}],
+            ["perpAllTime", {"vlm": "1.0", "pnlHistory": [[T0 - 1, "0.0"], [T0, str(pnl)]]}]]
+
+
+def test_top_traders_whales_and_retail_are_told_apart_and_market_makers_are_in_none():
+    """VINCENT, 2026-12-23: « T'es sûr que tu confonds pas whales et market makers ? » — 109 accounts of 1,089 turned the
+    side on 17 markets of 76. A top trader is told by its closed profit, the gain still open left out."""
+    s = P.Store(["BTC"])
+    maker, hedged, small, won = ("0x" + x * 40 for x in "def0")
+    M = 1_000_000.0
+
+    def btc(szi, upnl=0.0):
+        got = state(("BTC", szi, 50_000.0, None))
+        got["assetPositions"][0]["position"]["unrealizedPnl"] = str(upnl)
+        return {"": got}
+    s.applied(A, btc(40.0, 950_000.0), T0)                              # $2M long, its profit still open
+    s.applied(B, btc(-30.0), T0)                                        # $1.5M short, $400K closed
+    s.applied(won, btc(-4.0), T0)                                       # $200K short, $100K closed
+    s.applied(maker, btc(-60.0), T0)                                    # $3M, traded ten times over a day
+    s.applied(small, btc(1.0), T0)                                      # $50K
+    s.applied(hedged, {"": state(*[(f"C{i}", 1.0 if i % 2 else -1.0, 50_000.0, None) for i in range(39)],
+                                 ("BTC", -1.0, 50_000.0, None))}, T0)   # $2M on forty markets, its sides even
+    ctx = {"BTC": (200.0, 50_000.0), **{f"C{i}": (2.0, 50_000.0) for i in range(39)}}
+    got = s.docs(T0, ctx)["BTC"]["groups"]
+    #: NO PORTFOLIO READ: nobody is a top trader, and the share known says so
+    assert got["known"] == 0 and got["top"] == [0, 0, 0, 0, 0, 0] and got["whales"][2:4] == [1, 2]
+    for a, pnl, week in ((A, M, 7 * M), (B, 400_000.0, M), (won, 100_000.0, 0.0), (maker, 9 * M, 7 * 30 * M),
+                         (hedged, 5 * M, M)):
+        s.ported(a, portfolio(pnl, week), T0)
+    got = s.docs(T0, ctx)["BTC"]["groups"]
+    assert got == {"top": [0, 1_700_000, 0, 2, 0, 1_500_000], "whales": [2_000_000, 1_500_000, 1, 1, 2_000_000, 1_500_000],
+                   "retail": [50_000, 0, 1, 0, 50_000, 0], "known": 1.0}
+    again = P.Store(["BTC"], json.loads(json.dumps(s.to_doc())))         # a restart
+    assert again.docs(T0, ctx)["BTC"]["groups"] == got
+    again.applied(B, btc(-30.0), T0 + 1)                                 # its positions read again keep what is known of it
+    assert again.docs(T0 + 1, ctx)["BTC"]["groups"] == got
+
+
+def test_portfolios_are_read_whales_first_each_day_then_every_three_days_and_never_for_retail():
+    s = P.Store(["BTC"])
+    s.applied(C, {"": state(("BTC", 1.0, 50_000.0, None))}, T0)          # $50K
+    s.applied(B, {"": state(("BTC", 4.0, 50_000.0, None))}, T0)          # $200K
+    s.applied(A, {"": state(("BTC", 40.0, 50_000.0, None))}, T0)         # $2M
+    assert s.next_portfolio(T0) == A
+    s.ported(A, portfolio(0, 0), T0)
+    assert s.next_portfolio(T0) == B
+    with pytest.raises(ValueError):
+        s.ported(B, {"error": "no"}, T0)
+    s.unported(B, T0)                                                   # unanswered: later, never in the way
+    assert s.next_portfolio(T0) is None and s.next_portfolio(T0 + P.RETRY_MS) == B
+    s.ported(B, portfolio(0, 0), T0 + P.RETRY_MS)
+    assert s.next_portfolio(T0 + P.DAY_MS - 60_000) is None and s.next_portfolio(T0 + P.DAY_MS) == A
+    s.ported(A, portfolio(0, 0), T0 + 3 * P.DAY_MS)
+    assert s.next_portfolio(T0 + 3 * P.DAY_MS + P.RETRY_MS) == B
+
+
 # -- a replay of a recorded stream --------------------------------------------------------------------------------------
 
 def test_a_recorded_stream_and_its_reads_give_the_index_and_the_documents():

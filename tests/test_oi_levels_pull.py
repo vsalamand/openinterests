@@ -144,15 +144,17 @@ def test_each_closed_hour_is_kept_once_with_who_holds_each_side_and_an_hour_miss
     H, start = 3_600_000, NOW // 3_600_000 * 3_600_000
     sides = [[10_000, 100, 0, 1, 0, 100, 0], [100_000, 0, 100, 0, 1, 0, 100], [1_000_000] + [0] * 6, [10_000_000] + [0] * 6]
 
+    groups = {"top": [0, 100, 0, 1, 0, 100], "whales": [0] * 6, "retail": [100, 0, 1, 0, 100, 0], "known": 0.5}
+
     def at(t):
-        docs = {"BTC": {**doc(at=t), "sides": sides}, "xyz:GOLD": doc("xyz:GOLD", at=t)}
+        docs = {"BTC": {**doc(at=t), "sides": sides, "groups": groups}, "xyz:GOLD": doc("xyz:GOLD", at=t)}
         return pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle(docs, published=t)}), now_ms=t)
 
     assert at(start + 60_000)["ok"] and at(start + 360_000)["ok"]
     line, = _hours(tmp_path)
     assert line["t_ms"] == start - H and set(line["markets"]) == {"BTC", "xyz:GOLD"}
     btc = line["markets"]["BTC"]
-    assert btc["sides"] == sides and btc["mark"] == 100.0 and btc["as_of_ms"] == start + 60_000
+    assert btc["sides"] == sides and btc["groups"] == groups and btc["mark"] == 100.0 and btc["as_of_ms"] == start + 60_000
     assert btc["levels"] == json.loads((tmp_path / "oi-levels" / "BTC.json").read_text())["levels"]
     assert (btc["oi_usd"], btc["share"]) == tuple(doc()["coverage"][k] for k in ("oi_usd", "share"))
     at(start + H + 30 * 60_000)
@@ -203,6 +205,15 @@ def test_sides_not_understood_are_left_out_and_the_levels_still_served(tmp_path)
         said = pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": {**doc(), "sides": bad}})}), now_ms=NOW)
         kept = json.loads((tmp_path / "oi-levels" / "BTC.json").read_text())
         assert said["ok"] and "sides" not in kept and kept["levels"] == L.levels(doc()), bad
+
+
+def test_groups_not_understood_are_left_out_and_the_levels_still_served(tmp_path):
+    good = {"top": [0] * 6, "whales": [0] * 6, "retail": [0] * 6, "known": 1.0}
+    for bad in ("x", {**good, "top": [0] * 5}, {**good, "known": 2}, {**good, "whales": [0, 0, 0, 0, 0, -1]}, {"known": 1.0},
+                {**good, "other": [0] * 6}):
+        said = pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": {**doc(), "groups": bad}})}), now_ms=NOW)
+        kept = json.loads((tmp_path / "oi-levels" / "BTC.json").read_text())
+        assert said["ok"] and "groups" not in kept and kept["levels"] == L.levels(doc()), bad
 
 
 def test_a_market_no_longer_published_is_removed(tmp_path):

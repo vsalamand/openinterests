@@ -60,6 +60,8 @@ AHEAD_MS = 5 * 60_000
 MIN_SHARE = 0.5
 #: THE ACCOUNT SIZES A MARKET'S SIDES ARE SPLIT BY (`sides`), each from this many dollars up to the next
 SIZES = (10_000, 100_000, 1_000_000, 10_000_000)
+#: THE GROUPS SHOWN (`groups`): who has closed a profit, who is large, who is small; a market maker in none
+GROUPS = ("top", "whales", "retail")
 #: THE LEVELS (framing 104): nearer than NEAR, a row holds where the market trades now; the walls' and the liquidations'
 #: reach; the least a level holds of the market's open interest; the rows published within ROWS_RANGE of the mark
 NEAR, WALL_SPAN, LIQ_SPAN, FLOOR, ROWS_RANGE = 0.01, 0.15, 0.10, 0.005, 0.2
@@ -162,6 +164,21 @@ def sides(positions, *, mark: float) -> list:
         row[3 + k] += 1
         row[5 + k] = max(row[5 + k], usd)
     return [[round(x) for x in row] for row in out]
+
+
+def groups(positions, *, mark: float) -> dict:
+    """WHO HOLDS EACH SIDE, BY WHAT THE ACCOUNT IS (`GROUPS`, told by the collector: `positions.Store.kinds`): from
+    `(szi, kinds)`, one per account, a top trader of a million dollars in two groups. Each `[long_usd, short_usd,
+    long_accounts, short_accounts, the largest long, the largest short]`, dollars at the mark."""
+    out = {g: [0.0, 0.0, 0, 0, 0.0, 0.0] for g in GROUPS}
+    for szi, kinds in positions:
+        usd, k = abs(szi) * mark, 0 if szi > 0 else 1
+        for g in kinds:
+            row = out[g]
+            row[k] += usd
+            row[2 + k] += 1
+            row[4 + k] = max(row[4 + k], usd)
+    return {g: [round(x) for x in row] for g, row in out.items()}
 
 
 #: THE FOUR LEVELS: the family each reads, its side of the mark, its reach

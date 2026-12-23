@@ -13,7 +13,7 @@ source answers (a five-minute alert for a machine away would be noise); 1 on a d
 
 THE HOURS (epic positioning): Mainnet's own history, the one every feature reads for a change or for what is unusual on a
 market. The first pull of an hour, HOUR_LATE_MS after it at most, adds the hour closed to `oi-levels/hours/<day>.jsonl.gz`:
-one line, `{t_ms, markets: {coin: {as_of_ms, mark, sides, levels, oi_usd, share}}}`, dated as the collector dates its own
+one line, `{t_ms, markets: {coin: {as_of_ms, mark, sides, groups, levels, oi_usd, share}}}`, dated as the collector dates its own
 (`t_ms` the closed hour's start). Never pruned, in the state's backup. An hour not seen closing stays missing: the
 collecting machine keeps its own 180 days."""
 from __future__ import annotations
@@ -41,7 +41,7 @@ MAX_UNZIPPED = 15_000_000
 MAX_MARKETS = 1_000
 #: THE HOURS: what a market keeps of one; how long after the hour a pull still says how it closed
 H = 3_600_000
-HOUR_KEYS = ("as_of_ms", "mark", "sides", "levels")
+HOUR_KEYS = ("as_of_ms", "mark", "sides", "groups", "levels")
 HOUR_LATE_MS = 15 * 60_000
 MAX_SIZES = 16
 COIN = re.compile(r"[A-Za-z0-9@_.:-]{1,40}")
@@ -90,6 +90,14 @@ def _sides_ok(got) -> bool:
     left out of its document, whose levels are served all the same."""
     return isinstance(got, list) and len(got) <= MAX_SIZES and all(
         isinstance(r, list) and len(r) == 7 and all(_num(x) and x >= 0 for x in r) for r in got)
+
+
+def _groups_ok(got) -> bool:
+    """Who holds each side by what the account is (`oi_levels.groups`): six figures a group, and the share known. Any other
+    is left out of its document, as `sides` is."""
+    from openinterests.market.oi_levels import GROUPS
+    return (isinstance(got, dict) and set(got) == {*GROUPS, "known"} and _num(got["known"]) and 0 <= got["known"] <= 1
+            and all(isinstance(got[g], list) and len(got[g]) == 6 and all(_num(x) and x >= 0 for x in got[g]) for g in GROUPS))
 
 
 def keep_hour(out: Path, docs: dict, published_ms, now_ms: int) -> None:
@@ -169,7 +177,8 @@ def pull(root: Path, *, source: str = SOURCE, get=fetch, now_ms: "int | None" = 
             names.add(f"{safe(coin)}.json")
             #: THE LEVELS THE PAGE SHOWS, from the ones it showed (`oi_levels.levels`): one stays while the price is at it
             #: — ours alone, never any the file would carry
-            d = {k: v for k, v in d.items() if k != "levels" and (k != "sides" or _sides_ok(v))}
+            d = {k: v for k, v in d.items() if k != "levels" and (k != "sides" or _sides_ok(v))
+                 and (k != "groups" or _groups_ok(v))}
             said_levels = levels(d, load(root, coin))
             if said_levels is not None:
                 d["levels"] = said_levels
