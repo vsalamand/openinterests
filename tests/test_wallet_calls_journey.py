@@ -100,7 +100,10 @@ def _calls(browser, stack, gesture, case) -> list:  # noqa: F811
         _press(p, opener)
     _press(p, button)
     if case == "twice":
-        p.wait_for_function("() => window.fwanswer")
+        try:
+            p.wait_for_function("() => window.fwanswer")
+        except Exception as e:
+            raise AssertionError(("the wallet never asked", p.url, saw, said)) from e
         for _ in range(2):
             p.evaluate("s => { const b = document.querySelector(s); if (b) b.click(); }", button)
         p.wait_for_timeout(300)
