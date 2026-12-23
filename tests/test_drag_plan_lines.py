@@ -16,6 +16,7 @@ from openinterests.market import chart
 from openinterests.app import ui
 from tests.test_asset_chart_in_place import _candles
 from tests.test_asset_page import Served, browser, scene, text  # noqa: F401 — the fixture
+from tests.test_drag_position_stop import _gx
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 #: IN THE CI'S JOURNEYS LANE (Vincent, 2026-11-14: « intégrer les six nouveaux tests à la voie CI navigateur »)
@@ -45,13 +46,6 @@ def _open(s, tmp_path, browser, width=1280, plan=PLAN):
 def _x(p):
     b = p.locator("#oichart").bounding_box()
     return b["x"] + b["width"] * 0.4
-
-
-def _gx(p, role):
-    """WHERE A FINGER TAKES A LINE (brief C2, mock-up 1796555864-7b22, GO of 2026-12-06: « la poignée est la seule cible
-    du glisser, sur une bande tactile de 44 px »): its handle's centre, at the left beside its name."""
-    return p.evaluate("""r => { const g = document.querySelector(`#oichart .oigrip[data-k="${r}"]`);
-      if (!g || g.hidden) return null; const b = g.getBoundingClientRect(); return b.left + b.width / 2; }""", role)
 
 
 def _drag(p, key, dy, *, touch=False, shot=None, dx=0.0, y=None):
