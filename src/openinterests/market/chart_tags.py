@@ -54,7 +54,7 @@ function oiTagPnl(q, key, price) {
   if (!q || !(q.qty > 0) || !(q.at > 0) || !(price > 0)) return "";
   var c = oiTagCents(q.qty, q.at, price, q.short), v = c < 0 ? -c : c, f = String(v % BigInt(100));
   var neg = q.abs ? key === "Stop" : c < 0;
-  return (neg ? "\u2212" : "+") + "$" + Number(v / BigInt(100)).toLocaleString("en-US") + "." + (f.length < 2 ? "0" + f : f);
+  return (c === BigInt(0) ? "" : neg ? "\u2212" : "+") + "$" + Number(v / BigInt(100)).toLocaleString("en-US") + "." + (f.length < 2 ? "0" + f : f);
 }
 //: A LINE'S WORD: the server's at the price it drew (its exact figure), else counted again at the price it is moved to
 //: — A LIMIT BEING PREPARED (`follow`): counted from its entry line where it is, while its entry is dragged

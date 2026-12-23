@@ -44,7 +44,7 @@ function pctw(v,ref){var x=(+v/(+ref)-1)*100;return (x>0?"+":x<0?"−":"")+Math.
 function rrw(e,s,t){if([e,s,t].some(function(x){return x===null||x===undefined||x===""||!isFinite(+x);})||!((+t-(+e))*(+e-(+s))>0))return "";
   return ((+t-(+e))/(+e-(+s))).toFixed(1);}
 var INFO='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg>';
-function money(x){var a=Math.abs(x);return (x<0?"−":x>0?"+":"")+"$"+a.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function money(x){var a=Math.abs(x).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});return (a==="0.00"?"":x<0?"−":"+")+"$"+a;}
 //: THE EDITOR'S PROPOSED PRICES, ONE REQUEST FOR THE OPTIONS AND THE REFRESH OF THOSE TAKEN. DEFERRED (`wait`: the
 //: pages' share spent — Codex adversarial review of fbefbab2, its request no longer held until the proxy's deadline):
 //: asked again after the wait, the series the editor read kept there, until it is answered (a deferred refresh was never
