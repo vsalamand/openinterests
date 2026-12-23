@@ -70,9 +70,10 @@ RENDERED = {
                                       "chat, after each 1h close",
     "openinterests-spotting.timer": "four and a half minutes after each 1h close",
     #: SPOTTING'S DAY COUNTERS (epic-spotting-notifications, S3, « Quiet at the limits »): the followed account's day
-    #: loss and trades, read when a limit is set, and the quiet notice once a day — the same reads, folder and bot
+    #: loss and trades, read when a limit is set, and the quiet notice once a day — the same reads, folder and bot; and
+    #: the messages the scan below wrote (framing 109-spotting), to the accounts that receive the hourly alerts
     "openinterests-spotting-counters.service": "spotting's day counters: the followed account's day loss and trades "
-                                               "when a limit is set, the quiet notice once a day",
+                                               "when a limit is set, the quiet notice once a day; the scan's messages",
     "openinterests-spotting-counters.timer": "every five minutes",
     #: RAISE THE STOP (framing 111-raise-stop, Vincent, 2026-12-23: « Ok »): one message at +1R of an open intraday trade,
     #: to the account's own chat. A long service in spotting's sandbox, started best effort with the collectors

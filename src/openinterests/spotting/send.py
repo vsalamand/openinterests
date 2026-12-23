@@ -260,14 +260,19 @@ def _attempt(token, chat, message, *, deadline_ms, now, call, sleep) -> tuple:
 
 
 def deliver(account_dir, chat: int, close_ms: int, lines: list, *, token: str, base: str, now, call=call,
-            sleep=time.sleep, gate=None) -> list:
+            sleep=time.sleep, gate=None, window_ms: int = WINDOW_MS, compose=tx.messages,
+            until_ms: "int | None" = None) -> list:
     """ONE CLOSE'S LINES TO ONE ACCOUNT'S CHAT. The lines with a send's fate already logged for this account (`decided`)
     are never sent again (at most once); past the close's 15 minutes each line is dropped late; a message the account's limits stop
     (`gate() -> (fate, reason)`: quiet, or the counters unread; S3, AD-9) has its events logged with that fate and is
     never sent, nor later (SP-REQ-44); else each message is logged « sending » for its events before the call and its
-    outcome after. The log lines written."""
+    outcome after. The log lines written.
+
+    The scan's messages (`ring`) come the same way, with their own `window_ms`, their own text (`compose`, `texts.messages`'
+    shape) and an instant their pass ends (`until_ms`), before which no wait of Telegram's goes."""
     pending = [x for x in lines if not decided(account_dir, x["event"]["id"], close_ms)]
-    deadline = close_ms + WINDOW_MS
+    deadline = close_ms + window_ms
+    last = deadline if until_ms is None else min(deadline, until_ms)
     out = []
 
     def log(line):
@@ -278,7 +283,7 @@ def deliver(account_dir, chat: int, close_ms: int, lines: list, *, token: str, b
             log(_line(now(), x["event"], DROPPED, reason=LATE, agrees=x.get("agrees")))
         return out
     by_id = {x["event"]["id"]: x for x in pending}
-    for message in tx.messages(close_ms, pending, base):
+    for message in compose(close_ms, pending, base):
         group = [by_id[i] for i in message["events"]]
         if now() >= deadline:
             for x in group:
@@ -291,7 +296,7 @@ def deliver(account_dir, chat: int, close_ms: int, lines: list, *, token: str, b
             continue
         for x in group:
             log(_line(now(), x["event"], SENDING, agrees=x.get("agrees")))
-        got = _attempt(token, chat, message, deadline_ms=deadline, now=now, call=call, sleep=sleep)
+        got = _attempt(token, chat, message, deadline_ms=last, now=now, call=call, sleep=sleep)
         fate, reason, msg_id = got
         for x in group:
             log(_line(now(), x["event"], fate, reason=reason, agrees=x.get("agrees"), msg_id=msg_id,

@@ -1,0 +1,191 @@
+"""THE STRONGEST HOURS SAID ON TELEGRAM (framing 109-spotting: SOLUTION.md, mock4/BRIEF.md, lot2/READING.md; Vincent,
+2026-12-23), THE RULE AND ITS TEXT ALONE. Pure: no file, no network, no clock; `scan` keeps the hours and writes the message,
+`ring_send` sends it.
+
+A MARKET RINGS at a close when its hour's strength (`trending.strength`) reaches the bar AND its price reads 2 or more, or it
+crossed a level, both still true when the message is built; again only after four hours without such an hour. Under $5M over
+24 hours, the hour included, it never does.
+
+ONE MESSAGE A CLOSE for a class, however many markets ring: BTC's when BTC does, else the strongest's; then « Also », the
+three strongest of the others.
+
+THE BAR of a class is set each night: the one that would have given `A_DAY` messages a day over the last 14 days, WITHOUT the
+condition on the price and the level."""
+from __future__ import annotations
+
+from decimal import Decimal
+from html import escape
+
+from openinterests.spotting import detect as dt
+from openinterests.spotting import texts as tx
+from openinterests.spotting import trending as tr
+
+H, DAY = tr.H, tr.DAY
+KIND = "trending"
+#: THE CLASSES SAID: TradFi's hours are kept like crypto's, so that its bar has its 14 days when its own lot says it
+SAID = (tr.CRYPTO,)
+A_DAY = {tr.CRYPTO: 4, tr.TRADFI: 2}
+DAY_USD = 5e6
+AGAIN_HOURS = 4
+ALSO = 3
+#: THE BARS TRIED, in hundredths, the lowest of equals; an hour under the lowest is not kept
+BARS = range(500, 1600, 5)
+LOWEST = BARS[0] / 100
+#: OVER THIS MANY DAYS, from this many kept on; the hours pruned one day past them
+BAR_DAYS, BAR_FROM_DAYS, KEPT_DAYS = 14, 7, 15
+#: THE BAR UNTIL THEN: the last the replay gives, the night of 23 December 2026, over the 14 days before it (the framing's
+#: scenes/telegram.py, `bar`, the market without the condition; 4.0 messages a day)
+REPLAY_BAR = {tr.CRYPTO: 9.5}
+#: A CLOSE'S MESSAGE LEAVES WITHIN THIS LONG OF IT. The scan starts at :05 and ends between :10 and :25, at :28 at the
+#: latest (its 23 minutes); the job that sends runs at :01:15, :06:15 and every five minutes: from the latest end, :31:15
+#: and :36:15 are left
+WINDOW_MS = 40 * 60_000
+#: AN HOUR CAUGHT UP LATER IS JUDGED AS SEEN THIS LONG AFTER ITS CLOSE, the replay's own delay
+SEEN_MS = 8 * 60_000
+
+
+# -- the hours kept ----------------------------------------------------------------------------------------------------------
+
+def as_closed(market: dict, hour: dict) -> dict:
+    """`market` as it stood at the close of `hour`: its price, its open contracts then."""
+    pct = hour["now"][tr.OI]
+    return dict(market, now=hour["c"], oi_now=hour["oi_from"] * (1 + pct / 100) if hour["oi_from"] and pct is not None else None)
+
+
+def told(market: dict, hour: dict, see: int) -> "list | None":
+    """`[its close, its strength at `see`, may it ring]`; None for an hour no bar would count."""
+    #: ITS 24 HOURS' DOLLARS NOT KEPT (an hour judged before this rule was served): counted
+    if (hour.get("usd_24h") or DAY_USD) < DAY_USD:
+        return None
+    s, held, _ = tr.strength(market, hour, see)
+    if s < LOWEST:
+        return None
+    z, now = hour["z"][tr.PRICE], market["now"]
+    moved = (z is not None and abs(round(z, 1)) >= tr.UNUSUAL
+             and now is not None and (now - hour["o"]) * (hour["c"] - hour["o"]) > 0)
+    return [hour["t"], s, moved or held]
+
+
+def roll(kept: dict, markets: dict, close: int, see: int) -> dict:
+    """THE HOURS KEPT FOR THE BAR, with those judged since: `{close_ms, from_ms, bars, markets: {coin: {class, to, hours}}}`,
+    `to` the last hour told, `from_ms` since when no hour is missing. `markets`: as `trending.strength` reads them. The hour of
+    `close` is told as it stands at `see`, one caught up as at its own close. The first run takes the last 24 hours; a hole
+    longer than that starts the days again."""
+    last = kept.get("close_ms")
+    whole = last is not None and close - last <= tr.SHOWN_HOURS * H
+    out, was = {}, kept.get("markets") or {}
+    for coin in was.keys() | markets.keys():
+        m, old = markets.get(coin), was.get(coin) or {}
+        to = old.get("to") or 0
+        hours = [h for h in old.get("hours") or () if h[0] > close - KEPT_DAYS * DAY]
+        for h in sorted(m["hours"] if m else (), key=lambda h: h["t"]):
+            if to < h["t"] <= close:
+                at_close = h["t"] < close
+                got = told(as_closed(m, h) if at_close else m, h, h["t"] + SEEN_MS if at_close else see)
+                hours += [got] if got else []
+                to = h["t"]
+        if hours or to > close - tr.SHOWN_HOURS * H:
+            out[coin] = {"class": m["class"] if m else old["class"], "to": to, "hours": hours}
+    return {"v": 1, "close_ms": close, "from_ms": kept["from_ms"] if whole else close - tr.SHOWN_HOURS * H,
+            "bars": kept.get("bars") or {}, "markets": out}
+
+
+# -- who rings ---------------------------------------------------------------------------------------------------------------
+
+def rings(markets: dict, bar: float, after: int, until: int, *, only_told: bool) -> dict:
+    """`{close: [(strength, coin)]}`, the leader first, of the closes in (after, until]. `markets`: one class's, `{coin:
+    [[close, strength, may it ring]]}`, each in time order; `only_told` False counts an hour whatever its price did."""
+    out = {}
+    for coin, hours in markets.items():
+        last = 0
+        for t, s, may in hours:
+            if s >= bar and (may or not only_told):
+                if t - last > AGAIN_HOURS * H and after < t <= until:
+                    out.setdefault(t, []).append((s, coin))
+                last = t
+    for t, got in out.items():
+        have = {coin.split(":")[-1] for _, coin in got}
+        got = [x for x in got if tr.SAME.get(x[1].split(":")[-1]) not in have]
+        out[t] = sorted(got, key=lambda x: (x[1] != "BTC", -x[0], x[1]))
+    return out
+
+
+def bar(markets: dict, cls: str, day: int, from_ms: int) -> float:
+    """THE BAR OF THE DAY THAT STARTS AT `day`: nearest to `A_DAY` messages a day over the days kept before it."""
+    first = max(from_ms, day - BAR_DAYS * DAY)
+    want = A_DAY[cls] * (day - first) / DAY
+    return min(BARS, key=lambda k: (abs(len(rings(markets, k / 100, first, day, only_told=False)) - want), k)) / 100
+
+
+def of_class(kept: dict, cls: str) -> dict:
+    return {c: m["hours"] for c, m in kept["markets"].items() if m["class"] == cls}
+
+
+def set_bar(kept: dict, cls: str) -> float:
+    """The bar in force at `kept`'s close, set once a day and kept in it. 00:00 UTC is the day before's last close."""
+    day = (kept["close_ms"] - 1) // DAY * DAY
+    got = kept["bars"].get(cls)
+    if not got or got["day_ms"] != day:
+        enough = day - kept["from_ms"] >= BAR_FROM_DAYS * DAY
+        got = {"day_ms": day, "own": enough,
+               "strength": bar(of_class(kept, cls), cls, day, kept["from_ms"]) if enough else REPLAY_BAR[cls]}
+        kept["bars"][cls] = got
+    return got["strength"]
+
+
+# -- the message -------------------------------------------------------------------------------------------------------------
+
+def message(kept: dict, cls: str, markets: dict, see: int, *, written_ms: int) -> "dict | None":
+    """THE MESSAGE OF `kept`'S CLOSE, all its facts, no address; None when no market rings. `id`: the message's, one for all
+    the markets it names."""
+    close, at = kept["close_ms"], set_bar(kept, cls)
+    got = rings(of_class(kept, cls), at, close - H, close, only_told=True).get(close)
+    if not got:
+        return None
+
+    def hour_of(coin):
+        return next(h for h in markets[coin]["hours"] if h["t"] == close)
+    s, coin = got[0]
+    hour = hour_of(coin)
+    level = hour["level"] if tr.strength(markets[coin], hour, see)[1] else None
+    five = tr.strip(hour)
+
+    def change(five):
+        return next(x["value"] for x in five if x["label"] == "Price")
+    return {"id": dt.event_id(coin, KIND, [], close), "kind": KIND, "class": cls, "coin": coin, "close_ms": close,
+            "written_ms": written_ms, "strength": s, "bar": at, "change": change(five), "price": tr.price_text(hour["c"]),
+            "level": level and {"words": level["words"], "price": level["price"]}, "strip": five,
+            "also": [{"coin": c, "change": change(tr.strip(hour_of(c))), "strength": x} for x, c in got[1:1 + ALSO]]}
+
+
+def _dollars(text: str) -> str:
+    return f"${Decimal(text):,f}"
+
+
+def _z(x: float) -> str:
+    return "z\u00a0" + ("\u2212" if x < 0 else "") + f"{abs(x):.1f}"
+
+
+def _name(coin: str) -> str:
+    return coin.split(":")[-1]
+
+
+def text(m: dict, base: str) -> str:
+    """AS VINCENT VALIDATED IT: the market's hour, its z and its price; the level; a line a reading at 2 or more; « Also »."""
+    price = next(x for x in m["strip"] if x["label"] == "Price")
+    lines = [f"<b>{escape(_name(m['coin']))} {m['change']} in 1h</b>" + (f", {_z(price['z'])}" if price["strong"] else "")
+             + f", {_dollars(m['price'])}"]
+    if m["level"]:
+        lines.append(f"{m['level']['words']}, {_dollars(m['level']['price'])}")
+    lines += [f"{x['label']} {x['value']}, {_z(x['z'])}" for x in m["strip"] if x["strong"] and x is not price]
+    if m["also"]:
+        lines += ["", "Also " + ", ".join(
+            f'<a href="{escape(tx.asset_url(base, x["coin"], m["id"]), quote=True)}">{escape(_name(x["coin"]))}</a>'
+            f"\u00a0{x['change']}" for x in m["also"])]
+    return "\n".join(lines)
+
+
+def messages(_close_ms: int, lines: list, base: str) -> list:
+    """`send.deliver`'s `compose`: a line, a message."""
+    return [{"text": text(m, base), "buttons": [(f"View {_name(m['coin'])}", tx.asset_url(base, m["coin"], m["id"]))],
+             "events": [m["id"]]} for m in (x["event"] for x in lines)]

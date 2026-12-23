@@ -6,11 +6,12 @@
 Run at :05 UTC by `openinterests-spotting-scan.timer`: the markets worth a read chosen from the captures and the flow
 collector, their closed candles read from Hyperliquid as the background reader « spotting-scan » (the background's one
 ceiling, behind a capture), Binance's hourly taker flows, then one record, `<root>/spotting/trending.json`. It stands aside
-while spotting's hourly run holds its lock. It sends nothing; it reads no key and no settings (refused beside a key; both
+while spotting's hourly run holds its lock. It writes what Telegram is to say of the close (`spotting.ring`) and sends
+nothing, `spotting_counters.py` does; it reads no key and no settings (refused beside a key; both
 out of its sandbox's reach on Mainnet); it reads no account by its code alone, their folders being under the root it writes.
 Out of time or stopped (SIGTERM), it keeps the hours it judged: the next run goes on from there (`spotting.scan`).
 Exit 0 on a run, one that left the record in place included; 1 when the record in place is two closes old, or still
-missing two closes after the first run; 2 when refused; 143 when stopped."""
+missing two closes after the first run, or when the close's message could not be written; 2 when refused; 143 when stopped."""
 from __future__ import annotations
 
 import json
@@ -217,6 +218,9 @@ def main(environ=None, *, clock=time.time, sleep=time.sleep) -> int:
           f"{len(line.get('unread') or [])} unread, weight {line.get('weight')}, {line.get('duration_s')} s", flush=True)
     for note in line.get("notes") or []:
         print(note, file=sys.stderr)
+    if line.get("ring_failed"):
+        print(f"the message of this close not written: {line['ring_failed']}", file=sys.stderr)
+        return 1
     return 1 if scan.missing_ms(root, line["close_ms"]) >= 2 * H else 0
 
 

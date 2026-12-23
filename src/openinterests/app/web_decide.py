@@ -3638,25 +3638,27 @@ class Desk:
     def spot_opened(self, coin, now_ms=None) -> None:
         """AD-17: THE ALERT'S LINK OPENED (`?spot=<event_id>`) BY THE ACCOUNT IT REACHED — `opened`, once, whatever the
         page then draws (a position or an order held, the account quiet or held, the market not traded, a newer event
-        live: review of 9a06df9a), only for an account whose log holds `sent` for that event."""
+        live: review of 9a06df9a), only for an account whose log holds `sent` for that event. A message of the scan
+        (`spotting.ring`) names up to four markets under one id: once each."""
         from openinterests.spotting import store
         asked, who = _SPOT.get(), self._account()
         if not asked or not who:
             return
         seen = self._per_account("spot_opened")
-        if seen.get(asked):
+        if seen.get((asked, coin)):
             return
         try:
             root = Path(self.service._momentum)
             now_ms = int(self.clock() * 1000) if now_ms is None else int(now_ms)
-            record = store.event(root, asked, now_ms)
-            if record is None or record.get("coin") != coin:
+            record = store.event(root, asked, now_ms) or store.ring(root, asked, now_ms)
+            if record is None or coin not in (record.get("coin"), *(x["coin"] for x in record.get("also") or ())):
                 return
             folder = account_files.account_root(root, who)
-            fates = [x.get("fate") for x in store.fates(folder, asked, int(record["close_ms"]))]
-            seen[asked] = True
-            if "sent" in fates and "opened" not in fates:
-                store.log(folder, {"t_ms": now_ms, "event_id": asked, "fate": "opened", "coin": record["coin"],
+            fates = store.fates(folder, asked, int(record["close_ms"]))
+            seen[(asked, coin)] = True
+            if any(x.get("fate") == "sent" for x in fates) and not any(
+                    x.get("fate") == "opened" and x.get("coin") == coin for x in fates):
+                store.log(folder, {"t_ms": now_ms, "event_id": asked, "fate": "opened", "coin": coin,
                                    "kind": record["kind"]})
         except Exception:                                   # noqa: BLE001 — the page drawn, its line not
             log.exception("web spotting opened %s", coin)
