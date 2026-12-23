@@ -82,3 +82,17 @@ def test_rework_is_the_mainnet_candidates_whose_full_proof_was_red(monkeypatch):
     monkeypatch.setattr(dw, "gh", gh)
     (line,) = [x for x in dw.week(datetime(2026, 12, 11, tzinfo=timezone.utc), 7, None) if "Rework" in x]
     assert line.startswith("Deployment Rework Rate: 50% (2 of 4 full proofs of a Mainnet candidate red")
+
+
+def test_a_week_of_more_than_a_hundred_merges_is_counted_whole(monkeypatch):
+    """The week of 2026-12-16 to 22: `gh pr list --limit 100` said 100 merges for 118. Each PR keeps its own commits."""
+    def gh(*a):
+        if a[:2] == ("run", "list"):
+            return []
+        if a[:2] == ("pr", "list"):
+            return [{"number": n, "title": "x", "mergedAt": "2026-12-20T12:00:00Z", "mergeCommit": None}
+                    for n in range(118)][:int(a[a.index("--limit") + 1])]
+        return {"commits": [{"committedDate": "2026-12-20T11:00:00Z" if int(a[2]) else "2026-12-20T02:00:00Z"}]}
+    monkeypatch.setattr(dw, "gh", gh)
+    lead, merges = dw.week(datetime(2026, 12, 23, tzinfo=timezone.utc), 7, None)[:2]
+    assert "median 1.0 h" in lead and "over 118 PRs" in lead and "118 merges on main" in merges

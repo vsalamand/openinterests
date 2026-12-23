@@ -20,9 +20,12 @@ import re
 import statistics
 import os
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 REMOTE_DIR = "/root/openinterests"
+#: MORE THAN A WEEK EVER HOLDS: at 100, the 118 merges of 2026-12-16 to 22 were said « 100 »
+LIMIT = "1000"
 
 
 def gh(*args):
@@ -90,11 +93,12 @@ def _lead(xs: list) -> str:
 def week(until: datetime, days: int, deploys: "list | None" = None) -> list:
     since = until - timedelta(days=days)
     span = f"merged:{since.date().isoformat()}..{(until - timedelta(days=1)).date().isoformat()}"
-    prs = [p for p in gh("pr", "list", "--state", "merged", "--search", span, "--limit", "100", "--json",
+    prs = [p for p in gh("pr", "list", "--state", "merged", "--search", span, "--limit", LIMIT, "--json",
                          "number,title,mergedAt,headRefName,mergeCommit")
            if since <= _t(p["mergedAt"]) < until]
-    for p in prs:
-        p["commits"] = gh("pr", "view", str(p["number"]), "--json", "commits")["commits"]
+    with ThreadPoolExecutor(8) as pool:                                   # one call per PR, in minutes when in turn
+        for p, got in zip(prs, pool.map(lambda p: gh("pr", "view", str(p["number"]), "--json", "commits"), prs)):
+            p["commits"] = got["commits"]
     leads, served, fixes, reworked = [], [], [], 0
     for p in prs:
         firsts = [_t(c["committedDate"]) for c in p["commits"] if c.get("committedDate")]
@@ -109,7 +113,7 @@ def week(until: datetime, days: int, deploys: "list | None" = None) -> list:
     #: REWORK, FROM WHAT RUNS NOW (framing 91, lot 3): no workflow tests a PR since 2026-12-06, so a second `tests.yml`
     #: run said 0 %. A Mainnet candidate's full proof (`scripts/deliver.py` dispatches it on the commit its title names)
     #: that ends other than green is a new commit and a new proof: red or cancelled, against all completed in the week
-    proofs = [r for r in gh("run", "list", "--workflow", "browser-nightly.yml", "--branch", "main", "--limit", "200",
+    proofs = [r for r in gh("run", "list", "--workflow", "browser-nightly.yml", "--branch", "main", "--limit", LIMIT,
                             "--json", "conclusion,status,createdAt,displayTitle,event")
               if r.get("status") == "completed" and r.get("event") == "workflow_dispatch"
               and re.search(r"\b[0-9a-f]{40}$", r.get("displayTitle") or "") and since <= _t(r["createdAt"]) < until]
