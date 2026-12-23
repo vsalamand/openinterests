@@ -178,8 +178,10 @@ def test_context_and_setup_read_every_family_measure_and_level_of_data():
     volatility), the price against a level of Data in %, a card switched off kept but never read."""
     from decimal import Decimal as D
     from openinterests.market import metrics, readings
+    from openinterests.market.figures import HELD
     from openinterests.ideas.strategies import evaluate as ev, starting
-    shown = {m for f in metrics.FAMILIES for m in f["metrics"]} - {"ob_depth"}          # the book: the browser's, live
+    shown = {m for f in metrics.FAMILIES for m in f["metrics"]} - {"ob_depth", *HELD}
+    #: neither the book, the browser's live, nor the sides the groups hold (framing 110): Markets' and the asset page's alone
     assert set(doc.DATA_METRICS) == shown and set(readings.MEASURES) == {f["id"] for f in metrics.FAMILIES}
     row = {"rsi": {"1D": D("72")}, "funding": D("0.0001"), "volatility": {"1D": D("3.1")}, "mark": D("110"),
            "levels": {"EMA 200 · 1W": D("100")}, "volume": D("9e6")}
