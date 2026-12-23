@@ -179,7 +179,7 @@ def test_a_restart_serves_the_cache_without_reading(tmp_path, mainnet):
 
     class Refuses:
         def __getattr__(self, name):
-            if name == "flow":                          # the facts pass's file, looked at for the hour's flows
+            if name in ("flow", "flow_hours"):                          # the facts pass's file, looked at for the hour's flows
                 return lambda coin: "no row of the facts pass for the coin"
             raise AssertionError(f"a read at a restart: {name}")
     again = wk.Worker(tmp_path, reads=Refuses(), clock=clock)
@@ -764,3 +764,9 @@ def test_a_map_built_before_the_hour_s_flows_takes_them_once_the_facts_pass_has_
     assert {k: v for k, v in got.items() if k not in ("flow", "inputs", "built_ms")} == {
         k: v for k, v in first.items() if k not in ("flow", "inputs", "built_ms")}
     assert reads.pacer.total == spent and w.run_once() == 0                           # no read added, once a close
+    #: SPOTTING'S ROW FIRST, THE PASS'S HOURS LATER (Opus's review of 0f059b2c): D11's hours taken then too
+    assert got["inputs"][pm.FLOW_HOURS]["state"] == "not_read"
+    (tmp_path / mf.HOURS_FILE).write_text(json.dumps({"t_ms": CLOSE, "hours": {"ETH": {"t_ms": CLOSE, "delta": ["1"] * 100}}}))
+    w.map("ETH")
+    assert w.run_once() == 1 and w.map("ETH")["inputs"][pm.FLOW_HOURS]["state"] == "read"
+    assert reads.pacer.total == spent and w.run_once() == 0

@@ -558,10 +558,12 @@ class Worker:
         """HAS THE FACTS PASS VALUED THE COIN ON THE MAP'S CLOSE SINCE IT WAS BUILT (Vincent's review of 2026-12-23,
         12:49 UTC: its flows « not read » for the rest of the hour)? Its map is then built again, once a close, from the
         same candles; served meanwhile. Files only, parsed once per change."""
-        if ((m.get("flow") or {}).get("t_ms") or 0) >= m["close_ms"]:
-            return False
-        got = self.reads.flow(m["coin"])
-        return isinstance(got, dict) and got["t_ms"] >= m["close_ms"]
+        for key in ("flow", "flow_hours"):              # spotting's row may come before the pass's hours
+            if ((m.get(key) or {}).get("t_ms") or 0) < m["close_ms"]:
+                got = getattr(self.reads, key)(m["coin"])
+                if isinstance(got, dict) and (got.get("t_ms") or 0) >= m["close_ms"]:
+                    return True
+        return False
 
     def _held(self, coin: str) -> "dict | None":
         with self._lock:
