@@ -565,17 +565,50 @@ def test_a_series_asked_from_an_instant_is_read_from_there_and_never_again_for_a
     assert len(asked) == 3
 
 
-def test_a_page_opened_prepares_its_map_one_at_a_time_and_a_review_goes_first(tmp_path, mainnet):
-    w, _venue, _reads = _worker(tmp_path, _keep(tmp_path, ("ETH", "BTC", "ZEC")), Clock(NOW))
-    for coin in ("BTC", "ETH", "ZEC"):
-        w.opened(coin)
-    assert [c for c, _t in w._queue] == ["BTC", "ZEC"]  # the one begun, the last page
+def test_a_page_left_open_reads_its_day_once_a_close_and_never_builds_a_map(tmp_path, mainnet, monkeypatch):
+    """Review of 00b826f0: the map built at the hour's turn by an open page held the flows of the close before until the
+    next one."""
+    truth = _keep(tmp_path, ("ETH", "ZEC", "BTC"))
+    for coin in ("ETH", "ZEC"):
+        _fine(truth, coin)
+    w, reads, _asked = _with_firsts(tmp_path, truth, Clock(NOW), monkeypatch)
+    asked, candles = [], reads.candles
+    monkeypatch.setattr(reads, "candles", lambda *a: asked.append(a) or candles(*a))
+    w.opened("ZEC"), w.opened("ETH")                    # the last page alone
+    assert w.run_once() == 0 and w._held("ETH") is None
+    interval, since = pm.fine_needs(CLOSE)["day"]
+    assert asked == [("ETH", interval, CLOSE, since)]
+    w.opened("ETH")                                     # the view read again, every 15 to 60 s
+    assert w.run_once() == 0 and len(asked) == 1
+
+
+def test_a_week_waiting_for_its_room_lets_a_coin_opened_meanwhile_read_its_day(tmp_path, mainnet, monkeypatch):
+    truth = _keep(tmp_path, ("ETH", "ZEC", "BTC"))
+    for coin in ("ETH", "ZEC"):
+        _fine(truth, coin)
+    clock = Clock(NOW)
+    w, reads, _asked = _with_firsts(tmp_path, truth, clock, monkeypatch)
+    w.weeks = wk.Reads(tmp_path, clock=clock, sleep=clock.sleep, post=Venue(truth), get=_outside, within=0)
+    order = []
+    for name, r in (("day", reads), ("week", w.weeks)):
+        def watched(coin, interval, start, end, name=name, read=r.read):
+            if interval in pm.FINE:
+                order.append((name, coin))
+            return read(coin, interval, start, end)
+        monkeypatch.setattr(r, "read", watched)
+    tries, room = [], w.weeks.pacer._try
+
+    def full(weight):                                   # no room twice, ZEC's page opened meanwhile
+        tries.append(weight)
+        if len(tries) == 1:
+            w.opened("ZEC")
+        return 30.0 if len(tries) < 3 else room(weight)
+    monkeypatch.setattr(w.weeks.pacer, "_try", full)
     w.map("ETH")
-    assert [c for c, _t in w._queue] == ["BTC", "ETH", "ZEC"]
-    w.opened("ZEC")
-    assert w.run_once() == 3
-    w.opened("ETH")
-    assert not w._queue                                 # already whole
+    assert w.run_once() == 1
+    assert [x for i, x in enumerate(order) if x != order[i - 1] or not i] == [
+        ("day", "ETH"), ("week", "ETH"), ("day", "ZEC"), ("week", "ETH")]
+    assert sorted(w.map("ETH")["profiles"]) == ["day", "week"]
 
 
 def test_a_day_read_before_a_5m_close_still_serves_a_review_after_it(tmp_path, mainnet, monkeypatch):

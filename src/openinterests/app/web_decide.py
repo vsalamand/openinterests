@@ -3282,7 +3282,7 @@ class Desk:
             return self.preorder
 
     def _review_ahead(self, coin) -> None:
-        """The pre-order review's map prepared from the page's opening (2026-12-23): queued, never waited for; a failure
+        """The pre-order review's slow read made from the page's opening (2026-12-23): asked, never waited for; a failure
         never touches the view."""
         try:
             self._preorder_worker().opened(coin)
