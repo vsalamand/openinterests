@@ -144,7 +144,7 @@ def _tag_pnl(cases):
 def test_a_tag_s_cents_are_the_block_s_half_even_ones():
     """Review of #1837: the block's P&L is the server's (`level_pnl`, `quantize`: half to even), the tag counted again in
     the browser while a line is dragged: 0.15 × 10.3 = 1.545 is « −$1.54 » in the block, so on the tag — never
-    « −$1.55 »; every case below the server's figure to the cent, as `level_hat` says it."""
+    « −$1.55 »; every case below the server's figure to the cent, as `level_hat` says it, zero without a sign."""
     assert _tag_pnl([[0.15, 20, 9.7, False, False, "Stop"]]) == ["\u2212$1.54"]
     assert asset_page.level_hat(D("0.15"), D("20"), D("9.7"), short=False).endswith(">\u2212$1.54</em>")
     cases = [[0.15, 20, 9.7, False, False, "Stop"], [0.15, 20, 30.3, True, False, "Stop"],
@@ -157,7 +157,7 @@ def test_a_tag_s_cents_are_the_block_s_half_even_ones():
     for qty, at, px, short, ab, key in cases:
         x = asset_page.level_pnl(D(str(qty)), D(str(at)), D(str(px)), short=short)
         neg = key == "Stop" if ab else x < 0
-        want.append(("\u2212" if neg else "+") + f"${abs(x):,}")
+        want.append(("" if not x else "\u2212" if neg else "+") + f"${abs(x):,}")
     assert _tag_pnl(cases) == want
 
 

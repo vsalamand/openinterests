@@ -314,6 +314,20 @@ def left_out(fills) -> dict:
     return {"cut": cut, "open": {c: g["net"] for c, g in open_.items()}, "spot": spot}
 
 
+def open_trades(fills) -> dict:
+    """`{coin: the trade still open}` (`_walk`'s, the Journal's reconstruction), a position older than the fills kept left
+    out: `coin`, `side`, `entry` (the size-weighted price of its opening parts), `in_qty`, `opened_ms`, `fills`, `held`
+    (its signed size after its last fill) and `added_ms` (its last fill that opened or grew it)."""
+    out = {}
+    for coin, g in _walk(fills)[1].items():
+        opening = "B" if g["side"] == "Long" else "A"
+        out[coin] = {**{k: g[k] for k in ("coin", "side", "in_qty", "opened_ms", "fills")},
+                     "entry": g["in_val"] / g["in_qty"],
+                     "held": D(g["fills"][-1]["startPosition"]) + _signed(g["fills"][-1]),
+                     "added_ms": max(int(x["time"]) for x in g["fills"] if x["side"] == opening)}
+    return out
+
+
 def _funding_window(funding):
     """`(coin, from_ms, to_ms) → Σ delta.usdc` of the funding rows in [from_ms, to_ms] — `testnet.funding_between`'s rows
     and bounds, by prefix sums: 10 000 fills' trades against years of hourly rows in well under a second."""

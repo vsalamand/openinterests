@@ -743,6 +743,11 @@ BACKGROUND = BACKGROUND | {"preorder"}
 #: while it runs (`NIGHT_RUNNING`)
 NIGHT = "night"
 BACKGROUND = BACKGROUND | {NIGHT}
+#: THE STOP WATCH (`spotting.stop_watch`): each watched account's positions every minute, weight 4, its fills and orders
+#: when a position changes, admitted within the same ceiling, a long answer's weight (100 at most) counted once known;
+#: its check at +1R, 44 as a rule and one a minute at most, counted, never waited for — both may pass the ceiling for a
+#: minute (adversarial review of aac23565, finding 1: the limit accepted, a message late is worth nothing)
+BACKGROUND = BACKGROUND | {"stop-watch"}
 #: A TICKET'S PROPOSED PRICES, WHAT THE BACKGROUND LENDS THEM (`ProposedPacer`; Mainnet, 2026-11-25 14:33–14:35Z: a cold
 #: opening reads 102, the pages' share leaves them 86 at most and 44 after a signed page's first view — every request
 #: deferred, the sheet empty): their reads past the pages' share, written under this name within the background's ONE
@@ -894,9 +899,9 @@ NIGHT_RUNNING, NIGHT_S, NIGHT_ASK_S, NIGHT_TOO_HEAVY = "night-running", 20.0, 5.
 #: funding, AD-94, and the funding kept per hour, stale past the night otherwise), and the reads a person waits on — a
 #: ticket's proposed prices, the pre-order review's map worker, the strategy editor; and spotting's hourly run, whose
 #: 01:00 close is never dropped late for the night (adversarial review of #1825), nor the Home's « Trending » left at
-#: midnight's
+#: midnight's; and the stop watch's positions, a message at +1R worth nothing an hour later
 NIGHT_BESIDE = frozenset(("capture", "series", PROPOSED, "preorder", "strategy-editor", "spotting", "spotting-scan",
-                          NIGHT))
+                          "stop-watch", NIGHT))
 
 
 def night_running(folder, now: float) -> bool:

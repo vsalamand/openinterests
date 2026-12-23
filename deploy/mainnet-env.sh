@@ -117,7 +117,8 @@ RETIRED=(hypotheses-admin.service)
 #: BEST EFFORT — never among the units `check` reads (STARTED), never a refusal: a collector failed, in its daily restart
 #: or refusing to start stops no switch and never ends a swap with trading closed (the adversarial review of 3f0fea0a);
 #: its failure alerted by its own OnFailure= (Mainnet's alert) and the heartbeat's /fail
-COLLECTORS=(hl-flow.service)
+#: AND THE STOP WATCH (framing 111-raise-stop, 2026-12-23), as they are: a long service no page depends on
+COLLECTORS=(hl-flow.service stop-watch.service)
 #: TESTNET'S LONG SERVICES, restarted so that the drop-in that keeps Mainnet out of their reach holds
 TESTNET_LONG=(openinterests-approval openinterests-strategy-editor openinterests-dashboard openinterests-signer
               openinterests-admin)
