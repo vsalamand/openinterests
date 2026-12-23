@@ -279,6 +279,40 @@ def test_a_first_map_and_the_whole_one_keep_the_same_series_at_once(tmp_path, ma
     assert len(inside) == 2 and rows == inside[1] and rows[-1]["t"] == truth[("ETH", interval)][-1]["t"]
 
 
+def test_the_first_review_is_answered_with_its_first_map_never_pending(tmp_path, mainnet, monkeypatch):
+    """Vincent, 2026-12-23: « La revue doit être quasi instantanée »: a page told « pending » asks again 3 s later only.
+    The service's worker holds that one answer until the first map is served, FIRST_WAIT_S at most; one that fails or
+    lasts leaves it pending."""
+    import threading
+    truth = _keep(tmp_path, ("ETH", "BTC"))
+    clock = Clock(NOW)
+    w, reads, _asked = _with_firsts(tmp_path, truth, clock, monkeypatch)
+    go = threading.Event()
+
+    def held(*a):
+        go.wait(30)
+        raise RuntimeError("released")
+    monkeypatch.setattr(reads, "candles", held)         # the whole ones' reads never come
+    monkeypatch.setattr(wk, "FIRST_WAIT_S", 20.0)
+    w.start()
+    try:
+        assert w.map("ETH")["partial"] is True and w.map("BTC")["partial"] is True
+        #: ONE THAT FAILS: pending at once, its wait not run out
+        def broken(*a):
+            raise RuntimeError("unreadable")
+        monkeypatch.setattr(w, "_first_series", broken)
+        t0 = time.monotonic()
+        assert w.map("ZEC") is None and time.monotonic() - t0 < 10
+        #: ONE THAT LASTS: pending after the bound
+        monkeypatch.setattr(wk, "FIRST_WAIT_S", 0.2)
+        monkeypatch.setattr(w, "_first_series", held)
+        t0 = time.monotonic()
+        assert w.map("AAVE") is None and 0.15 < time.monotonic() - t0 < 10
+    finally:
+        go.set()
+        w.stop()
+
+
 def test_a_partial_map_whose_whole_one_failed_is_built_again(tmp_path, mainnet, monkeypatch):
     truth = _keep(tmp_path, ("ETH", "BTC"))
     clock = Clock(NOW)
