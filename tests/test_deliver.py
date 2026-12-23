@@ -972,6 +972,41 @@ def test_a_run_that_answered_nothing_is_passed_over_and_a_cancelled_red_is_a_red
     assert deliver.steps == [("install", docs), ("rollback", served)]
 
 
+def test_a_capital_delivery_s_own_red_takes_no_fast_release_back_before_the_next_daily_run(tmp_path, monkeypatch, capsys):
+    """2026-12-16 to 22: five roll backs took seven fast releases back, each for the red proof of a capital delivery
+    merged above it and never installed. That red leaves the releases served, awaiting their proof, until the daily
+    run's next hour (03:00 UTC), then counts; that commit installed, or not a capital delivery, it counts at once."""
+    import json
+    deliver, (served, docs, orders, _), proved, stamp = _chain(tmp_path, monkeypatch)
+    _proven_served(tmp_path, served)
+    stamp(docs)
+    assert deliver.main(["--sha", docs]) == 0
+    log = tmp_path / "deliveries" / f"{orders}.json"
+    deliver.runs = [dict(_listed(9, orders, "failure", event="workflow_dispatch"), createdAt="2026-12-17T14:00:00Z")]
+    own = {"commit": orders, "path": "capital", "proof": "red"}
+    log.write_text(json.dumps(own))
+    monkeypatch.setattr(deliver, "now", lambda: "2026-12-18T02:59:59Z")
+    assert deliver.main(["--resume"]) == 0 and "await the daily full proof" in capsys.readouterr().out
+    assert deliver.steps == [("install", docs)] and [u for u, _ in deliver.unproven()] == [docs]
+
+    def red(run_id, got, save):
+        got.update(_red({"fast (1)": "failure"}, {"fast (1)": {"failed": ["FAILED tests/test_web.py::test_a - x"],
+                                                              "errors": [RUNNER]}}))
+        raise RuntimeError(f"not proven: run {run_id} red")
+    monkeypatch.setattr(deliver, "watch", red)
+    for other in (dict(own, installed="2026-12-17T15:00:00Z"), dict(own, path="fast")):
+        log.write_text(json.dumps(other))
+        assert deliver.settle(act=False)[0] == "red"
+    log.write_text(json.dumps(own))
+    assert deliver.settle(act=False)[0] == "waiting"
+    #: A PROOF OF THE SMALL HOURS IS THAT NIGHT'S
+    early = dict(deliver.runs[0], createdAt="2026-12-18T01:00:00Z")
+    assert deliver.own_red(early)
+    monkeypatch.setattr(deliver, "now", lambda: "2026-12-18T03:00:00Z")
+    assert not deliver.own_red(early)
+    assert deliver.main(["--resume"]) == 1 and deliver.steps[-1] == ("rollback", served)
+
+
 @pytest.mark.parametrize("jobs, red", [
     #: a lane's tests failed; `verify` refused after every lane played; a run cancelled after a lane's tests failed
     ([{"name": "fast (1)", "steps": [{"name": "The whole fast suite, part 1 of 3", "conclusion": "failure"}]}], True),

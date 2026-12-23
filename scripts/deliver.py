@@ -894,6 +894,28 @@ def answered_red(run_id) -> bool:
         played and any(step(s, "Every required test played", "failure") for _, s in steps))
 
 
+#: THE DAILY FULL PROOF'S HOUR, UTC (browser-nightly.yml's schedule)
+DAILY_HOUR = 3
+
+
+def own_red(run: dict) -> bool:
+    """A CAPITAL DELIVERY'S OWN RED, STOPPED BEFORE ITS INSTALLATION AND NOT YET A DAY'S ANSWER: its log says the capital
+    lane, never installed nor served, and the daily run's hour after that proof has not come. From 2026-12-16 to 22 the
+    five roll backs were all of this kind: seven fast releases taken back for the fault of a capital delivery merged
+    above them, that Mainnet never served. From the next 03:00 UTC on it counts as any red: the daily run proves nothing
+    again on a head already answered, so a release never stays served past the day's proof on such a red. A commit
+    without its log, an instant unread: counted at once."""
+    log = dict(delivery_logs()).get(_title_sha(run)) or {}
+    if log.get("path") != "capital" or log.get("installed") or log.get("served"):
+        return False
+    try:
+        at = dt.datetime.strptime(str(run.get("createdAt")), "%Y-%m-%dT%H:%M:%SZ")
+        due = at.replace(hour=DAILY_HOUR, minute=0, second=0)
+        return dt.datetime.strptime(now(), "%Y-%m-%dT%H:%M:%SZ") < (due if at < due else due + dt.timedelta(days=1))
+    except ValueError:
+        return False
+
+
 def fetch_main() -> None:
     """Main fetched before any ancestry is read (adversarial review of #1737): a run's commit missing here would read
     as containing nothing. Unfetched: `Unread`."""
@@ -930,8 +952,8 @@ def settle(act: bool) -> tuple:
        the delivery's own tooling only (`keep_release`), they are kept; else, with `act`, the last proven release is put
        back (`rollback`, PENDING.json held while it runs) and the next delivery takes the capital lane; without `act`,
        only said. A run lost, cancelled or refused before its tests answered nothing, as the daily gate reads it: the
-       next daily run proves the head again. Any red full proof of a commit containing a release unproven counts, a
-       capital delivery's included: the release served goes back to the last proven one, never kept on a guess."""
+       next daily run proves the head again. Any red full proof of a commit containing a release unproven counts; a
+       capital delivery's own, stopped before its installation, from the next daily run's hour only (`own_red`)."""
     waiting = unproven()
     if not waiting:
         return "none", ""
@@ -964,7 +986,7 @@ def settle(act: bool) -> tuple:
     for r in sorted(runs, key=lambda r: r.get("databaseId") or 0):
         c = _title_sha(r)
         if (c in answered or r.get("status") != "completed" or r.get("conclusion") not in ("failure", "cancelled")
-                or not any(ancestor(u, c) for u, _ in waiting)):
+                or not any(ancestor(u, c) for u, _ in waiting) or own_red(r)):
             continue
         if answered_red(r.get("databaseId")):
             answered.add(c)
