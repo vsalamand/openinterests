@@ -809,6 +809,19 @@ def test_disable_trading_replaces_the_agent_by_an_address_no_key_exists_for(t):
     assert call(t, RL.DISABLE_PATH, {})[1]["typed"]["message"]["agentAddress"] != burner
 
 
+def test_disable_trading_is_never_refused_for_a_millisecond_gone_by_while_it_is_prepared(t):
+    """The full proof of d3a130dc, red once on « Disable trading » (2026-12-23): the address made here was held to an end
+    one millisecond later, read again at once: a millisecond gone by between the two, « Refused. »."""
+    clock, reads = t.clock, []
+
+    def ticking():
+        reads.append(1)
+        return clock() + len(reads) / 1000
+    t.clock = ticking
+    status, out, _ = call(t, RL.DISABLE_PATH, {})
+    assert status == 200 and out["typed"]["message"]["agentAddress"], out
+
+
 def test_a_renewal_of_another_session_waits_for_disable_trading_to_end(t):
     """Codex adversarial review of 2d64fcdc: A's second browser renews while A's first disables — the renewal is sent
     only once the disable has been read back and recorded: the agent recorded is the renewed one, listed."""

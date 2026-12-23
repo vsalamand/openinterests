@@ -1166,12 +1166,16 @@ class Trading:
         if path in (APPROVAL_PATH, DISABLE_PATH):
             #: THE AGENT ITS SIGNER REGISTERED FOR THIS SESSION (I3), once — never an address the page sends; « DISABLE
             #: TRADING », AN ADDRESS NO KEY EXISTS FOR: 160 random bits, made here, kept nowhere
-            with self._lock:
-                mine = self._registered.pop(key, None) if path == APPROVAL_PATH else {
-                    "agent": "0x" + secrets.token_hex(20), "end": self._ms() + 1}
-            if mine is None or mine["end"] <= self._ms():
-                return 409, {"say": "Refused."}, []
-            action, typed = A.approval(mine["agent"], chain_id=record["chain_id"], network=self.net,
+            #: — never late: an end one millisecond away refused it now and then (full proof of d3a130dc, 2026-12-23)
+            if path == DISABLE_PATH:
+                agent = "0x" + secrets.token_hex(20)
+            else:
+                with self._lock:
+                    mine = self._registered.pop(key, None)
+                if mine is None or mine["end"] <= self._ms():
+                    return 409, {"say": "Refused."}, []
+                agent = mine["agent"]
+            action, typed = A.approval(agent, chain_id=record["chain_id"], network=self.net,
                                        now_ms=self._ms())
             ident = self._keep(self._approvals, {"key": key, "action": action, "typed": typed, "off": path == DISABLE_PATH,
                                                  "end": self._ms() + APPROVAL_MS})
