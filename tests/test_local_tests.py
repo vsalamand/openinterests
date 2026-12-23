@@ -141,9 +141,10 @@ def test_a_module_a_function_imports_in_its_body_concerns_the_tests_calling_that
 def test_a_source_module_concerns_the_dedicated_test_of_each_module_reaching_it_at_any_depth():
     """#1722 (2026-12-15): `market/chart_indicators.py` changed, its local receipt green, the full proof red on
     `tests/test_pages_policy.py` — which imports `app/page_scripts.py`, which imports `app/market_page.py`, which imports
-    `chart_indicators.py`: another package, two levels up. Bounded: only a module one test file alone imports brings it."""
+    `chart_indicators.py`: another package, two levels up. Bounded: only a module one test file alone imports brings it.
+    21 with the scan behind the Home's « Trending » (framing 109, lot 1): `tests/test_spotting_scan.py`."""
     got = set(L.concerned(["src/openinterests/market/chart_indicators.py"]))
-    assert "tests/test_pages_policy.py" in got and len(got) <= 20, len(got)
+    assert "tests/test_pages_policy.py" in got and len(got) <= 21, len(got)
     import ci_select
     g = ci_select.Graph()
     assert g.upstream_tests("docs/PILOTAGE.md") == set() and g.upstream_tests("tests/test_x.py") == set()
@@ -403,8 +404,8 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
     assert users and users <= got, sorted(users - got)
 
 
-@pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 101),
-                                       ("src/openinterests/app/asset_page.py", 110), (DELIVER, 8)])
+@pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 102),
+                                       ("src/openinterests/app/asset_page.py", 111), (DELIVER, 8)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
     rule, its names read in the tests' text) picked 404 files for `chart.py`, 33 minutes on this Mac; the helpers of
@@ -434,7 +435,8 @@ def test_the_local_selection_stays_targeted(path, most):
     109 with the chart's order tags (framing 106, lot 6b), their own test (`tests/test_asset_page_106_chart_tags.py`);
     110 with the order shown moved or removed, its own test (`tests/test_orders_moved_as_shown.py`), the block's among them.
     `chart.py`: 101 with the indicators' figures, store and search run on the chart's own scripts (framing 106, lot 3):
-    `tests/test_chart_indicators.py`."""
+    `tests/test_chart_indicators.py`. One more each, 102 and 111, with the scan behind the Home's « Trending » (framing
+    109, lot 1): `spotting/scan.py`'s one test, `tests/test_spotting_scan.py`."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
 
