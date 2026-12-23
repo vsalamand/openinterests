@@ -29,11 +29,13 @@ PLAYED_BY_EVERY_CONTROL = True
 #: lets through two or three at a time; the five others, 7.3 k to 23.6 k (three features, two batches of fixes), and any
 #: library more, it still stops at once. Past it, the figure is measured again and written with its reason
 MARGIN = 0.01
+#: NEVER MORE BYTES THAN THAT, the page heavier or not: past 725,600 bytes 1 % would let a small feature through
+MARGIN_MOST = 7_168
 
 
 def ceiling(figure: int) -> int:
     """The most the page may weigh: the figure written and its margin."""
-    return figure + math.ceil(figure * MARGIN)
+    return figure + min(math.ceil(figure * MARGIN), MARGIN_MOST)
 
 #: THE BUDGET, measured on main at c71d0254 (2026-12-07) on this scene. Raise a figure only in the pull request that
 #: raises it, with its reason on the line.
@@ -117,7 +119,12 @@ BUDGET = {
     #: page 162,797 (+8.9 k: the ticket's tagged lines and their P&L in the chart's data, the Limit's handle, a dragged
     #: stop proposed in the block with « Move stop » and « Keep », judged by the mark, Escape during a drag); no request
     #: added (10)
-    "bytes": 716_778,
+    #: RAISED BY FRAMING 106, LOTS 3 AND 7 (#1846, #1847; full proof 51250985277: 728,205): 728,205 — 684,524 once the
+    #: fixed frame was in (#1845), then lot 3 +30.5 k (`lwc.js` 391,926: the Indicators dialog, the legend's rows, each
+    #: indicator's settings, six new indicators) and lot 7 +13.2 k (`lwc.js` 401,715: the open interest by price, the
+    #: liquidations and their tags, run only once shown; the page 169,255: Positioning); no request added before the
+    #: chart (10)
+    "bytes": 728_205,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the
