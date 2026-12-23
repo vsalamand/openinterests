@@ -151,7 +151,7 @@ def test_escape_close_or_a_tap_outside_takes_the_price_proposed_away_the_order_u
     assert not [n for n in p.evaluate(NAMES) if n == "Proposed"]
     p.wait_for_timeout(500)
     assert sent == [] and stack.hl.sent == []
-    #: ON A PHONE, NO SECOND DRAG RIGHT AFTER: red on slow runners in four full proofs, never on the product (Vincent,
+    #: ON A PHONE, NO SECOND DRAG RIGHT AFTER: red on slow runners in three full proofs (Vincent,
     #: 2026-12-23: « ne restons pas bloquer pour un petit teste d'une feature peu importante, sur mobiel »)
     if width < 900:
         return

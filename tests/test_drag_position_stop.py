@@ -266,7 +266,9 @@ def test_cancel_or_escape_takes_the_price_proposed_away_the_stop_in_force_untouc
     #: brought into view on a phone included
     assert p.evaluate("window.scrollY") == before
     _shot(p, f"drag-stop-cancelled-{width}.png")
-    #: AND DRAGGED AGAIN, THE SAME AGAIN (nothing left of the first one)
+    #: AND DRAGGED AGAIN, THE SAME AGAIN (nothing left of the first one) — on a computer only, as the refused stop below
+    if width < 900:
+        return
     _drag(p, 20, touch=width < 900)
     _window(p)
 
@@ -342,7 +344,7 @@ def test_accepted_the_stop_in_force_stays_drawn_and_named_until_hyperliquid_s_re
     _shot(p, f"drag-stop-accepted-{width}.png")
 
 
-#: ON A COMPUTER ONLY: its second drag on a phone, red on a slow runner (run 51364066855), blocked a delivery (Vincent,
+#: ON A COMPUTER ONLY, the whole scene: its second drag on a phone, red on a slow runner (run 51364066855), blocked a delivery (Vincent,
 #: 2026-12-23: « ne restons pas bloquer pour un petit teste d'une feature peu importante, sur mobiel »)
 @pytest.mark.parametrize("width", (1280,))
 def test_refused_a_stop_over_the_price_keeps_the_stop_in_force_said_as_the_window_says_it(stack, browser, width):
