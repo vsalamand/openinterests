@@ -740,6 +740,9 @@ BACKGROUND = BACKGROUND | {"preorder"}
 #: while it runs (`NIGHT_RUNNING`)
 NIGHT = "night"
 BACKGROUND = BACKGROUND | {NIGHT}
+#: THE STOP WATCH (`spotting.stop_watch`): each watched account's positions every minute, weight 4, its fills and orders
+#: when a position changes, within the same ceiling; its check at +1R counted, never waited for
+BACKGROUND = BACKGROUND | {"stop-watch"}
 #: A TICKET'S PROPOSED PRICES, WHAT THE BACKGROUND LENDS THEM (`ProposedPacer`; Mainnet, 2026-11-25 14:33–14:35Z: a cold
 #: opening reads 102, the pages' share leaves them 86 at most and 44 after a signed page's first view — every request
 #: deferred, the sheet empty): their reads past the pages' share, written under this name within the background's ONE
@@ -890,8 +893,9 @@ NIGHT_RUNNING, NIGHT_S, NIGHT_ASK_S, NIGHT_TOO_HEAVY = "night-running", 20.0, 5.
 #: WHAT READS BESIDE THE NIGHT (review of #1825): the capture and its own funding reads (« series »: the predicted
 #: funding, AD-94, and the funding kept per hour, stale past the night otherwise), and the reads a person waits on — a
 #: ticket's proposed prices, the pre-order review's map worker, the strategy editor; and spotting's hourly run, whose
-#: 01:00 close is never dropped late for the night (adversarial review of #1825)
-NIGHT_BESIDE = frozenset(("capture", "series", PROPOSED, "preorder", "strategy-editor", "spotting", NIGHT))
+#: 01:00 close is never dropped late for the night (adversarial review of #1825); and the stop watch's positions, a
+#: message at +1R worth nothing an hour later
+NIGHT_BESIDE = frozenset(("capture", "series", PROPOSED, "preorder", "strategy-editor", "spotting", "stop-watch", NIGHT))
 
 
 def night_running(folder, now: float) -> bool:
