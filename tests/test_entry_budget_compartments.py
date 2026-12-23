@@ -1246,3 +1246,40 @@ def test_the_review_s_room_is_mainnet_s_margin_the_whole_addition_under_the_line
         assert j["pages"] + cd.BACKGROUND_SHARE["mainnet"][1] + room + j["early"] + j["entry"] <= LINE
     monkeypatch.setenv("OI_NETWORK", "testnet")
     assert cd.review_pacer(tmp_path).share == 0
+
+
+def test_the_margin_the_review_s_day_takes_is_given_back_by_the_background_within_seconds(tmp_path, monkeypatch,
+                                                                                         sdk_types):
+    """The adversarial review of e9d38674 (M1): the 15 % margin spent for a minute. The background, reading all it may,
+    leaves it back as its own reads leave the minute: long before a ticket is typed and pressed."""
+    from openinterests.preorder import worker as wk
+    s = _signed_scene(tmp_path, monkeypatch, PATH["mainnet"], "own", net="mainnet")
+    _open(s)
+    _background_full(s)
+    w = wk.Worker(s.root, clock=_clock(s), sleep=lambda dt: None)
+    w.opened(s.coin)
+    assert w.run_once() == 0
+    ceiling, t0 = cd.BACKGROUND_SHARE["mainnet"][1], s.tn.sc.t
+    both = lambda: _spent(s, cd.BACKGROUND) + _spent(s, "review")                             # noqa: E731
+    assert both() > ceiling
+    keen = cd.pacer_for(s.root, "markets-facts", clock=_clock(s), budget_per_min=600, share=cd.PASS_SHARE)
+    back = None
+    while s.tn.sc.t < t0 + 59:
+        s.tn.sc.t += 1
+        keen._try(21)                                   # the pass asks at every second
+        if back is None and both() <= ceiling:
+            back = s.tn.sc.t - t0
+        assert back is None or both() <= ceiling
+    assert back is not None and back <= 20, back
+
+
+@pytest.mark.parametrize("who,w", ((cd.PROPOSED, 102), ("capture", 20)))
+def test_the_review_s_day_never_delays_a_ticket_s_proposed_prices_nor_the_capture(tmp_path, monkeypatch, who, w):
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    clock = lambda: 1_798_045_000.0                                                          # noqa: E731
+    day = cd.review_pacer(tmp_path, clock=clock)
+    assert day._try(30) is None
+    room = cd.BACKGROUND_SHARE["mainnet"][1] - w
+    reader = cd.SharedPacer(tmp_path / "reads", who, budget_per_min=cd.ENTRIES_LINE, clock=clock)
+    spends = [[clock() - 50, room, "markets-facts"], [clock(), 30, cd.REVIEW]]
+    assert reader._over_background(spends, w, clock()) == reader._over_background(spends[:1], w, clock())
