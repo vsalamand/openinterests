@@ -1292,6 +1292,17 @@ function hl(bodies,fresh){if(Date.now()<HOLD)return Promise.reject(429);return P
 //: THE VIEW AFTER A GESTURE ASKED FIRST WITH NOTHING GIVEN (`oiFreshView`, set at its end by `run`; Testnet journey of
 //: 2026-11-24: its page's reads made first, then 1 to 3 more rounds, 0.45–0.69 s each, before « Closed »): the desk names
 //: at once every read it needs but the relay's read-back (`Trading.said`) — one round of this browser's reads, all now
+//: THE CANDLES THE PRE-ORDER REVIEW LACKS (`candles`, `Worker.needs`), READ HERE, ON THIS BROWSER'S MINUTE, and given to
+//: the desk (Vincent, 2026-12-23): Mainnet's, whatever the order's network; each request at most once a minute, none
+//: under Hyperliquid's hold; one that fails leaves the review to the desk's own reads
+var CANDLES={};
+function candles(coin,bodies){var now=Date.now();if(now<HOLD)return;
+  bodies=bodies.filter(function(b){var k=JSON.stringify(b);if(now-(CANDLES[k]||0)<60000)return false;CANDLES[k]=now;return true;});
+  bodies.forEach(function(b){fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(b)}).then(function(r){if(r.status===429)HOLD=Date.now()+10000;if(!r.ok)throw r.status;return r.json();})
+    .then(function(x){return fetch("/api/asset/review",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+      body:JSON.stringify({coin:coin,candles:[[b,x.map(function(k){return [k.t,k.o,k.h,k.l,k.c,k.v];})]]})});})
+    .catch(function(){});});}
 window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0,fresh=window.oiFreshView===path;
   //: AND ASKED `after` (Fable's decision of 2026-11-24): no ideas, no list, nothing primed by the desk — the next
   //: ordinary view draws them
@@ -1307,7 +1318,8 @@ window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0,fresh=
       headers:{"Content-Type":"application/json","X-OI-Decide":"1"}}:init).then(function(r){
     if(r.status===409&&got.length&&!again){again=true;got=[];delete USED[path];return ask();}
     if(!r.ok||!/json/.test(r.headers.get("Content-Type")||""))return r;
-    return r.clone().json().then(function(j){if(other(j))throw "another account";if(j&&j.used)USED[path]=j.used;if(!j||!j.reads)return r;
+    return r.clone().json().then(function(j){if(other(j))throw "another account";if(j&&j.used)USED[path]=j.used;
+      if(j&&j.candles)candles(new URLSearchParams(url.split("?")[1]).get("coin"),j.candles);if(!j||!j.reads)return r;
       if(++n>3)throw "reads";INFO=j.info;return hl(j.reads,fresh).then(function(x){got=got.concat(x);return ask();});});});}
   return (USED[path]&&INFO&&!fresh?hl(USED[path]).then(function(x){got=x;}):Promise.resolve()).then(ask);};})();
 (function(){var NS=0,FROZEN=false,UNREAD=false;
