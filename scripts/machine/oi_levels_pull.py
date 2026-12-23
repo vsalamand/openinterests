@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import gzip
 import json
-import math
 import os
 import re
 import sys
@@ -74,7 +73,7 @@ def _doc_ok(doc) -> bool:
 
 
 def _num(x) -> bool:
-    return type(x) in (int, float) and math.isfinite(x)
+    return type(x) in (int, float) and -1e300 < x < 1e300        # False for nan; an integer of any size compares
 
 
 def _rows_ok(rows) -> bool:
@@ -103,7 +102,12 @@ def keep_hour(out: Path, docs: dict, published_ms, now_ms: int) -> None:
     for p in (out / "hours").glob(".*.tmp"):            # a run stopped mid-write
         p.unlink(missing_ok=True)
     path = out / "hours" / (time.strftime("%Y-%m-%d", time.gmtime(t / 1000)) + ".jsonl.gz")
-    kept = _gunzip(path.read_bytes()) if path.exists() else b""
+    kept = b""
+    if path.exists():
+        with gzip.open(path) as f:                      # every member: an hour may be appended as the collector does
+            kept = f.read(MAX_UNZIPPED + 1)
+        if not kept:
+            raise ValueError("an empty day")
     if any(json.loads(x)["t_ms"] == t for x in kept.splitlines()):
         return
     line = {"t_ms": t, "markets": {c: {**{k: d[k] for k in HOUR_KEYS if d.get(k) is not None},

@@ -161,6 +161,17 @@ def test_each_closed_hour_is_kept_once_with_who_holds_each_side_and_an_hour_miss
     assert [x["t_ms"] for x in _hours(tmp_path)] == [start - H, start + H]
 
 
+def test_hours_added_to_a_day_as_the_collector_adds_its_own_are_kept(tmp_path):
+    """A missing hour filled from the collecting machine is one more gzip member, as `positions.publish` writes them."""
+    H, start = 3_600_000, NOW // 3_600_000 * 3_600_000 // 86_400_000 * 86_400_000 + 5 * 3_600_000
+    for t in (start, start + 2 * H):
+        if t > start:
+            day, = (tmp_path / "oi-levels" / "hours").glob("*.jsonl.gz")
+            day.write_bytes(day.read_bytes() + gzip.compress(json.dumps({"t_ms": start, "markets": {}}).encode() + b"\n"))
+        pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": doc(at=t)}, published=t)}), now_ms=t)
+    assert [x["t_ms"] for x in _hours(tmp_path)] == [start - H, start, start + H]
+
+
 def test_an_unreadable_day_is_left_as_it_is_and_said_while_the_documents_are_replaced(tmp_path):
     start = NOW // 3_600_000 * 3_600_000
     files = {SRC + "latest.json.gz": bundle({"BTC": doc(at=start)}, published=start)}
@@ -188,7 +199,7 @@ def test_a_bundle_published_before_the_hour_closed_or_without_a_market_keeps_no_
 
 def test_sides_not_understood_are_left_out_and_the_levels_still_served(tmp_path):
     for bad in ("x", [[1, 2]], [[10_000, float("nan"), 0, 0, 0, 0, 0]], [[10_000, -1, 0, 0, 0, 0, 0]],
-                [["10", 0, 0, 0, 0, 0, 0]], [[10_000, 1, 1, 1, 1, 1, 1]] * 1000):
+                [["10", 0, 0, 0, 0, 0, 0]], [[10**400, 0, 0, 0, 0, 0, 0]], [[10_000, 1, 1, 1, 1, 1, 1]] * 1000):
         said = pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": {**doc(), "sides": bad}})}), now_ms=NOW)
         kept = json.loads((tmp_path / "oi-levels" / "BTC.json").read_text())
         assert said["ok"] and "sides" not in kept and kept["levels"] == L.levels(doc()), bad
