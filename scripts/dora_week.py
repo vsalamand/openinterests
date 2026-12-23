@@ -20,9 +20,15 @@ import re
 import statistics
 import os
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 REMOTE_DIR = "/root/openinterests"
+#: MORE THAN A WEEK EVER HOLDS: at 100, the 118 merges of 2026-12-16 to 22 were said « 100 »
+LIMIT = "1000"
+#: WHAT `scripts/deliver.py` KEEPS OF EACH MAINNET DELIVERY
+DELIVERIES = Path.home() / ".cache" / "openinterests" / "deliveries"
 
 
 def gh(*args):
@@ -73,6 +79,34 @@ def recoveries(deploys: list) -> list:
     return out
 
 
+def mainnet(since: datetime, until: datetime, folder: "Path | None" = None) -> str:
+    """MAINNET'S ROLL BACKS, from the deliveries' records: the VPS reflog is Testnet's, and it alone said « no deployment
+    rolled back » of the week of 2026-12-16 to 22, when five took seven releases back. Releases taken back within a
+    minute are one roll back; its time runs from the last of them installed."""
+    docs = []
+    for f in sorted((folder or DELIVERIES).glob("*.json")):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(d, dict) and d.get("installed"):
+            docs.append(d)
+    if not docs:
+        return "Mainnet unknown (no delivery record read)"
+    shipped = sum(since <= _t(d["installed"]) < until for d in docs)
+    backs = []
+    for d in sorted((d for d in docs if d.get("rolled_back")), key=lambda d: d["rolled_back"]):
+        at, put = _t(d["rolled_back"]), _t(d["installed"])
+        if not since <= at < until:
+            continue
+        if backs and at - backs[-1][0] < timedelta(minutes=1):
+            backs[-1] = (backs[-1][0], max(backs[-1][1], put), backs[-1][2] + 1)
+        else:
+            backs.append((at, put, 1))
+    return f"Mainnet {len(backs)} roll backs, {sum(b[2] for b in backs)} releases taken back of {shipped} installed" + (
+        ": " + ", ".join(_h((at - put).total_seconds() / 3600) for at, put, _n in backs) if backs else "")
+
+
 def served_at(merge_sha: str, merged: datetime, deploys: list, contains) -> "datetime | None":
     """The first deployment after the merge whose served commit contains it."""
     return next((t for t, sha, kind in deploys if kind == "deploy" and t >= merged and contains(merge_sha, sha)), None)
@@ -90,11 +124,12 @@ def _lead(xs: list) -> str:
 def week(until: datetime, days: int, deploys: "list | None" = None) -> list:
     since = until - timedelta(days=days)
     span = f"merged:{since.date().isoformat()}..{(until - timedelta(days=1)).date().isoformat()}"
-    prs = [p for p in gh("pr", "list", "--state", "merged", "--search", span, "--limit", "100", "--json",
+    prs = [p for p in gh("pr", "list", "--state", "merged", "--search", span, "--limit", LIMIT, "--json",
                          "number,title,mergedAt,headRefName,mergeCommit")
            if since <= _t(p["mergedAt"]) < until]
-    for p in prs:
-        p["commits"] = gh("pr", "view", str(p["number"]), "--json", "commits")["commits"]
+    with ThreadPoolExecutor(8) as pool:                                   # one call per PR, in minutes when in turn
+        for p, got in zip(prs, pool.map(lambda p: gh("pr", "view", str(p["number"]), "--json", "commits"), prs)):
+            p["commits"] = got["commits"]
     leads, served, fixes, reworked = [], [], [], 0
     for p in prs:
         firsts = [_t(c["committedDate"]) for c in p["commits"] if c.get("committedDate")]
@@ -109,7 +144,7 @@ def week(until: datetime, days: int, deploys: "list | None" = None) -> list:
     #: REWORK, FROM WHAT RUNS NOW (framing 91, lot 3): no workflow tests a PR since 2026-12-06, so a second `tests.yml`
     #: run said 0 %. A Mainnet candidate's full proof (`scripts/deliver.py` dispatches it on the commit its title names)
     #: that ends other than green is a new commit and a new proof: red or cancelled, against all completed in the week
-    proofs = [r for r in gh("run", "list", "--workflow", "browser-nightly.yml", "--branch", "main", "--limit", "200",
+    proofs = [r for r in gh("run", "list", "--workflow", "browser-nightly.yml", "--branch", "main", "--limit", LIMIT,
                             "--json", "conclusion,status,createdAt,displayTitle,event")
               if r.get("status") == "completed" and r.get("event") == "workflow_dispatch"
               and re.search(r"\b[0-9a-f]{40}$", r.get("displayTitle") or "") and since <= _t(r["createdAt"]) < until]
@@ -132,7 +167,7 @@ def week(until: datetime, days: int, deploys: "list | None" = None) -> list:
             f"{days} days",
             f"Change Fail Rate: {f'{len(fixes) / n:.0%} ({len(fixes)} of {n} PRs fix an earlier one' if n else 'unknown ('}"
             f"{', ' if n else ''}by PR titles: a fix not titled so is missed)",
-            f"Failed Deployment Recovery Time: {recovery}",
+            f"Failed Deployment Recovery Time: {mainnet(since, until)}; Testnet {recovery}",
             "Deployment Rework Rate: " + (
                 f"{reworked / len(proofs):.0%} ({reworked} of {len(proofs)} full proofs of a Mainnet candidate red, "
                 "each a new commit and a new proof; a cancelled proof counts red)" if proofs else
