@@ -119,6 +119,19 @@ def test_a_row_not_understood_refuses_the_file_whole(tmp_path):
         assert not pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": d})}), now_ms=NOW)["ok"]
 
 
+def test_a_file_s_own_levels_are_never_kept_and_figures_that_are_not_refuse_it(tmp_path):
+    d = doc()
+    d["levels"] = {"wall_below": {"price": "<b>", "low": None}}
+    assert pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": d})}), now_ms=NOW)["ok"]
+    assert L.load(tmp_path, "BTC")["levels"] == L.levels(doc())
+    for k, bad in (("mark", "9"), ("oi_usd", "9"), ("accounts", "<b>")):
+        d = doc()
+        (d if k == "mark" else d["coverage"])[k] = bad
+        files = {SRC + "latest.json.gz": gzip.compress(json.dumps(
+            {"as_of_ms": NOW, "collector": {}, "markets": [], "docs": {"BTC": d}}).encode())}
+        assert not pull.pull(tmp_path, source=SRC, get=serve(files), now_ms=NOW)["ok"], k
+
+
 def test_a_market_no_longer_published_is_removed(tmp_path):
     pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": doc(), "ETH": doc("ETH")})}),
               now_ms=NOW)

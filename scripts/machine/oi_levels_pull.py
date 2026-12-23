@@ -54,15 +54,21 @@ def _write(path: Path, data: bytes) -> None:
 
 def _doc_ok(doc) -> bool:
     return (isinstance(doc, dict) and isinstance(doc.get("coin"), str) and isinstance(doc.get("as_of_ms"), int)
-            and isinstance(doc.get("coverage"), dict)
+            and isinstance(doc.get("coverage"), dict) and _num(doc.get("mark")) and doc["mark"] > 0
+            and (doc.get("mark_ms") is None or type(doc["mark_ms"]) is int)
+            and all(doc["coverage"].get(k) is None or _num(doc["coverage"][k]) for k in ("oi_usd", "share", "accounts"))
             and all(isinstance(doc.get(k), list) for k in ("entries", "long_liq", "short_liq"))
             and _rows_ok(doc.get("rows")))
+
+
+def _num(x) -> bool:
+    return type(x) in (int, float) and math.isfinite(x)
 
 
 def _rows_ok(rows) -> bool:
     """The 0.5 % rows, seven finite figures each, dollars in each; None from a collector that does not publish them yet."""
     def ok(r):
-        return (isinstance(r, list) and len(r) == 7 and all(type(x) in (int, float) and math.isfinite(x) for x in r)
+        return (isinstance(r, list) and len(r) == 7 and all(map(_num, r))
                 and r[0] > 0 and r[2] + r[3] > 0)
     return rows is None or (isinstance(rows, dict)
                             and all(isinstance(got, list) and all(map(ok, got)) for got in rows.values()))
@@ -117,9 +123,11 @@ def pull(root: Path, *, source: str = SOURCE, get=fetch, now_ms: "int | None" = 
         for coin, d in doc["docs"].items():
             names.add(f"{safe(coin)}.json")
             #: THE LEVELS THE PAGE SHOWS, from the ones it showed (`oi_levels.levels`): one stays while the price is at it
+            #: — ours alone, never any the file would carry
+            d = {k: v for k, v in d.items() if k != "levels"}
             said_levels = levels(d, load(root, coin))
             if said_levels is not None:
-                d = {**d, "levels": said_levels}
+                d["levels"] = said_levels
             _write(out / f"{safe(coin)}.json", json.dumps(d, separators=(",", ":")).encode())
         _write(out / "summary.json", json.dumps({k: doc[k] for k in ("as_of_ms", "collector", "markets")},
                                                 separators=(",", ":")).encode())

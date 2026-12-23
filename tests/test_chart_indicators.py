@@ -290,6 +290,6 @@ def test_a_wall_says_who_holds_it_and_its_tag_leaves_the_last_price_and_his_own_
     """Framing 106, lot 7: the share said under 90 % one side; a market's price on the axis moves 9 px at the most, else
     is not written."""
     assert _whole("[{longs:.35},{longs:.99},{longs:.76}].map(oiLvWho)") == ["Shorts 65%", "Longs", "Longs 76%"]
-    assert _whole("[128527572, 68511058, 942600, 999960].map(oiLvM)") == ["$128.5M", "$68.5M", "$942.6K", "$1.0M"]
+    assert _whole("[128527572, 942600, 999960, 999960000].map(oiLvM)") == ["$128.5M", "$942.6K", "$1.0M", "$1.0B"]
     #: free; 12 px from the last price, pushed clear; on it, left out; two together, apart; out of the frame, none
     assert _whole("oiLvPlace([50, 212, 203, 300, 304, -5], [[190, 210]], 600)") == [50, 220, None, 300, None, None]

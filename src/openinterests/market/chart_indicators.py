@@ -1180,13 +1180,16 @@ window.oiLgVals = oiLgVals; window.oiLgCount = oiLgCount; window.oiIlDraw = oiIl
 #: both, kept a minute. A market not collected has neither (`panes.lv`)
 LV_JS = r"""
 var OI_LVC = {}, OI_LV_FULL = .03, OI_LV_MIN = .005, OI_LV_LIQ = .01;
+//: ITS AGE GOES ON IN THE BROWSER, the desk answering or not: dimmed past 30 minutes, « Not available » past six hours
+function oiLvAge(j) { if (!j || j.age_min === undefined) return j; if (j.got === undefined) { j.got = Date.now(); j.age0 = j.age_min; }
+  j.age_min = j.age0 + Math.floor((Date.now() - j.got) / 60000); j.state = j.age_min > 360 ? "na" : j.age_min > 30 ? "stale" : j.state === "stale" ? "stale" : "read"; return j; }
 function oiLvRead(url) { var e = OI_LVC[url], now = Date.now();
-  if (!e || now - e.at >= 55000) { e = OI_LVC[url] = {at: now, p: fetch(url).then(function (r) { if (!r.ok) throw r.status; return r.json(); })};
+  if (!e || now - e.at >= 55000) { e = OI_LVC[url] = {at: now, p: fetch(url).then(function (r) { if (!r.ok) throw r.status; return r.json(); }).then(oiLvAge)};
     e.p.catch(function () { if (OI_LVC[url] === e) delete OI_LVC[url]; }); }
   return e.p; }
 //: READ WHILE ONE IS ON; a read that fails keeps what is drawn, whose own age then says it (`stale`)
 function oiLvOn(c) { var on = oiI3On(), u = c.oiP && c.oiP.panes && c.oiP.panes.lv; if (!u || !(on.oip || on.liq)) return;
-  oiLvRead(u).then(function (j) { c.oiLv = j; }, function () { if (!c.oiLv) c.oiLv = {state: "na"}; }).then(function () { oiI3Paint(c); oiI3Legend(c); });
+  oiLvRead(u).then(function (j) { c.oiLv = j; }, function () { c.oiLv = c.oiLv ? oiLvAge(c.oiLv) : {state: "na"}; }).then(function () { if ((window.oiCharts || []).indexOf(c) < 0) return; oiI3Paint(c); oiI3Legend(c); });
   if (!c.oiLvP) { c.oiLvP = new OiLvTags(c); c.oiSeries.attachPrimitive(c.oiLvP); } }
 function oiLvGood(c) { var j = c && c.oiLv; return j && (j.state === "read" || j.state === "stale") ? j : null; }
 function oiLvSeen(c, k) { return !!(oiI3On()[k] && !oiI3Hid()[k] && oiLvGood(c) && oiLvRow(c, k)); }
@@ -1197,7 +1200,7 @@ function oiLvRow(c, k) { if (k !== "oip" && k !== "liq") return true; var j = c 
 function oiOp(o) { return o.op >= .1 && o.op <= 1 ? o.op : 1; }
 //: « $128.5M », one decimal, as every dollar amount beside the chart
 function oiLvM(x) { var u = [[1e9, "B"], [1e6, "M"], [1e3, "K"]], i;
-  for (i = 0; i < 3; i++) if (x >= u[i][0] * (i ? .99995 : 1)) return "$" + (x / u[i][0]).toFixed(1) + u[i][1];
+  for (i = 0; i < 3; i++) if (x >= u[i][0] * .99995) return "$" + (x / u[i][0]).toFixed(1) + u[i][1];
   return "$" + x.toFixed(0); }
 //: WHO HOLDS A WALL: « Longs », « Shorts », its share when under 90 % (« Shorts 65% »)
 function oiLvWho(w) { var s = Math.max(w.longs, 1 - w.longs); return (w.longs >= .5 ? "Longs" : "Shorts") + (s < .9 ? " " + Math.round(s * 100) + "%" : ""); }
@@ -1263,5 +1266,5 @@ OiLvTags.prototype.priceAxisPaneViews = function () { var me = this; return [{zO
   t.useMediaCoordinateSpace(function (sc) { var g = sc.context, W = sc.mediaSize.width, L = me.c.options().layout;
     oiLvLay(me.c).forEach(function (x) { g.fillStyle = L.background.color; g.fillRect(1, x.at - 9.5, W - 2, 19); g.strokeStyle = x.col; g.lineWidth = 1; g.strokeRect(1.5, x.at - 8.5, W - 3, 17);
       g.fillStyle = x.col; g.font = L.fontSize + "px " + L.fontFamily; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(oiPrice(x.price), 10, x.at + .5); }); }); }}; }}]; };
-window.oiLvRead = oiLvRead; window.oiLvM = oiLvM; window.oiLvWho = oiLvWho;
+window.oiLvRead = oiLvRead; window.oiLvAge = oiLvAge; window.oiLvM = oiLvM; window.oiLvWho = oiLvWho;
 """

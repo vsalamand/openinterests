@@ -215,13 +215,18 @@ def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
     return out
 
 
-def positioning() -> str:
+def positioning(read: bool = True) -> str:
     """POSITIONING, THE COLUMN'S LAST BLOCK (framing 106, lot 7; `default-1280`, `marketdata-400`): the OI walls and the
     liquidation levels as a book around the mark, filled by the browser after the chart (`SCRIPT`); its ⓘ says whose
-    positions they are, and their age past 30 minutes."""
+    positions they are, and their age past 30 minutes. A market not collected (`read` False): « Not available »
+    (`not-collected-1280`)."""
     rows = "".join(ui.skeleton("div", cls="ldsk") for _ in range(3))
+    heads = '<div class="ldc"><span>Price</span><span>Distance</span><span>Value</span><span></span></div>'
+    if not read:
+        return (f'<div class="ldp"><div class="ldh"><h3>Positioning</h3>{ui.info(NA)}</div>{heads}'
+                f'<div class="ldb"><div class="ldn">{NA}</div></div></div>')
     return (f'<div class="ldp" data-ld><div class="ldh"><h3>Positioning</h3>{ui.info("")}</div>'
-            '<div class="ldc"><span>Price</span><span>Distance</span><span>Value</span><span></span></div>'
+            f'{heads}'
             f'<div class="ldb" aria-busy="true">{rows}</div></div>')
 
 
@@ -237,7 +242,7 @@ def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | Non
     """THE COLUMN (framing 106): its title and the period on one line, the reading line, six rows — a name, a figure and
     its second figure; a curve and one status word. `pair`: Binance spot's pair (Volume spot's and CVD spot's curves);
     `series`: where the desk serves the open interest's series; `levels`: where it serves the positions' levels, None on a
-    market not collected, which has no Positioning. `books` and `updated_ms` are no longer read."""
+    market not collected, whose Positioning says « Not available ». `books` and `updated_ms` are no longer read."""
     period = period if period in PERIODS else "24h"
     seg = "".join(f'<button type="button" role="tab" data-p="{w}" aria-selected="{"true" if w == period else "false"}">'
                   f"{w}</button>" for w in PERIODS)
@@ -279,7 +284,7 @@ def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | Non
     #: NO « UPDATED HH:MM » UNDER THE ROWS (framing 88, C12, Vincent 2026-12-08: « supprimer toutes les mentions qui
     #: mettent quand c'est été updaté »)
     return (f'<aside class="lp md" id="oimd"><div class="mdin" data-period="{period}"{attrs}>{head}'
-            + "".join(rows[t] for t in ROWS if t not in gone) + (positioning() if levels else "") + "</div></aside>")
+            + "".join(rows[t] for t in ROWS if t not in gone) + positioning(bool(levels)) + "</div></aside>")
 
 
 #: THE COLUMN'S SCRIPT, PART OF THE PAGE'S (`asset_page.SCRIPT`): the period; then, ONCE THE CHART IS DRAWN, the curves
@@ -352,7 +357,7 @@ function range(){var R=document.querySelector("[data-range]");if(!R)return;
 //: their distance from the mark the page shows, written again as it streams; read each minute while the page is seen
 var LD=M.querySelector("[data-ld]"),LJ=null,LM=0,LQ=false;
 function ladder(){if(!LD||!LJ)return;var b=LD.querySelector(".ldb"),j=LJ,e=document.querySelector(".kmk [data-px]"),out;
-  if(j.state==="none"){LD.remove();LD=null;return;}
+  if(j.state==="none")j={state:"na"};
   if(!LM&&e&&!e.classList.contains("oi-sk"))LM=parseFloat(e.textContent.replace(/[^0-9.]/g,""))||0;
   if(j.state!=="na"&&!LM)return;
   b.removeAttribute("aria-busy");LD.classList.toggle("old",j.state==="stale");
@@ -372,7 +377,7 @@ function ladder(){if(!LD||!LJ)return;var b=LD.querySelector(".ldb"),j=LJ,e=docum
     +rows.filter(function(r){return r.w.price<LM;}).map(line).join("");
   if(b.innerHTML!==out)b.innerHTML=out;}
 function levels(){if(!LD||!window.oiLvRead)return;
-  window.oiLvRead(M.dataset.levels).then(function(j){LJ=j;ladder();},function(){if(!LJ){LJ={state:"na"};ladder();}});}
+  window.oiLvRead(M.dataset.levels).then(function(j){LJ=j;ladder();},function(){LJ=LJ?window.oiLvAge(LJ):{state:"na"};ladder();});}
 if(LD){document.addEventListener("oi-mid",function(e){var x=e.detail||{},B=document.querySelector("[data-net]"),v=x.net==="main"&&x.mids&&B&&B.dataset.net==="main"?+x.mids[M.dataset.coin]:NaN;
     if(!(v>0))return;LM=v;if(!LQ){LQ=true;setTimeout(function(){LQ=false;ladder();},1000);}});
   setInterval(function(){if(started&&!document.hidden)levels();},60000);}

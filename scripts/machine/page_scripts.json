@@ -3,7 +3,6 @@
  "img": "'self' data: https://app.hyperliquid.xyz",
  "hashes": [
   "'sha256-1/fh+CAEmD541YP4QlKc3/iQD7WnJPNtdvhavBhwDN0='",
-  "'sha256-2RE9+Yw66leEuaHSIxkDv13JRdE33dQbyELTK6Jjy5Q='",
   "'sha256-2Rt01A5orm/9bifdXkqF0d8uvT8ERbS2LLgJYLp+lQI='",
   "'sha256-2v15HA+jcUVSuZj1qG3oTd5Ic+VBbl+6+8wh+TEIxBI='",
   "'sha256-4l2g6H1l8xrMewe2NJCgyCgIJ96gviaOKEclvF+3/oU='",
@@ -34,6 +33,7 @@
   "'sha256-g7JEyQW+C6K/jEiCEb0IKZEqd7fNa4M5UFmOGE6nTuw='",
   "'sha256-j0XXeLAxaAgYOEy+BaAU7Wa2lm+rjhULviBUE0sx2Pk='",
   "'sha256-k5bXi3RmrfpAZp4rxI+MnTf0MtQw3jPsWrb4gRVEG4E='",
+  "'sha256-rR0lxqaJMjMqEg0YI6FGCvDe828AvK0j3buauhXykyk='",
   "'sha256-rngRXO3iMTaUqovGc560SP0OqluvnJQvA91zH1PVPlE='",
   "'sha256-xiNkz8YsT11SC8KG16K2EFaHQ8Jvcb+dz9XCVz/CbFI='",
   "'sha256-y/EwIPrtBsbkFGK3DNchetgBkh4lIjR+CCTcYUrtYqE='"
@@ -52,8 +52,8 @@
    "data": "json"
   },
   {
-   "head_sha256": "85a370d1e5786ea452d92a085394340d95bd2fbb32989b115e12ba8ec4c44b58",
-   "head_length": 449194,
+   "head_sha256": "31f1c4f4419ad1f5c07d8edd53bb37bf882594094f101595cd99511139eb6cf8",
+   "head_length": 449603,
    "tail": ");",
    "data": "json"
   },

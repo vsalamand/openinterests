@@ -291,9 +291,9 @@ def test_levels_not_collected_have_no_place_and_old_ones_say_their_age(tmp_path,
     srv = Served(s, tmp_path)
     kept = "localStorage.setItem('oi.ind3','{\"oip\":1,\"liq\":1}');"
     p, errors = _open(browser, srv, s.now_ms(), 1280, 900, init=kept)
-    #: NOT COLLECTED: neither the block, nor the rows in Indicators, nor the legend's, whatever he kept on
+    #: NOT COLLECTED (`not-collected-1280`): the block says so; neither the rows in Indicators, nor the legend's, whatever he kept on
     p.click(".indb")
-    assert p.locator(".ldp").count() == 0 and p.locator('.ilw [data-ib="oip"], .ilw [data-ib="liq"]').count() == 0
+    assert _positioning(p) == ["Not available"] and p.locator('.ilw [data-ib="oip"], .ilw [data-ib="liq"]').count() == 0
     assert p.locator('.ilg[data-lk="oip"], .ilg[data-lk="liq"]').count() == 0
     #: 50 MINUTES OLD: shown, dimmed, its age behind the mark's ⓘ; no liquidation level: no row for it
     _levels(s, age_ms=50 * 60_000, liq=False)
@@ -302,6 +302,10 @@ def test_levels_not_collected_have_no_place_and_old_ones_say_their_age(tmp_path,
     assert p.get_attribute(".ldp .oii", "data-tip").endswith("Read 50 min ago.")
     p.wait_for_selector('.ilg[data-lk="oip"]')
     p.wait_for_function("() => !document.querySelector('.ilg[data-lk=\"liq\"]')")
+    #: THE DESK NO LONGER ANSWERS: what is drawn goes on ageing, then goes
+    p.route("**/api/asset/levels*", lambda r: r.abort())
+    assert p.evaluate(f"(()=>{{var j={C}.oiLv;j.got-=400*60000;oiLvAge(j);return j.state}})()") == "na"
+    p.unroute("**/api/asset/levels*")
     #: SEVEN HOURS OLD: « Not available », never an old level
     _levels(s, age_ms=7 * 3_600_000)
     p.reload()

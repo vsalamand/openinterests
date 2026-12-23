@@ -166,21 +166,30 @@ def levels(doc: dict, before: "dict | None" = None) -> "dict | None":
     if not isinstance(rows, dict) or not oi or not mark:
         return None
     was = (before or {}).get("levels") or {}
-    closed = before is not None and int(before.get("as_of_ms") or 0) // CANDLE_MS < doc["as_of_ms"] // CANDLE_MS
-    out = {}
-    for name, (kind, side, span) in LEVELS.items():
-        got = [r for r in rows.get(kind) or () if r[2] + r[3] >= FLOOR * oi]
+    #: THE CANDLE JUDGED ON THE MARK'S OWN CLOCK (`mark_ms`), never on the reads' (`as_of_ms`, which goes back when they
+    #: are late: independent review of lot 7)
+    closed = before is not None and _mark_ms(before) // CANDLE_MS < _mark_ms(doc) // CANDLE_MS
+    out, kept, fam = {}, set(), {}
+    for name, (kind, side, _span) in LEVELS.items():
+        got = fam[name] = [r for r in rows.get(kind) or () if r[2] + r[3] >= FLOOR * oi]
         old = was.get(name)
-        if old:
+        if isinstance(old, dict):
             beyond = mark > old["high"] if side > 0 else mark < old["low"]
             same = [r for r in got if abs(r[0] / old["low"] - 1) < GRID / 2]
             #: AT THE PRICE, OR CROSSED: kept until the candle closes beyond
             if same and not (closed and beyond) and (same[0][6] / mark - 1) * side < NEAR:
                 out[name] = _level(same[0])
-                continue
-        ahead = [r for r in got if NEAR <= (r[6] / mark - 1) * side <= span]
-        out[name] = _level(max(ahead, key=lambda r: r[2] + r[3])) if ahead else None
+                kept.add((kind, same[0][0]))
+    for name, (kind, side, span) in LEVELS.items():
+        if name not in out:
+            #: A WALL KEPT ONCE CROSSED IS NEVER ALSO THE OTHER SIDE'S (the same review: twice in the ladder)
+            ahead = [r for r in fam[name] if NEAR <= (r[6] / mark - 1) * side <= span and (kind, r[0]) not in kept]
+            out[name] = _level(max(ahead, key=lambda r: r[2] + r[3])) if ahead else None
     return out
+
+
+def _mark_ms(doc: dict) -> int:
+    return int(doc.get("mark_ms") or doc.get("as_of_ms") or 0)
 
 
 def collected(doc: "dict | None") -> bool:
@@ -213,7 +222,7 @@ def page(doc: "dict | None", now_ms: int) -> dict:
         return [out[k] for k in sorted(out)]
     said = doc.get("levels") or levels(doc) or dict.fromkeys(LEVELS)
     return {"state": READ if age <= READ_MS else STALE, "age_min": max(0, age // 60_000), "oi_usd": cov["oi_usd"],
-            "accounts": cov["accounts"], "share": cov["share"], "heat": window(("entries",), WALL_SPAN),
+            "accounts": cov["accounts"], "share": min(1.0, cov["share"]), "heat": window(("entries",), WALL_SPAN),
             "liq": window(("long_liq", "short_liq"), LIQ_SPAN), **said}
 
 
