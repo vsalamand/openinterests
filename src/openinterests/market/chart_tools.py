@@ -160,7 +160,7 @@ LAZY_CSS = """
 .dfy svg{color:var(--oi-sub)}.dfy button:hover,.dfy button:focus-visible{background:var(--oi-chip);outline:0}.dfy button:disabled{color:var(--oi-dim);background:none;cursor:default}
 .dfy kbd{margin-left:auto;padding:0;border:0;background:none;color:var(--oi-sub);font:inherit}.dfy hr{height:1px;margin:4px 0;border:0;background:var(--oi-line2)}.dfy button[aria-pressed=true]::after{content:"✓";margin-left:auto}
 .dfl{position:absolute;z-index:6;display:flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--oi-line2);border-radius:8px;background:var(--oi-raise);box-shadow:0 8px 24px rgba(0,0,0,.5)}
-.dfl[hidden]{display:none}.dfl>button{display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:none;color:var(--oi-sub)}
+.oimx:not(.oimx0)>.dfl{visibility:hidden!important}.dfl>button{display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:none;color:var(--oi-sub)}
 .dfl>button:hover{background:var(--oi-chip);color:var(--oi-text)}.dfl>button>i{width:14px;height:14px;border-radius:3px}.dfl>s{width:1px;height:16px;margin:0 2px;background:var(--oi-line2)}
 .dtx{position:absolute;z-index:6;width:200px;padding:2px 4px;border:1px solid var(--oi-line2);border-radius:4px;background:var(--oi-bg);color:var(--oi-text);font:500 var(--oi-fs-md) var(--oi-font);outline:0}
 .oidw,.oidw *{cursor:crosshair!important}.oidh,.oidh *{cursor:pointer!important}
@@ -310,7 +310,7 @@ function wire(el) { var press = null;
       if (D.cur) D.cur.p[1] = p; else D.cur = Object.assign({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), k: D.tool, p: two(D.tool) ? [p, Object.assign({}, p)] : [p]}, style(D.tool));
       return draw(); }
     if (D.m) { D.m = null; draw(); }
-    if (e.defaultPrevented || oiTNear(c, e, 5)) return select(null);
+    if (!window.oiDrOwns(e) && (e.defaultPrevented || oiTNear(c, e, 5))) return select(null);
     h = hit(c, q.x, q.y, tol(e)); press = {x: e.clientX, y: e.clientY}; if (!h) return;
     if (h.o.id !== D.sel) select(h.o); if (h.o.l || oiStoreGet("dlk", 0)) return;
     stop(e); press = null; D.drag = {id: e.pointerId, o: h.o, h: h.h, x: q.x, y: q.y, was: JSON.stringify(D.d), p: h.o.p.map(function (z) { return {t: z.t, v: z.v, y: c.oiSeries.priceToCoordinate(z.v), L: oiTL(c, z.t)}; })};
@@ -334,18 +334,22 @@ function wire(el) { var press = null;
   attach(el.oiChart); }
 //: AN ORDER'S LINE GIVES WAY TO A TOOL IN HAND AND TO THE SELECTED DRAWING, never to another one
 var owns = window.oiToolOwns;
-window.oiToolOwns = function (e) { var c = $c(), s = sel(), q; if (owns(e) || D.tool !== "cross" || D.drag) return true; if (!s || !c || oiStoreGet("dhd", 0)) return false;
+window.oiToolOwns = function (e) { return owns(e) || window.oiDrOwns(e); };
+//: AND THE POSITION TOOL TOO (`oiTEvents`): a press meant for a drawing, its bar or its text moves nothing behind it
+window.oiDrOwns = function (e) { var c = $c(), s = sel(), q; if (D.tool !== "cross" || D.drag || e.target.closest && e.target.closest(".dfl,.dtx")) return true; if (!s || !c || oiStoreGet("dhd", 0)) return false;
   q = spot(c, e); q = q && hit(c, q.x, q.y, tol(e)); return !!q && q.o === s; };
+//: ESCAPE HAS SOMETHING OF THE CHART'S TO CLOSE FIRST (the stop proposed asks it, `asset_page`)
+window.oiChartEsc = function () { return !!(D.drag || FL || CS || PP || D.cur || D.tool !== "cross" || D.m || D.sel); };
 
 //: ---- THE SELECTED DRAWING'S BAR, 52 px above it: colour, width, lock, remove
 var PP = null;
 function ppOff() { if (PP) { PP.remove(); PP = null; return true; } return false; }
 function place(c, W, H) { var el = c.oiEl, b = el.querySelector(".dfl"), o = sel(), p = o && shown().length && !D.ed ? ends(c, o) : null, x, y, z, k, w;
-  if (!p) { if (b) { ppOff(); b.hidden = true; } return; }
+  if (!p) { if (b) { ppOff(); b.remove(); } return; }
   if (!b) { b = document.createElement("div"); b.className = "i3d dfl"; b.setAttribute("role", "toolbar"); b.setAttribute("aria-label", "Drawing"); b.setAttribute("data-noshot", ""); b.addEventListener("click", press); el.appendChild(b); }
   k = [o.id, o.c, o.l].join(); if (b.oiK !== k) { b.oiK = k; b.innerHTML = (o.k === "fib" ? "" : '<button type="button" data-df="c" aria-label="Colour" title="Colour"><i style="background:' + (o.c || BLUE) + '"></i></button>') + (o.k === "text" ? "" : '<button type="button" data-df="w" aria-label="Width" title="Width">' + ic("width") + "</button>")
     + '<s></s><button type="button" data-df="l" aria-pressed="' + !!o.l + '" aria-label="' + (o.l ? "Unlock" : "Lock") + '" title="' + (o.l ? "Unlock" : "Lock") + '">' + ic(o.l ? "dlk1" : "dlk") + '</button><button type="button" data-df="x" aria-label="Remove" title="Remove">' + ic("bin") + "</button>"; }
-  b.hidden = false; w = b.offsetWidth; z = p.map(function (q) { return q[1]; }); x = o.k === "hline" ? W / 2 : p.length > 1 ? (p[0][0] + p[1][0]) / 2 : p[0][0]; y = o.k === "vline" ? H * .4 : Math.min.apply(null, z) - 52;
+  w = b.offsetWidth; z = p.map(function (q) { return q[1]; }); x = o.k === "hline" ? W / 2 : p.length > 1 ? (p[0][0] + p[1][0]) / 2 : p[0][0]; y = o.k === "vline" ? H * .4 : Math.min.apply(null, z) - 52;
   if (y < 4) y = Math.max.apply(null, z) + 14; b.style.left = Math.max(4, Math.min(W - w - 4, x - w / 2)).toFixed(0) + "px"; b.style.top = Math.max(4, Math.min(H - 42, y)).toFixed(0) + "px"; }
 function press(e) { var b = e.target.closest("[data-df]"), v = e.target.closest("[data-v]"), o = sel(), a, d, was; if (!o) return;
   if (v) { keep(); a = v.dataset.k; o[a] = a === "w" ? +v.dataset.v : v.dataset.v; d = Object.assign({}, oiStoreGet("dst", null)); d[o.k] = {c: o.c, w: o.w}; oiStoreSet("dst", d); ppOff(); save(); return draw(); }
@@ -386,7 +390,7 @@ var CS = null, SEC = {
 function csNow() { return Object.assign({}, oiStoreGet("cs", null)); }
 function csPut(o) { var tz = oiCs("tz"), iv = oiCs("iv"); oiStoreSet("cs", Object.keys(o).length ? o : undefined);
   if (oiCs("tz") !== tz) oiTzSet();
-  (window.oiCharts || []).forEach(function (c) { if (!c.oiP || !c.oiP.indicators) return; oiCsOn(c); oiCt(c); }); if (oiCs("iv") !== iv) { oiIndAll(); oiI3All(); } }
+  (window.oiCharts || []).forEach(function (c) { if (!c.oiP || !c.oiP.indicators) return; oiCsOn(c); oiCt(c); }); if (oiCs("iv") !== iv) { oiIndAll(); oiI3All(); (window.oiCharts || []).forEach(function (c) { (c.oiPK || []).forEach(function (k) { oiP5Sty(c, k); }); }); } }
 function csSet(k, v) { var o = csNow(); if (v === OI_CS0[k]) delete o[k]; else o[k] = v; csPut(o); }
 function sw(k, l) { return '<button type="button" class="sw" data-csw="' + k + '" aria-label="' + l + '"><i style="background:' + (oiCs(k) || $c().oiBg || OI_TG.bg) + '"></i></button>'; }
 function csBody() { var el = CS.el; el.querySelector(".sb").innerHTML = SEC[CS.tab][1].map(function (x) { var k = x[1];
@@ -397,13 +401,13 @@ function csBody() { var el = CS.el; el.querySelector(".sb").innerHTML = SEC[CS.t
 function csPop(b, html, cls) { var p = CS.el.querySelector(".pp"), f = CS.el.getBoundingClientRect(), r = b.getBoundingClientRect(), same = p && p.oiB === b; if (p) p.remove(); if (same) return;
   p = document.createElement("div"); p.oiB = b; p.className = "pp " + cls; p.innerHTML = html; CS.el.appendChild(p); p.style.left = Math.max(8, Math.min(CS.el.clientWidth - p.offsetWidth - 8, r.right - f.left - p.offsetWidth)) + "px";
   p.style.top = Math.max(8, r.bottom - f.top + 4 + p.offsetHeight > CS.el.clientHeight - 8 ? r.top - f.top - 4 - p.offsetHeight : r.bottom - f.top + 4) + "px"; }
-function csOff() { if (!CS) return; var by = CS.by; CS.el.remove(); CS = null; window.oiCsUp = false; oiBack(); if (by && by.isConnected) by.focus({preventScroll: true}); }
+function csOff() { if (!CS) return; var by = CS.by; if (by && by.hasAttribute("data-cset")) by.removeAttribute("aria-pressed"); CS.el.remove(); CS = null; window.oiCsUp = false; oiBack(); if (by && by.isConnected) by.focus({preventScroll: true}); }
 function csCancel() { if (!CS) return; oiStoreSet("csd", JSON.parse(CS.d) || undefined); csPut(JSON.parse(CS.was)); csOff(); }
 window.oiCsCancel = csCancel;
 window.oiCsOpen = function (by) { if (CS) return csCancel(); if (OI_SD) oiSdCancel(); oiIlClose(); flOff(); if (window.oiUI) window.oiUI.close(); var w = document.createElement("div"); w.className = "i3d sd cset"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", "Settings");
   w.innerHTML = '<i class="hd"></i><div class="dh"><h2>Settings</h2><button type="button" class="dx" data-sx="cancel" aria-label="Close">' + OI_X + '</button></div><div class="cm"><div class="cl" role="tablist">' + Object.keys(SEC).map(function (t) { return '<button type="button" role="tab" data-tab="' + t + '">' + ic(SEC[t][0]) + t + "</button>"; }).join("")
     + '</div><div class="sb"></div></div><div class="sf0"><button type="button" class="df" data-csd>Defaults<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button><i></i><button type="button" data-sx="cancel">Cancel</button><button type="button" class="ok" data-sx="ok">Ok</button></div>';
-  oiHost().appendChild(w); window.oiCsUp = true; oiBackOn(); CS = {el: w, by: by, tab: "Candles", was: JSON.stringify(csNow()), d: JSON.stringify(oiStoreGet("csd", null))}; oiKeep(w); csBody(); w.querySelector("[data-tab]").focus({preventScroll: true});
+  oiHost().appendChild(w); window.oiCsUp = true; if (by && by.hasAttribute("data-cset")) by.setAttribute("aria-pressed", "true"); oiBackOn(); CS = {el: w, by: by, tab: "Candles", was: JSON.stringify(csNow()), d: JSON.stringify(oiStoreGet("csd", null))}; oiKeep(w); csBody(); w.querySelector("[data-tab]").focus({preventScroll: true});
   w.addEventListener("change", function (e) { var t = e.target, k = t.dataset.cs; if (!k) return; csSet(k, t.type === "checkbox" ? t.checked ? 1 : 0 : k === "cr" ? +t.value : t.value); });
   w.addEventListener("click", function (e) { var t = e.target, x = t.closest("[data-sx]"), b = t.closest("[data-tab]"), s = t.closest("[data-csw]"), v = t.closest("[data-v]"), d = t.closest("[data-csd]"), a = t.closest("[data-d]"), p = w.querySelector(".pp"), o;
     if (x) return x.dataset.sx === "ok" ? csOff() : csCancel(); if (b) { if (p) p.remove(); CS.tab = b.dataset.tab; return csBody(); }

@@ -2856,7 +2856,7 @@ document.addEventListener("click",function(e){var m=e.target.closest&&e.target.c
   unpaint();HOLDGO=Date.now()+600;propose("stop",me.v,me.on);sheetAfter();},true);
 //: ESCAPE: the top first (a window, a sheet, a menu — build rule 2), then the proposal, as « Keep »
 window.addEventListener("keydown",function(e){if(e.key!=="Escape"||DG||!PROP||!PROP.block)return;
-  if(sheetOn()||document.querySelector(".pm,.wz,.cpop,.sheet[open]"))return;
+  if(sheetOn()||window.oiChartEsc&&oiChartEsc()||document.querySelector(".pm,.wz,.cpop,.sheet[open],.ilw,.i3d.sd"))return;
   var t=e.target;if(t&&t.closest&&t.closest("input,textarea,select,[contenteditable]"))return;keep();},true);
 //: THE GESTURE'S END — ITS VIEW READ BACK FROM HYPERLIQUID DRAWN, ACCEPTED OR REFUSED (`run`, `oiSigned.end`): THE PENDING
 //: PRICE GONE, the stop as Hyperliquid holds it alone. ITS VIEW NOT DRAWN IN TIME (`STALE`; adversarial review of framing

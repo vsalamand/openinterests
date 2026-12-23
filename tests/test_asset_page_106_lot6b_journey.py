@@ -272,6 +272,45 @@ def test_escape_takes_the_stop_proposed_away_as_keep(stack, browser):
     assert sent == [] and stack.hl.sent == []
 
 
+@STACK
+def test_a_drawing_s_bar_pressed_over_the_stop_never_moves_it(stack, browser):
+    """Review of framing 106, lots 4 and 5: the selected drawing's bar standing over a position's stop, a press on it that
+    slips took the stop's line behind it and proposed a new stop."""
+    p = _position(stack, browser, 1280)
+    _tags(p)
+    y = _y(p, p.evaluate(f"{CHART}.oiHeld.Stop.options().price"))
+    x0, x1 = p.evaluate(f"(() => {{ const r = {CHART}.chartElement().getBoundingClientRect(), w = {CHART}.paneSize().width;"
+                        " return [r.left + w * .3, r.left + w * .5]; })()")
+    p.click('#oidb [data-dt="lines"]')
+    p.wait_for_function("window.oiDt && oiDrState().tool === 'trend'")
+    p.mouse.move(x0, y + 34)
+    p.mouse.down()
+    p.mouse.move(x1, y + 34, steps=4)
+    p.mouse.up()
+    b = p.locator('.dfl [data-df="w"]').bounding_box()
+    assert b["y"] < y < b["y"] + b["height"], (b, y)
+    p.mouse.move(b["x"] + 14, y)
+    p.mouse.down()
+    p.mouse.move(b["x"] + 14, y - 9, steps=3)
+    assert not p.evaluate("window.oiProposal")
+    p.mouse.up()
+    p.wait_for_timeout(300)
+    assert not p.evaluate("window.oiProposal") and p.query_selector("#oiprep [data-oi-move]") is None
+
+
+@STACK
+def test_escape_closes_the_chart_s_settings_alone_the_stop_proposed_stays(stack, browser):
+    p, _, _, sent = _offered(stack, browser, 1280)
+    p.click(".tvb [data-cset]")
+    p.wait_for_selector(".cset")
+    p.keyboard.press("Escape")
+    p.wait_for_selector(".cset", state="detached")
+    assert p.evaluate("!!window.oiProposal") and p.query_selector("#oiprep [data-oi-move]")
+    p.keyboard.press("Escape")
+    p.wait_for_function("!document.querySelector('#oiprep [data-oi-move]')", timeout=3000)
+    assert sent == [] and stack.hl.sent == []
+
+
 # --- review of #1837 (Opus and Fable, head 37361446) ----------------------------------------------------------------------
 
 #: THE ORDER NETWORK'S MARK AS THE PAGE'S STREAM HANDS IT OVER (`ui.LIVE_JS`, « oi-mid »): the price the relay judges a

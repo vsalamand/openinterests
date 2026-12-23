@@ -382,6 +382,35 @@ def test_a_change_of_timeframe_keeps_the_chart_s_zoom_and_the_tool_at_its_time(s
 
 
 @signed_scene
+def test_a_drawing_begun_or_moved_inside_the_tool_never_moves_the_tool(stack, browser):
+    """Review of framing 106, lots 4 and 5: a line drawn from inside the position moved its three prices with it."""
+    p = _blank(stack, browser, 1280)
+    _tool(p, "long")
+    _set(p, "10.2", "10.1", "10.6")
+    p.evaluate("oiTSel(false)")
+    was = p.evaluate(f"[{TOOL}.entry, {TOOL}.stop, {TOOL}.target, {TOOL}.t0]")
+    x, y, w, h = p.evaluate("(() => { const c = document.getElementById('oichart').oiChart, G = c.oiTG,"
+                            " r = c.chartElement().getBoundingClientRect();"
+                            " return [r.left + G.x0, r.top + G.yt, G.x1 - G.x0, G.ye - G.yt]; })()")
+
+    def drag(a, b):
+        p.mouse.move(*a)
+        p.mouse.down()
+        p.mouse.move(*b, steps=4)
+        p.mouse.up()
+    p.click('#oidb [data-dt="lines"]')
+    p.wait_for_function("window.oiDt && oiDrState().tool === 'trend'")
+    drag((x + w * .2, y + h * .3), (x + w * .8, y + h * .7))
+    assert p.evaluate("oiDrState().d.length") == 1
+    assert p.evaluate(f"[{TOOL}.entry, {TOOL}.stop, {TOOL}.target, {TOOL}.t0]") == was
+    #: THE LINE SELECTED, dragged by its middle: it moves, the tool under it does not
+    at = p.evaluate("oiDrState().d[0].p[0].v")
+    drag((x + w * .5, y + h * .5), (x + w * .5, y + h * .5 - 30))
+    assert p.evaluate("oiDrState().d[0].p[0].v") > at
+    assert p.evaluate(f"[{TOOL}.entry, {TOOL}.stop, {TOOL}.target, {TOOL}.t0]") == was
+
+
+@signed_scene
 def test_no_order_call_without_the_ticket_s_gesture(stack, browser):
     """Every gesture of the tool — chosen, its handles dragged, locked, its settings, « Prepare » — calls no order and
     sends nothing to the exchange; the ticket's « Place order » alone does."""

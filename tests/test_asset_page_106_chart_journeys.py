@@ -232,3 +232,28 @@ def test_the_clock_pressed_puts_the_axis_in_local_time_a_day_changing_at_its_own
     assert len(got) >= 2 and set(got[1:]) == {15}, got
     assert page.evaluate("oiTzTick(Date.UTC(2026, 11, 21, 15) / 1000, 2)") == "22"
     assert page.evaluate("oiTzTime(Date.UTC(2026, 11, 21, 15) / 1000)") == "Tue 22 Dec '26 00:00"
+
+
+def test_escape_still_closes_the_table_after_a_drawing_and_the_values_on_the_scale_apply_to_an_open_pane(served):
+    page = served("4h")
+    page.click('#oidb [data-dt="lines"]')
+    page.wait_for_function("window.oiDt && oiDrState().tool === 'trend'")
+    _drag(page, (.3, .6), (.6, .3))
+    page.keyboard.press("Escape")
+    page.wait_for_function("!oiDrState().sel")
+    page.click('.dpos .btabs [data-tab="Positions"]')
+    page.wait_for_selector(".dpos.open")
+    page.keyboard.press("Escape")
+    page.wait_for_function("!document.querySelector('.dpos.open')", timeout=3000)
+    page.evaluate("oiI3Set('rsi', true)")
+    tag = "(c => c.oiRsi && c.oiRsi.options().lastValueVisible)(document.getElementById('oichart').oiChart)"
+    page.wait_for_function(f"{tag} === false")
+    page.click(".tvb [data-cset]")
+    assert page.get_attribute(".tvb [data-cset]", "aria-pressed") == "true"
+    page.click(".cset [data-tab=Scales]")
+    page.click('.cset [data-cs="iv"]')
+    #: a pane under 60 px keeps its curve alone, whatever the setting
+    page.wait_for_function(f"{tag} === !document.getElementById('oichart').oiChart.oiRsi.oiSm")
+    assert page.evaluate(tag) is True
+    page.click('.cset [data-cs="iv"]')
+    page.wait_for_function(f"{tag} === false")

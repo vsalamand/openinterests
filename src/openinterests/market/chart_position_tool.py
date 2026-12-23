@@ -198,6 +198,7 @@ function oiTEvents(el) {
   el.addEventListener("pointerdown", function (e) { var c = el.oiChart; press = null; if (!OI_T || !c || e.button || window.oiPriceHid && oiPriceHid(c)) return;
     var h = e.target.closest && e.target.closest(".oipth");
     if (e.target.closest && e.target.closest(".oiptb,.oipts")) return;
+    if (window.oiDrOwns && window.oiDrOwns(e)) return;
     if (!h && !oiTNear(c, e, 5)) { press = {x: e.clientX, y: e.clientY}; return; }
     e.preventDefault(); e.stopPropagation(); oiTSel(true);
     if (OI_T.lock) return;
