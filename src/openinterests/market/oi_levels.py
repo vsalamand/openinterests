@@ -10,7 +10,15 @@ their positions into each market's document — what every consumer reads, never
                   "no_liq_usd", "no_liq_accounts", "read_from_ms", "read_to_ms"},
      "entries":   [[low, high, long_usd, short_usd, accounts], ...],   open positions by entry price (the OI walls)
      "long_liq":  [[low, high, usd, accounts], ...],                   longs liquidated at these prices
-     "short_liq": [[low, high, usd, accounts], ...]}                   shorts liquidated at these prices
+     "short_liq": [[low, high, usd, accounts], ...],                   shorts liquidated at these prices
+     "rows": {"entries" | "long_liq" | "short_liq": [[low, high, long_usd, short_usd, accounts, top_usd, price], ...]}}
+                                                                       the same by 0.5 % row, within ROWS_RANGE
+
+A ROW (framing 104, the rule Vincent validated with framing 106's mock-ups): five bins of the fixed grid, never anchored
+on the mark; `top_usd` its largest account's dollars, `price` its dollar-weighted price. THE LEVELS (`levels`): on each
+side of the mark the row holding the most, an OI wall from 1 % to 15 % away, a liquidation level from 1 % to 10 %, at
+least FLOOR of the market's open interest; one shown stays while the price comes within 1 % of it, until a 4h candle
+closes beyond its row.
 
 THE GRID: 0.1 % geometric bins, `k = floor(ln(price) / ln(1.001))`, the same for every market and hour. Dollars are at
 the mark (`|size| × mark`), the dollars at stake now.
@@ -48,6 +56,13 @@ AHEAD_MS = 5 * 60_000
 #: lost, rebuilt from a handful of accounts, answered « none » on missing data); the seed's accounts held 98.7 % of it
 #: on 2026-12-14
 MIN_SHARE = 0.5
+#: THE LEVELS (framing 104): nearer than NEAR, a row holds where the market trades now; the walls' and the liquidations'
+#: reach; the least a level holds of the market's open interest; the rows published within ROWS_RANGE of the mark
+NEAR, WALL_SPAN, LIQ_SPAN, FLOOR, ROWS_RANGE = 0.01, 0.15, 0.10, 0.005, 0.2
+#: THE PAGE'S READING, « NOT AVAILABLE » PAST THIS AGE (framing 104: dimmed past READ_MS, gone past six hours)
+PAGE_MS = 6 * 3_600_000
+#: A 4h CANDLE, on Hyperliquid's own grid (the epoch's)
+CANDLE_MS = 4 * 3_600_000
 READ, STALE, NOT_READ = "read", "stale", "not read"
 #: AN ACCOUNT'S ADDRESS: nothing that leaves the collecting machine may carry one (`public`)
 ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")
@@ -76,6 +91,16 @@ def aggregate(coin: str, positions, *, mark: float, oi: "float | None", now_ms: 
     None when Hyperliquid gave none. `oi`: the market's open interest in coins as Hyperliquid states it (the long and
     the short sizes summed, never doubled), None when unread."""
     entries, longs, shorts = {}, {}, {}
+    fam = {"entries": {}, "long_liq": {}, "short_liq": {}}
+    near, far = mark * (1 - ROWS_RANGE), mark * (1 + ROWS_RANGE)
+
+    def row05(kind, px, long, usd):
+        if near <= px <= far:
+            r = fam[kind].setdefault(bin_of(px) // CLUSTER_BINS, [0.0, 0.0, 0, 0.0, 0.0])
+            r[0 if long else 1] += usd
+            r[2] += 1
+            r[3] = max(r[3], usd)
+            r[4] += usd * px
     cov = {"long_usd": 0.0, "short_usd": 0.0, "no_liq_usd": 0.0, "no_liq_accounts": 0, "accounts": 0}
     lo, hi = mark * (1 - RANGE), mark * (1 + RANGE)
     read_from = read_to = None
@@ -91,6 +116,9 @@ def aggregate(coin: str, positions, *, mark: float, oi: "float | None", now_ms: 
             row = entries.setdefault(bin_of(entry), [0.0, 0.0, 0])
             row[0 if szi > 0 else 1] += usd
             row[2] += 1
+        row05("entries", entry, szi > 0, usd)
+        if liq is not None and liq > 0:
+            row05("long_liq" if szi > 0 else "short_liq", liq, szi > 0, usd)
         if liq is None or not liq > 0:
             cov["no_liq_usd"] += usd
             cov["no_liq_accounts"] += 1
@@ -110,7 +138,103 @@ def aggregate(coin: str, positions, *, mark: float, oi: "float | None", now_ms: 
             "entries": [[_px(bin_low(k)), _px(bin_low(k + 1)), round(r[0]), round(r[1]), r[2]]
                         for k, r in sorted(entries.items())],
             "long_liq": [[_px(bin_low(k)), _px(bin_low(k + 1)), round(r[0]), r[1]] for k, r in sorted(longs.items())],
-            "short_liq": [[_px(bin_low(k)), _px(bin_low(k + 1)), round(r[0]), r[1]] for k, r in sorted(shorts.items())]}
+            "short_liq": [[_px(bin_low(k)), _px(bin_low(k + 1)), round(r[0]), r[1]] for k, r in sorted(shorts.items())],
+            "rows": {kind: [[_px(bin_low(b * CLUSTER_BINS)), _px(bin_low((b + 1) * CLUSTER_BINS)), round(r[0]), round(r[1]),
+                             r[2], round(r[3]), _px(r[4] / (r[0] + r[1]))]
+                            for b, r in sorted(got.items()) if round(r[0]) + round(r[1]) > 0] for kind, got in fam.items()}}
+
+
+#: THE FOUR LEVELS: the family each reads, its side of the mark, its reach
+LEVELS = {"wall_above": ("entries", 1, WALL_SPAN), "wall_below": ("entries", -1, WALL_SPAN),
+          "liq_above": ("short_liq", 1, LIQ_SPAN), "liq_below": ("long_liq", -1, LIQ_SPAN)}
+
+
+def _level(row) -> dict:
+    low, high, long, short, accounts, top, price = row
+    usd = long + short
+    return {"price": price, "low": low, "high": high, "usd": usd, "accounts": accounts,
+            "longs": round(long / usd, 3), "top": round(min(1.0, top / usd), 3)}
+
+
+def levels(doc: dict, before: "dict | None" = None) -> "dict | None":
+    """THE MARKET'S FOUR LEVELS (`LEVELS`; framing 104), each `{price, low, high, usd, accounts, longs, top}` or None;
+    None altogether for a document without its rows or its open interest. `before`: the document published before this
+    one, with its own levels — a level it showed stays while the mark is within NEAR of it, its dollars read again,
+    until a 4h candle has closed beyond its row (the mark at the first document past the close) or its row holds less
+    than FLOOR."""
+    rows, oi, mark = doc.get("rows"), (doc.get("coverage") or {}).get("oi_usd"), doc.get("mark")
+    if not isinstance(rows, dict) or not oi or not mark:
+        return None
+    was = (before or {}).get("levels") or {}
+    #: THE CANDLE JUDGED ON THE MARK'S OWN CLOCK (`mark_ms`), never on the reads' (`as_of_ms`, which goes back when they
+    #: are late: independent review of lot 7)
+    closed = before is not None and _mark_ms(before) // CANDLE_MS < _mark_ms(doc) // CANDLE_MS
+    out, kept, fam = {}, set(), {}
+    for name, (kind, side, _span) in LEVELS.items():
+        got = fam[name] = [r for r in rows.get(kind) or () if r[2] + r[3] >= FLOOR * oi]
+        old = was.get(name)
+        if isinstance(old, dict):
+            beyond = mark > old["high"] if side > 0 else mark < old["low"]
+            same = [r for r in got if abs(r[0] / old["low"] - 1) < GRID / 2]
+            #: AT THE PRICE, OR CROSSED: kept until the candle closes beyond
+            if same and not (closed and beyond) and (same[0][6] / mark - 1) * side < NEAR:
+                out[name] = _level(same[0])
+                kept.add((kind, same[0][0]))
+    for name, (kind, side, span) in LEVELS.items():
+        if name not in out:
+            #: A WALL KEPT ONCE CROSSED IS NEVER ALSO THE OTHER SIDE'S (the same review: twice in the ladder)
+            ahead = [r for r in fam[name] if NEAR <= (r[6] / mark - 1) * side <= span and (kind, r[0]) not in kept]
+            out[name] = _level(max(ahead, key=lambda r: r[2] + r[3])) if ahead else None
+    return out
+
+
+def _mark_ms(doc: dict) -> int:
+    return int(doc.get("mark_ms") or doc.get("as_of_ms") or 0)
+
+
+def collected(doc: "dict | None") -> bool:
+    """WHETHER THE MARKET'S LEVELS ARE COLLECTED: its rows published, over MIN_SHARE of its open interest read. One that
+    is not has neither OI profile nor Liquidations nor Positioning on its page (framing 104)."""
+    share = (doc.get("coverage") or {}).get("share") if isinstance(doc, dict) else None
+    return isinstance(share, (int, float)) and share >= MIN_SHARE and isinstance(doc.get("rows"), dict)
+
+
+def page(doc: "dict | None", now_ms: int) -> dict:
+    """WHAT AN ASSET'S PAGE READS (`/api/asset/levels`): `{"state": "none"}` for a market not collected, « na » past
+    PAGE_MS or dated ahead of this clock, else « read » or « stale » with its age in minutes, the rows the chart draws
+    (`heat` by entry price, `liq` by liquidation price, `[low, high, long_usd, short_usd]`, within the rule's window)
+    and the four levels."""
+    if not collected(doc):
+        return {"state": "none"}
+    age = now_ms - doc["as_of_ms"]
+    if not -AHEAD_MS <= age <= PAGE_MS:
+        return {"state": "na"}
+    mark, cov = doc["mark"], doc["coverage"]
+
+    def window(kinds, span):
+        out = {}
+        for kind in kinds:
+            for r in doc["rows"].get(kind) or ():
+                if NEAR <= abs((r[0] + r[1]) / 2 / mark - 1) <= span:
+                    x = out.setdefault(r[0], [r[0], r[1], 0, 0])
+                    x[2] += r[2]
+                    x[3] += r[3]
+        return [out[k] for k in sorted(out)]
+    said = doc.get("levels") or levels(doc) or dict.fromkeys(LEVELS)
+    return {"state": READ if age <= READ_MS else STALE, "age_min": max(0, age // 60_000), "oi_usd": cov["oi_usd"],
+            "accounts": cov["accounts"], "share": min(1.0, cov["share"]), "heat": window(("entries",), WALL_SPAN),
+            "liq": window(("long_liq", "short_liq"), LIQ_SPAN), **said}
+
+
+def load(root, coin: str) -> "dict | None":
+    """THE MARKET'S DOCUMENT AS THE PULL KEEPS IT (`<root>/oi-levels/<coin>.json`), None when absent or not understood."""
+    import json
+    from pathlib import Path
+    try:
+        doc = json.loads((Path(root) / "oi-levels" / f"{safe(coin)}.json").read_bytes())
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) and doc.get("coin") == coin and isinstance(doc.get("as_of_ms"), int) else None
 
 
 def state(doc: "dict | None", now_ms: int) -> "tuple[str, str | None]":

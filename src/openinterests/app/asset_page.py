@@ -1334,12 +1334,14 @@ def block_head(coin: str, title: str, right: str) -> str:
             f'<span class="sumh">{words}</span><span class="phr">{right}</span></div>')
 
 
-def panes_of(coin: str, url: str) -> dict:
+def panes_of(coin: str, url: str, levels: "str | None" = None) -> dict:
     """WHERE EACH PANE UNDER THE CHART IS READ (framing 88, lot 5): the desk's series, Binance's spot pair and USDⓈ-M
     perpetual — the very pairs Market data's tiles are decided by (`market_data.absent`; review of bd317f9c, finding 2:
     one rule for « this market has spot », xyz:EUR its CVD Spot pane as its tile, by EURUSDT); none, no pane."""
     from openinterests.market import binance
-    return {"series": url, "spot": binance.facts_spot_symbol(coin), "perp": binance.facts_symbol(coin)}
+    return {"series": url, "spot": binance.facts_spot_symbol(coin), "perp": binance.facts_symbol(coin),
+            #: THE OPEN INTEREST BY PRICE AND THE LIQUIDATION LEVELS (framing 106, lot 7), None on a market not collected
+            "lv": levels}
 
 
 def crow(href: str, l1: str, fig: str, l2: str, end: str, *, tone: str = "", attrs: str = "") -> str:
@@ -1898,7 +1900,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
          left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
          asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None,
          order_mark=None, now_px=None, prev_day=None, series_url: "str | None" = None, common: bool = False,
-         on_trade: bool = False, signal: "dict | None" = None, context: str = "", panes_url: "str | None" = None,
+         on_trade: bool = False, signal: "dict | None" = None, context: str = "", panes_url: "str | None" = None, levels_url: "str | None" = None,
          review: "dict | None" = None) -> str:
     """THE ASSET'S PAGE: the Market data column on the left (framing 88, lot 2; `market_data`), the centre — header,
     chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the capture, the
@@ -1928,7 +1930,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: THE PANES OF MARKET DATA'S TILES (framing 88, lot 5): where each is read once opened — the desk's series per candle,
     #: Binance's spot pair and USDⓈ-M perpetual; nothing read while they are off
     if panes_url:
-        p = dict(p, panes=panes_of(coin, panes_url))
+        p = dict(p, panes=panes_of(coin, panes_url, levels_url))
     #: THE ASSET'S IDEAS (Trade Ideas mandate §5.1): above the trade block; the one the user came by open — on the chart,
     #: its level, stop and Target while no price of a preparation or a trade is drawn. « Use this plan » only while the
     #: block prepares: a trade under way on the asset leaves none (§11, proof 6)
@@ -1963,7 +1965,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: THE MARKET DATA COLUMN (framing 88, lot 2), in place of Markets' list and of the Data tab: Markets' figures for
     #: the asset, its period Markets' timeframe — an idea's unit when opened from one
     left = market_data.column(coin, f, period=period or (cfg.get("scope") or {}).get("tf") or "24h", pair=cvd_pair,
-                              books=books, series=series_url, updated_ms=(capture or {}).get("t_ms"))
+                              books=books, series=series_url, levels=levels_url, updated_ms=(capture or {}).get("t_ms"))
     #: NO DATE AND TREND LINE OVER THE UNITS (Vincent, 2026-12-06: « retirer ligne date/tendance au-dessus des
     #: timeframes »): the signal's `context` is no longer written on this page — its facts stay on its card and on Home
     #: ON A PHONE: the header and the chart, the trade panel, then the tabs (UX-M1, a6); on a desktop the tabs under
@@ -4337,6 +4339,8 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  font-variant-numeric:tabular-nums;color-scheme:dark}.sr .sc~.sf{width:76px}.sr .sf:focus{outline:none;border-color:var(--oi-text)}.sr .sf.bad{border-color:var(--oi-down)}.sr .sf:disabled{color:var(--oi-dim)}
 .sr .sw{width:28px;height:22px;padding:3px;border:1px solid var(--oi-line2);border-radius:4px;background:none}.sr .sw i{display:block;height:100%;border-radius:2px}
 .sr .sw.wd{display:flex;align-items:center;justify-content:center;width:44px}.sr .wd i,.pw i{width:24px;background:var(--oi-text);border-radius:0}
+.sg{display:inline-flex;gap:2px;padding:2px;border-radius:8px;background:var(--oi-raise)}.i3d .sg button{height:28px;padding:0 14px;border:0;border-radius:6px;background:none;color:var(--oi-sub);font-size:var(--oi-fs-xs)}
+.i3d .sg .on{background:var(--oi-chip);color:var(--oi-text)}.sr .po{flex:1;margin:0 0 0 24px}
 .i3d .sf0{display:flex;align-items:center;gap:8px;flex:none;height:60px;padding:0 16px 0 20px;border-top:1px solid var(--oi-line2);font-size:var(--oi-fs-xs)}.i3d .sf0>i{flex:1}
 .i3d .sf0 button{height:32px;padding:0 14px;border:1px solid var(--oi-line2);border-radius:6px;background:none}.i3d .sf0 .ok{border-color:var(--oi-text);background:var(--oi-text);color:var(--oi-bg)}
 .i3d .sf0 .df{display:flex;align-items:center;gap:4px;padding:0;border:0}

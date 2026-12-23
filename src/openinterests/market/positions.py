@@ -270,6 +270,7 @@ class Store:
             if mark:
                 out[coin] = oi_levels.aggregate(coin, [p[:4] for p in positions], mark=mark, oi=oi,
                                                 now_ms=as_of(positions, now_ms))
+                out[coin]["mark_ms"] = int(now_ms)
         return out
 
     def counts(self) -> dict:

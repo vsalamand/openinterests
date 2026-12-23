@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "e0fe9f26c12cafc8a3bbe30d289096c8863418e75222c266ffa11cf614076312",
-  "asset-empty": "e0fe9f26c12cafc8a3bbe30d289096c8863418e75222c266ffa11cf614076312",
-  "asset-history": "62a84ae966c9dd53d9a736cce0b90e39a26a7bc168b147fca5d13bdec37819e8",
-  "asset-order-on-the-book": "d073b6bc1aa32b31361fb1b25409b84afd05c0c9512fe2af749f0c62d1c5970e",
-  "asset-position": "c4ab87e9eaa946e6df5f70215de2aa0b9edc95d7b96545525e83cd51cd12b1cb",
-  "asset-prepared": "e0fe9f26c12cafc8a3bbe30d289096c8863418e75222c266ffa11cf614076312",
-  "asset-signal-ready": "05be1b68bcca7a4f5160139864353d4319954a4d80facee324fac61d88086e88",
-  "asset-signal-watching": "82d9a47d50790684cf3bea49b9d784a63a3cda466fb9f4927020d95d04fc7bd8"
+  "asset-confirm": "d129fafd812114b463bb075e832a1075d0016d0725c8a4bc9cd6b6e253de897c",
+  "asset-empty": "d129fafd812114b463bb075e832a1075d0016d0725c8a4bc9cd6b6e253de897c",
+  "asset-history": "e620e441c836c03245ae1f7701ef1faf4d97c0f9ed05c2e7434963559fd3e6bc",
+  "asset-order-on-the-book": "8e5a6a784cb2fb66eebdc0623d94e4abdfe2eaa8629a528c62a57af33a6ca5c9",
+  "asset-position": "274e1b156f40a836fee676324a4c8e1aba724f791218a9b87cac54e88602d58b",
+  "asset-prepared": "d129fafd812114b463bb075e832a1075d0016d0725c8a4bc9cd6b6e253de897c",
+  "asset-signal-ready": "c117b74df6d757daedac2909ffe2cd5c8fb8eff27dc1a31484beb877cc10a524",
+  "asset-signal-watching": "0afc072223de568abe5bd61700becfe52362d9427253fa1fa698d12962dba3b5"
  },
  "validated": {
   "by": "Vincent",
@@ -1216,5 +1216,23 @@
   "from": "openinterests-reviews 106-asset-page, mock-ups validated 2026-12-21 (shots indicators-1280, indicators-search-1280, indicators-sheet-400, indicator-settings-1280, legend-hover-1280): lot 3, the Indicators dialog, the legend rows, the settings",
   "head": "0dece06f8adb1352be75ed1e2f37e71c606845be",
   "status": "validated by Vincent, 2026-12-22"
+ },
+ "framing_106_lot7_positions": {
+  "at": "2026-12-23",
+  "by": "Vincent",
+  "words": "« j'adore, bravo. Je valide ! »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "openinterests-reviews 106-asset-page, screens default-1280, default-400, marketdata-400, indicator-settings-1280, hype-1280, not-collected-1280 (2026-12-21)",
+  "head": "480f85756c712d87b3bfe500fb9a7bec784caf07",
+  "status": "validated by Vincent, 2026-12-23"
  }
 }

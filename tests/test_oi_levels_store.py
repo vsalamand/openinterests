@@ -375,3 +375,65 @@ def test_a_recorded_stream_and_its_reads_give_the_index_and_the_documents():
     assert btc["accounts"] == len(held) and len(held) >= 10
     assert btc["held_usd"] == pytest.approx(sum(abs(z) for z, _e in held) * s.marks["BTC"], rel=1e-6)
     assert not L.ADDRESS.search(json.dumps([docs, [L.summary_line(d) for d in docs.values()]]))
+
+
+# -- the levels the asset page shows (framing 104's rule, framing 106 lot 7) -------------------------------------------
+H4 = 4 * 3_600_000
+T0 = 1_800_000_000_000 // H4 * H4 + 60_000
+
+
+def _doc(positions, mark=100.0, oi=1000.0, at=T0):
+    return L.aggregate("BTC", [(*p, at) for p in positions], mark=mark, oi=oi, now_ms=at)
+
+
+def test_the_levels_are_each_side_s_fullest_row_within_the_rule_s_window_and_over_its_floor():
+    """Over 1 % from the mark and at least 0.5 % of the open interest: the fullest row at the price is never a level."""
+    doc = _doc([(50.0, 100.2, None), (20.0, 95.0, None), (-6.0, 95.01, None), (9.0, 97.0, 91.0), (-30.0, 106.0, 108.0),
+                (4.0, 103.0, None), (90.0, 80.0, 70.0)])
+    got = L.levels(doc)
+    below, above = got["wall_below"], got["wall_above"]
+    assert below["low"] <= 95.0 < below["high"] and below["usd"] == 2600 and below["accounts"] == 2
+    assert (below["longs"], below["top"]) == (0.769, 0.769) and abs(below["price"] - 95.0023) < 1e-3
+    assert (above["price"], above["longs"], above["top"]) == (106.0, 0.0, 1.0)
+    assert got["liq_below"]["price"] == 91.0 and got["liq_above"]["price"] == 108.0
+    #: under the floor (0.5 % of 1,000 coins: 5), no level; an open interest unread, no reading at all
+    assert L.levels(_doc([(4.0, 95.0, None)]))["wall_below"] is None
+    assert L.levels(_doc([(40.0, 95.0, None)], oi=None)) is None
+
+
+def test_a_level_shown_stays_as_the_price_reaches_it_until_a_4h_candle_closes_beyond():
+    held = [(20.0, 95.0, None), (10.0, 90.0, None)]
+    first = _doc(held)
+    first["levels"] = L.levels(first)
+
+    def then(before, mark, at):
+        d = _doc(held, mark=mark, at=at)
+        d["levels"] = L.levels(d, before)
+        return d
+    price = lambda d: (d["levels"]["wall_below"] or {}).get("price")            # noqa: E731
+    near = then(first, 95.5, T0 + 300_000)
+    assert price(near) == 95.0 and L.levels(_doc(held, mark=95.5))["wall_below"]["price"] == 90.0
+    crossed = then(near, 93.0, T0 + 600_000)
+    assert price(crossed) == 95.0                                               # the candle is still open
+    assert crossed["levels"]["wall_above"] is None                              # never the same wall on both sides
+    #: THE CANDLE IS THE MARK'S, not the reads' date, late here
+    before = {**crossed, "as_of_ms": T0 - 600_000, "mark_ms": T0 + 600_000}
+    late = {**_doc(held, mark=93.0, at=T0 + 60_000), "mark_ms": T0 + 900_000}
+    assert L.levels(late, before)["wall_below"]["price"] == 95.0
+    assert price(then(crossed, 95.6, T0 + H4)) == 95.0                          # it closed back above
+    assert price(then(crossed, 93.0, T0 + H4)) == 90.0                          # it closed beyond
+    #: the positions gone, the level goes at once
+    gone = _doc([(10.0, 90.0, None)], mark=95.5, at=T0 + 600_000)
+    assert L.levels(gone, near)["wall_below"]["price"] == 90.0
+
+
+def test_the_page_reads_its_rows_its_age_and_never_a_level_from_missing_data():
+    doc = _doc([(400.0, 95.0, 91.0), (-400.0, 106.0, 108.0), (100.0, 100.2, None)])
+    got = L.page(doc, T0 + 60_000)
+    assert got["state"] == "read" and got["age_min"] == 1 and got["wall_below"]["price"] == 95.0
+    assert [r[2:] for r in got["heat"]] == [[40000, 0], [0, 40000]] and [r[2:] for r in got["liq"]] == [[40000, 0], [0, 40000]]
+    assert L.page(doc, T0 + 45 * 60_000)["state"] == "stale" and L.page(doc, T0 + 45 * 60_000)["age_min"] == 45
+    assert L.page(doc, T0 + 7 * 3_600_000) == {"state": "na"}
+    old = {k: v for k, v in doc.items() if k != "rows"}                          # a collector not updated yet
+    for d in (None, old, _doc([(1.0, 95.0, None)])):                             # absent, or under half the open interest
+        assert L.page(d, T0) == {"state": "none"}

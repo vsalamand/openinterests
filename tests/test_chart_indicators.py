@@ -236,7 +236,7 @@ def _whole(expr: str, items: "dict | None" = None, setup: str = ""):
            "function () {}, remove: function () {}}}}; var OI_EMAS = %s; window.oiCharts = [];"
            % json.dumps([[n, c] for n, c in chart.EMA_COLOURS.items()]))
     js = (_browser(items or {}) + doc + _fn(chart.SWITCH_JS, "oiIndShown") + _fn(chart.SWITCH_JS, "oiEma")
-          + ci.IND_JS + ci.SET_JS + setup)
+          + ci.IND_JS + ci.SET_JS + ci.LV_JS + setup)
     return json.loads(_node(js, expr))
 
 
@@ -277,3 +277,19 @@ def test_the_dialog_s_search_reads_a_length_an_initial_and_a_full_name():
     assert _whole(rows % '"ema 200"')[0][0] == ["ema", 200]
     assert _whole(rows % '"oi"') == [[["oi", 0]]]
     assert [["atr", 0]] in _whole(rows % '"average true"') and _whole(rows % '"zzz"') == []
+
+
+def test_macd_and_atr_are_written_with_one_decimal_more_than_the_price():
+    """Seen served on 2026-12-23: MACD « $193.80367 » on BTC at $47,512."""
+    from openinterests.market import chart
+    price = _fn(chart.DRAW_JS, "oiPrice")
+    assert _whole("[oiGapDec(47512), oiGapDec(10.25), oiGapDec(0.10495)]", setup=price) == [1, 4, 6]
+
+
+def test_a_wall_says_who_holds_it_and_its_tag_leaves_the_last_price_and_his_own_alone():
+    """Framing 106, lot 7: the share said under 90 % one side; a market's price on the axis moves 9 px at the most, else
+    is not written."""
+    assert _whole("[{longs:.35},{longs:.99},{longs:.76}].map(oiLvWho)") == ["Shorts 65%", "Longs", "Longs 76%"]
+    assert _whole("[128527572, 942600, 999960, 999960000].map(oiLvM)") == ["$128.5M", "$942.6K", "$1.0M", "$1.0B"]
+    #: free; 12 px from the last price, pushed clear; on it, left out; two together, apart; out of the frame, none
+    assert _whole("oiLvPlace([50, 212, 203, 300, 304, -5], [[190, 210]], 600)") == [50, 220, None, 300, None, None]
