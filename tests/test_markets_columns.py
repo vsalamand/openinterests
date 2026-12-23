@@ -135,7 +135,7 @@ def test_a_kept_set_of_figures_its_lists_named_by_their_figure_the_ranked_one_ma
         assert [n for _i, n, _c in tb.lists(page)] == [columns.FIGURES[spec["metric"]]]
     #: ITS OWN COLUMN, after the change, when none of the table's holds the figure; the figure sorted says its order
     assert tb.heads(board(config=alone(columns.DEFAULT[1]))) == [
-        "Market", "Price", "Change", "Volume %", "", "Volume", "Open interest", "OI %", "Funding APR"]
+        "Market", "Price", "Change", "Volume %", "Top traders", "Retail", "", "Volume", "Open interest", "OI %", "Funding APR"]
     page = board(config=alone(columns.DEFAULT[3]))
     assert "Volume %" not in tb.heads(page) and re.findall(r"aria-sort=(\w+)", page) == ["ascending"]
     assert 'class="m-fd sorted"' in page
