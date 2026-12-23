@@ -44,6 +44,7 @@ MAX_MARKETS = 1_000
 H = 3_600_000
 HOUR_KEYS = ("as_of_ms", "mark", "sides", "levels")
 HOUR_LATE_MS = 15 * 60_000
+MAX_SIZES = 16
 COIN = re.compile(r"[A-Za-z0-9@_.:-]{1,40}")
 
 
@@ -69,7 +70,7 @@ def _doc_ok(doc) -> bool:
             and (doc.get("mark_ms") is None or type(doc["mark_ms"]) is int)
             and all(doc["coverage"].get(k) is None or _num(doc["coverage"][k]) for k in ("oi_usd", "share", "accounts"))
             and all(isinstance(doc.get(k), list) for k in ("entries", "long_liq", "short_liq"))
-            and _rows_ok(doc.get("rows")) and _sides_ok(doc.get("sides")))
+            and _rows_ok(doc.get("rows")))
 
 
 def _num(x) -> bool:
@@ -86,26 +87,32 @@ def _rows_ok(rows) -> bool:
 
 
 def _sides_ok(got) -> bool:
-    """Who holds each side by account size (`oi_levels.sides`): seven figures a row, none negative; None from a collector
-    that does not publish them yet."""
-    return got is None or (isinstance(got, list) and all(
-        isinstance(r, list) and len(r) == 7 and all(_num(x) and x >= 0 for x in r) for r in got))
+    """Who holds each side by account size (`oi_levels.sides`): a few rows of seven figures, none negative. Any other is
+    left out of its document, whose levels are served all the same."""
+    return isinstance(got, list) and len(got) <= MAX_SIZES and all(
+        isinstance(r, list) and len(r) == 7 and all(_num(x) and x >= 0 for x in r) for r in got)
 
 
-def keep_hour(out: Path, docs: dict, now_ms: int) -> None:
+def keep_hour(out: Path, docs: dict, published_ms, now_ms: int) -> None:
     """THE HOUR JUST CLOSED, KEPT ONCE. The day's file is rewritten whole and replaced: a run stopped leaves the old one;
-    one that no longer reads raises, untouched."""
+    one that no longer reads, empty included, raises, untouched. A bundle published before the hour closed says nothing of
+    it (a collector stopped stays served): a later pull may, else the hour is missing."""
     t = now_ms // H * H - H
-    if now_ms - t - H > HOUR_LATE_MS:
+    if now_ms - t - H > HOUR_LATE_MS or type(published_ms) is not int or published_ms < t + H or not docs:
         return
+    for p in (out / "hours").glob(".*.tmp"):            # a run stopped mid-write
+        p.unlink(missing_ok=True)
     path = out / "hours" / (time.strftime("%Y-%m-%d", time.gmtime(t / 1000)) + ".jsonl.gz")
-    kept = gzip.decompress(path.read_bytes()) if path.exists() else b""
+    kept = _gunzip(path.read_bytes()) if path.exists() else b""
     if any(json.loads(x)["t_ms"] == t for x in kept.splitlines()):
         return
     line = {"t_ms": t, "markets": {c: {**{k: d[k] for k in HOUR_KEYS if d.get(k) is not None},
                                        "oi_usd": d["coverage"].get("oi_usd"), "share": d["coverage"].get("share")}
                                    for c, d in docs.items()}}
-    _write(path, gzip.compress(kept + json.dumps(line, separators=(",", ":")).encode() + b"\n", 6))
+    kept += json.dumps(line, separators=(",", ":")).encode() + b"\n"
+    if len(kept) > MAX_UNZIPPED:
+        raise ValueError("a day larger than the bound")
+    _write(path, gzip.compress(kept, 6))
 
 
 def _gunzip(data: bytes) -> bytes:
@@ -143,7 +150,7 @@ def pull(root: Path, *, source: str = SOURCE, get=fetch, now_ms: "int | None" = 
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     said = {"at": now_ms, "ok": False, "why": None, "source": source}
     try:
-        for p in [*out.glob(".*.tmp"), *(out / "hours").glob(".*.tmp")]:    # a run stopped mid-write (a swap): its partial files
+        for p in out.glob(".*.tmp"):                    # a run stopped mid-write (a swap): its partial files
             p.unlink(missing_ok=True)
         doc = bundle(get(source + "latest.json.gz"), now_ms)
     except Exception as exc:                            # noqa: BLE001 — unreachable, refused or not understood
@@ -158,7 +165,7 @@ def pull(root: Path, *, source: str = SOURCE, get=fetch, now_ms: "int | None" = 
             names.add(f"{safe(coin)}.json")
             #: THE LEVELS THE PAGE SHOWS, from the ones it showed (`oi_levels.levels`): one stays while the price is at it
             #: — ours alone, never any the file would carry
-            d = {k: v for k, v in d.items() if k != "levels"}
+            d = {k: v for k, v in d.items() if k != "levels" and (k != "sides" or _sides_ok(v))}
             said_levels = levels(d, load(root, coin))
             if said_levels is not None:
                 d["levels"] = said_levels
@@ -175,7 +182,7 @@ def pull(root: Path, *, source: str = SOURCE, get=fetch, now_ms: "int | None" = 
         return said
     said.update({"ok": True, "as_of_ms": doc["as_of_ms"], "markets": len(doc["docs"])})
     try:
-        keep_hour(out, shown, now_ms)
+        keep_hour(out, shown, doc.get("published_ms"), now_ms)
     except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as exc:     # the documents are served all the same
         said["why"] = f"hour not kept ({type(exc).__name__}: {str(exc)[:120]})"
     _said(out, said)

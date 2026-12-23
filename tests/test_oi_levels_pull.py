@@ -22,9 +22,9 @@ def doc(coin="BTC", at=NOW):
     return L.aggregate(coin, [(1.0, 100.0, 80.0, at), (-1.0, 101.0, 120.0, at)], mark=100.0, oi=2.0, now_ms=at)
 
 
-def bundle(docs):
+def bundle(docs, published=NOW):
     lines = [L.summary_line(d) for d in docs.values()]
-    return gzip.compress(json.dumps({"as_of_ms": NOW, "collector": {"accounts": 2}, "markets": lines,
+    return gzip.compress(json.dumps({"as_of_ms": NOW, "published_ms": published, "collector": {"accounts": 2}, "markets": lines,
                                      "docs": docs}).encode())
 
 
@@ -146,7 +146,7 @@ def test_each_closed_hour_is_kept_once_with_who_holds_each_side_and_an_hour_miss
 
     def at(t):
         docs = {"BTC": {**doc(at=t), "sides": sides}, "xyz:GOLD": doc("xyz:GOLD", at=t)}
-        return pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle(docs)}), now_ms=t)
+        return pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle(docs, published=t)}), now_ms=t)
 
     assert at(start + 60_000)["ok"] and at(start + 360_000)["ok"]
     line, = _hours(tmp_path)
@@ -163,18 +163,35 @@ def test_each_closed_hour_is_kept_once_with_who_holds_each_side_and_an_hour_miss
 
 def test_an_unreadable_day_is_left_as_it_is_and_said_while_the_documents_are_replaced(tmp_path):
     start = NOW // 3_600_000 * 3_600_000
-    files = {SRC + "latest.json.gz": bundle({"BTC": doc(at=start)})}
+    files = {SRC + "latest.json.gz": bundle({"BTC": doc(at=start)}, published=start)}
     pull.pull(tmp_path, source=SRC, get=serve(files), now_ms=start)
     day, = (tmp_path / "oi-levels" / "hours").glob("*.jsonl.gz")
-    day.write_bytes(b"torn")
-    said = pull.pull(tmp_path, source=SRC, get=serve(files), now_ms=start + 60_000)
-    assert said["ok"] and "hour not kept" in said["why"] and day.read_bytes() == b"torn"
+    for torn in (b"torn", b""):
+        day.write_bytes(torn)
+        said = pull.pull(tmp_path, source=SRC, get=serve(files), now_ms=start + 60_000)
+        assert said["ok"] and "hour not kept" in said["why"] and day.read_bytes() == torn
 
 
-def test_sides_not_understood_refuse_the_file_whole(tmp_path):
-    for bad in ("x", [[1, 2]], [[10_000, float("nan"), 0, 0, 0, 0, 0]], [[10_000, -1, 0, 0, 0, 0, 0]], [["10", 0, 0, 0, 0, 0, 0]]):
+def test_a_bundle_published_before_the_hour_closed_or_without_a_market_keeps_no_hour(tmp_path):
+    """ADVERSARIAL REVIEW OF #1864: a collector stopped at 10:20 stays served, and its 10:20 was kept again at every hour of
+    the outage: « nothing moved » where nothing was read. The fresh bundle five minutes later keeps the hour."""
+    start = NOW // 3_600_000 * 3_600_000
+
+    def at(t, published, docs):
+        return pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle(docs, published)}), now_ms=t)
+
+    assert at(start + 90_000, start - 300_000, {"BTC": doc(at=start - 300_000)})["ok"] and _hours(tmp_path) == []
+    assert at(start + 100_000, start + 95_000, {})["ok"] and _hours(tmp_path) == []
+    at(start + 390_000, start + 360_000, {"BTC": doc(at=start + 360_000)})
+    assert [x["t_ms"] for x in _hours(tmp_path)] == [start - 3_600_000]
+
+
+def test_sides_not_understood_are_left_out_and_the_levels_still_served(tmp_path):
+    for bad in ("x", [[1, 2]], [[10_000, float("nan"), 0, 0, 0, 0, 0]], [[10_000, -1, 0, 0, 0, 0, 0]],
+                [["10", 0, 0, 0, 0, 0, 0]], [[10_000, 1, 1, 1, 1, 1, 1]] * 1000):
         said = pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": {**doc(), "sides": bad}})}), now_ms=NOW)
-        assert not said["ok"], bad
+        kept = json.loads((tmp_path / "oi-levels" / "BTC.json").read_text())
+        assert said["ok"] and "sides" not in kept and kept["levels"] == L.levels(doc()), bad
 
 
 def test_a_market_no_longer_published_is_removed(tmp_path):
