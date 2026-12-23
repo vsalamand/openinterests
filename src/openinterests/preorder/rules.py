@@ -68,6 +68,10 @@ G6_HOURS = {"intraday": 4, "swing": 24}
 G6_ATR = Decimal("1")
 #: G11: THE ORDER'S LIQUIDATION WITHIN THIS MANY ATR 14 1H BEYOND THE STOP
 G11_ATR_1H = Decimal("0.5")
+#: I4: THE LIQUIDATIONS OF THE ORDER'S SIDE BETWEEN ITS ENTRY AND THIS MANY ATR 14 1H BEYOND ITS STOP, at this share of
+#: the market's open interest or more (`CATALOGUE.md`: « 1 % or more of OI »)
+I4_ATR_1H = Decimal("0.5")
+I4_OI_SHARE = Decimal("0.01")
 #: D2 SWING: THE FUNDING PAID BY THE ORDER'S SIDE OVER A DAY, at this many R or more at its stop (CATALOGUE.md §2)
 D2_DAY_R = Decimal("0.1")
 #: D6: THE PREMIUM OVER THE ORACLE IN THE TOP TENTH OF ITS 7 DAYS (the bottom tenth for a short), and at least this much

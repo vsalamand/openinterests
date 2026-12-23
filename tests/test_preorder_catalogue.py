@@ -36,11 +36,12 @@ def test_ad68_each_packaged_version_is_the_table_s_rows_of_its_slices_when_the_c
             src = rows.get((r["id"], h)) or rows[(r["id"], "both")]
             #: A ROW THE VERSION KEEPS RECORDED ONLY (v0004's G7 and T3, AD-99; v0005's, AD-121) is « trace », the
             #: table's colour else
-            traced = {"v0004": cb.TRACE_V0004, "v0005": cb.TRACE_V0005, "v0006": cb.TRACE_V0006}.get(version, ())
+            traced = {"v0004": cb.TRACE_V0004, "v0005": cb.TRACE_V0005, "v0006": cb.TRACE_V0006,
+                      "v0007": cb.TRACE_V0007}.get(version, ())
             want = "trace" if r["id"] in traced else src["colour"]
             assert r["colour"] == want and r["family"] == src["family"]
             #: v0006'S WORDS VALIDATED AFTER THE TABLE (round 29: G14, C1, the tick), the builder's own record of them
-            src = dict(src, **(cb.WORDS_V0006.get((r["id"], src["horizon"]), {}) if version == "v0006" else {}))
+            src = dict(src, **(cb.WORDS_V0006.get((r["id"], src["horizon"]), {}) if version >= "v0006" else {}))
             for side in ("long", "short"):
                 assert r["text"][side]["left"] == src[f"{side}_left"]
                 assert r["text"][side]["right"] in src[f"{side}_right"]
@@ -78,8 +79,8 @@ def test_v0003_is_served_prd_4_5_s_words_for_g1_and_t2_and_profile_added():
     v0002 unchanged."""
     v2, v3 = cm.load("v0002"), cm.load("v0003")
     #: SERVED UNTIL v0004 (S5.5, `tests/test_preorder_v0004.py`), then v0005 (S6 and S7, `tests/test_preorder_v0005.py`),
-    #: then v0006 (S8, below)
-    assert CAT.version == cm.PACKAGED == cb.VERSION == "v0006"
+    #: then v0006 (S8, below), then v0007 (S9, `tests/test_preorder_v0007.py`)
+    assert CAT.version == cm.PACKAGED == cb.VERSION == "v0007"
     assert set(v3.ids) == set(cb.S1 + cb.S2 + cb.S3 + cb.STATUS)
     g1 = v3.row("G1", "swing")
     assert v3.words(g1, "long", {"x": "0.6"}, right_kind="market") == ("Target too close", "0.6× a day's move")

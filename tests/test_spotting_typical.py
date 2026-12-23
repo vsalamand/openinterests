@@ -168,7 +168,8 @@ def test_the_machine_reviews_on_the_map_the_worker_s_reads_build_at_the_event_s_
     [line] = x.review([e])
     #: SPOTTING'S OWN ROLE, NO CAPTURE AFTER THE CLOSE, THE FOLLOWED ACCOUNT'S PERSON'S CATALOGUE (AD-86, AD-87)
     assert asked == [("SOL", MAP_CLOSE, "spotting", True)]
-    assert loaded == [{"person_dir": person.folder(tmp_path, "testnet", op)}]
+    #: (a load without a folder only asks what the packaged version reads: `worker.reads_source`)
+    assert [k for k in loaded if k] == [{"person_dir": person.folder(tmp_path, "testnet", op)}]
     assert line == tp.review(e, pm.build("SOL", MAP_CLOSE, series()), real_load(), MAP_CLOSE + 300_000)[0]
     assert x.measures()["review_weight"] == 0
     assert not (tmp_path / "preorder").exists()

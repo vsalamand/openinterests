@@ -900,13 +900,15 @@ DAILY_HOUR = 3
 
 def own_red(run: dict) -> bool:
     """A CAPITAL DELIVERY'S OWN RED, STOPPED BEFORE ITS INSTALLATION AND NOT YET A DAY'S ANSWER: its log says the capital
-    lane, never installed nor served, and the daily run's hour after that proof has not come. From 2026-12-16 to 22 the
-    five roll backs were all of this kind: seven fast releases taken back for the fault of a capital delivery merged
-    above them, that Mainnet never served. From the next 03:00 UTC on it counts as any red: the daily run proves nothing
+    lane, never installed nor served, the run is the one it dispatched (a scheduled run is the day's answer, counted at
+    once), and the daily run's hour after it has not come. From 2026-12-16 to 22 the five roll backs were all of this
+    kind: seven fast releases taken back for the fault of a capital delivery merged above them, that Mainnet never
+    served. From the next 03:00 UTC on it counts as any red: the daily run proves nothing
     again on a head already answered, so a release never stays served past the day's proof on such a red. A commit
     without its log, an instant unread: counted at once."""
     log = dict(delivery_logs()).get(_title_sha(run)) or {}
-    if log.get("path") != "capital" or log.get("installed") or log.get("served"):
+    if (run.get("event") != "workflow_dispatch" or log.get("path") != "capital" or log.get("installed")
+            or log.get("served")):
         return False
     try:
         at = dt.datetime.strptime(str(run.get("createdAt")), "%Y-%m-%dT%H:%M:%SZ")

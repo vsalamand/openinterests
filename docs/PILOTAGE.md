@@ -56,7 +56,7 @@ l'interface le 2026-11-30).
   - le bilan de l'historique : trades reconstruits, net avec funding, R, profils, sur Portfolio et la page d'actif ;
   - la mesure de la valeur : fins de mois et rapport mensuel sur Portfolio ;
   - le repérage par Telegram après chaque clôture 1h, pour chaque compte, silencieux aux limites du jour ;
-  - la relecture avant l'ordre, tranches S1 à S8 (catalogue v0006) : elle dit ce qui joue contre l'ordre, ne bloque
+  - la relecture avant l'ordre, tranches S1 à S9 (catalogue v0007) : elle dit ce qui joue contre l'ordre, ne bloque
     jamais ;
   - toutes les pages de l'app redessinées (cadrage 107) ; la page d'actif, tous ses lots (cadrage 106).
 - **Le moteur Break / Bounce ne tourne plus sur Mainnet** (#1755 ; Vincent, 2026-12-18) ; la Watchlist tenue par l'agent est éteinte.
@@ -82,11 +82,9 @@ partis sans qu'une alerte l'atteigne à temps. Le repérage passe donc en premie
   fusionne pas.
 - **La page d'actif** (cadrage 106, session à part) : reste « OI profile » allumé par défaut, à partir du 2026-12-29 si
   la collecte n'a pas eu de trou.
-- **La relecture avant l'ordre** : un seul fait du catalogue validé reste à construire, « Liquidations near stop » (I4) ;
-  il attendait les liquidations par prix, collectées depuis le 2026-12-21, qui couvrent 91 % de l'open interest en
-  médiane (379 marchés). Un relevé du 2026-12-23 sur 40 marchés : rare en intraday (12 % au plus pour un stop à 3 ATR
-  1h), fréquent en swing (38 % des longs à 1 ATR 1D, au-delà du tiers visé) ; à mesurer sur ses vrais stops avant de le
-  montrer en swing.
+- **La relecture avant l'ordre** : son catalogue validé est construit en entier. « Liquidations near stop » s'affiche sur
+  les deux horizons ; mesuré par approximation sur ses vrais stops (2 à 10 % en intraday, 6 à 17 % en swing), à relire sur
+  les relectures réelles.
 - **Début janvier 2027** : premier rapport mensuel du repérage, à rapprocher de ses vrais trades.
 - **Non commencés** : coupe-circuit (dernier du premier palier, il demande une révision du contrat de capital), brief de
   trading, contexte d'entrée, plan armé, gestion par la structure, positionnement, coach. L'agent n'en ouvre aucun avant
@@ -155,7 +153,8 @@ crochets) :
   (18 livraisons), 37 min par la voie capital (58) ;
 - Deployment Frequency : 118 merges sur `main` [47], 78 mises en service Mainnet, 4 mises à jour du dépôt Testnet [6] ;
 - Change Fail Rate : 3 % par les titres (3 sur 118) [0 %] ;
-- Failed Deployment Recovery Time : cinq retours arrière sur Mainnet, sept livraisons retirées, toutes de la voie rapide ;
+- Failed Deployment Recovery Time : cinq retours arrière sur Mainnet, sept livraisons retirées, toutes de la voie rapide,
+  aucune en cause (la preuve rouge était celle d'une livraison du capital posée au-dessus et jamais installée) ;
   de la dernière installation retirée au retour, 30 min à 1,4 h (médiane 41 min) ;
 - Deployment Rework Rate : 33 % (31 preuves complètes de candidat Mainnet rouges sur 95) [41 %, 9 sur 22].
 

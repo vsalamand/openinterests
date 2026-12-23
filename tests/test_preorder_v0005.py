@@ -516,7 +516,7 @@ def test_at61_v0005_is_v0004_s_rows_with_s6_and_s7_s_and_i4_absent():
                                                                               sort_keys=True)
     new = {k[0] for k in rows5} - {k[0] for k in rows4}
     assert new == set(cb.S6) | set(cb.S7) == {"I6", "T6", "D10", "G13", "I8", "G8"}
-    assert "I4" not in {k[0] for k in rows5} and "I4" not in fx.FACTS
+    assert "I4" not in {k[0] for k in rows5}
     #: THE TABLE'S TRACE ROWS AND v0005'S TRACE LIST (Mary's measure, `FIRE-RATES-S6-S7.md`): I6 and G8 off target; T6
     #: swing at 34 % of the reclaims once T1 swing's nodes are dropped (AD-122)
     assert cb.TRACE_V0005 == ("G7", "T3", "G8", "I6", "T6")

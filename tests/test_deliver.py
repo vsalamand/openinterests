@@ -999,6 +999,13 @@ def test_a_capital_delivery_s_own_red_takes_no_fast_release_back_before_the_next
         assert deliver.settle(act=False)[0] == "red"
     log.write_text(json.dumps(own))
     assert deliver.settle(act=False)[0] == "waiting"
+    #: THE DAY'S OWN RUN ON THAT SAME COMMIT IS THE DAY'S ANSWER
+    dispatched = deliver.runs
+    deliver.runs = [dict(dispatched[0], event="schedule", createdAt="2026-12-18T03:00:10Z")]
+    monkeypatch.setattr(deliver, "now", lambda: "2026-12-18T04:00:00Z")
+    assert deliver.settle(act=False)[0] == "red"
+    deliver.runs = dispatched
+    monkeypatch.setattr(deliver, "now", lambda: "2026-12-18T02:59:59Z")
     #: A PROOF OF THE SMALL HOURS IS THAT NIGHT'S
     early = dict(deliver.runs[0], createdAt="2026-12-18T01:00:00Z")
     assert deliver.own_red(early)

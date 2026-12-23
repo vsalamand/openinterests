@@ -266,6 +266,27 @@ def _buckets(rows, cols: int) -> dict:
     return out
 
 
+def between(doc: dict, kind: str, low: float, high: float) -> dict:
+    """WHAT IS LIQUIDATED BETWEEN TWO PRICES (the pre-order review's I4), `kind` « long_liq » or « short_liq »: `{usd,
+    share, top}`, the dollars of the 0.1 % bins whose middle lies between `low` and `high`, their share of the market's
+    open interest, and the 0.5 % row holding the most of them, `{usd, price}` (None when nothing is). A row is said as
+    the asset's page says it, its published dollars at its published price, even when a bound cuts it; its bins' own
+    beyond ROWS_RANGE, where no row is published."""
+    bins = [r for r in doc.get(kind) or () if low <= math.sqrt(r[0] * r[1]) <= high]
+    usd, held = sum(r[2] for r in bins), {}
+    for r in bins:
+        got = held.setdefault(bin_of(r[0] * (1 + GRID / 2)) // CLUSTER_BINS, [0, 0.0])
+        got[0] += r[2]
+        got[1] += r[2] * math.sqrt(r[0] * r[1])
+    oi, top = (doc.get("coverage") or {}).get("oi_usd"), None
+    if usd:
+        b, (most, weighted) = max(held.items(), key=lambda kv: kv[1][0])
+        said = next((r for r in (doc.get("rows") or {}).get(kind) or ()
+                     if bin_of(r[0] * (1 + GRID / 2)) // CLUSTER_BINS == b), None)
+        top = {"usd": most, "price": _px(weighted / most)} if said is None else {"usd": said[2] + said[3], "price": said[6]}
+    return {"usd": usd, "share": usd / oi if oi else None, "top": top}
+
+
 def _cluster(b, mark) -> dict:
     low, high, usd, accounts = b
     return {"low": low, "high": high, "usd": usd, "accounts": accounts,
