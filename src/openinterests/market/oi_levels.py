@@ -38,6 +38,9 @@ from __future__ import annotations
 
 import math
 import re
+from decimal import Decimal
+
+from openinterests.market.figures import as_shown
 
 VERSION = 1
 #: THE GRID: 0.1 % geometric bins
@@ -187,8 +190,9 @@ def groups(positions, *, mark: float) -> dict:
 
 
 def held(doc: "dict | None") -> "dict | None":
-    """THE SIDE EACH GROUP HOLDS, the one definition every page reads: `{group: {long, long_usd, short_usd, long_n,
-    short_n}}`, `long` the share of its dollars held long; a group None (« N/A ») under HELD_ACCOUNTS, with one account
+    """THE SIDE EACH GROUP HOLDS, the one definition every page reads: `{group: {long, pct, long_usd, short_usd, long_n,
+    short_n}}`, `long` the share of its dollars held long, `pct` as shown
+    (`figures.as_shown`); a group None (« N/A ») under HELD_ACCOUNTS, with one account
     above half of it, or its large accounts not read enough. None for a document without groups. Its age is the document's."""
     got = (doc or {}).get("groups")
     if not isinstance(got, dict):
@@ -198,7 +202,8 @@ def held(doc: "dict | None") -> "dict | None":
         long, short, n, m, big, small = got[g]
         total = long + short
         said = n + m >= HELD_ACCOUNTS and max(big, small) <= total / 2 and (g == "retail" or got["known"] >= HELD_KNOWN)
-        out[g] = {"long": round(long / total, 4), "long_usd": long, "short_usd": short, "long_n": n, "short_n": m} \
+        out[g] = {"long": round(long / total, 4), "pct": int(as_shown("top_long", Decimal(str(round(long / total, 4))) * 100)),
+                  "long_usd": long, "short_usd": short, "long_n": n, "short_n": m} \
             if said and total else None
     return out
 
@@ -297,11 +302,17 @@ def load(root, coin: str) -> "dict | None":
 
 
 def lines(root) -> dict:
-    """EVERY MARKET'S LINE AS THE PULL KEEPS IT (`summary.json`), `{coin: line}`; {} when absent or not understood."""
+    """EVERY MARKET'S LINE AS THE PULL KEEPS IT (`summary.json`), `{coin: line}`; {} when absent; a line without a side held or
+    not understood left out, alone: every page's render reads it."""
     import json
     from pathlib import Path
+    def ok(x) -> bool:
+        num = lambda v, top: type(v) in (int, float) and 0 <= v <= top                                    # noqa: E731
+        return (isinstance(x, dict) and isinstance(x.get("coin"), str) and type(x.get("as_of_ms")) is int and num(x.get("share"), 1e300)
+                and isinstance(x.get("held"), dict)
+                and all(g is None or isinstance(g, dict) and num(g.get("long"), 1) for g in x["held"].values()))
     try:
-        return {x["coin"]: x for x in json.loads((Path(root) / SUMMARY).read_bytes())["markets"]}
+        return {x["coin"]: x for x in json.loads((Path(root) / SUMMARY).read_bytes())["markets"] if ok(x)}
     except (OSError, ValueError, KeyError, TypeError):
         return {}
 

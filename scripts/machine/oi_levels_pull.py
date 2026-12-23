@@ -184,8 +184,10 @@ def pull(root: Path, *, source: str = SOURCE, get=fetch, now_ms: "int | None" = 
                 d["levels"] = said_levels
             shown[coin] = d
             _write(out / f"{safe(coin)}.json", json.dumps(d, separators=(",", ":")).encode())
-        #: THE SIDE EACH GROUP HOLDS, one file for every market's line (Markets' columns): `oi_levels.held` of the document kept
-        lines = [{**x, "held": held(shown.get(str(x.get("coin"))))} for x in doc["markets"] if isinstance(x, dict)]
+        #: THE SIDE EACH GROUP HOLDS, one file for every market's line (Markets' columns): `oi_levels.held` of the document kept, its
+        #: hour and its share with it — a line without one is left out
+        lines = [{**x, "as_of_ms": d["as_of_ms"], "share": d["coverage"].get("share"), "held": held(d)} for x in doc["markets"]
+                 if isinstance(x, dict) and (d := shown.get(str(x.get("coin"))))]
         _write(out / "summary.json", json.dumps({"as_of_ms": doc["as_of_ms"], "collector": doc["collector"], "markets": lines},
                                                 separators=(",", ":")).encode())
         for p in out.glob("*.json"):
