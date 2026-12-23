@@ -10,7 +10,8 @@ Each version is the rows of the slices it serves (`VERSIONS`): `v0001` S1's, `v0
 average without « % along », and PROFILE; `v0004` S5's rows (design 2.7.0, AD-99, AD-100), G7 and T3 recorded only
 (`TRACE_V0004`), I5 intraday only, the thresholds it packages (`THRESHOLDS_V0004`) and the predicted rate read;
 `v0006` S8's (design 2.9.0, AD-123): G14 and C1 in Momentum after Trend, C1 white, G13 shown, G4 over D2 and G13,
-the words of G14, C1 and the tick as round 29 validated them after the table (`WORDS_V0006`). A version once packaged is built again equal from the same table, the table
+the words of G14, C1 and the tick as round 29 validated them after the table (`WORDS_V0006`); `v0007` S9's (design 2.10.0,
+AD-124): I4, shown. A version once packaged is built again equal from the same table, the table
 at its own commit (`SOURCES`; the record names the version).
 
 Usage: python3 scripts/catalogue_build.py [--catalogue <CATALOGUE.md>] [--version vNNNN] [--check]"""
@@ -47,16 +48,20 @@ S6 = ("I6", "T6")
 S7 = ("D10", "G13", "I8", "G8")
 #: THE FACTS OF S8 (design 2.9.0, AD-123; PRD 4.6): the RSI divergence against the order (G14) and on its side (C1)
 S8 = ("G14", "C1")
+#: THE FACT OF S9 (design 2.10.0, AD-124): the liquidations near the stop, read since the OI levels are collected
+S9 = ("I4",)
 #: EACH PACKAGED VERSION, THE FACTS IT SERVES
 VERSIONS = {"v0001": S1, "v0002": S1 + S2, "v0003": S1 + S2 + S3, "v0004": S1 + S2 + S3 + S5,
-            "v0005": S1 + S2 + S3 + S5 + S6 + S7, "v0006": S1 + S2 + S3 + S5 + S6 + S7 + S8}
+            "v0005": S1 + S2 + S3 + S5 + S6 + S7, "v0006": S1 + S2 + S3 + S5 + S6 + S7 + S8,
+            "v0007": S1 + S2 + S3 + S5 + S6 + S7 + S8 + S9}
 #: THE TABLE EACH VERSION IS BUILT FROM: its commit in `openinterests-reviews` (a version is never built from a later
 #: table: the words a record names stay its own)
 SOURCES = {"v0001": "88eba377445c0e201f25eb60cb9818bb8561e84d", "v0002": "88eba377445c0e201f25eb60cb9818bb8561e84d",
            "v0003": "65be3bd9f9a0e1f709b3419aeee3290434b7074d", "v0004": "65be3bd9f9a0e1f709b3419aeee3290434b7074d",
-           "v0005": "65be3bd9f9a0e1f709b3419aeee3290434b7074d", "v0006": "6e77d7dc2deb3f477ef13a5e9444542a9521bd47"}
+           "v0005": "65be3bd9f9a0e1f709b3419aeee3290434b7074d", "v0006": "6e77d7dc2deb3f477ef13a5e9444542a9521bd47",
+           "v0007": "6e77d7dc2deb3f477ef13a5e9444542a9521bd47"}
 #: THE VERSION THE REVIEW SERVES (`preorder.catalogue.PACKAGED`)
-VERSION = "v0006"
+VERSION = "v0007"
 #: v0004'S SETTINGS (design 2.7.0, AD-99, AD-100; the project lead's decisions of 2026-12-20 on Mary's measure,
 #: `97-pre-order-review/FIRE-RATES-S5.md`): the new rows that miss Mary's targets with no setting inside their words
 #: enter trace only (recorded, never shown), coloured « trace » as the table's trace rows and as his answer « trace »
@@ -82,6 +87,12 @@ READS_V0005 = dict(READS_V0004, profiles=True, hl_flow=True, ratio=True, dvol=Tr
 #: as the table writes it, since Vincent validated its mock-up (round 29, « ok », 2026-12-22): no row added to v0005's
 #: trace list
 TRACE_V0006 = TRACE_V0005
+#: v0007'S SETTINGS (design 2.10.0, AD-124): v0006's rows as served and I4, shown on both horizons: on his 80 kept stops
+#: it fires on 3 to 10 % intraday and 11 to 17 % swing, on the month's alerts on 2 to 19 % by kind
+#: (`97-pre-order-review/FIRE-RATES-I4.md`), under the third that keeps a row recorded only; its read, the liquidations by
+#: price
+TRACE_V0007 = TRACE_V0006
+READS_V0007 = dict(READS_V0005, liquidations=True)
 #: v0006'S WORDS VALIDATED AFTER THE TABLE (round 29, `97-pre-order-review/round-29-rsi-divergence/VALIDATION.md` at
 #: `WORDS_SOURCE_V0006`; PRD 4.7 rules 1 and 2): G14 and C1 « {Bearish|Bullish} RSI div {unit} | {Higher high|Lower low}
 #: {price} », the side first, then the indicator, then the unit, the proof the second pivot by its standard word; the
@@ -182,6 +193,8 @@ _RSI_NAME = r"(?:Bearish|Bullish) RSI div (?P<unit>1h|4h|1D)"
 _RSI_PIVOT = rf"(?:Higher high|Lower low) (?P<price>{_PX})"
 RIGHT_6 = {"G14": _RSI_PIVOT, "C1": _RSI_PIVOT}
 LEFT_6 = {"G14": _RSI_NAME, "C1": _RSI_NAME}
+#: FROM v0007 (S9): the fullest row of liquidations, its dollars at its price
+RIGHT_7 = {"I4": rf"(?P<usd>{_MONEY}) at (?P<price>{_PX})"}
 T2_AVERAGE_3 = r"(?P<days>\d+)-day average before target"
 #: G1'S PROOF IN S1 IS ITS MARKET FIGURE (PO-REQ-83): the table's « S1: … » part of its right words; FROM S3 its R over
 #: the set, the « from S3: … » part (v0003)
@@ -301,7 +314,10 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
     if sixth:
         right_of, left_of = dict(right_of, **RIGHT_6), dict(left_of, **LEFT_6)
         found = [dict(r, **WORDS_V0006.get((r["id"], r["horizon"]), {})) for r in found]
-    trace, only = ((TRACE_V0006, {}) if sixth else (TRACE_V0005, {}) if fifth else
+    seventh = int(version[1:]) >= 7
+    if seventh:
+        right_of = dict(right_of, **RIGHT_7)
+    trace, only = ((TRACE_V0007, {}) if seventh else (TRACE_V0006, {}) if sixth else (TRACE_V0005, {}) if fifth else
                    (TRACE_V0004, ONLY_V0004) if fourth else ((), {}))
     families = FAMILIES_V0006 if sixth else FAMILIES
     rows = []
@@ -363,7 +379,8 @@ def build(text: str, *, source_commit: "str | None" = None, version: str = VERSI
            "levels": LEVELS,
            "max_chars": 40, "rows": rows}
     if fourth:
-        doc.update(thresholds_packaged=dict(THRESHOLDS_V0004), reads=dict(READS_V0005 if fifth else READS_V0004))
+        doc.update(thresholds_packaged=dict(THRESHOLDS_V0004),
+                   reads=dict(READS_V0007 if seventh else READS_V0005 if fifth else READS_V0004))
     return doc
 
 

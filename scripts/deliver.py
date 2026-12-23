@@ -894,6 +894,29 @@ def answered_red(run_id) -> bool:
         played and any(step(s, "Every required test played", "failure") for _, s in steps))
 
 
+#: A CAPITAL DELIVERY'S OWN RED IS LEFT THIS LONG TO ITS REPAIR (`own_red`), in hours
+OWN_RED_H = 24
+
+
+def own_red(run: dict) -> bool:
+    """A CAPITAL DELIVERY'S OWN RED, STOPPED BEFORE ITS INSTALLATION, FOR A DAY: its log says the capital lane, never
+    installed nor served, and names this very run (`proof_run`). From 2026-12-16 to 22 the five roll backs were all of
+    this kind: seven fast releases taken back for the fault of a capital delivery merged above them, that Mainnet never
+    served. Its repair's green proof proves them; OWN_RED_H after the run started, it counts as any red. A day from the
+    run, never the daily run's hour: GitHub starts that one minutes to hours late, and it proves nothing again on a head
+    already answered (adversarial review, 2026-12-23). The accepted limit: a fast release truly at fault may stay served
+    that day. Any other run, a commit without its log, an instant unread: counted at once."""
+    log = dict(delivery_logs()).get(_title_sha(run)) or {}
+    if (log.get("path") != "capital" or log.get("installed") or log.get("served") or run.get("databaseId") is None
+            or log.get("proof_run") != run.get("databaseId")):
+        return False
+    try:
+        at, seen = (dt.datetime.strptime(str(x), "%Y-%m-%dT%H:%M:%SZ") for x in (run.get("createdAt"), now()))
+    except ValueError:
+        return False
+    return seen - at < dt.timedelta(hours=OWN_RED_H)
+
+
 def fetch_main() -> None:
     """Main fetched before any ancestry is read (adversarial review of #1737): a run's commit missing here would read
     as containing nothing. Unfetched: `Unread`."""
@@ -930,8 +953,8 @@ def settle(act: bool) -> tuple:
        the delivery's own tooling only (`keep_release`), they are kept; else, with `act`, the last proven release is put
        back (`rollback`, PENDING.json held while it runs) and the next delivery takes the capital lane; without `act`,
        only said. A run lost, cancelled or refused before its tests answered nothing, as the daily gate reads it: the
-       next daily run proves the head again. Any red full proof of a commit containing a release unproven counts, a
-       capital delivery's included: the release served goes back to the last proven one, never kept on a guess."""
+       next daily run proves the head again. Any red full proof of a commit containing a release unproven counts; a
+       capital delivery's own, stopped before its installation, only a day after it started (`own_red`)."""
     waiting = unproven()
     if not waiting:
         return "none", ""
@@ -964,7 +987,7 @@ def settle(act: bool) -> tuple:
     for r in sorted(runs, key=lambda r: r.get("databaseId") or 0):
         c = _title_sha(r)
         if (c in answered or r.get("status") != "completed" or r.get("conclusion") not in ("failure", "cancelled")
-                or not any(ancestor(u, c) for u, _ in waiting)):
+                or not any(ancestor(u, c) for u, _ in waiting) or own_red(r)):
             continue
         if answered_red(r.get("databaseId")):
             answered.add(c)

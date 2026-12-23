@@ -503,14 +503,23 @@ class Worker:
 
     def live(self, coin: str, now_ms: int) -> dict:
         """WHAT THE REVIEW READS AS OF ITS OWN INSTANT, never the map's close (design 2.5.0, AD-94): the predicted
-        funding. A failed read is None (the fact says « not read » or falls back), never a failed review."""
+        funding, and the liquidations by price for a version that reads them (AD-124). A failed read is None (the fact
+        says « not read » or falls back), never a failed review."""
         try:
             predicted = self.reads.predicted(coin, now_ms)
         except Exception:                               # noqa: BLE001 — not read, said by the fact
             import logging
             logging.getLogger(__name__).warning("the predicted funding of %s not read", coin, exc_info=True)
             predicted = None
-        return {"predicted": predicted}
+        out = {"predicted": predicted}
+        if reads_source("liquidations"):
+            #: THE LIQUIDATIONS BY PRICE (S9, AD-124): the document the pull keeps, None when the market has none. One
+            #: dated after the instant is never read: an event's typical order, reviewed minutes after its close, would
+            #: read a later price (AD-87); no earlier one is kept, so the fact is then not applicable there
+            from openinterests.market import oi_levels
+            doc = oi_levels.load(self.root, coin)
+            out["liquidations"] = doc if doc is not None and doc["as_of_ms"] <= now_ms else None
+        return out
 
     def opened(self, coin: str) -> None:
         """A SIGNED ACCOUNT HAS THE COIN'S PAGE OPEN (the team's review of 2026-12-23): its day's fine candles read while
