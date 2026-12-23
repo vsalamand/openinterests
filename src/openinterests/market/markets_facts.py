@@ -684,7 +684,7 @@ def daily_close_first(root, coins, *, now_ms: int, daily_read, stop=lambda: Fals
 def traded_most(root, coins, *, now_ms: int) -> list:
     """THE MARKETS TRADED MOST, `LIQUID_USD` a day at least, the largest volume first, `LIQUID_MAX` at most: the last
     capture's 24h volume, no read. No capture: none, the pass goes from the oldest as before."""
-    from . import capture
+    from openinterests.market import capture
     try:
         ctx = (capture.latest(root, now_ms=now_ms) or {}).get("ctx") or {}
         usd = {c: float(ctx[c][capture.DAY_NOTIONAL]) for c in coins if ctx.get(c) and ctx[c][capture.DAY_NOTIONAL] is not None}
