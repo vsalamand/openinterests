@@ -142,6 +142,7 @@ def _bounded(s) -> None:
     """AT EVERY INSTANT: the pages within their share, the background within its ceiling (a signed asset page open),
     the whole minute under the entries' line — the exits' reserve whole."""
     pages, back = _spent(s, "pages"), _spent(s, cd.BACKGROUND)
+    assert _spent(s, "review") <= cd.sized(s.net, "builder")["margin"]
     assert pages <= B.PAGES and back <= cd.BACKGROUND_SHARE[s.net][1] and _spent(s) <= LINE, (pages, back, _spent(s))
 
 
@@ -1152,7 +1153,7 @@ def test_06_39_replayed_the_press_to_order_placed_time_with_the_background_smoot
 def test_a_page_opened_reads_the_review_s_day_within_the_background_s_ceiling_never_the_entries_room(
         tmp_path, monkeypatch, sdk_types, net):
     """Pre-order review, 2026-12-23: the profile's day candles read from the signed page's opening. The background's
-    minute full and the pages' room taken, the read waits; made, the compartments hold and an entry finds its own
+    minute full and the review's own room taken, the read waits; made, the compartments hold and an entry finds its own
     whole."""
     from openinterests.preorder import worker as wk
     s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
@@ -1168,9 +1169,13 @@ def test_a_page_opened_reads_the_review_s_day_within_the_background_s_ceiling_ne
         waits.append(dt)
         s.tn.sc.t += max(dt, 0.05)
     w = wk.Worker(s.root, clock=_clock(s), sleep=sleep)
+    if net == "mainnet":                                # the review's own room taken by a page opened just before
+        w.opened("ETH")
+        assert w.run_once() == 0 and waits == [] and 0 < w.days.pacer.total <= 32
+    before = w.weeks.pacer.total + w.days.pacer.total
     w.opened(s.coin)
     assert w.run_once() == 0 and waits
-    assert (w.weeks.pacer.total + w.days.pacer.total) in range(1, 31) and w.reads.pacer.total == 0
+    assert (w.weeks.pacer.total + w.days.pacer.total - before) in range(1, 33) and w.reads.pacer.total == 0
     _bounded(s)
     s.waited.clear()
     out, _answers = _press(s, _usable(_prepare(s, {"target": "12.5"})))
@@ -1178,23 +1183,26 @@ def test_a_page_opened_reads_the_review_s_day_within_the_background_s_ceiling_ne
     _bounded(s)
 
 
-@pytest.mark.parametrize("net,market", (("mainnet", "own"), ("mainnet", "builder"), ("testnet", "own")))
+@pytest.mark.parametrize("net,market", (("mainnet", "own"), ("mainnet", "builder")))
 def test_the_review_s_day_is_read_at_once_the_background_full_and_the_ticket_and_the_entry_keep_their_room(
         tmp_path, monkeypatch, sdk_types, net, market):
     """Winston's review of the shared data, 2026-12-23: behind the background, the day's candles waited 95 s at the
-    median on Mainnet's recorded reads. A trader waits for them: read within the pages' share, the ticket's room left."""
+    median on Mainnet's recorded reads. A trader waits for them: read in a room of their own, nobody else's taken."""
     from openinterests.preorder import worker as wk
     s = _signed_scene(tmp_path, monkeypatch, PATH[net], market, net=net)
     _open(s)
     _background_full(s)
     _visitors_full(s)
-    before, waits = _spent(s, "pages"), []
+    #: ITS TICKET FIRST, as the page reads it (Mainnet, 2026-12-23, 16:52 UTC: ZEC's day read 50 s after its opening, the
+    #: cold ticket in the pages' share before it)
+    quote, waits = _usable(_cold_ticket(s)), []
+    before = _spent(s, "pages")
     w = wk.Worker(s.root, clock=_clock(s), sleep=lambda dt: (waits.append(dt), setattr(s.tn.sc, "t", s.tn.sc.t + dt)))
     w.opened(s.coin)
     assert w.run_once() == 0 and waits == []
-    assert 0 < _spent(s, "pages") - before <= 30 and _spent(s, wk.WHO) == 0
+    assert 0 < _spent(s, "review") <= 32 and _spent(s, "pages") == before and _spent(s, wk.WHO) == 0
     _bounded(s)
-    out, _answers = _press(s, _usable(_cold_ticket(s)))
+    out, _answers = _press(s, quote)
     assert out == {"done": True, "say": None} and s.waited == [] and s.hl.position > 0
     _bounded(s)
 
@@ -1202,8 +1210,8 @@ def test_the_review_s_day_is_read_at_once_the_background_full_and_the_ticket_and
 @pytest.mark.parametrize("market", ("own", "builder"))
 def test_a_second_page_opened_in_the_minute_never_takes_a_cold_ticket_s_room_nor_what_the_background_lends(
         tmp_path, monkeypatch, sdk_types, market):
-    """The adversarial review of f15e051b (B1, B2): two pages' days, then a cold ticket. The first one fits, the second
-    waits for the background's room or for the minute's; nothing written as « proposed »; the ticket drawn at once, its
+    """The adversarial review of f15e051b (B1, B2): two pages' days, then a cold ticket. The first one has the review's
+    room, the second waits for the background's or for the minute; nothing written as « proposed »; the ticket drawn at once, its
     button usable; the second day read once there is room, by itself."""
     from openinterests.preorder import worker as wk
     s = _signed_scene(tmp_path, monkeypatch, "exact", market, net="mainnet")
@@ -1225,3 +1233,53 @@ def test_a_second_page_opened_in_the_minute_never_takes_a_cold_ticket_s_room_nor
     assert w.run_once() == 0 and drawn
     assert w._dayed[s.coin] == w._dayed["ETH"] and s.tn.sc.t - first <= 61
     _bounded(s)
+
+
+def test_the_review_s_room_is_mainnet_s_margin_the_whole_addition_under_the_line_none_on_testnet(tmp_path, monkeypatch):
+    """The day's candles of the longest session pair (48 h of 5 m) fit; with every compartment at its most, the
+    dearest journey's early press and its entry still hold under the line."""
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    room = cd.review_pacer(tmp_path).share
+    assert cd.weight(48 * 12 + 1) <= room
+    for market in ("own", "builder"):
+        j = cd.ENTRY_JOURNEY["mainnet", market]
+        assert j["pages"] + cd.BACKGROUND_SHARE["mainnet"][1] + room + j["early"] + j["entry"] <= LINE
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    assert cd.review_pacer(tmp_path).share == 0
+
+
+def test_the_margin_the_review_s_day_takes_is_given_back_by_the_background_within_seconds(tmp_path, monkeypatch,
+                                                                                         sdk_types):
+    """The adversarial review of e9d38674 (M1): the 15 % margin spent for a minute. The background, reading all it may,
+    leaves it back as its own reads leave the minute: long before a ticket is typed and pressed."""
+    from openinterests.preorder import worker as wk
+    s = _signed_scene(tmp_path, monkeypatch, PATH["mainnet"], "own", net="mainnet")
+    _open(s)
+    _background_full(s)
+    w = wk.Worker(s.root, clock=_clock(s), sleep=lambda dt: None)
+    w.opened(s.coin)
+    assert w.run_once() == 0
+    ceiling, t0 = cd.BACKGROUND_SHARE["mainnet"][1], s.tn.sc.t
+    both = lambda: _spent(s, cd.BACKGROUND) + _spent(s, "review")                             # noqa: E731
+    assert both() > ceiling
+    keen = cd.pacer_for(s.root, "markets-facts", clock=_clock(s), budget_per_min=600, share=cd.PASS_SHARE)
+    back = None
+    while s.tn.sc.t < t0 + 59:
+        s.tn.sc.t += 1
+        keen._try(21)                                   # the pass asks at every second
+        if back is None and both() <= ceiling:
+            back = s.tn.sc.t - t0
+        assert back is None or both() <= ceiling
+    assert back is not None and back <= 20, back
+
+
+@pytest.mark.parametrize("who,w", ((cd.PROPOSED, 102), ("capture", 20)))
+def test_the_review_s_day_never_delays_a_ticket_s_proposed_prices_nor_the_capture(tmp_path, monkeypatch, who, w):
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    clock = lambda: 1_798_045_000.0                                                          # noqa: E731
+    day = cd.review_pacer(tmp_path, clock=clock)
+    assert day._try(30) is None
+    room = cd.BACKGROUND_SHARE["mainnet"][1] - w
+    reader = cd.SharedPacer(tmp_path / "reads", who, budget_per_min=cd.ENTRIES_LINE, clock=clock)
+    spends = [[clock() - 50, room, "markets-facts"], [clock(), 30, cd.REVIEW]]
+    assert reader._over_background(spends, w, clock()) == reader._over_background(spends[:1], w, clock())
