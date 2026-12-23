@@ -55,6 +55,21 @@ def test_the_link_opens_move_stop_filled_at_the_entry_and_its_confirm_moves_it_o
     assert p.query_selector(".pm") is None and not p.evaluate("!!window.oiProposal") and len(stack.hl.sent) == 1
 
 
+@pytest.mark.parametrize("way", ("back", "scrim"))
+def test_on_a_phone_the_sheet_left_takes_the_window_and_its_proposal_away(stack, browser, way):
+    """Review of f10c7aed, findings 2 and 3: an average entry off the tick says « $0.00 », no sign; the sheet closed by
+    the system's back or its scrim, the window and the price proposed gone, the stop in force taken again."""
+    p = _position(stack, browser, 400)
+    stack.hl.entry = D("10.40003")
+    p.goto(stack.origin + SENT_BY_LINK)
+    p.wait_for_selector(".pm .pin", state="visible", timeout=20000)
+    p.wait_for_timeout(700)
+    assert p.inner_text(".pm .pat") == "At the stop $0.00"
+    p.evaluate("history.back()") if way == "back" else p.click(".pscrim", position={"x": 200, "y": 20})
+    p.wait_for_function(f"!{SHEET} && !document.querySelector('.pm') && !window.oiProposal", timeout=5000)
+    assert "/asset/avax/" in p.url and stack.hl.sent == []
+
+
 @pytest.mark.parametrize("width", (1280, 400))
 def test_the_price_back_under_the_entry_holds_move_stop(stack, browser, width):
     p = _position(stack, browser, width)

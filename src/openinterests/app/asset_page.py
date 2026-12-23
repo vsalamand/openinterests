@@ -2848,7 +2848,10 @@ function keep(){unpaint();unpropose();}
 //: sheet (its class on the page), whose code is unchanged
 var SHWAS=sheetOn();
 if(window.MutationObserver)new MutationObserver(function(){var on=sheetOn(),was=SHWAS;SHWAS=on;
-  if(was&&!on&&PROP&&PROP.block&&!PROP.pending){SHEETBY=false;keep();}})
+  if(!was||on||!PROP||PROP.pending)return;
+  if(PROP.block){SHEETBY=false;keep();}
+  //: — « MOVE STOP »'S WINDOW LEFT OPEN IN THE SHEET ITS PROPOSAL OPENED (review of f10c7aed, finding 3): closed as Cancel
+  else if(SHEETBY){SHEETBY=false;oiPriceWindow.close();}})
   .observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
 //: RELEASED: the proposal drawn on the chart and in the block; on a phone the block's sheet opened over the page (its own
 //: 400 ms guard: the release's tap never presses it)
@@ -3159,7 +3162,7 @@ var W=null;function wclose(keep){if(W){W.remove();W=null;}if(keep)gesture("move_
 function gesture(g,extra){return fetch("/api/"+g,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
   body:JSON.stringify(Object.assign({plan:P.dataset.plan},extra))}).then(function(r){return r.json();});}
 function rows(rs){return rs.map(function(r){return '<div class="hr"><span>'+r[0]+'</span><b class="'+(r[2]||"")+'">'+r[1]+"</b></div>";}).join("");}
-function money(x){var a=Math.abs(x);return (x<0?"−":x>0?"+":"")+"$"+a.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function money(x){var a=Math.abs(x).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});return (a==="0.00"?"":x<0?"−":"+")+"$"+a;}
 //: A GESTURE'S WIZARD (mandate §0quinquies.9; UX-M1 t6, t7): Close and Reduce choose their part first — Close's 100%
 //: is the product's close, 25 to 75% its existing Reduce —, Move stop a typed price or an assisted level, each with its
 //: At the stop; then the review, then Confirm. The page under it does not move.
@@ -3373,11 +3376,11 @@ function setStop(){if(location.hash!=="#stop")return;try{history.replaceState(nu
 //: « MOVE STOP » OF THE +1R MESSAGE (`openinterests-reviews/111-raise-stop`, Vincent, 2026-12-23: « Ok »): `?stop=entry`
 //: opens « Move stop »'s own window filled at the entry the page reads now — the link names no price —, once; its checks,
 //: its Confirm and its relay call today's, nothing sent before it. The price back past the entry: the proposal in the
-//: block, « Wrong side of the price », « Move stop » held (`offer`). No position: « Position closed »; the stop at the
+//: block, « Wrong side of the price », « Move stop » held (`offer`). No position nor order: « Position closed »; the stop at the
 //: entry or better: « Stop already moved ». The block without « Move stop » (`mayDrag`): the page as it opens
 function stopEntry(){var u=new URLSearchParams(location.search);if(u.get("stop")!=="entry")return;u.delete("stop");
   var q=u.toString();try{history.replaceState(history.state,"",location.pathname+(q?"?"+q:"")+location.hash);}catch(x){}
-  if(P.dataset.kind!=="held")return note("Position closed");
+  if(P.dataset.kind!=="held")return P.matches(".sumr")?undefined:note("Position closed");
   var b=stopBtn(),v=+String(pxw(+P.dataset.entry)).replace(/[$,]/g,""),short=P.dataset.dir==="short",m=markPx(),on=shownOn("stop");
   if(!b||!(v>0))return;if(window.innerWidth<900&&PB&&!sheetOn()){tsheet(true);SHEETBY=true;}
   if(short?+b.dataset.v<=v:+b.dataset.v>=v){SHEETBY=false;return note("Stop already moved");}
