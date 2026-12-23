@@ -403,7 +403,7 @@ def test_a_market_module_picks_every_test_rendering_through_a_scene_that_imports
     assert users and users <= got, sorted(users - got)
 
 
-@pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 100),
+@pytest.mark.parametrize("path,most", [("src/openinterests/market/chart.py", 101),
                                        ("src/openinterests/app/asset_page.py", 110), (DELIVER, 8)])
 def test_the_local_selection_stays_targeted(path, most):
     """Discovery 79: an ordinary change gets a first result in under ten minutes. CI's whole selection here (its package
@@ -432,7 +432,9 @@ def test_the_local_selection_stays_targeted(path, most):
     `test_trade_journal_page` draw an asset page or use its browser, `test_account_pages_desktop` no longer does;
     108 with Settings', Notifications' and Search's own journey (framing 107, group 3): `tests/test_account_pages_journey.py`;
     109 with the chart's order tags (framing 106, lot 6b), their own test (`tests/test_asset_page_106_chart_tags.py`);
-    110 with the order shown moved or removed, its own test (`tests/test_orders_moved_as_shown.py`), the block's among them."""
+    110 with the order shown moved or removed, its own test (`tests/test_orders_moved_as_shown.py`), the block's among them.
+    `chart.py`: 101 with the indicators' figures, store and search run on the chart's own scripts (framing 106, lot 3):
+    `tests/test_chart_indicators.py`."""
     got = L.concerned([path])
     assert len(got) <= most, len(got)
 

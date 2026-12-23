@@ -164,8 +164,9 @@ def test_a_tag_s_cents_are_the_block_s_half_even_ones():
 def test_the_chart_s_library_carries_the_tags_and_no_indicator_value_on_the_axis():
     lib = chart.library()
     assert "function oiTagsRun(" in lib and "function oiTagLay(" in lib and "OI_TG_H = 20" in lib
-    #: RULE 1, THIRD TIER: every series the indicators add keeps its value off the axis
+    #: RULE 1, THIRD TIER: every series the indicators add keeps its value off the axis, until he asks for it (lot 3, « Value
+    #: on the scale », never on by default)
     for m in re.finditer(r"addSeries\((?:LightweightCharts|L)\.LineSeries, \{[^}]*", lib):
-        assert "lastValueVisible: false" in m.group(0), m.group(0)
+        assert "lastValueVisible: false" in m.group(0) or 'lastValueVisible: !y.off && oiFlag(x, x.k, "sc")' in m.group(0), m.group(0)
     #: THE TAGS ARE THE ASSET PAGE'S: no other chart is drawn with them
     assert json.loads(json.dumps(_prep()))["tags"] is True
