@@ -138,11 +138,13 @@ class Reads:
     refused by `until` never recorded as Binance's or Deribit's failure (`outside.Refused`). `timeout`: one outside
     page's socket timeout (`outside.TIMEOUT_S` when None). All None, the decisions service's worker: as before.
 
-    `awaited`: what a trader waits for, spent in the review's own room (`candles.review_pacer`)."""
+    `awaited`: what a trader waits for, spent in the review's own room (`candles.review_pacer`);
+    `whole`: in that room, else in the background's (`candles.AwaitedPacer`)."""
 
     def __init__(self, root, *, clock=time.time, sleep=time.sleep, post=None, who: str = WHO,
                  not_after: bool = False, get=None, within: "float | None" = None, until: "float | None" = None,
-                 timeout: "float | None" = None, awaited: bool = False):
+                 timeout: "float | None" = None, awaited: bool = False,
+                 whole: bool = False):
         from openinterests.market import candle_tails, candles as cd, daily_cache
         from openinterests.market.kept_candles import composing
         #: S7'S READS OUTSIDE HYPERLIQUID (Binance's ratio, Deribit's DVOL): `outside`'s GET, a double in tests
@@ -158,12 +160,15 @@ class Reads:
         #: S5'S D11 (AD-95): the facts pass's hours file's stamp and its hours by coin
         self._hours: tuple = (None, {})
         self._captures: tuple = (None, {})
+        #: THE LAST CAPTURE BEFORE A CLOSE, its contexts by coin (`funding`)
+        self._before: tuple = (None, {})
         self._premiums: dict = {}
         #: S5'S PREDICTED FUNDING (AD-94): the kept file's stamp and its rates by read time
         self._predicted: tuple = (None, {})
         #: S7'S HYPERLIQUID FLOW (AD-117): the collector's file's stamp and its document
         self._hl_flow: tuple = (False, None)
         self.pacer = cd.review_pacer(root, clock=clock, sleep=sleep) if awaited else \
+            cd.AwaitedPacer(self.root / "reads", who, clock=clock, sleep=sleep) if whole else \
             cd.pacer_for(root, who, clock=clock, sleep=sleep, within=within)
         kw = {} if post is None else {"post": post}
 
@@ -250,8 +255,19 @@ class Reads:
         """The funding kept per hour around the close. Read only: the coin is wanted by those who show it (its asset
         page's series, spotting's watched markets), never by the worker, which would add `fill`'s reads and a writer of
         `series/wanted.json` (adversarial review of 38cf7abe)."""
-        from openinterests.market import kept_series
-        return kept_series.funding_hours(self.root, coin, close_ms - FUNDING_SPAN_MS, close_ms)
+        from openinterests.market import capture as cap, kept_series
+        got = kept_series.funding_hours(self.root, coin, close_ms - FUNDING_SPAN_MS, close_ms)
+        if close_ms not in got["in_force"]:
+            #: A COIN NOBODY SHOWED BEFORE (Vincent, xyz:GOOGL, 2026-12-23, 20:00 UTC: « Checking… Funding »): the rate in
+            #: force as `kept_series.keep_in_force` takes it, from the last capture before the hour, which holds every coin
+            if self._before[0] != close_ms:
+                c = nearest_capture(self.root, close_ms - 1, not_after=True)
+                near = c is not None and close_ms - int(c["t_ms"]) <= kept_series.IN_FORCE_BEFORE_MS
+                self._before = (close_ms, (c.get("ctx") or {}) if near else {})
+            v = self._before[1].get(coin)
+            if v and v[cap.FUNDING] not in (None, ""):
+                got["in_force"][close_ms] = v[cap.FUNDING]
+        return got
 
     def sessions(self, coin: str, now_ms: int) -> "bool | None":
         """Whether the market's class counts sessions, the Outlook's rule (`interpretation.CLASS_OF`, `SESSIONS`) on
@@ -444,7 +460,7 @@ class Worker:
         self.root = Path(root)
         self.clock = clock
         self.sleep = sleep
-        self.reads = reads if reads is not None else Reads(root, clock=clock, sleep=sleep)
+        self.reads = reads if reads is not None else Reads(root, clock=clock, sleep=sleep, whole=True)
         #: THE DAY'S FINE CANDLES, IN A ROOM OF THEIR OWN (Winston's review of 2026-12-23: behind the background's readers,
         #: which have no queue, a read of 28 waited 95 s at the median): the trader waits for them (`_day`)
         self.days = self.reads if reads is not None else Reads(root, clock=clock, sleep=sleep, awaited=True)
@@ -665,6 +681,7 @@ class Worker:
     def series(self, coin: str, close_ms: int) -> dict:
         """Everything `map.build` reads for the coin at `close_ms`."""
         now_ms = int(self.clock() * 1000)
+        ahead = self._outside_ahead(coin, close_ms)
         hours = self.reads.candles(coin, "1h", now_ms)
         four = self.reads.candles(coin, "4h", now_ms)
         daily = self.reads.daily(coin, now_ms)
@@ -680,6 +697,8 @@ class Worker:
         #: S7'S SERIES (design 2.8.0, AD-117 to AD-119), each only for a packaged version that reads it: absent, its
         #: facts are not applicable and the map says no input for it
         outside = {}
+        if ahead is not None:
+            ahead.join()                                # the kept files then answer, nothing read twice
         if reads_source("hl_flow"):
             outside["hl_flow"] = self.reads.hl_flow(coin, close_ms)
         if reads_source("ratio"):
@@ -695,6 +714,28 @@ class Worker:
         if needs:
             fine["week"] = self._week(coin, close_ms)
         return {"1h": hours, "4h": four, "1d": daily, "events": events, "fine": fine, **outside, **rest}
+
+    def _outside_ahead(self, coin: str, close_ms: int) -> "threading.Thread | None":
+        """WHAT WAITS FOR NO ROOM, READ WHILE THE CANDLES WAIT FOR THEIRS (Vincent, xyz:GOOGL, 2026-12-23, 20:00 UTC:
+        « Checking… Accounts ratio » 50 s behind them): Binance's ratio and Deribit's DVOL, kept in their files, the
+        waiting review's first map built again with them. None with the caller's own reads."""
+        names = [x for x in ("ratio", "dvol") if reads_source(x)]
+        if self.files is None or not names:
+            return None
+
+        def read():
+            fresh = False
+            for name in names:
+                try:
+                    got = getattr(self.reads, name)(coin, close_ms) or {}
+                    fresh = fresh or bool(got.get("hours")) and int(got["hours"][-1][0]) >= close_ms - H
+                except Exception:                       # noqa: BLE001 — `series` reads it again, its error said there
+                    pass
+            if fresh:
+                self._first_again(coin, close_ms)
+        t = threading.Thread(target=read, name="preorder-outside", daemon=True)
+        t.start()
+        return t
 
     def _day(self, coin: str, close_ms: int):
         """The day's fine candles up to the close, waited for; the other days due read meanwhile."""

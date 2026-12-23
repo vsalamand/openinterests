@@ -770,3 +770,91 @@ def test_a_map_built_before_the_hour_s_flows_takes_them_once_the_facts_pass_has_
     w.map("ETH")
     assert w.run_once() == 1 and w.map("ETH")["inputs"][pm.FLOW_HOURS]["state"] == "read"
     assert reads.pacer.total == spent and w.run_once() == 0
+
+
+@pytest.mark.parametrize("minute,within", (({"markets-facts": 40}, 15), (
+    #: the minute behind xyz:GOOGL's opening, as Mainnet's ledger has it
+    {"markets-facts": 126, "preorder": 38, cd.PROPOSED: 20, cd.REVIEW: 21}, 35)))
+def test_a_review_s_candles_go_before_the_markets_pass_which_stands_aside_while_they_wait(tmp_path, mainnet, minute,
+                                                                                          within):
+    """Vincent, xyz:GOOGL, 2026-12-23, 20:00 UTC, a 4h candle just closed: its 1h, its 4h, its day and BTC's 4h read one
+    behind the other at the background's rate, the markets' pass asking all along: over 100 s for the whole map."""
+    clock = Clock(NOW)
+    (tmp_path / "reads").mkdir()
+    spends = [[clock.t - 60 * (i + 1) / (w + 1), 1, who] for who, w in minute.items() for i in range(w)]
+    (tmp_path / "reads" / "window.json").write_text(json.dumps(sorted(spends)))
+    facts = cd.pacer_for(tmp_path, "markets-facts", clock=clock)
+    turns = []
+
+    def sleep(s):
+        end = clock.t + s
+        while clock.t < end:                            # the pass asks at every turn, before them
+            turns.append(facts._try(21))
+            clock.t = min(clock.t + 0.5, end)
+    w = wk.Worker(tmp_path, clock=clock, sleep=sleep)
+    for i, weight in enumerate((21, 21, 29, 21)):
+        w.reads.pacer.spend(weight)
+        assert i > 2 or within > 15 or clock.t == NOW / 1000        # a quiet minute: the first three at once
+    took = clock.t - NOW / 1000
+    print(f"the four reads: {took:.1f} s")
+    assert took <= within
+    clock.t += cd.REVIEWING_S                           # nothing waits any longer: the pass reads again
+    assert not cd.reviewing(tmp_path / "reads", clock.t)
+
+
+def test_the_accounts_ratio_reaches_the_review_while_the_candles_wait_for_their_room(tmp_path, mainnet, monkeypatch):
+    """Vincent, xyz:GOOGL, 2026-12-23, 20:00:47 UTC: « Checking… Funding, Accounts ratio », Binance's ratio, which costs
+    no room, read behind every candle's wait."""
+    import threading
+    truth = _keep(tmp_path, ("ETH", "BTC"))
+    clock = Clock(NOW)
+    w, reads, _asked = _with_firsts(tmp_path, truth, clock, monkeypatch)
+    monkeypatch.setattr(reads, "_get", lambda url: [
+        {"timestamp": CLOSE - i * H, "longShortRatio": "1.5"} for i in range(40, 0, -1)] if "binance" in url else _outside(url))
+    go, candles = threading.Event(), reads.candles
+
+    def held(*a):
+        go.wait(30)
+        return candles(*a)
+    monkeypatch.setattr(reads, "candles", held)
+    w.map("ETH")
+    w.run_firsts()
+    assert w.map("ETH")["inputs"][pm.RATIO]["state"] == "not_read"
+    t = threading.Thread(target=w.run_once, daemon=True)
+    t.start()
+    try:
+        until = time.time() + 20
+        while not w._firsts and time.time() < until:
+            time.sleep(0.01)
+        w.run_firsts()
+        m = w.map("ETH")
+        assert m["partial"] is True and m["inputs"][pm.RATIO]["state"] == "read"
+    finally:
+        go.set()
+        t.join(30)
+    assert "partial" not in w.map("ETH")
+
+
+def test_the_funding_in_force_of_a_coin_nobody_showed_is_the_last_capture_s_before_the_hour(tmp_path, monkeypatch):
+    """Vincent, xyz:GOOGL, 2026-12-23: « Checking… Funding » for a coin whose rate every capture holds; the same rate
+    `kept_series.keep_in_force` keeps, never one read after the hour, never one older than its bound."""
+    from openinterests.market import capture as cap, kept_series
+    ctx = [None] * 12
+    ctx[cap.FUNDING] = "0.0000188"
+    after = list(ctx)
+    after[cap.FUNDING] = "0.5"
+    kept = {CLOSE - 60_000: ctx, CLOSE + 5_000: after}
+
+    def nearest(root, target, *, not_after=False):
+        t = max((t for t in kept if t <= target), default=None)
+        assert not_after
+        return None if t is None else {"t_ms": t, "ctx": {"xyz:GOOGL": kept[t]}}
+    monkeypatch.setattr(wk, "nearest_capture", nearest)
+    got = wk.Reads(tmp_path, clock=Clock(NOW)).funding("xyz:GOOGL", CLOSE)
+    assert got["in_force"] == {CLOSE: "0.0000188"}
+    rate, state = pm.funding_in_force(got, CLOSE)
+    assert state["state"] == "read" and rate["hour_ms"] == CLOSE
+    assert wk.Reads(tmp_path, clock=Clock(NOW)).funding("NOTLISTED", CLOSE)["in_force"] == {}
+    kept.pop(CLOSE - 60_000)
+    kept[CLOSE - kept_series.IN_FORCE_BEFORE_MS - 1] = ctx
+    assert wk.Reads(tmp_path, clock=Clock(NOW)).funding("xyz:GOOGL", CLOSE)["in_force"] == {}
