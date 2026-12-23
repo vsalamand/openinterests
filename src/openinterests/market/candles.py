@@ -744,7 +744,9 @@ BACKGROUND = BACKGROUND | {"preorder"}
 NIGHT = "night"
 BACKGROUND = BACKGROUND | {NIGHT}
 #: THE STOP WATCH (`spotting.stop_watch`): each watched account's positions every minute, weight 4, its fills and orders
-#: when a position changes, within the same ceiling; its check at +1R counted, never waited for
+#: when a position changes, admitted within the same ceiling, a long answer's weight (100 at most) counted once known;
+#: its check at +1R, 44 as a rule and one a minute at most, counted, never waited for — both may pass the ceiling for a
+#: minute (adversarial review of aac23565, finding 1: the limit accepted, a message late is worth nothing)
 BACKGROUND = BACKGROUND | {"stop-watch"}
 #: A TICKET'S PROPOSED PRICES, WHAT THE BACKGROUND LENDS THEM (`ProposedPacer`; Mainnet, 2026-11-25 14:33–14:35Z: a cold
 #: opening reads 102, the pages' share leaves them 86 at most and 44 after a signed page's first view — every request

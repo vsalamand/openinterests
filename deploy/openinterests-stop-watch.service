@@ -24,6 +24,7 @@ Restart=always
 RestartSec=10
 TimeoutStopSec=30
 SuccessExitStatus=143 SIGTERM
+# 65 MB measured with 10,000 fills and 2,000 orders kept (2026-12-23)
 MemoryMax=120M
 CPUQuota=20%
 Nice=5

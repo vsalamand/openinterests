@@ -251,9 +251,10 @@ class Watch:
         return rows + AH._forward(lambda body: self.ask(body, wait), {"type": "userFillsByTime", "user": address}, start,
                                   {x["tid"] for x in rows}, lambda x: x["tid"], AH.FILLS_CAP)
 
-    def learn(self, address: str, coin: str, size: D, wait=True) -> dict:
+    def learn(self, address: str, coin: str, size: D, wait=True, was=None) -> dict:
         """THE OPEN TRADE AS THE JOURNAL WILL READ IT, with its `key`, its `level` (+1R; None without a stop on the loss
-        side) and `since_ms`, before which no price counts; `done` when its fate is written."""
+        side) and `since_ms`, before which no price counts; `done` when its fate is written. The same trade as `was`, its
+        stop and target known: never read again (its R and its target never change; the order history weighs 120)."""
         t = hf.open_trades(self.fills(address, wait)).get(coin)
         if t is None or t["held"] != size:
             raise Unread("the fills do not make the position")
@@ -261,6 +262,8 @@ class Watch:
         t["done"] = t["key"] in self.state(address)
         if t["done"]:
             return t
+        if was and was["target"] is not None and all(t[k] == was[k] for k in ("key", "entry", "added_ms")):
+            return was
         got = self.ask({"type": "historicalOrders", "user": address}, wait)
         if not isinstance(got, list):
             raise Unread("order history unread")
@@ -337,6 +340,9 @@ class Watch:
                 w["trade"] = self.learn(address, coin, size)
             without = not w["trade"]["done"] and w["trade"]["stop_status"] == I.WITHOUT_STOP
             w["next"], w["tries"] = now + LATER_MS if without else None, 0
+        except cd.Deferred as exc:                      # no room this minute: the next one, never later and later
+            w["next"] = now + MIN
+            log.info("%s %s: trade not read yet (%s)", address[:10], coin, exc)
         except Exception as exc:                        # noqa: BLE001 — silence, read again: 1 min, 2, 4 … an hour
             w["next"], w["tries"] = now + min(2 ** w["tries"], 60) * MIN, w["tries"] + 1
             log.warning("%s %s: trade unread (%s)", address[:10], coin, exc)
@@ -381,7 +387,7 @@ class Watch:
         if lost is None:
             w["retry"] = now + LATER_MS
             return
-        was, t = w["trade"], self.learn(address, coin, size, wait=False)
+        was, t = w["trade"], self.learn(address, coin, size, wait=False, was=w["trade"])
         w["trade"] = t
         if (t["key"], t["level"]) != (was["key"], was["level"]):
             w["hit"] = self.prices.hit(coin, t, now) if self._armed(w) else None

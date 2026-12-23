@@ -365,7 +365,7 @@ READS = [("clearinghouseState", ""), ("clearinghouseState", "xyz"), "frontendOpe
          "historicalOrders"]
 
 
-@pytest.mark.parametrize("down", READS, ids=str)
+@pytest.mark.parametrize("down", [x for x in READS if x != "historicalOrders"], ids=str)
 def test_a_read_failed_at_the_touch_is_silent_then_tried_again(w, down):
     armed(w)
     w.down = {down}
@@ -566,6 +566,42 @@ def test_the_check_is_never_held_by_the_background_s_ceiling(w):
     other.count(400)
     w.price("105")
     w.run(0.1)
+    assert len(w.sent) == 1
+
+
+def test_at_the_touch_the_order_history_is_read_only_without_a_target_known(w):
+    """Adversarial review of aac23565, finding 1: the heaviest read (120) left out when the trade's stop and target are
+    known; a target set after the opening is found by it."""
+    armed(w)
+    w.asked.clear()
+    w.price("105")
+    w.run(0.1)
+    assert len(w.sent) == 1 and "historicalOrders" not in w.asked and "userFillsByTime" in w.asked
+
+
+def test_a_target_set_after_the_opening_is_found_at_the_touch(w):
+    armed(w, target=None)
+    w.trigger("107", otype="Take Profit Market")
+    w.price("105")
+    w.run(1.1)
+    assert len(w.sent) == 1
+
+
+def test_a_trade_without_room_to_be_read_is_read_the_next_minute_each_time(w, monkeypatch):
+    """Finding 2: deferred five times in a row by a busy minute, still read a minute after the room is back."""
+    learn, tries = sw.Watch.learn, []
+
+    def busy(self, *a, **k):
+        tries.append(1)
+        if len(tries) <= 5:
+            raise cd.Deferred(37)
+        return learn(self, *a, **k)
+    monkeypatch.setattr(sw.Watch, "learn", busy)
+    w.long()
+    w.run(7)
+    assert len(tries) == 6
+    w.price("105")
+    w.run(1.1)
     assert len(w.sent) == 1
 
 
