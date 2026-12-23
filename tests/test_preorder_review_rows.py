@@ -2,7 +2,7 @@
 AT-18; round 27's mock-ups, Vincent 2026-12-18: « Donc en termes de design, ça me va »). The ticket's script asks
 `/api/asset/review` after each ticket drawn that holds an entry and draws its rows in `#rv`, directly after the
 ticket's button: one request in flight, the last state asked next, an answer for an older revision dropped,
-« Checking… » until the current one, `held` 3 s after a new state, `ready` once 3 s after a pending answer, the
+« Checking… » until the current one, `held` 3 s after a new state, `ready` every 3 s while an answer is pending or partial, the
 `?spot=` alert sent with each. The rows never move « Place order » nor any row above it; every word at weight 400;
 the proof in the fact's colour; the same rows at 1280 and 400 px."""
 from __future__ import annotations
@@ -137,6 +137,47 @@ def test_three_rows_under_place_order_nothing_above_moves_every_word_at_400(tmp_
     #: A PHONE'S ROWS 40 PX, THE COMPUTER'S 34 (round 26)
     heights = p.eval_on_selector_all("#rv .rv-row", "rs => rs.map(r => r.getBoundingClientRect().height)")
     assert min(heights) >= (40 if width < 900 else 34), heights
+    srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_checking_never_stays_the_page_asks_until_the_whole_review_is_there(tmp_path, monkeypatch, sdk_types, browser):
+    """Mainnet, 2026-12-23 12:27 UTC, BTC: the page asked twice, 3 s apart, and « Checking… » stayed on a ticket whose
+    review was ready two minutes later. It asks until it is answered, then until what a first review lacked is read."""
+    s, srv = _served(tmp_path, monkeypatch)
+    p = _page(browser, 1280)
+    rq = Held(p)
+    p.goto(srv.url())
+    rq.wait(p, 1)
+    base, i, ready = rq.body(0)["base"], 0, 0
+    while ready < 3:                                    # three « ready » in a row still pending
+        rq.wait(p, i + 1)
+        ready += rq.body(i)["why"] == "ready"
+        rq.answer(i, {"base": base, "pending": True})
+        i += 1
+    p.wait_for_timeout(200)
+    assert _texts(p) == ["Checking\u2026"]
+    rq.wait(p, i + 1)
+    #: A FIRST REVIEW, its fine candles still awaited (`review.MORE`): its rows at once, asked again
+    rq.answer(i, {"base": base, "hash": "a" * 64, "html": rv.MORE + ROWS3})
+    i += 1
+    p.wait_for_selector('#rv .rv-row[data-id="I2"]')
+    assert len(_texts(p)) == 3
+    html = rows([("I2", "Stop likely hit", "7 lows at $656.60", "red")])
+    whole = False
+    while not whole:
+        rq.wait(p, i + 1)
+        whole = rq.body(i)["why"] == "ready"
+        rq.answer(i, {"base": base, "hash": ("b" if whole else "a") * 64, "html": html if whole else rv.MORE + ROWS3})
+        i += 1
+    p.wait_for_function("document.getElementById('rv').innerText.includes('7 lows')")
+    #: WHOLE: its own `held`, then nothing asked any more
+    rq.wait(p, i + 1)
+    assert rq.body(i)["why"] == "held"
+    rq.answer(i, {"base": base, "hash": "b" * 64, "html": html})
+    p.wait_for_timeout(3500)
+    assert len(rq.reqs) == i + 1
     srv.server.shutdown()
 
 

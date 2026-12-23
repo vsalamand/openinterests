@@ -2209,9 +2209,11 @@ function apply(j,viewed){if(j.ideas){ideas(j.ideas);ideasIn();}if(j.panel&&swap(
 //: (`/api/asset/review`), in `#rv` directly after the ticket's button, so nothing above them ever moves; no gesture, no
 //: block — the press neither calls nor waits for them. Asked after each ticket drawn that holds an entry (a side, a
 //: size): ONE REQUEST IN FLIGHT, THE LAST STATE ASKED NEXT; an answer for an older revision dropped; « Checking… » until
-//: the current one; the same rows still shown 3 s later said settled (`held`); a pending review asked again once, 3 s
-//: on (`ready`). THE ALERT THE PAGE WAS OPENED FROM (`?spot=`, sixteen hex digits), read once, sent with each
-var RV={base:null,html:"",hash:null,said:null,fly:false,next:null,held:null,ready:null},RV_MS=3000,
+//: the current one; the same rows still shown 3 s later said settled (`held`); a review pending, or whose slower
+//: series are still read (`review.MORE`), asked again until whole (`ready`): a quarter of a second on, then twice as
+//: long each time, 3 s at most (Vincent, 2026-12-23: « La revue doit être quasi instantanée »). THE ALERT THE PAGE
+//: WAS OPENED FROM (`?spot=`, sixteen hex digits), read once, sent with each
+var RV={base:null,html:"",hash:null,said:null,fly:false,next:null,held:null,ready:null,wait:0},RV_MS=3000,
   SPOT=(function(){var v=new URLSearchParams(location.search).get("spot");return v&&/^[0-9a-f]{16}$/.test(v)?v:null;})(),
   CHECKING='<div class="rv-row rv-white" data-id="CHECKING"><span class="rv-l">Checking\u2026</span><span class="rv-r"></span></div>',
   TICK='<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3 4.7-4.9" fill="none" '
@@ -2230,7 +2232,11 @@ function rvShow(html){var b=document.getElementById("rv"),a=P.querySelector(".ba
     //: « ✓ NOTHING FLAGGED », ITS TICK DRAWN (round 27: « une petite sorte de checkbox ou un petit logo »)
     var l=r.dataset.id==="NOTHING"&&r.querySelector(".rv-l");if(l)l.innerHTML=TICK+esc(l.textContent.replace(/^\u2713\s*/,""));});}
 function review(){if(!rvEntry()){rvDrop();RV.html="";rvShow("");return;}
+  if(RV.base!==+BASE)RV.wait=0;
   rvShow(RV.base===+BASE?RV.html:CHECKING);rvAsk("change");}
+//: ASKED AGAIN, UNLESS THE TICKET CHANGED MEANWHILE: that change asks its own
+function rvAgain(asked){clearTimeout(RV.ready);RV.wait=Math.min(RV_MS,RV.wait*2||250);
+  RV.ready=setTimeout(function(){if(+BASE===asked&&rvEntry())rvAsk("ready");},RV.wait);}
 //: NO STATE SHOWN ANY MORE: its `held` neither armed nor queued (review of 8907f0d7: a state shown again after a pending
 //: or failed answer is a new one, its 3 s counted again)
 function rvDrop(){RV.base=null;RV.hash=null;RV.said=null;clearTimeout(RV.held);RV.held=null;if(RV.next==="held")RV.next=null;}
@@ -2247,9 +2253,8 @@ function rvGot(j,asked){
   if(asked!==+BASE||!rvEntry())return;
   //: NOT ANSWERED: nothing said, the ticket and « Place order » as they are
   if(!j||j.base!==asked){rvDrop();RV.html="";rvShow("");return;}
-  if(j.pending){rvDrop();rvShow(CHECKING);if(RV.ready!==asked){RV.ready=asked;
-    setTimeout(function(){if(+BASE===asked&&rvEntry())rvAsk("ready");},RV_MS);}return;}
-  var h=j.hash||null;
+  if(j.pending){rvDrop();rvShow(CHECKING);rvAgain(asked);return;}
+  var h=j.hash||null;clearTimeout(RV.ready);if((j.html||"").indexOf("<!--more-->")===0)rvAgain(asked);
   //: A NEW STATE: the former one's `held` never sent for it
   if(h!==RV.hash){clearTimeout(RV.held);RV.held=null;RV.said=null;if(RV.next==="held")RV.next=null;}
   RV.base=asked;RV.html=j.html||"";RV.hash=h;rvShow(RV.html);
