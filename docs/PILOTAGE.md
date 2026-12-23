@@ -95,6 +95,8 @@ partis sans qu'une alerte l'atteigne à temps. Le repérage passe donc en premie
 - **Stop à remonter** (cadrage 111, maquettes et règle validées le 2026-12-23) : un seul message Telegram, quand un trade
   intraday touche +1R avec son stop encore côté perte ; « Move stop » s'ouvre rempli à l'entrée, il signe. Rien en swing, rien
   sous chaque creux (126 de ses trades rejoués). À relire après 30 messages : combien suivis, combien de R gardés ou coupés.
+- **Contexte d'entrée** (étude 112) : chaque nuit, la carte du marché de chaque nouvelle position à l'heure de son entrée, d'où que
+  vienne l'ordre, et ses anciens trades peu à peu ; montrée nulle part avant 30 trades de chaque côté, maquettes d'abord.
 - **Restes** : les ordres refusés dans le résumé du jour (cadrage 91, lot 3) ; les badges combinés sans contradiction
   (Vincent, 2026-12-08), avec la reprise des idées.
 
