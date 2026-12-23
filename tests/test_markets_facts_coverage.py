@@ -251,3 +251,47 @@ def test_a_week_old_daily_series_beyond_the_budget_serves_its_tail(tmp_path):
     calls.clear()
     cached("A", "1d", later - 800 * day, later)                         # the engine's default: whole again
     assert calls[0][0] <= later - 800 * day
+
+
+def _traded(root, volumes: dict, t_ms=NOW):
+    from openinterests.market import capture
+    capture.append(root, {"t_ms": t_ms, "ctx": {c: ["1", "10", "10", "0.00001", str(v)] for c, v in volumes.items()},
+                          "prev_day": {}})
+
+
+def test_the_markets_traded_most_are_valued_first_after_each_close_then_the_oldest(tmp_path):
+    """Winston's review of the shared data, 2026-12-23: the oldest first whatever its volume, BTC's flows were 144
+    minutes old and the pre-order review said « Not read »."""
+    _traded(tmp_path, {"A": 1e6, "B": 2e6, "C": 6e6, "D": 3e6, "E": 9e9})
+    _run(tmp_path)
+    order = []
+    mf.run(tmp_path, COINS, now_ms=NOW + H, read=Reader(), daily_read=Reader(), spot_rows=spot_rows,
+           perps_rows=perps_rows, stop=lambda: len(order) >= 3, progress=order.append)
+    assert order == ["E", "C", "A"]
+    #: VALUED SINCE THAT CLOSE, never again before the next one: the others go on
+    order.clear()
+    mf.run(tmp_path, COINS, now_ms=NOW + H + 20 * 60_000, read=Reader(), daily_read=Reader(), spot_rows=spot_rows,
+           perps_rows=perps_rows, stop=lambda: len(order) >= 2, progress=order.append)
+    assert order == ["B", "D"]
+
+
+def test_a_close_during_the_pass_brings_the_markets_traded_most_back_first_and_the_others_all_come(tmp_path):
+    _traded(tmp_path, {"A": 1e6, "B": 2e6, "C": 3e6, "D": 4e6, "E": 9e9})
+    _run(tmp_path)
+    order, close = [], NOW // H * H + 2 * H
+    start = close - 2 * 60_000
+
+    def clock():                                        # each market takes two minutes: the close passes after the first
+        return start + 2 * 60_000 * len(order)
+    doc = mf.run(tmp_path, COINS, now_ms=start, read=Reader(), daily_read=Reader(), spot_rows=spot_rows,
+                 perps_rows=perps_rows, clock=clock, progress=order.append)
+    assert order[0] == "E" and order.count("E") == 2 and order.index("E", 1) == 2, order     # settled a minute after it
+    assert sorted(set(order)) == COINS and len(order) == 6 and doc["complete"] is True
+
+
+def test_the_markets_traded_most_are_bounded_so_that_the_others_keep_their_turn(tmp_path):
+    many = {f"M{i:03d}": 6e6 + i for i in range(mf.LIQUID_MAX + 20)}
+    _traded(tmp_path, many)
+    got = mf.traded_most(tmp_path, list(many), now_ms=NOW)
+    assert len(got) == mf.LIQUID_MAX and got[0] == max(many, key=many.get)
+    assert mf.traded_most(tmp_path / "none", list(many), now_ms=NOW) == []

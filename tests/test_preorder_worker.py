@@ -690,3 +690,48 @@ def test_a_day_whose_read_breaks_never_stops_the_thread_nor_the_coins_behind(tmp
     w.map("ETH")
     w.opened("ZEC")
     assert w.run_once() == 1 and "partial" not in w.map("ETH")
+
+
+def test_a_page_opened_before_the_close_never_reads_its_old_day_after_a_newer_one(tmp_path):
+    asked = []
+
+    class Days:
+        later = None
+
+        def candles(self, coin, interval, close_ms, since):
+            asked.append((coin, close_ms))
+            return "not read"
+    clock = Clock(NOW)
+    w = wk.Worker(tmp_path, clock=clock, sleep=clock.sleep)
+    w.days = Days()
+    w.opened("ETH")
+    w._days()
+    close = asked[0][1]
+    w._day("ETH", close + H)                            # a review of the next close
+    assert w._days() is None and asked == [("ETH", close), ("ETH", close + H)]
+
+
+def test_a_day_read_in_the_background_s_room_whose_save_breaks_is_not_read_again_at_once(tmp_path):
+    """The adversarial review of 3f0a0094 (D1): a full disk after a paid read, the pages' share taken, and the day was
+    read again without a pause."""
+    asked = []
+
+    class Pages:
+        later = 5.0
+
+        def candles(self, *a):
+            return "not read"
+
+    class Background:
+        later = None
+
+        def candles(self, coin, *a):
+            asked.append(coin)
+            raise OSError("disk full")
+    clock = Clock(NOW)
+    w = wk.Worker(tmp_path, clock=clock, sleep=clock.sleep)
+    w.days, w.weeks = Pages(), Background()
+    w.opened("ETH")
+    w._days()
+    assert asked == ["ETH"] and w._days() is None and asked == ["ETH"]
+    assert "disk full" in w.status()["last_error"]

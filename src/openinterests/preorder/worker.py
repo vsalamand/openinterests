@@ -136,11 +136,13 @@ class Reads:
     Hyperliquid read waits `within` seconds at most for its room (`cd.Deferred` past it), and no read outside the files
     starts once the clock reaches `until`; either way that series is « not read », never a wait without end — a read
     refused by `until` never recorded as Binance's or Deribit's failure (`outside.Refused`). `timeout`: one outside
-    page's socket timeout (`outside.TIMEOUT_S` when None). All None, the decisions service's worker: as before."""
+    page's socket timeout (`outside.TIMEOUT_S` when None). All None, the decisions service's worker: as before.
+
+    `pages`: what a trader waits for, spent in the pages' share, a whole ticket's room left (`candles.review_pacer`)."""
 
     def __init__(self, root, *, clock=time.time, sleep=time.sleep, post=None, who: str = WHO,
                  not_after: bool = False, get=None, within: "float | None" = None, until: "float | None" = None,
-                 timeout: "float | None" = None):
+                 timeout: "float | None" = None, pages: bool = False):
         from openinterests.market import candle_tails, candles as cd, daily_cache
         from openinterests.market.kept_candles import composing
         #: S7'S READS OUTSIDE HYPERLIQUID (Binance's ratio, Deribit's DVOL): `outside`'s GET, a double in tests
@@ -161,7 +163,8 @@ class Reads:
         self._predicted: tuple = (None, {})
         #: S7'S HYPERLIQUID FLOW (AD-117): the collector's file's stamp and its document
         self._hl_flow: tuple = (False, None)
-        self.pacer = cd.pacer_for(root, who, clock=clock, sleep=sleep, within=within)
+        self.pacer = cd.review_pacer(root, clock=clock, sleep=sleep) if pages else \
+            cd.pacer_for(root, who, clock=clock, sleep=sleep, within=within)
         kw = {} if post is None else {"post": post}
 
         def rest(coin, interval, start, end, **_k):
@@ -442,6 +445,9 @@ class Worker:
         self.clock = clock
         self.sleep = sleep
         self.reads = reads if reads is not None else Reads(root, clock=clock, sleep=sleep)
+        #: THE DAY'S FINE CANDLES, IN THE PAGES' SHARE (Winston's review of 2026-12-23: behind the background's readers,
+        #: which have no queue, a read of 28 waited 95 s at the median): the trader waits for them (`_day`)
+        self.days = self.reads if reads is not None else Reads(root, clock=clock, sleep=sleep, pages=True)
         #: THE WEEK'S FINE CANDLES, READ STEPPING ASIDE: no wait inside the pacer, a day asked meanwhile goes first (`_week`)
         self.weeks = weeks if weeks is not None else reads if reads is not None else \
             Reads(root, clock=clock, sleep=sleep, within=0)
@@ -512,7 +518,7 @@ class Worker:
         would hold the flows of the close before for the whole hour (review of 00b826f0)."""
         close = int(self.clock() * 1000) // H * H
         with self._lock:
-            if self._dayed.get(coin) == close:
+            if self._dayed.get(coin, -1) >= close:
                 return
             self._opened = (coin, close)
         self._wake.set()
@@ -671,28 +677,53 @@ class Worker:
         return {"1h": hours, "4h": four, "1d": daily, "events": events, "fine": fine, **outside, **rest}
 
     def _day(self, coin: str, close_ms: int):
-        """The day's fine candles up to the close, the waiting review's first map built again with them."""
+        """The day's fine candles up to the close, waited for; the other days due read meanwhile."""
+        while True:
+            got, later = self._day_now(coin, close_ms)
+            if later is None or self._stop.is_set():
+                return got
+            self._days(but=coin)
+            self.sleep(min(later, WEEK_ASK_S))
+
+    def _day_now(self, coin: str, close_ms: int) -> tuple:
+        """`(candles or why not, seconds still to wait or None)`: the day asked once, in the pages' share, else in the
+        background's room; read, or failed, it is not asked ahead again before the next close; the waiting review's
+        first map built again with it."""
         interval, since = pmap.fine_needs(close_ms)["day"]
-        with self._lock:
-            self._dayed[coin] = close_ms
-        got = self.reads.candles(coin, interval, close_ms, since)
+        later = None
+        try:
+            got = self.days.candles(coin, interval, close_ms, since)
+            #: READS GIVEN BY THE CALLER (spotting's run, bounded): asked once, their own bound kept
+            if isinstance(got, str) and self.days is not self.reads and self.days.later is not None:
+                ahead = self.days.later
+                got = self.weeks.candles(coin, interval, close_ms, since)
+                later = min(ahead, self.weeks.later) if isinstance(got, str) and self.weeks.later is not None else None
+        finally:
+            if later is None:
+                with self._lock:
+                    self._dayed[coin] = close_ms
         if not isinstance(got, str):
             self._first_again(coin, close_ms)
-        return got
+        return got, later
 
-    def _days(self) -> bool:
-        """The day of every coin a review waits for, then of the last page opened, each once a close; whether one was
-        read."""
+    def _days(self, but: "str | None" = None) -> "float | None":
+        """The day of every coin a review waits for, then of the last page opened, each once a close, none waited for:
+        None when none was due, else the seconds before one still due may be read (0: none left)."""
         with self._lock:
-            opened, self._opened = self._opened, None
-            due = [j for j in [*self._queue, *([opened] if opened else [])] if self._dayed.get(j[0]) != j[1]]
+            opened = self._opened
+            due = [j for j in [*self._queue, *([opened] if opened else [])]
+                   if self._dayed.get(j[0], -1) < j[1] and j[0] != but]
+        waits = []
         for coin, close_ms in dict(due).items():
             try:
-                self._day(coin, close_ms)
+                later = self._day_now(coin, close_ms)[1]
             except Exception as exc:                    # noqa: BLE001 — one coin's day never stops the thread
+                later = None
                 with self._lock:
                     self._status["last_error"] = f"{coin} {close_ms}, day: {type(exc).__name__}: {exc}"[:300]
-        return bool(due)
+            if later is not None:
+                waits.append(later)
+        return (min(waits) if waits else 0.0) if due else None
 
     def _week(self, coin: str, close_ms: int):
         """THE WEEK'S FINE CANDLES, which show nothing by themselves on an intraday order: the days due go first, those
@@ -734,9 +765,13 @@ class Worker:
             with self._lock:
                 coin, close_ms = self._queue[0] if self._queue else (None, 0)
             if coin is None:
-                if reads_profiles() and self._days():
-                    continue
-                return n
+                #: A PAGE'S DAY STILL WITHOUT ROOM: asked again shortly, a review queued meanwhile goes first
+                wait = self._days() if reads_profiles() else None
+                if wait is None or self._stop.is_set():
+                    return n
+                if wait:
+                    self.sleep(min(wait, WEEK_ASK_S))
+                continue
             held = self._memo.get(coin)
             try:
                 if held is None or held["close_ms"] < close_ms or held.get("partial"):
