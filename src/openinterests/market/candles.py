@@ -992,6 +992,19 @@ def pages_pacer(root, **kwargs) -> Pacer:
                          within=PAGES_WITHIN_S, **kwargs)
 
 
+#: WHAT THE REVIEW'S DAY LEAVES IN THE PAGES' SHARE (adversarial review of f15e051b): a whole cold ticket on Mainnet, a
+#: builder's market the dearest — read at the page's opening, it comes before that ticket
+REVIEW_LEAVES = max(j["ticket"] for (net, _), j in ENTRY_JOURNEY.items() if net == "mainnet")
+
+
+def review_pacer(root, **kwargs) -> Pacer:
+    """THE PRE-ORDER REVIEW'S DAY CANDLES, WHICH A TRADER WAITS FOR (Winston's review of the shared data, 2026-12-23): in
+    the pages' share, `REVIEW_LEAVES` short of it, never waited for inside (`Deferred`) and never lent by the
+    background: what the background lends is sized for one cold opening's proposed prices alone."""
+    return SharedPacer(Path(root) / "reads", "pages", budget_per_min=ENTRIES_LINE, share=PAGES_SHARE - REVIEW_LEAVES,
+                       within=0, **kwargs)
+
+
 class ProposedPacer(SharedPacer):
     """THE PROPOSED PRICES' PACER: each read from the pages' share as before (`pages_pacer`, TICKET_ROOM short of it) —
     AND, THAT SHARE SHORT, LENT BY THE BACKGROUND (PROPOSED; Mainnet, 2026-11-25: a cold opening's 102 past the 86 the
