@@ -86,14 +86,17 @@ partis sans qu'une alerte l'atteigne à temps. Le repérage passe donc en premie
   les deux horizons ; mesuré par approximation sur ses vrais stops (3 à 10 % en intraday, 11 à 17 % en swing), à relire sur
   les relectures réelles.
 - **Début janvier 2027** : premier rapport mensuel du repérage, à rapprocher de ses vrais trades.
-- **Non commencés** : coupe-circuit (dernier du premier palier, il demande une révision du contrat de capital), brief de
-  trading, contexte d'entrée, plan armé, gestion par la structure, positionnement, coach. L'agent n'en ouvre aucun avant
-  que le repérage soit servi.
+- **L'ordre des chantiers après le repérage et la relecture** (Vincent, 2026-12-23) : positionnement de tout le marché,
+  stop à remonter, contexte d'entrée, brief du matin, alerte, coupe-circuit (il demande une révision du contrat de
+  capital), coach, plan armé.
+- **Positionnement** (cadrage 110, maquettes validées le 2026-12-23) : la page d'actif et Markets > Positioning disent de
+  quel côté sont les top traders, les whales et le retail, teneurs de marché exclus ; Mainnet garde chaque heure depuis le
+  2026-12-23. Ensuite, maquettes d'abord : le changement sur 24h, puis la ligne de la relecture vers le 22 janvier 2027.
 - **Restes** : les ordres refusés dans le résumé du jour (cadrage 91, lot 3) ; les badges combinés sans contradiction
   (Vincent, 2026-12-08), avec la reprise des idées.
 
 **Ce qui reste à Vincent, sans urgence** : la dépense GitHub Actions au-delà de 30 $ par mois (alertes seulement, jamais
-d'arrêt) ; le cadrage du coupe-circuit, question posée et sans réponse ; la règle de marge entre le stop et la liquidation (#1435) ; une seconde clé de
+d'arrêt) ; la règle de marge entre le stop et la liquidation (#1435) ; une seconde clé de
 secours sur Testnet, l'ancienne clé partagée retirée de Mainnet, le fichier PEM de l'App de fusion retiré de
 `~/Documents`.
 

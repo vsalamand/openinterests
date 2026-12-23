@@ -26,6 +26,10 @@ CODES = ("0Kz5Ab", "zzz000", "UUUUUU")
 CURVES = {c: {w: CODES[(i + k) % 3] for k, w in enumerate(columns.TIMEFRAMES) if (i + k) % 4}
           for i, c in enumerate(CAP["ctx"]) if i % 2}
 
+#: WHO HOLDS EACH SIDE (framing 110), a group or a market not said among them
+HELD = {c: {"as_of_ms": NOW, "share": 0.9, "held": {"top": {"long": (i * 37 % 101) / 100} if i % 5 else None, "whales": {"long": 0.335},
+                                                    "retail": {"long": 0.605}}} for i, c in enumerate(CAP["ctx"]) if i % 7}
+
 
 class Scene:
     """Markets rendered at the setting kept in `root`, served with the desk's endpoints. `answer`: another answer to the
@@ -36,7 +40,7 @@ class Scene:
         self.root, self.site = tmp_path / "root", tmp_path / "site"
         self.root.mkdir()
         self.site.mkdir()
-        self.cap, self.facts = CAP, dict(FACTS, curves=CURVES)
+        self.cap, self.facts = CAP, dict(FACTS, curves=CURVES, held=HELD)
         self.answer, self.asked, self.watch = None, [], {"ok": True, "coins": ["BTC"], "v": 1}
         if config:
             columns.save_views(self.root, config, at_ms=1)
@@ -150,7 +154,11 @@ FULL = {"metric": "volume_x", "order": "highest", "window": "24h", "name": "Busy
 MADE = [{"view": "trend", "custom": {"trend": {"columns": [columns.PROPOSED["trend"][2]]}},
          "scope": {"tf": "7d", "types": [], "where": [{"metric": "rsi", "op": "at_least", "v": ["75"]}]}},
         {"view": "movers", "custom": {"movers": {"columns": [columns.PROPOSED["movers"][0]]}}, "scope": columns.INITIAL_SCOPE},
-        {"view": "positioning", "custom": {"positioning": {"columns": [FULL]}}, "scope": columns.INITIAL_SCOPE}]
+        {"view": "positioning", "custom": {"positioning": {"columns": [FULL]}}, "scope": columns.INITIAL_SCOPE},
+        #: A LIST RANKED BY A GROUP'S SIDE (framing 110), its three ways to be filtered in words
+        {"view": "positioning", "custom": {"positioning": {"columns": [{"metric": "top_long", "order": "lowest", "where": [
+            {"metric": "retail_long", "op": "between", "v": ["40", "70"]}, {"metric": "whales_long", "op": "at_most", "v": ["34"]}]}]}},
+         "scope": {"tf": "4h", "types": [], "where": [{"metric": "retail_long", "op": "at_least", "v": ["60"]}]}}]
 CASES = [(v, None, tf) for v in columns.VIEW_IDS for tf in columns.TIMEFRAMES] \
     + [(v, i, "24h") for v in columns.VIEW_IDS for i in range(4)]
 

@@ -242,6 +242,8 @@ def _levels(s, *, age_ms=60_000, liq=True):
     held = [(4000.0, 10.0, 9.7 if liq else None, now), (-3000.0, 10.8, None, now), (1700.0, 10.8, None, now)]
     doc = L.aggregate("AVAX", held, mark=10.5, oi=9000.0, now_ms=now)
     doc["levels"] = L.levels(doc)
+    doc["groups"] = {"top": [370, 630, 40, 60, 90, 200], "whales": [500, 500, 1, 2, 500, 400], "retail": [690_000, 310_000, 3681, 1, 900, 800],
+                     "known": 0.95}
     out = Path(s.desk.service._momentum) / "oi-levels"
     out.mkdir(parents=True, exist_ok=True)
     (out / "AVAX.json").write_text(json.dumps(doc))
@@ -261,8 +263,12 @@ def test_the_open_interest_by_price_and_the_liquidations_are_read_beside_and_beh
     p, errors = _open(browser, srv, s.now_ms(), 1280, 900)
     rows = _positioning(p)
     assert rows == ["10.800 +2.9% $49.4K Shorts 64%", "10.500 Mark", "10.000 \u22124.8% $42.0K Longs",
-                    "9.700 \u22127.6% $42.0K Liquidations"], rows
-    assert p.get_attribute(".ldp .oii", "data-tip") == "From 3 accounts holding 97% of Hyperliquid's AVAX open interest."
+                    "9.700 \u22127.6% $42.0K Liquidations",
+                    "Top traders Shorts 63% Whales N/A Retail Longs 69%"], rows
+    #: WHO HOLDS EACH SIDE (framing 110): behind a row its dollars and its accounts; behind the ⓘ, who is who
+    assert p.get_attribute(".ldw >> nth=2", "title") == "Longs $690.0K, 3,681 accounts\nShorts $310.0K, 1 account"
+    tip = p.get_attribute(".ldp .oii", "data-tip")
+    assert tip.startswith("Top traders: $100K+ all-time closed PnL\n") and tip.split("\n")[-1] == "From 3 accounts holding 97% of Hyperliquid's AVAX open interest."
     p.click(".indb")
     for k in ("oip", "liq"):
         p.click(f'.ilw [data-ib="{k}"]')
@@ -298,7 +304,7 @@ def test_levels_not_collected_have_no_place_and_old_ones_say_their_age(tmp_path,
     #: 50 MINUTES OLD: shown, dimmed, its age behind the mark's ⓘ; no liquidation level: no row for it
     _levels(s, age_ms=50 * 60_000, liq=False)
     p.reload()
-    assert len(_positioning(p)) == 3 and p.locator(".ldp.old").count() == 1
+    assert len(_positioning(p)) == 4 and p.locator(".ldp.old").count() == 1
     assert p.get_attribute(".ldp .oii", "data-tip").endswith("Read 50 min ago.")
     p.wait_for_selector('.ilg[data-lk="oip"]')
     p.wait_for_function("() => !document.querySelector('.ilg[data-lk=\"liq\"]')")

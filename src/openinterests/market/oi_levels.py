@@ -62,6 +62,11 @@ MIN_SHARE = 0.5
 SIZES = (10_000, 100_000, 1_000_000, 10_000_000)
 #: THE GROUPS SHOWN (`groups`): who has closed a profit, who is large, who is small; a market maker in none
 GROUPS = ("top", "whales", "retail")
+#: THE PULL'S FILE OF ONE LINE PER MARKET, under the momentum folder
+SUMMARY = "oi-levels/summary.json"
+#: A GROUP'S SIDE IS SAID from this many accounts, none above half of its dollars; top traders and whales only once this
+#: share of the large accounts' dollars has its profit and volume read (`known`)
+HELD_ACCOUNTS, HELD_KNOWN = 10, 0.8
 #: THE LEVELS (framing 104): nearer than NEAR, a row holds where the market trades now; the walls' and the liquidations'
 #: reach; the least a level holds of the market's open interest; the rows published within ROWS_RANGE of the mark
 NEAR, WALL_SPAN, LIQ_SPAN, FLOOR, ROWS_RANGE = 0.01, 0.15, 0.10, 0.005, 0.2
@@ -181,6 +186,23 @@ def groups(positions, *, mark: float) -> dict:
     return {g: [round(x) for x in row] for g, row in out.items()}
 
 
+def held(doc: "dict | None") -> "dict | None":
+    """THE SIDE EACH GROUP HOLDS, the one definition every page reads: `{group: {long, long_usd, short_usd, long_n,
+    short_n}}`, `long` the share of its dollars held long; a group None (« N/A ») under HELD_ACCOUNTS, with one account
+    above half of it, or its large accounts not read enough. None for a document without groups. Its age is the document's."""
+    got = (doc or {}).get("groups")
+    if not isinstance(got, dict):
+        return None
+    out = {}
+    for g in GROUPS:
+        long, short, n, m, big, small = got[g]
+        total = long + short
+        said = n + m >= HELD_ACCOUNTS and max(big, small) <= total / 2 and (g == "retail" or got["known"] >= HELD_KNOWN)
+        out[g] = {"long": round(long / total, 4), "long_usd": long, "short_usd": short, "long_n": n, "short_n": m} \
+            if said and total else None
+    return out
+
+
 #: THE FOUR LEVELS: the family each reads, its side of the mark, its reach
 LEVELS = {"wall_above": ("entries", 1, WALL_SPAN), "wall_below": ("entries", -1, WALL_SPAN),
           "liq_above": ("short_liq", 1, LIQ_SPAN), "liq_below": ("long_liq", -1, LIQ_SPAN)}
@@ -239,8 +261,8 @@ def collected(doc: "dict | None") -> bool:
 def page(doc: "dict | None", now_ms: int) -> dict:
     """WHAT AN ASSET'S PAGE READS (`/api/asset/levels`): `{"state": "none"}` for a market not collected, « na » past
     PAGE_MS or dated ahead of this clock, else « read » or « stale » with its age in minutes, the rows the chart draws
-    (`heat` by entry price, `liq` by liquidation price, `[low, high, long_usd, short_usd]`, within the rule's window)
-    and the four levels."""
+    (`heat` by entry price, `liq` by liquidation price, `[low, high, long_usd, short_usd]`, within the rule's window),
+    the four levels, and the side each group holds (`held`)."""
     if not collected(doc):
         return {"state": "none"}
     age = now_ms - doc["as_of_ms"]
@@ -260,7 +282,7 @@ def page(doc: "dict | None", now_ms: int) -> dict:
     said = doc.get("levels") or levels(doc) or dict.fromkeys(LEVELS)
     return {"state": READ if age <= READ_MS else STALE, "age_min": max(0, age // 60_000), "oi_usd": cov["oi_usd"],
             "accounts": cov["accounts"], "share": min(1.0, cov["share"]), "heat": window(("entries",), WALL_SPAN),
-            "liq": window(("long_liq", "short_liq"), LIQ_SPAN), **said}
+            "liq": window(("long_liq", "short_liq"), LIQ_SPAN), **said, "held": held(doc)}
 
 
 def load(root, coin: str) -> "dict | None":
@@ -272,6 +294,16 @@ def load(root, coin: str) -> "dict | None":
     except (OSError, ValueError):
         return None
     return doc if isinstance(doc, dict) and doc.get("coin") == coin and isinstance(doc.get("as_of_ms"), int) else None
+
+
+def lines(root) -> dict:
+    """EVERY MARKET'S LINE AS THE PULL KEEPS IT (`summary.json`), `{coin: line}`; {} when absent or not understood."""
+    import json
+    from pathlib import Path
+    try:
+        return {x["coin"]: x for x in json.loads((Path(root) / SUMMARY).read_bytes())["markets"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
 
 
 def state(doc: "dict | None", now_ms: int) -> "tuple[str, str | None]":

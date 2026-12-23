@@ -157,7 +157,7 @@ def bundle(data: bytes, now_ms: int) -> dict:
 
 
 def pull(root: Path, *, source: str = SOURCE, get=fetch, now_ms: "int | None" = None) -> dict:
-    from openinterests.market.oi_levels import levels, load, safe
+    from openinterests.market.oi_levels import held, levels, load, safe
     out = root / FOLDER
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     said = {"at": now_ms, "ok": False, "why": None, "source": source}
@@ -184,7 +184,9 @@ def pull(root: Path, *, source: str = SOURCE, get=fetch, now_ms: "int | None" = 
                 d["levels"] = said_levels
             shown[coin] = d
             _write(out / f"{safe(coin)}.json", json.dumps(d, separators=(",", ":")).encode())
-        _write(out / "summary.json", json.dumps({k: doc[k] for k in ("as_of_ms", "collector", "markets")},
+        #: THE SIDE EACH GROUP HOLDS, one file for every market's line (Markets' columns): `oi_levels.held` of the document kept
+        lines = [{**x, "held": held(shown.get(str(x.get("coin"))))} for x in doc["markets"] if isinstance(x, dict)]
+        _write(out / "summary.json", json.dumps({"as_of_ms": doc["as_of_ms"], "collector": doc["collector"], "markets": lines},
                                                 separators=(",", ":")).encode())
         for p in out.glob("*.json"):
             if p.name not in names:

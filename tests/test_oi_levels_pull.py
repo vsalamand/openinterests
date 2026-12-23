@@ -49,6 +49,18 @@ def test_the_one_file_is_written_per_market_with_its_summary(tmp_path):
     assert L.nearest(summary["markets"][0], "long_liq", NOW) not in (L.STALE, L.NOT_READ)
 
 
+def test_the_side_each_group_holds_is_said_once_for_every_market_from_figures_understood(tmp_path):
+    docs = {"BTC": doc(), "ETH": doc("ETH"), "SOL": doc("SOL")}
+    docs["BTC"]["groups"] = {"top": [30, 70, 5, 6, 9, 20], "whales": [1, 1, 1, 1, 1, 1], "retail": [2, 1, 9, 9, 1, 1], "known": 1}
+    docs["ETH"]["groups"] = {"top": "0"}
+    got = json.loads(gzip.decompress(bundle(docs)))
+    got["markets"] = [dict(x, held={"top": {"long": 9}}) for x in got["markets"]] + ["x"]        # never the file's own
+    assert pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": gzip.compress(json.dumps(got).encode())}), now_ms=NOW)["ok"]
+    lines = L.lines(tmp_path)
+    assert lines["BTC"]["held"]["top"]["long"] == 0.3 and lines["BTC"]["held"]["whales"] is None
+    assert lines["ETH"]["held"] is None and lines["SOL"]["held"] is None and L.lines(tmp_path / "none") == {}
+
+
 def test_a_file_carrying_an_address_is_refused_whole_and_nothing_replaced(tmp_path):
     pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": doc()})}), now_ms=NOW)
     before = (tmp_path / "oi-levels" / "BTC.json").read_bytes()

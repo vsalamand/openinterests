@@ -402,7 +402,10 @@ kbd{display:inline-flex;align-items:center;justify-content:center;padding:1px 5p
    row's buttons grow, never it */
 .decide .row2 .oii,.bact .decide .row2 .oii{flex:none;align-self:center;width:28px;height:28px;min-height:0;margin:0;padding:0;
  border:0;border-radius:50%;background:none;color:var(--oi-sub);font:inherit}
-.oitip{position:absolute;z-index:45;max-width:min(320px,calc(100vw - 16px));padding:8px 10px;border-radius:var(--oi-r-md);
+/* a market's split between longs and shorts (framing 110): the longs' share `--l`, two pixels at least each */
+.lsb{display:block;height:6px;border-radius:1px;opacity:.75;--x:clamp(3px,var(--l),calc(100% - 3px));
+ background:linear-gradient(to right,var(--oi-long) calc(var(--x) - 1px),transparent 0 calc(var(--x) + 1px),var(--oi-short) 0)}
+.oitip{white-space:pre-line;position:absolute;z-index:45;max-width:min(320px,calc(100vw - 16px));padding:8px 10px;border-radius:var(--oi-r-md);
  background:var(--oi-panel);border:1px solid var(--oi-line2);box-shadow:var(--oi-shadow);font-size:var(--oi-fs-xs);color:var(--oi-text)}
 .cpop .srow{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;
  border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-md)}.cpop .srow:last-child{border-bottom:0}

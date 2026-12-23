@@ -7,7 +7,7 @@ run without the app's page module — the market reading of Trading Intelligence
 reads them on a machine pass that loads no order, account or page code. Pure: no file, no network, no clock."""
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 D = Decimal
 
@@ -18,12 +18,18 @@ MONEY = ("oi", "volume", "volume_usd", "volume_spot", "spot_cvd", "cvd_perps")
 RATE_UNITS = ("%/h", "%/8h")
 
 
+#: THE SHARE HELD LONG BY A GROUP OF ACCOUNTS (framing 110), `{metric: oi_levels.GROUPS' name}`
+HELD = {"top_long": "top", "whales_long": "whales", "retail_long": "retail"}
+
+
 def as_shown(metric: str, x, window: "str | None" = None) -> "Decimal | None":
     if x is None:
         return None
     x = D(str(x))
     if metric == "funding":
         return x.quantize(D("0.0001") if window in RATE_UNITS else D("0.1"))
+    if metric in HELD:
+        return x.quantize(D("1"), ROUND_HALF_UP)
     if metric == "volume_x":
         return x.quantize(D("0.1") if abs(x) < 100 else D("1"))
     if metric in MONEY:
@@ -41,6 +47,12 @@ def pct(x, places="0.1") -> str:
     """« 7.8% », « −13.1% »: the minus spelled, no space before % (Vincent, 2026-11-02)."""
     q = D(str(x)).quantize(D(places))
     return ("−" if q < 0 else "") + f"{abs(q)}%"
+
+
+def side_text(x) -> str:
+    """« Shorts 63% », « Longs 69% », « Even »: a group's side, from the share it holds long."""
+    q = as_shown("top_long", x)
+    return "Even" if q == 50 else f"Longs {q}%" if q > 50 else f"Shorts {100 - q}%"
 
 
 def ratio_text(x) -> str:

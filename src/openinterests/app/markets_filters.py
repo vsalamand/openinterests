@@ -62,7 +62,12 @@ def limits(c: dict) -> str:
     c = in_year(c)
     v = [amount(c["metric"], x) for x in c["v"]]
     if c["op"] == "between":
-        return f"{v[0]} to {v[1]}"
+        return f"{'long ' if c['metric'] in cl.HELD else ''}{v[0]} to {v[1]}"
+    #: A GROUP'S SIDE (framing 110), in the words of its figure: « short from 60% » is 40 % long at most
+    if c["metric"] in cl.HELD and c["op"] in ("at_least", "above"):
+        return f"long from {v[0]}"
+    if c["metric"] in cl.HELD:
+        return f"short from {amount(c['metric'], 100 - (cl.number(c['v'][0]) or 0))}"
     signed = c["metric"] in SIGNED
     return {"at_least": "above " if signed else "from ", "at_most": "below " if signed else "up to "}.get(c["op"], c["op"] + " ") + v[0]
 
@@ -139,13 +144,14 @@ def narrowed(scope: "dict | None") -> bool:
 
 
 #: THE FIGURES UNDER THEIR FAMILY, for a rank or a filter
-GROUPS = (("Price", ("price_change", "rsi", "adx", "volatility")), ("Positioning", ("oi", "oi_change", "funding")),
+GROUPS = (("Price", ("price_change", "rsi", "adx", "volatility")), ("Positioning", ("oi", "oi_change", "funding", "top_long", "whales_long", "retail_long")),
           ("Volume", ("volume_usd", "volume_x", "volume_change", "volume_spot", "spot_volume_change")),
           ("Flows", ("spot_cvd_pct", "cvd_perps_pct", "spot_cvd", "cvd_perps")))
 #: THE READY LIMITS: « < », up to or below; else from or above
 PRESETS = {"volume_usd": ("1M", "5M", "20M", "100M"), "oi": ("5M", "20M", "100M", "500M"),
            "volume_spot": ("1M", "5M", "20M", "100M"), "rsi": (">50", ">70", "<50", "<30"), "adx": (">20", ">25", ">40"),
            "volume_x": ("1.5", "2", "3"), "volatility": ("2", "5", "10"), "funding": (">10", ">30", "<-10", "<-30"),
+           **dict.fromkeys(cl.HELD, (">60", ">70", ">80", "<40", "<30", "<20")),
            "spot_cvd": (">1M", ">5M", "<-1M", "<-5M"), "cvd_perps": (">1M", ">5M", "<-1M", "<-5M")}
 #: THE VENUES A FLOW SUMS, behind its ⓘ (Vincent, 2026-12-01: « cache les toujours derrière des i »): what, where, a limit
 SOURCES = {"spot_cvd_pct": ("Spot bought by market orders minus spot sold by them, as a share of the spot volume on the same venues.",
@@ -153,6 +159,10 @@ SOURCES = {"spot_cvd_pct": ("Spot bought by market orders minus spot sold by the
                             "where Binance has no pair."),
            "cvd_perps_pct": ("Perps bought by market orders minus perps sold by them, as a share of the perps volume on Binance.",
                              "Binance perps", "It is not Hyperliquid's flow.")}
+
+#: WHO THE COLUMNS' GROUPS ARE, behind the first one's ⓘ (framing 110, `markets-tip-1280`)
+WHO = ("<p><b>Top traders</b> $100K+ all-time closed PnL</p><p><b>Retail</b> $10K to $100K in positions</p>"
+       "<p>% of dollars in this market</p><p>Excludes market makers, not hedges</p><p>N/A: too few accounts</p>")
 
 CSS = """
 /* the chips and the ticked lists of the strategy pages, not reached today (playbook.LAUNCH) */
@@ -196,7 +206,7 @@ CSS += cl.scoped("""
 @media(prefers-reduced-motion:reduce){.mpop,.mtoast{animation:none!important}}
 """, *cl.ROOTS)
 
-_W = {"dollars": DOLLARS, "signed": SIGNED, "groups": GROUPS, "pre": PRESETS, "source": SOURCES, "max": cl.MAX_SCOPE}
+_W = {"held": list(cl.HELD), "dollars": DOLLARS, "signed": SIGNED, "groups": GROUPS, "pre": PRESETS, "source": SOURCES, "who": WHO, "max": cl.MAX_SCOPE}
 #: THE PILLS AND THE MENUS: drawn as `pills` writes them, applied at once, kept on the server; a reply older than the last
 #: change is dropped
 SCRIPT = r"""(function(){
@@ -211,7 +221,9 @@ function amount(m,t){if(W.dollars.indexOf(m)>=0)return money(t);var x=num(t),s=x
   return s.replace("-","−")+(m==="rsi"||m==="adx"?"":m==="volume_x"?"×":"%");}
 function inYear(c){var k=c.metric==="funding"&&{"%/h":8760,"%/8h":1095}[c.window||c.unit];
   if(!k||c.v.some(function(x){return num(x)==null;}))return c;return Object.assign({},c,{v:c.v.map(function(x){return trim(num(x)*k);})});}
-function limits(c){c=inYear(c);var v=c.v.map(function(x){return amount(c.metric,x);}),sg=W.signed.indexOf(c.metric)>=0;if(c.op==="between")return v[0]+" to "+v[1];
+function HL(m){return W.held.indexOf(m)>=0;}
+function limits(c){c=inYear(c);var v=c.v.map(function(x){return amount(c.metric,x);}),sg=W.signed.indexOf(c.metric)>=0;if(c.op==="between")return (HL(c.metric)?"long ":"")+v[0]+" to "+v[1];
+  if(HL(c.metric))return c.op==="at_least"||c.op==="above"?"long from "+v[0]:"short from "+amount(c.metric,String(100-num(c.v[0])));
   return ({at_least:sg?"above ":"from ",at_most:sg?"below ":"up to "}[c.op]||c.op+" ")+v[0];}
 function subject(c,own){var m=c.metric;if(m==="volume_usd"&&!own)return "24h volume";if(m==="oi")return "OI";
   if(m!=="rsi"&&m!=="adx")return K.fn[m];return K.fn[m]+" "+String(own&&O.fixed()&&c.window||cw(m)).toLowerCase();}
@@ -308,7 +320,7 @@ function editor(b,m,now,apply,back,title){now=now&&inYear(now);H=[];var u=functi
     pre=(W.pre[m]||[">0",">5","<0","<-5"]).map(function(x){return {metric:m,op:side(m,x.charAt(0)==="<",x.replace(/^[<>]/,"")),v:[x.replace(/^[<>]/,"")]};}),
     lo=now&&/at_least|above|between/.test(now.op)?now.v[0]:"",hi=!now?"":/at_most|below/.test(now.op)?now.v[0]:now.op==="between"?now.v[1]:"";
   show(b,title,pre.map(function(p){var w=limits(p);return it(esc(w.charAt(0).toUpperCase()+w.slice(1)),ck(now&&limits(now)===w),function(){apply(u(cp(p)));done(back);});}).join("")
-    +'<div class="mmm"><label><span>Min</span><input inputmode="decimal" value="'+esc(lo)+'"></label><label><span>Max</span><input inputmode="decimal" value="'+esc(hi)+'"></label></div>',back||null,"ed");
+    +'<div class="mmm"><label><span>'+(HL(m)?"Longs min":"Min")+'</span><input inputmode="decimal" value="'+esc(lo)+'"></label><label><span>'+(HL(m)?"Longs max":"Max")+'</span><input inputmode="decimal" value="'+esc(hi)+'"></label></div>',back||null,"ed");
   var F=[].slice.call(P.querySelectorAll("input"));
   function read(){var v=F.map(function(x){return typed(x.value);});F.forEach(function(x,n){x.setAttribute("aria-invalid",v[n]===null);});
     if(v[0]===null||v[1]===null||(!v[0]&&!v[1]))return false;var c={metric:m,op:v[0]&&v[1]?"between":side(m,!v[0],v[0]||v[1]),v:v.filter(Boolean)};
@@ -371,7 +383,7 @@ function newList(b,by){var c=O.config();function put(s){var cs=cp(c.columns);cs.
   var had=c.columns.filter(O.real).map(function(s){return (O.origin(s)||{}).name;}),gone=D.proposed[c.view].filter(function(p){return had.indexOf(p.name)<0;});H=[];
   show(b,innerWidth<900?"New list":"",gone.map(function(p){return it(esc(O.name(p)),null,function(){put(cp(p));});}).join("")+(gone.length?"<hr>":"")+it("Ranked by",I.chevr,function(){newList(b,true);}));}
 //: A PHONE: the sort, then the filters, each in its sheet
-function sortSheet(b){var v=O.config().view,s=O.spec(),o=O.order(),ms=[s.metric].concat({levels:["level"],movers:["volume_x"],trend:["adx","rsi"],flows:["spot_cvd_pct","cvd_perps_pct"]}[v]||[],["price_change","volume_usd","oi","oi_change","funding"])
+function sortSheet(b){var v=O.config().view,s=O.spec(),o=O.order(),ms=[s.metric].concat({levels:["level"],movers:["volume_x"],trend:["adx","rsi"],flows:["spot_cvd_pct","cvd_perps_pct"],positioning:["top_long","retail_long"]}[v]||[],["price_change","volume_usd","oi","oi_change","funding"])
     .filter(function(x,i,a){return a.indexOf(x)===i;});H=[];
   show(b,"Sort",ms.map(function(m){return it(esc(O.named(m)),m===o.m?O.arrow(o.o):"",function(){O.turn(m);close();},m===o.m?"on":"");}).join(""));}
 function sheet(b){b=b||PG.querySelector('[data-g="sheet"]');var back=function(){sheet(b);},ty=S().types||[],c=O.config();H=[];
@@ -379,7 +391,7 @@ function sheet(b){b=b||PG.querySelector('[data-g="sheet"]');var back=function(){
     +((S().where||[]).length>=W.max?"":it(I.plus+"Filter",null,function(){add(b,back);}));
   h+='<div class="msf">'+it("Clear",null,function(){clear();back();},"clr")+it("Show "+O.rows(c.phone).length,null,close,"go")+"</div>";show(b,"Filters",h);}
 //: A FLOW'S VENUES (Vincent, 2026-12-01: « cache les toujours derrière des i »)
-function sources(b){var m=b.dataset.m,x=W.source[m];H=[];show(b,K.fn[m],'<div class="mnt"><p>'+x[0]+"</p><p><b>"+x[1]+"</b>, every hour</p><p>"+x[2]+"</p></div>",null,"about");}
+function sources(b){var m=b.dataset.m,x=W.source[m];H=[];if(HL(m))return show(b,"",'<div class="mnt">'+W.who+"</div>",null,"about");show(b,K.fn[m],'<div class="mnt"><p>'+x[0]+"</p><p><b>"+x[1]+"</b>, every hour</p><p>"+x[2]+"</p></div>",null,"about");}
 PG.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;var d=b.dataset,g=d.g;
   if(d.cut!=null){close();return change(d.cut);}
   if(d.tf!=null){if(d.tf!==((S().tf)||"24h"))scope(function(n){n.tf=d.tf;});return;}
