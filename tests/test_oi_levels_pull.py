@@ -163,7 +163,7 @@ def test_each_closed_hour_is_kept_once_with_who_holds_each_side_and_an_hour_miss
 
 def test_hours_added_to_a_day_as_the_collector_adds_its_own_are_kept(tmp_path):
     """A missing hour filled from the collecting machine is one more gzip member, as `positions.publish` writes them."""
-    H, start = 3_600_000, NOW // 3_600_000 * 3_600_000 // 86_400_000 * 86_400_000 + 5 * 3_600_000
+    H, start = 3_600_000, NOW // 3_600_000 * 3_600_000 // 86_400_000 * 86_400_000 + 29 * 3_600_000
     for t in (start, start + 2 * H):
         if t > start:
             day, = (tmp_path / "oi-levels" / "hours").glob("*.jsonl.gz")
