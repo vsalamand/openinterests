@@ -320,6 +320,10 @@ def test_a_far_target_never_crushes_the_candles_it_is_named_at_the_frame_s_edge(
     up = p.evaluate("[...document.querySelectorAll('#oichart .oiheld[data-edge=up]')].filter(t=>!t.hidden)"
                     ".map(t=>[t.textContent,getComputedStyle(t,'::before').content])")
     assert ["Target $0.19067", '"\u2191\u00a0"'] in up, up
+    #: NEVER OVER A ROW OF THE LEGEND (framing 106, lot 3: the review of 06fe11754, « Target » on the row « Vol »)
+    assert p.evaluate("""() => { const box = e => e.getBoundingClientRect(), rows = [...document.querySelectorAll('.ohlc .ilg')].map(box);
+      return [rows.length >= 3, [...document.querySelectorAll('#oichart [data-edge]')].filter(t => !t.hidden).map(box).filter(b => rows.some(r =>
+        b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top)).length]; }""") == [True, 0]
     #: IN ITS NAME'S COLOUR, AS THE CHART'S OTHER NAMES OF THAT LINE (mock-up 1796555864-7b22: « ↑ Target » in the
     #: Target's label green), A NAME AND NEVER A CONTROL (brief of 2026-12-06: no new function): pressed, nothing moves
     col = p.evaluate("getComputedStyle([...document.querySelectorAll('#oichart .oiheld[data-edge=up]')]"

@@ -201,8 +201,8 @@ function oiI3Put(n, o) { oiStoreSet(n.replace(/^oi\./, ""), o); }
 function oiI3On() { return oiI3Get("oi.ind3"); }
 //: HIDDEN BY ITS EYE (`oiI3HidE`), or by its Visibility at the unit drawn (framing 106, lot 3)
 function oiI3HidE() { return oiI3Get("oi.ind3h"); }
-function oiI3Hid() { var h = Object.assign({}, oiI3HidE()), all = oiStoreGet("indp", null) || {};
-  Object.keys(all).forEach(function (k) { if (!oiVis(all[k])) h[k] = 1; }); return h; }
+function oiI3Hid() { var h = Object.assign({}, oiI3HidE()), all = oiObj(oiStoreGet("indp", null));
+  Object.keys(all).forEach(function (k) { if (!oiVis(oiObj(all[k]))) h[k] = 1; }); return h; }
 function oiI3Count() { var on = oiI3On(); return OI_I3.filter(function (x) { return on[x[0]]; }).length; }
 //: A PROFILE'S NUMBER OF ROWS (C6, C7): the user's, set in its ⚙ and kept in this browser (`oi.ind3r`), else its default
 function oiI3Rows(k) { var r = +oiI3Get("oi.ind3r")[k];
@@ -311,12 +311,13 @@ function oiI3Inputs(k) { var c = oiI3Chart(), o = oiO(k);
   return oiInp(o, k); }
 //: THE LEGEND'S ROWS, KEPT WHILE THEIR SHAPE IS THE SAME: only the figures change at a tick or under the crosshair, so a row
 //: never goes from under the pointer; `v`, its figures' HTML, none when « Value in the legend » is unchecked
+function oiEyeOff(id) { var x = oiInst(id); return !!(x ? x.hid : oiI3HidE()[id]); }
 function oiLg(box, xs) {
-  var sig = JSON.stringify(xs.map(function (x) { return [x.id, x.n, x.inp, x.off, x.na]; }));
+  var sig = JSON.stringify(xs.map(function (x) { return [x.id, x.n, x.inp, x.off, x.na, oiEyeOff(x.id)]; }));
   if (box.oiSig !== sig || !box.children.length && xs.length) { box.oiSig = sig;
     box.innerHTML = xs.map(function (x) { return '<div class="ilg' + (x.off ? " off" : "") + (box.oiAct === x.id ? " act" : "") + '" data-lk="' + x.id
       + '"><span class="lgn">' + x.n + "</span>" + (x.inp ? '<em class="oli">' + x.inp + "</em>" : "") + '<span class="olv"></span>'
-      + (x.na ? '<em class="na">' + x.na + "</em>" : "") + oiI3Btns(x.id, x.n + (x.ma ? " " + x.inp : ""), x.off) + "</div>"; }).join(""); }
+      + (x.na ? '<em class="na">' + x.na + "</em>" : "") + oiI3Btns(x.id, x.n + (x.ma ? " " + x.inp : ""), oiEyeOff(x.id)) + "</div>"; }).join(""); }
   xs.forEach(function (x, i) { var e = box.children[i].querySelector(".olv"), v = x.v || ""; if (e.oiV !== v) { e.innerHTML = v; e.oiV = v; } }); }
 function oiI3Legend(ch) {
   var box = document.getElementById("oiind3l"), c = ch && ch.oiP ? ch : oiI3Chart(); if (!box) return;
@@ -963,7 +964,8 @@ function oiLineAt(c, e) { var best = null, i = e && e.logical, at = e && e.paneI
 function oiVolOn(v) { oiStoreSet("novol", v ? undefined : 1); var h = oiI3HidE(); delete h.vol; oiI3Put("oi.ind3h", h); if (v) oiFresh("vol"); oiVolAll(); oiIlDraw(); }
 function oiVolAll() { (window.oiCharts || []).forEach(function (c) { oiVolSty(c); if (c.oiLegend) c.oiLegend(); }); }
 function oiVolCol(up) { return oiPl(oiO("vol"), "vol", up ? "up" : "dn").c; }
-function oiVolSty(c) { if (!c.oiVol) return; var up = oiVolCol(true), dn = oiVolCol(false), by = {}; if (c.oiP) OI_U = c.oiP.tf_s || 14400;
+//: `p`: the payload of a chart being drawn, before it is the chart's own (its unit judges the Visibility)
+function oiVolSty(c, p) { if (!c.oiVol) return; var up = oiVolCol(true), dn = oiVolCol(false), by = {}; p = c.oiP || p; if (p) OI_U = p.tf_s || 14400;
   c.oiSeries && c.oiSeries.data().forEach(function (k) { by[k.time] = k.close >= k.open; });
   c.oiVol.setData(c.oiVol.data().map(function (q) { return {time: q.time, value: q.value, color: (by[q.time] === undefined ? /61, ?214/.test(q.color) : by[q.time]) ? up : dn}; }));
   c.oiVol.applyOptions({visible: !oiStoreGet("novol", 0) && !oiI3Hid().vol}); }
@@ -1031,14 +1033,20 @@ function oiIlDraw() { if (!OI_IL) return; var q = OI_IL.querySelector("input").v
   box.innerHTML = oiIlRows(q, oiI3Chart(), fav).map(function (x) { return '<div class="ih">' + x[0] + "</div>" + x[1].map(function (r) { return oiIlRow(r[0], r[1], q, fav); }).join(""); }).join("")
     || '<div class="ih">No results</div>';
   if (s && (at = box.querySelector(s))) at.focus({preventScroll: true}); }
-function oiIlClose() { if (!OI_IL) return; OI_IL.remove(); OI_IL = null; document.documentElement.classList.remove("ilon"); var b = document.querySelector(".indb");
+//: ON A PHONE THE SYSTEM'S BACK CLOSES THE SHEET, NOT THE PAGE (build rule 7): one entry while a sheet is open, taken back
+//: once none is (a sheet opened from another keeps it)
+var OI_BK = false;
+function oiBackOn() { if (OI_BK || !oiP5Phone()) return; try { history.pushState({oii3: 1}, ""); OI_BK = true; } catch (e) {} }
+function oiBack() { if (OI_BK) setTimeout(function () { if (OI_BK && !OI_IL && !OI_SD) { OI_BK = false; history.back(); } }, 0); }
+window.addEventListener("popstate", function () { if (!OI_BK) return; OI_BK = false; if (OI_SD) oiSdCancel(); oiIlClose(); });
+function oiIlClose() { if (!OI_IL) return; OI_IL.remove(); OI_IL = null; oiBack(); document.documentElement.classList.remove("ilon"); var b = document.querySelector(".indb");
   if (b) { b.setAttribute("aria-expanded", "false"); b.focus({preventScroll: true}); } }
 function oiHost() { return document.fullscreenElement || document.webkitFullscreenElement || document.body; }
 function oiIlOpen() { if (OI_IL) return; if (OI_SD) oiSdCancel(); var w = document.createElement("div"); w.className = "i3d ilw";
   w.innerHTML = '<div class="ild" role="dialog" aria-modal="true" aria-label="Indicators"><i class="hd"></i><div class="dh"><h2>Indicators</h2><button type="button" class="dx" data-ilx aria-label="Close">' + OI_X
     + '</button><button type="button" class="dn" data-ilx>Done</button></div><label class="iq"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4.5 4.5"></path></svg>'
     + '<input type="text" placeholder="Search" aria-label="Search" autocomplete="off" spellcheck="false" enterkeyhint="done"></label><div class="il"></div></div>';
-  oiHost().appendChild(w); OI_IL = w; document.documentElement.classList.add("ilon"); oiKeep(w);
+  oiHost().appendChild(w); oiBackOn(); OI_IL = w; document.documentElement.classList.add("ilon"); oiKeep(w);
   var i = w.querySelector("input"), b = document.querySelector(".indb"); if (b) b.setAttribute("aria-expanded", "true");
   i.addEventListener("input", function () { oiIlDraw(); w.querySelector(".il").scrollTop = 0; });
   w.addEventListener("click", function (e) { var t = e.target, s = t.closest("[data-is]"), r = t.closest("[data-ib]"), v, k, n;
@@ -1064,7 +1072,9 @@ document.addEventListener("click", function (e) { if (e.target.closest && e.targ
 
 //: AN INDICATOR'S SETTINGS (§2.7; `indicator-settings-1280`): Inputs, Style, Visibility; each change drawn at once, Cancel
 //: and Escape give back what was there, Ok keeps it
-function oiSdGet() { return OI_SD.many ? oiInst(OI_SD.id) || {} : oiO(OI_SD.k); }
+//: A COPY: what is kept, his default included, never changes under a setting being tried (the review of 06fe11754)
+function oiCopy(o) { return JSON.parse(JSON.stringify(o)); }
+function oiSdGet() { return oiCopy(OI_SD.many ? oiInst(OI_SD.id) || {} : oiO(OI_SD.k)); }
 function oiSdPut(o) { if (OI_SD.many) { var xs = oiInds(); if (!xs.some(function (x) { return x.id === OI_SD.id; })) return;
     oiStoreSet("inds", xs.map(function (x) { return x.id === OI_SD.id ? o : x; })); }
   else { var all = oiObj(oiStoreGet("indp", null)); if (o && Object.keys(o).length) all[OI_SD.k] = o; else delete all[OI_SD.k]; oiStoreSet("indp", all); } }
@@ -1101,20 +1111,25 @@ function oiSdBody() { var k = OI_SD.k, K = OI_K[k], o = oiSdGet(), c = oiI3Chart
     h += box("v:" + u[0] + ".off", u[1], !v.off, num("v:" + u[0] + ".a", u[1] + " from", v.a, 1, u[2], 1, v.off) + num("v:" + u[0] + ".b", u[1] + " to", v.b, 1, u[2], 1, v.off)); });
   OI_SD.el.querySelector(".sb").innerHTML = h;
   [].forEach.call(OI_SD.el.querySelectorAll("[data-tab]"), function (b) { var on = b.dataset.tab === OI_SD.tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); }); }
-function oiSdClose() { if (!OI_SD) return; OI_SD.el.remove(); OI_SD = null; }
+//: THE FOCUS BACK ON ITS ROW'S SETTINGS when the keyboard opened it (build rule 5)
+function oiSdClose() { if (!OI_SD) return; var k = OI_SD.key && OI_SD.id, b; OI_SD.el.remove(); OI_SD = null; oiBack();
+  b = k && document.querySelector('.ilg[data-lk="' + k + '"] [data-i3="set"]'); if (b) b.focus({preventScroll: true}); }
 function oiSdCancel() { if (!OI_SD) return; var o = JSON.parse(OI_SD.was), now = oiSdGet(); if (OI_SD.many) { if (now.hid) o.hid = 1; else delete o.hid; }
-  oiSdPut(o); if (!OI_SD.many) oiSdRow(OI_SD.r); oiSdLive(); oiSdClose(); }
+  oiSdPut(o); if (!OI_SD.many) oiSdRow(OI_SD.r);
+  if (OI_SD.d) { o = oiObj(oiStoreGet("indd", null)); o[OI_SD.k] = OI_SD.d; oiStoreSet("indd", o); }
+  oiSdLive(); oiSdClose(); }
 function oiPpOff() { var p = OI_SD && OI_SD.el.querySelector(".pp"); if (p) p.remove(); }
 function oiPp(b, html, cls) { var w = OI_SD.el, p = document.createElement("div"), r = b.getBoundingClientRect(), f = w.getBoundingClientRect(); oiPpOff();
   p.className = "pp " + cls; p.innerHTML = html; w.appendChild(p); p.style.left = Math.max(8, Math.min(w.clientWidth - p.offsetWidth - 8, r.right - f.left - p.offsetWidth)) + "px";
   p.style.top = Math.max(8, r.bottom - f.top + 4 + p.offsetHeight > w.clientHeight - 8 ? r.top - f.top - 4 - p.offsetHeight : r.bottom - f.top + 4) + "px"; }
 function oiSdOpen(id) { if (OI_SD && OI_SD.id === id) return; if (OI_SD) oiSdCancel(); oiIlClose();
-  var x = oiInst(id), k = x ? x.k : id, K = OI_K[k], w = document.createElement("div"), tabs = (K.i ? ["Inputs"] : []).concat("Style", "Visibility"); if (!K || !K.p) return;
+  var x = oiInst(id), k = x ? x.k : id, K = OI_K[k], w = document.createElement("div"), tabs = (K.i ? ["Inputs"] : []).concat("Style", "Visibility"), t; if (!K || !K.p) return;
   w.className = "i3d sd"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", K.n);
   w.innerHTML = '<i class="hd"></i><div class="dh"><h2>' + K.n + '</h2><button type="button" class="dx" data-sx="cancel" aria-label="Close">' + OI_X + '</button></div><div class="st" role="tablist">' + tabs.map(function (t) {
     return '<button type="button" role="tab" data-tab="' + t + '">' + t + "</button>"; }).join("") + '</div><div class="sb"></div><div class="sf0"><button type="button" class="df" data-pp="d">Defaults<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button><i></i>'
     + '<button type="button" data-sx="cancel">Cancel</button><button type="button" class="ok" data-sx="ok">Ok</button></div>';
-  oiHost().appendChild(w); OI_SD = {id: id, k: k, many: !!x, el: w, tab: tabs[0], was: JSON.stringify(x || oiO(k)), r: oiI3Get("oi.ind3r")[k]}; oiKeep(w); oiSdBody();
+  t = document.activeElement; t = !!(t && t.closest(".ilg") && t.matches(":focus-visible"));
+  oiHost().appendChild(w); oiBackOn(); OI_SD = {key: t, id: id, k: k, many: !!x, el: w, tab: tabs[0], was: JSON.stringify(x || oiO(k)), r: oiI3Get("oi.ind3r")[k]}; oiKeep(w); oiSdBody();
   w.addEventListener("click", oiSdClick); w.addEventListener("input", oiSdInput); w.addEventListener("change", oiSdInput);
   w.querySelector("[data-tab]").focus({preventScroll: true}); }
 function oiSdClick(e) { var t = e.target, b = t.closest("[data-pp]"), x = t.closest("[data-sx]"), tab = t.closest("[data-tab]"), c = t.closest("[data-c]"), g = t.closest("[data-w]"), d = t.closest("[data-d]"), o, y, all, k = OI_SD.k;
@@ -1129,8 +1144,8 @@ function oiSdClick(e) { var t = e.target, b = t.closest("[data-pp]"), x = t.clos
   if (c) { oiSdSet("p", OI_SD.q + ".c", c.dataset.c); oiPpOff(); return oiSdBody(); }
   if (g) { oiSdSet("p", OI_SD.q + ".w", +g.dataset.w); oiPpOff(); return oiSdBody(); }
   if (d) { all = oiObj(oiStoreGet("indd", null)); o = oiSdGet(); oiPpOff();
-    if (d.dataset.d === "save") { all[k] = {i: o.i, p: o.p, v: o.v, sc: o.sc, lg: o.lg, r: oiI3Get("oi.ind3r")[k]}; oiStoreSet("indd", all); return; }
-    delete all[k]; oiStoreSet("indd", all); oiSdPut(OI_SD.many ? {id: o.id, k: k, c: o.c, i: OI_K[k].many ? {n: oiIv(o, k, "n")} : {}, hid: o.hid} : {}); if (!OI_SD.many) oiSdRow(); oiSdLive(); return oiSdBody(); }
+    if (d.dataset.d === "save") { all[k] = {i: o.i, p: o.p, v: o.v, sc: o.sc, lg: o.lg, r: oiI3Get("oi.ind3r")[k]}; OI_SD.d = null; oiStoreSet("indd", all); return; }
+    if (all[k]) OI_SD.d = oiCopy(all[k]); delete all[k]; oiStoreSet("indd", all); oiSdPut(OI_SD.many ? {id: o.id, k: k, c: o.c, i: OI_K[k].many ? {n: oiIv(o, k, "n")} : {}, hid: o.hid} : {}); if (!OI_SD.many) oiSdRow(); oiSdLive(); return oiSdBody(); }
   if (!t.closest(".pp")) oiPpOff(); }
 function oiSdInput(e) { var t = e.target, s = t.dataset.s, at, part, q, v, ch = e.type === "change"; if (!s) return; at = s.indexOf(":"); part = at < 0 ? s : s.slice(0, at); q = s.slice(at + 1);
   if (t.type === "checkbox") { if (!ch) return; v = t.checked; if (/\.off$/.test(q)) v = !v; else if (part === "i") v = v ? 1 : 0; oiSdSet(part, q, v); if (part === "v") oiSdBody(); return; }

@@ -101,3 +101,15 @@ def test_in_the_overlay_fullscreen_a_phone_changes_its_interval_through_the_menu
     p.wait_for_function("document.getElementById('oichart').oiChart.oiTfS === 3600", timeout=8000)
     assert p.locator(".chartcard.oifull").count() == 1
     srv.server.shutdown()
+
+
+def test_volume_s_visibility_is_judged_at_the_unit_drawn_and_its_eye_says_what_it_does(browser):
+    """The review of 06fe11754 (lot 3): Volume unchecked on Days was drawn on D and hidden back on 4h, judged at the unit
+    of the chart before; its eye said « Show » while it was the Visibility that hid it."""
+    page = _chart(browser, _asset(open_tf="4h"), {"v": 1, "seen": {}, "indp": {"vol": {"v": {"d": {"a": 1, "b": 366, "off": True}}}, "rsi": None}})
+    for tf, shown in (("4h", True), ("1d", False), ("4h", True), ("1d", False)):
+        page.click(f'#oitf [data-tf="{tf}"]')
+        page.wait_for_function(f"(c => c && c.oiTfS === {SEC[tf]} && c.oiP)(document.getElementById('oichart').oiChart)", timeout=8000)
+        assert page.evaluate("document.getElementById('oichart').oiChart.oiVol.options().visible") is shown, tf
+        assert page.get_attribute('.ilg[data-lk="vol"] [data-i3="eye"]', "aria-label").startswith("Hide")
+    page.close()

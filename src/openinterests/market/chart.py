@@ -450,7 +450,12 @@ function oiLayout(el, c, s) {
   if (!items.length || (window.oiCharts || []).indexOf(c) < 0) return;
   var hgt = el.clientHeight, size = c.paneSize ? c.paneSize() : {}, pane = size.height || hgt, wide = size.width || el.clientWidth;
   //: NEVER OVER THE LEGEND (independent review of df7f6d4b: « Target » over the OHLC line on a phone): under it
-  var lg = el.querySelector(".ohlc .olgh") || el.querySelector(".ohlc"), floor = lg ? lg.offsetTop + lg.offsetHeight + 2 : -83, logo = oiLogoBox(el);
+  //: ON THE ASSET PAGE (framing 106, lot 3), beside its indicators' rows on a computer, under them on a phone (`beside`)
+  var lg = el.querySelector(".ohlc"), lh = lg && el.clientWidth >= 600 && lg.querySelector(".olgh"), logo = oiLogoBox(el),
+      floor = lg ? lg.offsetTop + (lh ? lh.offsetTop + lh.offsetHeight : lg.offsetHeight) + 2 : -83,
+      rows = lh ? [].map.call(lg.querySelectorAll(".ilg,.olgc"), function (r) { var y = lg.offsetTop + r.offsetTop;
+        return {top: y, bottom: y + r.offsetHeight, right: r.offsetWidth ? lg.offsetLeft + r.offsetLeft + r.offsetWidth + 6 : 0}; }) : [];
+  function beside(top, base) { rows.forEach(function (r) { if (top < r.bottom && top + 15 > r.top) base = Math.max(base, r.right); }); return base; }
   var dd = c.oiLast ? s.data() : [], py = dd.length ? s.priceToCoordinate(dd[dd.length - 1].close) : null;
   //: A LINE THE SCALE GIVES NO COORDINATE, NAMED ON ITS SIDE OF THE FRAME (framing 88, B7, the adverse review's finding
   //: « every real line has its edge name »): over the price at the frame's top, or under the price at its bottom — ONLY
@@ -529,7 +534,7 @@ function oiLayout(el, c, s) {
   grips.sort(function (a, b) { return a.top - b.top; }).forEach(function (q) { var left = after(q.top, 14, 8);
     placed.push({top: q.top, bottom: q.top + 14, next: left + 26 + 6});
     q.it.el.style.top = q.top + "px"; q.it.el.style.left = left + "px"; });
-  function put(q, top, base) { var t = q.it.el, left = after(top, 15, base);
+  function put(q, top, base) { var t = q.it.el, left = after(top, 15, beside(top, base));
     t.style.top = top + "px"; t.style.left = left + "px"; t.style.maxWidth = Math.max(0, wide - left - 4) + "px"; }
   //: 2. THE EDGES' NAMES, row k of their band, in their lines' order
   function byAt(a, b) { return a.at - b.at; }
@@ -694,7 +699,7 @@ function oiLegend(el, c, s, p) {
     c.priceScale("vol").applyOptions({scaleMargins: {top: p.indicators ? .82 : .87, bottom: 0}, visible: false});
     v.setData(vols.map(function (k) { return {time: k.time, value: k.volume,
       color: k.close >= k.open ? "rgba(61,214,140,.45)" : "rgba(240,97,109,.45)"}; }));
-    if (p.indicators && window.oiVolSty) window.oiVolSty(c);
+    if (p.indicators && window.oiVolSty) window.oiVolSty(c, p);
   }
   var box = el.querySelector(".ohlc");
   if (!box) { box = document.createElement("div"); box.className = "ohlc"; el.appendChild(box); }

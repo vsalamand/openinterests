@@ -125,3 +125,48 @@ def test_the_emas_are_the_product_s_own_on_the_candles_drawn_and_the_choice_is_k
         p.click(f'.sd [data-sx="{end}"]:not(.dx)')
         assert p.evaluate(first) == kept and p.locator(".sd").count() == 0
     srv.server.shutdown()
+
+
+def test_the_indicators_settings_keep_a_default_and_close_on_the_phone_s_back(tmp_path, sdk_types, browser):
+    """The review of 06fe11754 (framing 106, lot 3): a default saved is never changed by a later edit cancelled, and a
+    Reset cancelled gives it back; on a phone the system's back closes the sheet, not the page."""
+    s = scene(tmp_path)
+    srv, p = _open(s, tmp_path, browser, 1280, 900)
+
+    def settings(k):
+        p.hover(f'.ilg[data-lk="{k}"]')
+        p.click(f'.ilg[data-lk="{k}"] [data-i3="set"]')
+
+    def default(word):
+        p.click('.sd [data-pp="d"]')
+        p.click(f'.sd [data-d="{word}"]')
+    dev = '.sd [data-s="i:dev"]'
+    p.click(".indb")
+    p.click('.ilw [data-ib="bb"]')
+    p.keyboard.press("Escape")
+    settings("bb")
+    p.fill(dev, "2.5")
+    default("save")
+    p.click('.sd [data-sx="ok"]')
+    settings("bb")
+    p.fill(dev, "3")
+    default("reset")
+    assert p.input_value(dev) == "2"
+    p.keyboard.press("Escape")
+    p.hover('.ilg[data-lk="bb"]')
+    p.click('.ilg[data-lk="bb"] [data-i3="x"]')
+    p.evaluate("oiAdd('bb')")
+    assert p.evaluate("oiInst('bb').i.dev") == 2.5
+    srv.server.shutdown()
+    s2 = scene(tmp_path / "phone")
+    srv, p = _open(s2, tmp_path / "phone", browser, 400, 860)
+    url = p.url
+    p.click(".indb")
+    p.go_back()
+    p.wait_for_function("!document.querySelector('.ilw')")
+    p.click('.ilg[data-lk="ema20"] .lgn')
+    p.click('.ilg[data-lk="ema20"] [data-i3="set"]')
+    p.click('.sd [data-sx="ok"]')
+    p.wait_for_function("!(history.state || {}).oii3")
+    assert p.url == url and p.locator(".sd").count() == 0
+    srv.server.shutdown()
