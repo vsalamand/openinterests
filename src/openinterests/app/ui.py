@@ -1123,7 +1123,9 @@ fund();setInterval(fund,1000);
 //: THE LISTS REFRESH IN PLACE (Vincent, 2026-10-13: the page jumped every minute): the new version is read in the
 //: background; unchanged, nothing moves; changed, its content is swapped in place (the scroll kept, the last
 //: prices applied again); a content holding its own script (the Profile's sheets) still reloads, only when changed
-var pg=document.querySelector(".page"),served=pg?pg.innerHTML:null;
+//: A PAGE THAT NAMES ITS VERSION (`data-served`, the Home) is compared by it: its scripts have changed it since
+function sent(x){var m=x.querySelector("[data-served]");return m?m.dataset.served:x.innerHTML;}
+var pg=document.querySelector(".page"),served=pg?sent(pg):null;
 //: THE TAB IT WAS OPENED FROM (revue 52, 2026-11-10): an asset's page lights the last tab page seen, Markets or
 //: Portfolio — never Markets for a position opened from Portfolio
 try{var tn=document.querySelector("nav.desk a.on"),here=tn?tn.textContent.trim():"";
@@ -1163,9 +1165,9 @@ function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip,.k
     ||document.documentElement.hasAttribute("data-oi-gesture"))return setTimeout(again,60000);
   fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
     var nw=new DOMParser().parseFromString(t,"text/html").querySelector(".page");
-    if(!nw||!pg||nw.innerHTML===served)return;
+    if(!nw||!pg||sent(nw)===served)return;
     //: A PAGE THAT DRAWS ITS OWN NEW VERSION (Strategies › Ideas, mandate §3.4): it takes it, its filters and scroll kept
-    try{if(window.oiInPlace&&window.oiInPlace(nw)){served=nw.innerHTML;tabs();if(window.oiPfDraw)window.oiPfDraw();if(window.oiNewDraw)window.oiNewDraw();
+    try{if(window.oiInPlace&&window.oiInPlace(nw)){served=sent(nw);tabs();if(window.oiPfDraw)window.oiPfDraw();if(window.oiNewDraw)window.oiNewDraw();
       ["main","test"].forEach(function(k){if(last[k]){upd(k,last[k]);held(k,last[k]);}});return;}}catch(e){}
     //: MARKETS' NEW FIGURES DRAWN IN PLACE (Vincent's test, 2026-11-03): its columns' rows loaded and the scroll kept
     var od=nw.querySelector("#oidata");

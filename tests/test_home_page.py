@@ -138,10 +138,14 @@ def test_late_or_not_read_no_figure_is_said_current(state):
     html = S.page(state)
     main = html[html.index('<main class="hm late"'):html.index("</main>")]
     assert "Data delayed" in main
-    #: THE LIVE FIGURES: the strip's, each card's 24h change and price; what was spotted stays, dated
+    #: THE LIVE FIGURES ALONE: the strip's, each card's 24h change and price, its curve where no capture is read
     shown = lambda x: _text(re.sub(r'<span class="wt" aria-hidden="true">.*?</span>', "", x))    # noqa: E731
     assert not re.search(r"\$\d|\d%", shown(_strip(main)))
     assert {(c["px"], shown(c["chg_html"])) for c in _cards(main)} == (set() if state == "none" else {("", "")})
+    #: WHAT WAS SPOTTED STAYS LEGIBLE: the logo, the name, the age, the values and their z-scores
+    for c in _cards(main):
+        assert c["html"].count('class="wt"') == 1 and ui.short(c["coin"]) in shown(c["html"]) and c["age"].endswith("ago")
+        assert any(v and z for _k, v, z, _on in c["lines"]) and ("<path" in c["html"]) is (state == "stale")
     assert "Data delayed" not in _text(S.page("several"))
 
 
@@ -164,7 +168,7 @@ def test_trending_is_the_record_in_its_order_with_the_page_s_own_price_and_chang
     cards, table = _cards(S.page("several")), S.rows()
     assert {c: [x["coin"] for x in cards if x["class"] == c] for c in S.SPOTTED} == {c: list(v) for c, v in S.SPOTTED.items()}
     zec = cards[0]
-    assert (zec["px"], zec["chg"], zec["age"]) == (ui.price_text(table["ZEC"]["mark"]), "+4.9%", "34m ago")
+    assert (zec["px"], zec["chg"], zec["age"]) == (ui.price_text(table["ZEC"]["mark"]), "+4.9%", "33m ago")
     assert zec["lines"][0] == ("OI", "+4.2%", "4.3", True) and 'href="/asset/zec/"' in zec["html"] and zec["lw"] == "Broke Prev week High"
     #: EACH MARKET ITS CURVE, the spotted hour in white; the level white when it is strong
     assert all(x["html"].count("<path") == 2 for x in cards) and "<i class=on style" in zec["html"] and "<i style" in cards[1]["html"]
@@ -185,13 +189,25 @@ def test_an_old_record_is_shown_with_its_age_and_no_record_is_no_block(tmp_path)
     now = cap["t_ms"] + 60_000
     drawn = lambda: pages.home(tmp_path, cap, bases, facts, now_ms=now)                           # noqa: E731
     assert 'id="htr"' not in drawn() and 'id="hoi"' in drawn() and 'id="hwl"' in drawn()
-    S.write_trending(tmp_path, S.record(now - 3 * 86_400_000, **S.SPOTTED))
+    S.write_trending(tmp_path, S.record(cap["t_ms"] - 3 * 86_400_000, **S.SPOTTED))
     cards = _cards(drawn())
     assert len(cards) == 13 and cards[0]["age"] == "72h ago" and cards[0]["chg"] == "+4.9%"
     #: TORN, OR OF ANOTHER FORM: no block, the page whole
     for bad in ("{", "[]", '{"v": 2, "lists": {}}', '{"v": 1, "lists": {"Crypto": 7}}'):
         (tmp_path / home_page.TRENDING).write_text(bad)
         assert 'id="htr"' not in drawn() and 'id="hoi"' in drawn()
+
+
+def test_the_same_record_and_capture_a_minute_later_are_the_same_bytes(tmp_path):
+    """The minute's read redraws only what changed (`ui.LIVE_JS`): no clock in the page."""
+    from openinterests.app import pages
+    cap, bases, facts = S.real()
+    S.write_trending(tmp_path, S.record(cap["t_ms"] - 8 * 60_000, **S.SPOTTED))
+    drawn = lambda c, after: pages.home(tmp_path, c, bases, facts, now_ms=cap["t_ms"] + after * 60_000)   # noqa: E731
+    assert drawn(cap, 1) == drawn(cap, 2) and drawn(None, 1) == drawn(None, 2)
+    #: A NEW CAPTURE IS ANOTHER VERSION
+    named = lambda html: re.search(r'data-served="(\w+)"', html).group(1)                          # noqa: E731
+    assert named(drawn(cap, 1)) != named(drawn({**cap, "t_ms": cap["t_ms"] + 60_000}, 2))
 
 
 def test_a_curve_is_the_page_s_own_day_of_marks_and_ends_at_the_price_shown():

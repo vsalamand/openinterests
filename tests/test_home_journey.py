@@ -189,6 +189,60 @@ def test_trending_on_a_phone_a_row_swiped_a_finger_held_says_more_and_a_tap_open
     assert kept == ["ETH", "SOL"]
 
 
+def test_an_unchanged_minute_touches_no_card_and_asks_nothing(browser, home_site):
+    """The page's own minute read (`ui.LIVE_JS`), an account's watchlist and its curves in place."""
+    s, base, cookies = home_site
+    p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
+    p.clock.install(time=s.now_ms() / 1000)
+    _home(p, base)
+    p.wait_for_function("document.querySelectorAll('#hwl .hsp polyline').length === 2")
+    asked = []
+    p.on("request", lambda r: asked.append(r.url) if re.search(r"/api/home/|hyperliquid", r.url) else None)
+    p.evaluate("document.querySelectorAll('.tcd').forEach(a => { a.kept = 1; })")
+    kept = "[...document.querySelectorAll('.tcd')].filter(a => a.kept).length"
+    for _ in range(2):
+        with p.expect_response("**/home/"):
+            p.clock.run_for(61_000)
+        p.wait_for_timeout(200)
+        assert p.evaluate(kept) == 8 and asked == []
+    #: ANOTHER VERSION IS DRAWN, and the one after it is compared to it
+    p.route("**/home/", lambda r: r.fulfill(body=re.sub(r'data-served="\w+"', 'data-served="new"', r.fetch().text()),
+                                            content_type="text/html"))
+    with p.expect_response("**/api/home/part"):
+        p.clock.run_for(61_000)
+    assert p.evaluate(kept) == 0 and len(_cards(p)) == 5
+
+
+def test_a_finger_held_on_a_tablet_opens_the_detail_and_a_touch_elsewhere_closes_it(browser, home_site):
+    s, base, _cookies = home_site
+    p = _page(browser, base, 1000, s.now_ms())
+    p.clock.resume()
+    _home(p, base)
+    touch = """([sel, kind]) => { const e = document.querySelector(sel), b = e.getBoundingClientRect(); e.dispatchEvent(
+        new PointerEvent(kind, {bubbles: true, pointerType: 'touch', button: 0, clientX: b.x + 9, clientY: b.y + 9})); }"""
+    p.evaluate(touch, ['.tcd[data-coin="ETH"]', "pointerdown"])
+    p.wait_for_selector(".tday")
+    p.evaluate(touch, ['.tcd[data-coin="ETH"]', "pointerup"])
+    assert p.locator(".tday").count() == 1
+    p.evaluate(touch, ["#hoi", "pointerdown"])
+    assert p.locator(".tday").count() == 0
+
+
+def test_a_detail_says_no_price_while_the_data_are_delayed(browser, home_site):
+    """The account's part says it, the page itself still the last minute's; a detail already open too."""
+    s, base, cookies = home_site
+    p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
+    _home(p, base)
+    p.locator('.tcd[data-coin="SOL"]').hover()
+    assert "$" in p.locator(".tday").inner_text().split("\n")[1] and p.locator(".tday .wt").count() == 0
+    _next_part(p, lambda doc: doc["markets"].update(late=True))
+    p.evaluate(AGAIN)
+    p.wait_for_selector("#hm.late")
+    assert p.locator(".tday .wt").count() == 1
+    p.locator('.tcd[data-coin="ETH"]').hover()
+    assert p.locator(".tday .wt").count() == 1
+
+
 def test_under_a_resting_pointer_a_card_never_keeps_an_old_figure(browser, home_site):
     s, base, _cookies = home_site
     p = _page(browser, base, 1280, s.now_ms())

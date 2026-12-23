@@ -1245,7 +1245,8 @@ def home(root, cap, bases, extra, *, now_ms: int) -> str:
     except Exception:                                   # noqa: BLE001 — unread: « N/A », never a page unrendered
         import logging
         logging.getLogger(__name__).exception("home open interest not read")
-    return home_page.page(win, table, late=late, change=change, oi_late=oi_late, trend=trend, lines=lines, now_ms=now_ms)
+    return home_page.page(win, table, late=late, change=change, oi_late=oi_late, trend=trend, lines=lines,
+                          at_ms=int((cap or {}).get("t_ms") or (trend or {}).get("written_ms") or 0))
 
 
 def outlook_doc(root) -> "dict | None":

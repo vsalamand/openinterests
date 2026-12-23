@@ -19,6 +19,7 @@ A COMMON PAGE (plan A3): the same bytes for everybody, rendered each minute (`pa
 ONE MARKUP FOR A COMPUTER AND A PHONE: the style alone lays it out (900 px)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -149,6 +150,12 @@ INFO = ('<template id="hoinfo" data-label="About open interest"><b>Open interest
         '<p>TradFi: stocks, indices, commodities, FX, pre-IPO, rates.</p></template>')
 
 
+#: A TAB OPENED BEFORE TRENDING, its script the five lists': it pairs the strip's children by rank and copies this one's
+#: content where it kept its bar; `ui.LIVE_JS`'s `tabs` stops on a row of tabs without a tab, and the tab reads itself anew.
+#: Inert on this page (a template). To remove once served a week
+MOVED = "<template><i data-tabs></i></template>"
+
+
 def _late(late: bool) -> str:
     return f'<span class="hlate" role="status">{"Data delayed" if late else ""}</span>'
 
@@ -173,7 +180,7 @@ def oi_block(win: dict, *, change=None, late: bool = False) -> str:
     return (f'<section class="hoi{" old" if late else ""}" id="hoi"><h2 class="lab">Open interest</h2><button type="button" class="hii" '
             f'data-sheet="hoinfo" aria-haspopup="dialog" aria-label="About open interest">{ui.ICON_INFO}</button>'
             f'<b class="tot">{said(usd_b(total) if total else None, "$00.00B")}</b><em class="{tone}">{chg}</em>'
-            f'<i class="lab per">24h</i><div class="split">{bar}</div>{_late(late)}{INFO}</section>')
+            f'<i class="lab per">24h</i><div class="split">{bar}</div>{_late(late)}{MOVED}{INFO}</section>')
 
 
 # -- trending ----------------------------------------------------------------------------------------------------------
@@ -237,25 +244,25 @@ def ago(ms: int) -> str:
     return f"{m}m ago" if m < 60 else f"{m // 60}h ago"
 
 
-def _reading(r: dict, load: bool) -> str:
+def _reading(r: dict) -> str:
     """ONE OF THE FIVE LINES: its name, the hour's value, its z-score; white when it is strong. A value not read keeps its
     place, a small dash; a value known without its z-score is written, the z-score's place empty."""
     v, z, none = r.get("value"), r.get("z"), "<s></s>"
     z = None if z is None else f"{abs(float(z)):.1f}" if float(z) > -0.05 else f"−{abs(float(z)):.1f}"
-    said = lambda x: WAIT.format(h(x)) if load else h(x)                                          # noqa: E731
     return (f'<span class="trd{" on" if r.get("strong") and z is not None else ""}"><i>{h(r["label"])}</i>'
-            f'<b>{none if v is None else said(v)}</b><em>{none if v is None else "" if z is None else said(z)}</em></span>')
+            f'<b>{none if v is None else h(v)}</b><em>{none if v is None else "" if z is None else z}</em></span>')
 
 
-def trend_card(r: dict, f: "dict | None", line: list, *, now_ms: int, late: bool, load: bool) -> str:
+def trend_card(r: dict, f: "dict | None", line: list, *, at_ms: int, late: bool) -> str:
     """A CARD, one link to the asset: the logo, the name and the live 24h change; the curve; the hour's age and its five
     readings. What it does not show — the price, the level's name and price, the hour, the RSI divergence — travels in its
-    attributes, for the pointer or a finger held (`JS`). `late`: the live figures' places blurred, what was spotted stays,
-    it is dated; `load`: no capture read yet, everything blurred."""
+    attributes, for the pointer or a finger held (`JS`). `late`, the capture past its time, absent or its facts not read:
+    the 24h change's place blurred, no price, no curve without its marks; what was spotted stays legible, it is dated. The
+    age is said as of `at_ms`, the capture's instant, so that the same data are the same bytes; the browser says it now."""
     coin, since, to = r["coin"], int(r["hour_from_ms"]), int(r["hour_to_ms"])
     chg, tone = _figure(f, "price_change", "24h")
     px = ui.price_text(f["mark"]) if f and f.get("mark") is not None else NA
-    if late or load:
+    if late:
         px, chg, tone = "", WAIT.format("+0.0%"), ""
     usd = "" if coin in ui.TAPE_FX else "$"                             # a rate is not dollars
     px = px if usd else px.replace("$", "")
@@ -264,20 +271,20 @@ def trend_card(r: dict, f: "dict | None", line: list, *, now_ms: int, late: bool
         extra += f' data-lw="{h(lv["words"])}" data-lp="{usd}{D(str(lv["price"])):,f}"'
     if r.get("rsi"):
         extra += f' data-rsi="{h(r["rsi"])}"'
-    drawn = trend_curve(line if chg and not load else [], (since, to), lv and D(str(lv["price"])), bool(r.get("level_strong")))
-    age = ago(now_ms - to)
-    return (f'<a class="tcd{" load" if load else ""}" href="{h(ui.asset_href(coin))}" data-coin="{h(coin)}" data-px="{h(px)}" '
+    drawn = trend_curve(line if chg else [], (since, to), lv and D(str(lv["price"])), bool(r.get("level_strong")))
+    age = ago(at_ms - to)
+    return (f'<a class="tcd" href="{h(ui.asset_href(coin))}" data-coin="{h(coin)}" data-px="{h(px)}" '
             f'data-from="{since}" data-to="{to}"{extra}><span class="tct">{_logo(coin)}<b class="tk">{h(ui.short(coin))}</b>'
             f'<span class="tpc"><b class="{tone}">{chg or NA}</b><i>24h</i></span></span>{drawn}<span class="tln">'
-            f'<span class="trd thd"><i class="tag">{WAIT.format(age) if load else age}</i><b>1h</b><em>z</em></span>'
-            + "".join(_reading(x, load) for x in r["strip"]) + "</span></a>")
+            f'<span class="trd thd"><i class="tag">{age}</i><b>1h</b><em>z</em></span>'
+            + "".join(_reading(x) for x in r["strip"]) + "</span></a>")
 
 
 TREND_INFO = ('<template id="hotrend" data-title="Trending"><p>The hour\'s value, then its z-score. 2 or more is unusual.</p>'
               '</template><template id="hoday" data-label="Trending"></template>')
 
 
-def trend_block(rec: "dict | None", table: dict, lines: dict, *, now_ms: int, late: bool = False) -> str:
+def trend_block(rec: "dict | None", table: dict, lines: dict, *, at_ms: int, late: bool = False) -> str:
     """TRENDING: the record's two lists, in its order, whatever its age; nothing without a record. A row that cannot be
     drawn leaves its place to the next (logged), never the block."""
     if not rec:
@@ -287,7 +294,7 @@ def trend_block(rec: "dict | None", table: dict, lines: dict, *, now_ms: int, la
         cards = []
         for r in rec["lists"].get(c, []):
             try:
-                cards.append(trend_card(r, table.get(r["coin"]), lines.get(r["coin"]) or [], now_ms=now_ms, late=late, load=not table))
+                cards.append(trend_card(r, table.get(r["coin"]), lines.get(r["coin"]) or [], at_ms=at_ms, late=late or not table))
             except (KeyError, ValueError, TypeError, AttributeError, ArithmeticError):
                 logging.getLogger(__name__).exception("trending row not drawn")
         any_ = any_ or bool(cards)
@@ -396,16 +403,18 @@ def visitor_markets(table: dict, tf: str, *, cats: bool, read: bool = True) -> d
 # -- the page ----------------------------------------------------------------------------------------------------------
 
 def page(win: dict, table: dict, *, late: bool = False, change=None, oi_late: bool = False, trend: "dict | None" = None,
-         lines: "dict | None" = None, now_ms: int = 0) -> str:
+         lines: "dict | None" = None, at_ms: int = 0) -> str:
     """THE HOME, for everybody (`common`): `win`, the open interest's hours (`home_oi.window`); `table`, Markets' facts of
     the capture (`columns.facts`), empty when none could be read; `late`, the capture past its time or absent; `change`, the
     total's over 24 hours (`total_change`); `oi_late`, the open interest's own sums past their time; `trend`, the scan's
-    record (`trending`), `lines` its markets' curves (`trend_lines`), `now_ms` the instant its ages are said at."""
+    record (`trending`), `lines` its markets' curves (`trend_lines`), `at_ms` the instant its ages are said at, the
+    capture's. `data-served` names the page as sent: the minute's read draws nothing while it is the same (`ui.LIVE_JS`)."""
     html = (CSS + f'<main class="hm{" late" if late else ""}" id="hm" data-tf="24h">'
             + _block("open interest", lambda: oi_block(win, change=change, late=late or oi_late), lambda: oi_block({}, late=True))
-            + _block("trending", lambda: trend_block(trend, table, lines or {}, now_ms=now_ms, late=late), str)
+            + _block("trending", lambda: trend_block(trend, table, lines or {}, at_ms=at_ms, late=late), str)
             + '<section class="hwl" id="hwl" hidden></section>' + HOLD + f"</main><script>{JS}</script>")
-    return ui.shell("Home", "Home", html, wide=True, common=True)
+    served = hashlib.sha256(html.encode()).hexdigest()[:16]
+    return ui.shell("Home", "Home", html.replace(' id="hm"', f' id="hm" data-served="{served}"', 1), wide=True, common=True)
 
 
 #: THE PAGE'S SCRIPT: Trending's ages, « Show more », the detail under the pointer or a finger held, each opening counted
@@ -419,8 +428,9 @@ var R=el("hm"),WL=el("hwl");
 function all(r,s){return [].slice.call(r.querySelectorAll(s));}
 function store(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}}
 function press(tf){R.dataset.tf=tf;all(R,"button[data-tf]").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.tf===tf?"true":"false");});}
-//: LATE, each block on its own data's age too (`old`)
-function late(on){R.classList.toggle("late",!!on);all(R,".hlate").forEach(function(e){e.textContent=on||e.closest(".old")?"Data delayed":"";});}
+//: LATE, each block on its own data's age too (`old`); a detail open says no price then
+function late(on){R.classList.toggle("late",!!on);all(R,".hlate").forEach(function(e){e.textContent=on||e.closest(".old")?"Data delayed":"";});
+  if(DAY)show(DAY.at);if(on)all(document,".cpop .tdh em").forEach(blur);}
 function wait(e,on){e.classList.toggle("hwait",on);if(on)e.setAttribute("aria-busy","true");else e.removeAttribute("aria-busy");}
 //: A BLOCK REDRAWN KEEPS THE KEYBOARD WHERE IT WAS
 function keep(f){var a=document.activeElement,w=a&&a.closest&&a.closest("#hwl,#htr"),s=null;
@@ -441,13 +451,13 @@ function flush(){["w","t"].forEach(function(k){if(HELD[k]&&!on(k))HELD[k]();});}
 document.addEventListener("mouseover",flush);document.documentElement.addEventListener("mouseleave",function(){setTimeout(flush,0);});
 //: TRENDING: AN AGE COUNTS FROM ITS HOUR'S CLOSE, on this device's clock
 function ages(){all(R,".tcd").forEach(function(a){var t=a.querySelector(".tag"),m=Math.max(0,Math.floor((Date.now()-a.dataset.to)/60000));
-  if(!t.querySelector(".wt"))t.textContent=(m<60?m+"m":Math.floor(m/60)+"h")+" ago";});}
+  t.textContent=(m<60?m+"m":Math.floor(m/60)+"h")+" ago";});}
 ages();setInterval(ages,30000);
 function esc(x){var d=document.createElement("i");d.textContent=x;return d.innerHTML.replace(/"/g,"&quot;");}
 function clock(t){return new Date(+t).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});}
 //: WHAT A CARD DOES NOT SHOW: the price, the level's name and its price, the hour in the device's time, the RSI divergence
 function detail(a,sheet){var d=a.dataset,kv=function(k,v){return '<div class="tkv"><span>'+k+"</span><b>"+v+"</b></div>";},
-  px=d.px?esc(d.px):'<span class="wt" aria-hidden="true">$000.00</span>',n=esc(a.querySelector(".tk").textContent),dex=d.coin.split(":");
+  px=d.px&&!R.classList.contains("late")?esc(d.px):'<span class="wt" aria-hidden="true">$000.00</span>',n=esc(a.querySelector(".tk").textContent),dex=d.coin.split(":");
   return (sheet?'<div class="tdh">'+a.querySelector(".logo").outerHTML+"<b>"+n+"</b>"+(dex[1]?'<span class="dex">'+esc(dex[0])+"</span>":"")+"<em>"+px+"</em></div>":kv("Price",px))+
     (d.lw?kv(esc(d.lw),esc(d.lp)):"")+kv("Hour",clock(d.from)+" to "+clock(d.to))+(d.rsi?kv("RSI",esc(d.rsi)):"")+
     (sheet?'<a class="tgo" href="'+esc(a.getAttribute("href"))+'" data-opens="'+esc(d.coin)+'">View '+n+"</a>":"");}
@@ -469,7 +479,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")hide();});
 //: A FINGER HELD ON A CARD OPENS THE SAME, a sheet on a phone (`oiUI`'s); a tap opens the market
 var HOLD=null,TOOK=false,BT=document.createElement("button");BT.hidden=true;BT.dataset.sheet="hoday";
 function drop(){if(HOLD)clearTimeout(HOLD.t);HOLD=null;}
-document.addEventListener("pointerdown",function(e){drop();TOOK=false;var a=card(e);if(!a||e.pointerType==="mouse"&&!SMALL.matches||e.button)return;
+document.addEventListener("pointerdown",function(e){drop();TOOK=false;if(e.pointerType!=="mouse")hide();var a=card(e);if(!a||e.pointerType==="mouse"&&!SMALL.matches||e.button)return;
   HOLD={x:e.clientX,y:e.clientY,t:setTimeout(function(){HOLD=null;TOOK=true;if(!SMALL.matches)return show(a);
     el("hoday").innerHTML=detail(a,true);el("htr").appendChild(BT);BT.click();},450)};});
 document.addEventListener("pointermove",function(e){if(HOLD&&Math.abs(e.clientX-HOLD.x)+Math.abs(e.clientY-HOLD.y)>8)drop();});
@@ -491,7 +501,7 @@ function trend(nw){var o=el("htr"),n=nw.querySelector("#htr");if(!o||!n){hide();
       var a=was&&same&&o.querySelector('.tcd[data-coin="'+CSS.escape(was)+'"]');if(a&&a.offsetWidth)show(a);},
     !same&&on("t")&&function(){var by={},at=DAY&&DAY.at;all(n,".tcd").forEach(function(x){by[x.dataset.coin]=x.cloneNode(true);});
       all(o,".tcd").forEach(function(x){var y=by[x.dataset.coin];if(!y){blur(x.querySelector(".tpc b"));x.dataset.px="";return;}
-        x.innerHTML=y.innerHTML;Object.keys(x.dataset).forEach(function(k){delete x.dataset[k];});Object.assign(x.dataset,y.dataset);x.classList.toggle("load",y.classList.contains("load"));});
+        x.innerHTML=y.innerHTML;Object.keys(x.dataset).forEach(function(k){delete x.dataset[k];});Object.assign(x.dataset,y.dataset);});
       ages();if(at)show(at);});}
 //: THE ACCOUNT'S PART: its watchlist; a visitor's (401), none
 var ME=null,VIS=false,SEQ=0,Q=[],BUSY=false,V=null;
@@ -602,7 +612,7 @@ CSS = """<style>
 .trd{display:grid;grid-template-columns:minmax(0,1fr) auto 36px;align-items:baseline;height:20px;color:var(--oi-quiet)}.trd>*{text-align:right}.trd i{text-align:left}.trd em{font-size:var(--oi-fs-xs)}
 .hm .trd.on b{color:var(--oi-text);font-weight:600}.trd.on em{color:var(--oi-text)}.trd s{display:inline-block;width:6px;height:1px;background:var(--oi-quiet);vertical-align:4px}
 .trd.thd{height:14px;line-height:14px}.trd.thd>*{font-size:10.5px}
-.tcd.load :is(.logo,.tk){filter:blur(5px) grayscale(1);opacity:.35}.tcd.load .trd:not(.thd) i{filter:blur(4px);opacity:.4}
+
 .tday{position:absolute;z-index:50;padding:6px 14px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-md);background:var(--oi-panel);box-shadow:var(--oi-shadow);font-size:var(--oi-fs-xs);white-space:nowrap;pointer-events:none}
 .tkv{display:flex;align-items:center;justify-content:space-between;height:24px}.tkv span{color:var(--oi-sub)}.tkv b{font-weight:500}.tkv b .wt{color:inherit}
 /* the watchlist */
