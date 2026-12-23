@@ -482,7 +482,7 @@ class Worker:
         now_ms = int(self.clock() * 1000) if now_ms is None else now_ms
         close = now_ms // H * H
         m = self._held(coin)
-        if m is not None and m["close_ms"] == close and not m.get("partial"):
+        if m is not None and m["close_ms"] == close and not m.get("partial") and not self._flows_since(m):
             return m
         self.want(coin, close)
         if m is not None and m["close_ms"] in (close, close - H):
@@ -553,6 +553,17 @@ class Worker:
                         oldest_close_ms=self._queue[0][1] if self._queue else None)
 
     # -- the memory and the cache -------------------------------------------------------------------------------------
+
+    def _flows_since(self, m: dict) -> bool:
+        """HAS THE FACTS PASS VALUED THE COIN ON THE MAP'S CLOSE SINCE IT WAS BUILT (Vincent's review of 2026-12-23,
+        12:49 UTC: its flows « not read » for the rest of the hour)? Its map is then built again, once a close, from the
+        same candles; served meanwhile. Files only, parsed once per change."""
+        for key in ("flow", "flow_hours"):              # spotting's row may come before the pass's hours
+            if ((m.get(key) or {}).get("t_ms") or 0) < m["close_ms"]:
+                got = getattr(self.reads, key)(m["coin"])
+                if isinstance(got, dict) and (got.get("t_ms") or 0) >= m["close_ms"]:
+                    return True
+        return False
 
     def _held(self, coin: str) -> "dict | None":
         with self._lock:
@@ -783,7 +794,7 @@ class Worker:
                 continue
             held = self._memo.get(coin)
             try:
-                if held is None or held["close_ms"] < close_ms or held.get("partial"):
+                if held is None or held["close_ms"] < close_ms or held.get("partial") or self._flows_since(held):
                     self.build(coin, close_ms)
                     n += 1
                 with self._lock:
