@@ -62,7 +62,7 @@ PAGES_PATH = "/api/account/pages"
 #: chip and menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63) —; and every
 #: other file (a scan, a chart…). EXCEPT THE COMMON PAGES (plan A3, lot 2): Markets, Search, Ideas and Library, rendered
 #: once for nobody, their account's part asked by the page — the render's list (`pages.COMMON_FILES`), compared by a test
-PUBLIC = re.compile(r"oi\.css|oi\.js|oi-wallet\.js|lwc\.js|oi-chart\.js|markets/index\.html|search\.html|search\.json|watchlist/index\.html"
+PUBLIC = re.compile(r"oi\.css|oi\.js|oi-wallet\.js|lwc\.js|markets/index\.html|search\.html|search\.json|watchlist/index\.html"
                     r"|watchlist/library/index\.html|home/index\.html")
 #: ON EVERY RESPONSE, IN EVERY MODE (plan A5, lot L1, §4.3): no page of ours framed by another site — Strategies' sheet
 #: is a frame of our own origin —, no plug-in, no other base nor form target; no type guessed by the browser, our

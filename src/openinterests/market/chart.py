@@ -1867,13 +1867,13 @@ def _ind_js() -> str:
     (`chart_position_tool.TOOL_JS`), which runs only once chosen. THEIR WHOLE-LINE COMMENTS LEFT OUT TOO (lot 5: 8 KB the
     browser never runs; no template literal in either, so a line starting with `//` is always a comment). Then the asset
     page's chart bar of framing 106, lot 2 (`chart_bar.BAR_JS`), its order tags of lot 6b (`chart_tags.TAGS_JS`) and the
-    settings he kept, lot 4 (`chart_tools.KEPT_JS`; the dialog and the drawings are a file of their own), the same way."""
+    settings he kept, lot 4 (`chart_tools.KEPT_JS`), its dialog and the drawing tools (`tools()`, run on their first use), the same way."""
     from .chart_bar import BAR_JS
     from .chart_indicators import IND_JS, LV_JS, SET_JS
     from .chart_position_tool import TOOL_JS
     from .chart_tags import TAGS_JS
-    from .chart_tools import KEPT_JS
-    return "\n".join(x.strip() for x in (IND_JS + SET_JS + LV_JS + TOOL_JS + BAR_JS + TAGS_JS + KEPT_JS).splitlines()
+    from .chart_tools import KEPT_JS, tools
+    return "\n".join(x.strip() for x in (IND_JS + SET_JS + LV_JS + TOOL_JS + BAR_JS + TAGS_JS + KEPT_JS + tools()).splitlines()
                      if x.strip() and not x.strip().startswith("//")) + "\n"
 
 

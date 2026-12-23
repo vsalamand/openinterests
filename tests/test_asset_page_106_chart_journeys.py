@@ -14,7 +14,7 @@ import re
 import pytest
 
 from openinterests.app import market_page as market
-from openinterests.market import chart, chart_tools
+from openinterests.market import chart
 from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
 from tests.test_chart_network_without_candles import MAIN, candles, payload
 from tests.test_chart_unit_fallback import Reads
@@ -34,7 +34,6 @@ def _chart(browser, p, store: dict):
         route.fulfill(status=200, content_type="application/json", body=json.dumps(candles(req, SEC[req["interval"]])))
     page.route(MAIN, info)
     page.route("**/lwc.js", lambda r: r.fulfill(status=200, content_type="application/javascript", body=chart.library()))
-    page.route("**/oi-chart.js", lambda r: r.fulfill(status=200, content_type="application/javascript", body=chart_tools.tools()))
     page.route(PAGE, lambda r: r.fulfill(status=200, content_type="text/html",
                                          body=f'<!doctype html><base href="{PAGE}">{market.chart_html(p)}'))
     page.route(re.compile(r"^(?!http://oi\.test/|https://api\.hyperliquid\.xyz/).*"), lambda r: r.abort())
@@ -160,7 +159,7 @@ def _drag(page, a, b):
 def test_a_trend_line_drawn_moved_undone_and_kept_for_its_asset_the_chart_still(served):
     page = served("4h")
     view = "JSON.stringify(document.getElementById('oichart').oiChart.timeScale().getVisibleLogicalRange())"
-    #: THE FILE OF THE TOOLS IS READ ON THE FIRST USE, never before
+    #: THE TOOLS ARE SET UP ON THE FIRST USE, never before
     assert page.evaluate("!window.oiDt")
     page.click('#oidb [data-dt="lines"]')
     page.wait_for_function("window.oiDt && oiDrState().tool === 'trend'")

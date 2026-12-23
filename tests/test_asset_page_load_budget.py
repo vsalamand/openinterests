@@ -124,11 +124,10 @@ BUDGET = {
     #: indicator's settings, six new indicators) and lot 7 +13.2 k (`lwc.js` 401,715: the open interest by price, the
     #: liquidations and their tags, run only once shown; the page 169,255: Positioning); no request added before the
     #: chart (10)
-    #: RAISED BY FRAMING 106, LOTS 4 AND 5: 740,727 — `lwc.js` 411,563 (+9.8 k: the chart's settings as kept, applied at
-    #: the first draw, the axis in local time, the loader of the tools), the page 171,958 (+2.7 k: the drawing bar); the
-    #: tools and the settings' dialog themselves (36.8 k, `oi-chart.js`) read on their first use, never before the chart;
-    #: no request added (10)
-    "bytes": 740_727,
+    #: RAISED BY FRAMING 106, LOTS 4 AND 5: 776,875 — `lwc.js` 447,711 (+46 k, some 14 k once compressed: the chart's
+    #: settings, the axis in local time, and the settings' dialog and drawing tools, 36.8 k set up on their first use
+    #: only), the page 171,958 (+2.7 k: the drawing bar); no request added (10)
+    "bytes": 776_875,
     #: main c71d0254: 14 — the document, `oi.css`, `oi.js`, `lwc.js`, the font's sheet, the coin's icon, the view, the
     #: pane, the warm read, the columns' setting, Hyperliquid's candles, Binance's depth and 4h klines, Coinbase's book
     #: LOWERED BY FRAMING 88, LOT 2: 11 — the pane, the columns' setting, the books and the klines now read after the

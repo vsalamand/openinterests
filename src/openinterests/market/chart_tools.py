@@ -4,19 +4,16 @@ openinterests-reviews `106-asset-page`: « j'adore, bravo. Je valide ! »; shots
 Two scripts:
 
 - `KEPT_JS`, in the chart's library: the settings he kept, read at each drawing (so the first one has no flash), the time
-  axis in his own time zone, and the one door to the second script (`oiLazy`);
-- `LAZY_JS`, a file of its own (`TOOLS_FILE`), read on the first use of a tool or once the chart is drawn when this
+  axis in his own time zone, and their one door (`oiLazy`);
+- `LAZY_JS`, in the library too but run only on the first use of a tool, or once the chart is drawn when this
   asset holds drawings: the settings dialog, the right click's menu, the drawing bar's tools, their handles, their
-  floating bar, undo and redo. A first visit that draws nothing never loads it (the page's load budget).
+  floating bar, undo and redo. A first visit that draws nothing never runs it.
 
 The settings are one object of the chart's store (`cs`), every asset's; the drawings one key per asset (`oi.dr.<coin>`),
 each point a time and a price, so a drawing holds at every interval. Nothing here reads or writes an order."""
 from __future__ import annotations
 
 import json
-
-#: The drawing tools as the site serves them, beside the library (`chart.LIBRARY_FILE`)
-TOOLS_FILE = "oi-chart.js"
 
 #: THE MOCK-UP'S ICONS (`mockup/js/icons.js`), TradingView's shapes redrawn
 ICONS = {
@@ -66,7 +63,7 @@ KEPT_JS = r"""
 //: hold is the default here. b, e, w: the body, the borders, the wick, u and d their colours up and down; pc coloured on the
 //: previous close; l…: the legend's parts; gr the grid, cr the crosshair's style, bg the background
 var OI_CS0 = {b: 1, bu: "#3DD68C", bd: "#F0616D", e: 1, eu: "#3DD68C", ed: "#F0616D", w: 1, wu: "#3DD68C", wd: "#F0616D", pc: 0,
-  ls: 1, lo: 1, lc: 1, lv: 1, li: 1, ln: 1, cd: 1, pl: 1, rp: 1, hl: 0, iv: 0, tz: "utc", gr: "h", cr: 2, bg: ""}, OI_LZ = null;
+  ls: 1, lo: 1, lc: 1, lv: 1, li: 1, ln: 1, cd: 1, pl: 1, rp: 1, hl: 0, iv: 0, tz: "utc", gr: "h", cr: 2, bg: ""};
 function oiCs(k) { var o = oiStoreGet("cs", null), v = o && typeof o === "object" ? o[k] : undefined; return v === undefined ? OI_CS0[k] : v; }
 //: THE CANDLES' COLOURS WHERE EVERY TYPE READS THEM (`oiCt`, `oiLastColour`, the countdown)
 function oiCsCol() { OI_UP = oiCs("bu"); OI_DN = oiCs("bd"); OI_UP_DIM = oiRgba(OI_UP, .32); OI_DN_DIM = oiRgba(OI_DN, .32); }
@@ -124,12 +121,8 @@ function oiTzMake(el, o) { var L = LightweightCharts, B = L.defaultHorzScaleBeha
   return L.createChartEx(el, b, o); }
 function oiTzSet() { (window.oiCharts || []).slice().forEach(function (c) { if (c.oiEl && c.oiEl.oiRedraw) c.oiEl.oiRedraw(); }); if (window.oiClock) window.oiClock(); }
 function oiTzName() { var m = -new Date().getTimezoneOffset(), a = Math.abs(m); return "UTC" + (oiCs("tz") !== "local" || !m ? "" : (m < 0 ? "\u2212" : "+") + Math.floor(a / 60) + (a % 60 ? ":" + oiZ(a % 60) : "")); }
-//: THE TOOLS' FILE, READ ONCE ON THE FIRST USE; a read that failed is asked again by the next press
-function oiLazy(f) { if (window.oiDt) return f(); if (OI_LZ) { OI_LZ.push(f); return; } OI_LZ = [f];
-  var s = document.createElement("script"); s.src = "%(file)s";
-  s.onload = function () { var q = OI_LZ; OI_LZ = null; q.forEach(function (g) { g(); }); };
-  s.onerror = function () { OI_LZ = null; s.remove(); };
-  document.head.appendChild(s); }
+//: THE TOOLS AND THE DIALOG, SET UP ONCE ON THE FIRST USE (`oiToolsRun`): a visit that draws nothing never runs them
+function oiLazy(f) { if (!window.oiDt) oiToolsRun(); f(); }
 function oiDrKey(c) { return "oi.dr." + ((c && c.oiP && c.oiP.coin) || ""); }
 //: THE BAR'S THREE SWITCHES AS KEPT, THE TOOL IN HAND
 function oiDbMarks(tool) { [].forEach.call(document.querySelectorAll("#oidb [data-dt]"), function (b) { var k = b.dataset.dt; if (k === "bin") return;
@@ -152,10 +145,10 @@ function oiToolsInit(el) { var hold = 0, held = null, db = document.getElementBy
   document.addEventListener("keydown", function (e) { var k = OI_DK[e.code]; if (!k || !e.altKey || e.metaKey || e.ctrlKey || oiField(e.target) || document.querySelector(".ilw,.wz,.sheet[open]")) return;
     e.preventDefault(); oiLazy(function () { window.oiDrArm(k); }); });
   //: DRAWINGS KEPT FOR THIS ASSET, or a group's last tool: the file read once the chart is on screen
-  el.addEventListener("oi-drawn", function () { var ls = oiLs(), v = null; if (window.oiDt || OI_LZ) return;
+  el.addEventListener("oi-drawn", function () { var ls = oiLs(), v = null; if (window.oiDt) return;
     try { v = ls && ls.getItem(oiDrKey(el.oiChart)); } catch (x) {}
     if (v && v !== "[]" || oiStoreGet("dl", null)) setTimeout(function () { oiLazy(function () {}); }, 0); }); }
-""".replace("%(file)s", TOOLS_FILE)
+"""
 
 LAZY_CSS = """
 .cset.sd{width:640px;height:460px;left:calc(50% - 320px);top:max(16px,calc(50% - 230px))}
@@ -177,7 +170,7 @@ LAZY_CSS = """
 """
 
 LAZY_JS = r"""
-(function () {
+function oiToolsRun() {
 var IC = %(icons)s, st = document.createElement("style"); st.textContent = %(css)s; document.head.appendChild(st);
 function ic(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + "</svg>"; }
 function $c() { return oiI3Chart(); }
@@ -431,11 +424,11 @@ window.addEventListener("keydown", function (e) { var k = e.key, used = true, p;
 window.addEventListener("storage", function (e) { if (e.key === D.key && !D.drag && !D.cur && !D.ed) { load(); if (!sel()) D.sel = null; draw(); } });
 window.oiDrState = function () { return {d: D.d, sel: D.sel, tool: D.tool, cur: D.cur, m: D.m}; };
 wire(document.getElementById("oichart")); draw();
-})();
+}
 """
 
 
 def tools() -> str:
-    """`TOOLS_FILE`: the settings dialog, the right click's menu and the drawing tools, our comments left out."""
+    """`oiToolsRun`: the settings dialog, the right click's menu and the drawing tools, our comments left out."""
     js = LAZY_JS.replace("%(icons)s", json.dumps(ICONS)).replace("%(css)s", json.dumps(LAZY_CSS))
     return "\n".join(x for x in js.split("\n") if x.strip() and not x.lstrip().startswith("//")) + "\n"
