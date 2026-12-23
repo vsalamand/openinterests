@@ -83,7 +83,7 @@ def _signed_scene(tmp_path, monkeypatch, path, market, net="testnet"):
     s.net = net
     #: THE PAGE'S OPENING ALSO ASKS THE REVIEW'S DAY CANDLES, by the background, in a thread: its own test below holds them
     #: within the ceiling; here the scenes set the background's minute themselves
-    s.desk.preorder = SimpleNamespace(opened=lambda coin: None)
+    s.desk.preorder = SimpleNamespace(needs=lambda who, coin: [])
     return s
 
 

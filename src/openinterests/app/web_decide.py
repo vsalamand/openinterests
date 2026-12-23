@@ -3285,14 +3285,16 @@ class Desk:
                                               clock=budget.clock if budget else time.time).start()
             return self.preorder
 
-    def _review_ahead(self, coin) -> None:
-        """The pre-order review's slow read made from the page's opening (2026-12-23): asked, never waited for; a failure
-        never touches the view."""
+    def _review_ahead(self, coin) -> list:
+        """The candles the pre-order review of the coin lacks, named to the page, which reads them at Hyperliquid on its
+        own minute (Vincent, 2026-12-23: « les données sont déjà dispo puisqu'elles sont affichées dans la page »); a
+        failure never touches the view."""
         try:
-            self._preorder_worker().opened(coin)
+            return self._preorder_worker().needs(str(self._account()), coin)
         except Exception:                               # noqa: BLE001 — the review reads it itself later
             import logging
             logging.getLogger(__name__).warning("the review of %s not prepared", coin, exc_info=True)
+            return []
 
     def review_order(self, coin: str, base) -> "tuple[str, dict | None]":
         """THE ORDER A REVIEW IS OF: the account's ticket as its last drawing kept it (`_preparation`), at the revision
@@ -3351,6 +3353,11 @@ class Desk:
         from openinterests.execution import network
         from openinterests.preorder import account as paccount, catalogue as cm, record, review as rv
         body = body if isinstance(body, dict) else {}
+        if "candles" in body:
+            #: THE CANDLES ITS PAGE READ (`_review_ahead`), its account's review's alone; nothing reviewed here
+            taken = isinstance(coin, str) and self._signed() and self._preorder_worker().take(
+                str(self._account()), coin, body["candles"])
+            return 200, {"taken": bool(taken)}
         base, why, alert = body.get("base"), body.get("why") or "change", body.get("alert")
         if (not isinstance(coin, str) or not coin or isinstance(base, bool) or not isinstance(base, int)
                 or why not in REVIEW_WHY):
@@ -3392,6 +3399,7 @@ class Desk:
             kept = self._depth()
             live = {"book": books.of(coin, now_ms), **({"depth": kept.of(coin, now_ms)} if kept is not None else {})}
             got = rv.run(order, now_ms, maps=self._preorder_worker(), account=acc,
+                         who=str(account) if self._signed() else None,
                          catalogue=cm.load(person_dir=person.folder(root, net, account)),
                          said=record.said_today(lines, coin, journal, now_ms), live=live)
             if got["pending"]:
@@ -3462,7 +3470,9 @@ class Desk:
             out = self._asset_view(coin, closed=closed, trade=trade, idea=idea, ideas=ideas, listing=listing)
         #: ONCE THE VIEW IS READ: a market that does not exist never gets here
         if self._signed():
-            self._review_ahead(coin)
+            named = self._review_ahead(coin)
+            if named:
+                out["candles"] = named
         return out
 
     def _asset_view(self, coin, *, closed=None, trade=None, idea=None, ideas: bool = False, listing: bool = False) -> dict:
@@ -5544,8 +5554,9 @@ def _handler(desk: Desk):
 
         def _body(self) -> dict:
             n = int(self.headers.get("Content-Length") or 0)
-            #: A VIEW'S OR THE BANNER'S READS OF THE ACCOUNT, AS ITS BROWSER GOT THEM (lot L5): its orders, its fills
-            if n <= 0 or n > (1 << 20 if urlparse(self.path).path in (ASSET_VIEW_PATH, NOSTOP_PATH) else 4096):
+            #: A VIEW'S OR THE BANNER'S READS OF THE ACCOUNT, AS ITS BROWSER GOT THEM (lot L5): its orders, its fills; the
+            #: review's candles
+            if n <= 0 or n > (1 << 20 if urlparse(self.path).path in (ASSET_VIEW_PATH, NOSTOP_PATH, REVIEW_PATH) else 4096):
                 return {}
             try:
                 got = json.loads(self.rfile.read(n))
