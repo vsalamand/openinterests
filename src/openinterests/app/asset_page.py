@@ -2236,8 +2236,8 @@ function review(){if(!rvEntry()){rvDrop();RV.html="";rvShow("");return;}
   rvShow(RV.base===+BASE?RV.html:CHECKING);rvAsk("change");}
 //: ASKED AGAIN, UNLESS THE TICKET CHANGED MEANWHILE: that change asks its own; a hidden tab waits to be seen
 function rvAgain(asked){clearTimeout(RV.ready);RV.wait=Math.min(RV_MS,RV.wait*2||250);
-  RV.ready=setTimeout(function(){if(+BASE!==asked||!rvEntry())return;if(document.hidden)rvAgain(asked);else rvAsk("ready");},
-    RV.wait);}
+  RV.ready=setTimeout(function(){if(+BASE!==asked||!rvEntry())return;
+    if(document.hidden)rvAgain(asked);else rvAsk("ready");},RV.wait);}
 //: NO STATE SHOWN ANY MORE: its `held` neither armed nor queued (review of 8907f0d7: a state shown again after a pending
 //: or failed answer is a new one, its 3 s counted again)
 function rvDrop(){RV.base=null;RV.hash=null;RV.said=null;clearTimeout(RV.held);RV.held=null;if(RV.next==="held")RV.next=null;}
@@ -2253,8 +2253,8 @@ function rvGot(j,asked){
   //: AN ANSWER FOR AN OLDER REVISION, OR A TICKET THAT NO LONGER HOLDS AN ENTRY: dropped
   if(asked!==+BASE||!rvEntry())return;
   //: ONE OF THOSE ASKED AGAIN FAILED (a second without network, the service restarting): what is shown stays, asked again,
-  //: five failures in a row at most
-  if(!j&&RV.wait&&RV.miss++<5){rvAgain(asked);return;}
+  //: five failures in a row at most; its `held` due again if that is the one that failed (the server keeps one)
+  if(!j&&RV.wait&&RV.miss++<5){RV.said=null;rvAgain(asked);return;}
   //: NOT ANSWERED: nothing said, the ticket and « Place order » as they are
   if(!j||j.base!==asked){rvDrop();RV.html="";rvShow("");return;}
   RV.miss=0;

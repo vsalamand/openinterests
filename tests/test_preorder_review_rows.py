@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 
 import pytest
 
@@ -150,14 +151,16 @@ def test_checking_never_stays_the_page_asks_until_the_whole_review_is_there(tmp_
     rq = Held(p)
     p.goto(srv.url())
     rq.wait(p, 1)
-    base, i, ready = rq.body(0)["base"], 0, 0
+    base, i, ready, first, soon = rq.body(0)["base"], 0, 0, None, None
     while ready < 3:                                    # three « ready » in a row still pending
         rq.wait(p, i + 1)
         ready += rq.body(i)["why"] == "ready"
         rq.answer(i, {"base": base, "pending": True})
         i += 1
-        if i == 1:                                      # AT ONCE: far under the 3 s of before, a slow machine allowed
-            rq.wait(p, 2, 1500)
+        first = first or time.monotonic()
+        if ready == 1 and not soon:                     # AT ONCE: far under the 3 s of before, a slow machine allowed
+            soon = time.monotonic() - first
+            assert soon < 2, soon
     p.wait_for_timeout(200)
     assert _texts(p) == ["Checking\u2026"]
     #: ONE THAT FAILS (the service restarting) leaves what is shown and is asked again
