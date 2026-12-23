@@ -992,8 +992,10 @@ function oiP5Sty(c, k) { var s = oiP5S(c, k), o = oiO(k), l = OI_K[k].p[0][0] ==
   if (l) s.applyOptions({color: l.c, lineWidth: l.w});
   if (g) c.oiPE[k][1].applyOptions({color: g.c, lineWidth: g.w});
   s.applyOptions({lastValueVisible: oiFlag(o, k, "sc") && !s.oiSm}); }
+//: A GAP OF PRICES WRITTEN WITH ONE DECIMAL MORE THAN THE PRICE ON SCREEN (seen served on BTC: « $193.80367 » beside $47,512)
+function oiGapDec(px) { return Math.min(8, (oiPrice(px).split(".")[1] || "").length + 1); }
 function oiP5Calc(c, k) { var s = c.oiPS && c.oiPS[k], d = c.oiSeries.data(), A = OI_BAND[k], t = oiTick(c), o = oiO(k), by = {}, pts = [], n, r; if (!s) return;
-  OI_PX_X = 1000 / t; OI_PX_D = Math.min(8, Math.max(0, Math.round(-Math.log10(t))) + 1);
+  OI_PX_X = 1000 / t; OI_PX_D = oiGapDec(d.length ? d[d.length - 1].close : 0);
   if (k === "atr") { n = oiIv(o, k, "n"); pts = oiAtr(d, n).map(function (v, i) { return {time: d[i + n - 1].time, v: v}; }); }
   else { r = oiMacd(oiSrc(d, oiIv(o, k, "s")), oiIv(o, k, "f"), oiIv(o, k, "sl"), oiIv(o, k, "sg"));
     if (r) pts = r.m.map(function (v, i) { var g = r.g[i + r.at - r.gat]; return {time: d[i + r.at].time, v: v, g: g, h: g === undefined ? undefined : v - g}; });
