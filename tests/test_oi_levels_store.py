@@ -398,11 +398,9 @@ def test_top_traders_whales_and_retail_are_told_apart_and_market_makers_are_in_n
     maker, hedged, small, won = ("0x" + x * 40 for x in "def0")
     M = 1_000_000.0
 
-    def btc(szi, upnl=0.0):
-        got = state(("BTC", szi, 50_000.0, None))
-        got["assetPositions"][0]["position"]["unrealizedPnl"] = str(upnl)
-        return {"": got}
-    s.applied(A, btc(40.0, 950_000.0), T0)                              # $2M long, its profit still open
+    def btc(szi, entry=50_000.0):
+        return {"": state(("BTC", szi, entry, None), value=abs(szi) * 50_000.0)}
+    s.applied(A, btc(40.0, 26_250.0), T0)                               # $2M long, $950K of its profit still open
     s.applied(B, btc(-30.0), T0)                                        # $1.5M short, $400K closed
     s.applied(won, btc(-4.0), T0)                                       # $200K short, $100K closed
     s.applied(maker, btc(-60.0), T0)                                    # $3M, traded ten times over a day
@@ -415,7 +413,7 @@ def test_top_traders_whales_and_retail_are_told_apart_and_market_makers_are_in_n
     assert got["known"] == 0 and got["top"] == [0, 0, 0, 0, 0, 0] and got["whales"][2:4] == [1, 2]
     for a, pnl, week in ((A, M, 7 * M), (B, 400_000.0, M), (won, 100_000.0, 0.0), (maker, 9 * M, 7 * 30 * M),
                          (hedged, 5 * M, M)):
-        s.ported(a, portfolio(pnl, week), T0)
+        s.ported(a, portfolio(pnl, week), T0, ctx)
     got = s.docs(T0, ctx)["BTC"]["groups"]
     assert got == {"top": [0, 1_700_000, 0, 2, 0, 1_500_000], "whales": [2_000_000, 1_500_000, 1, 1, 2_000_000, 1_500_000],
                    "retail": [50_000, 0, 1, 0, 50_000, 0], "known": 1.0}
@@ -425,21 +423,60 @@ def test_top_traders_whales_and_retail_are_told_apart_and_market_makers_are_in_n
     assert again.docs(T0 + 1, ctx)["BTC"]["groups"] == got
 
 
+def test_a_trader_out_of_a_large_position_is_no_market_maker_and_a_portfolio_long_unread_is_not_known():
+    """ADVERSARIAL REVIEW OF #1865: the week's volume over what is left of the position made a maker of whoever sold, on
+    the day a top trader gets out."""
+    s, M, ctx = P.Store(["BTC"]), 1_000_000.0, {"BTC": (200.0, 50_000.0)}
+    s.applied(A, {"": state(("BTC", 60.0, 50_000.0, None))}, T0)                          # $3M, then $150K left
+    s.applied(A, {"": state(("BTC", 3.0, 50_000.0, None))}, T0 + P.DAY_MS)
+    s.ported(A, portfolio(M, 5.85 * M), T0 + P.DAY_MS, ctx)
+    got = s.docs(T0 + P.DAY_MS, ctx)["BTC"]["groups"]
+    assert got["top"][2] == 1 and got["known"] == 1.0
+    assert s.docs(T0 + 8 * P.DAY_MS, ctx)["BTC"]["groups"]["known"] == 0
+    s.applied(A, {"": state(("BTC", 0.3, 50_000.0, None))}, T0 + 2 * P.DAY_MS)            # $15K: small, whatever it traded
+    assert s.docs(T0 + 2 * P.DAY_MS, ctx)["BTC"]["groups"]["retail"][2] == 1
+
+
+def test_no_portfolio_is_read_while_a_position_s_turn_waits_for_the_budget(tmp_path):
+    """ADVERSARIAL REVIEW OF #1865: a turn the budget refused was dropped until the next minute, and a portfolio took the
+    weight: the accounts under $1M, which the levels served are read from, fell behind."""
+    clock, asked = [T0 / 1000], []
+
+    class Pacer:
+        def admit(self, w):
+            return True
+
+    def post(body):
+        asked.append(body["type"])
+        return portfolio(0, 0) if body["type"] == "portfolio" else state(("BTC", 4.0, 50_000.0, None)) \
+            if body["type"] == "clearinghouseState" else _ctx_post(body)
+    c = P.Collector(tmp_path, pacer=Pacer(), post=post, clock=lambda: clock[0], sleep=lambda s: None, connect=lambda: None)
+    for i in range(40):
+        c.store.applied(f"0x{i:040x}", {"": state(("BTC", 4.0, 50_000.0, None))}, T0 - 9 * P.H)
+    c.ctx_at = {d: T0 for d in c.dexes}
+    asked.clear()
+    c.budget.tokens = 0.0
+    for _ in range(3000):                                                # a hundred steps a second, as the stream drives it
+        clock[0] += 0.02
+        c._read_one()
+    assert asked[:40] == ["clearinghouseState"] * 40 and "portfolio" in asked[40:]
+
+
 def test_portfolios_are_read_whales_first_each_day_then_every_three_days_and_never_for_retail():
     s = P.Store(["BTC"])
     s.applied(C, {"": state(("BTC", 1.0, 50_000.0, None))}, T0)          # $50K
     s.applied(B, {"": state(("BTC", 4.0, 50_000.0, None))}, T0)          # $200K
     s.applied(A, {"": state(("BTC", 40.0, 50_000.0, None))}, T0)         # $2M
     assert s.next_portfolio(T0) == A
-    s.ported(A, portfolio(0, 0), T0)
+    s.ported(A, portfolio(0, 0), T0, {})
     assert s.next_portfolio(T0) == B
     with pytest.raises(ValueError):
-        s.ported(B, {"error": "no"}, T0)
+        s.ported(B, {"error": "no"}, T0, {})
     s.unported(B, T0)                                                   # unanswered: later, never in the way
     assert s.next_portfolio(T0) is None and s.next_portfolio(T0 + P.RETRY_MS) == B
-    s.ported(B, portfolio(0, 0), T0 + P.RETRY_MS)
+    s.ported(B, portfolio(0, 0), T0 + P.RETRY_MS, {})
     assert s.next_portfolio(T0 + P.DAY_MS - 60_000) is None and s.next_portfolio(T0 + P.DAY_MS) == A
-    s.ported(A, portfolio(0, 0), T0 + 3 * P.DAY_MS)
+    s.ported(A, portfolio(0, 0), T0 + 3 * P.DAY_MS, {})
     assert s.next_portfolio(T0 + 3 * P.DAY_MS + P.RETRY_MS) == B
 
 
