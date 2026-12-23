@@ -148,6 +148,9 @@ ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/
 PANE_PATH = "/api/asset/pane"
 #: AN ASSET'S PANES UNDER ITS CHART, PER CANDLE AT THE CHART'S UNIT (framing 88, lot 5): its open interest and its funding
 SERIES_PATH = "/api/asset/series"
+#: AN ASSET'S OPEN INTEREST BY PRICE AND ITS LIQUIDATION LEVELS (framing 106, lot 7): read after its chart, from the
+#: documents the pull keeps (`oi_levels.page`), for anyone
+LEVELS_PATH = "/api/asset/levels"
 #: THE HOME'S OPEN INTEREST, TOTAL, CRYPTO, TRADFI AND BTC IN DOLLARS PER HOUR (framing 90, lot 3): read from the files the
 #: capture keeps (`home_oi`), for anyone
 HOME_OI_PATH = "/api/home/oi"
@@ -278,7 +281,7 @@ ACCOUNT_PAGE_PATH = "/api/page/account"
 PART_PATH = "/api/account/part"
 #: A PAGE'S ROUTES, THE SERVER'S READS OUTSIDE ANY GESTURE (Vincent's objection to #1445, O1): within the pages' share of
 #: the minute (`orders.budget.background`), never the entries' nor the exits'
-PAGE_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH, WARM_PATH, PANE_PATH, SERIES_PATH, TOOL_PATH,
+PAGE_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH, WARM_PATH, PANE_PATH, SERIES_PATH, LEVELS_PATH, TOOL_PATH,
                "/api/orders/nostop", REVIEW_PATH, SPOTTING_FILL_PATH)
 #: A SIGNED ASSET PAGE OPEN (framing 67, « Recommandation » 2): a signed session's request on an asset's page, its view or
 #: its preparation says so (`budget.Budget.present`) — on Testnet the background then reads at its lower level, so that an
@@ -302,7 +305,7 @@ def _routes() -> dict:
            HOME_PART_PATH: OWN, HOME_MARKETS_PATH: MARKET, HISTORY_DOT_PATH: OWN,
            #: AN ASSET'S MARKETS COLUMN, A VISITOR'S TOO (Vincent, 2026-11-20: « il n'y a pas de markets dans la colonne
            #: de gauche de l'actif » — nobody's page asked it and was refused, 401): at the product's setting for nobody
-           PANE_PATH: MARKET, SERIES_PATH: MARKET, HOME_OI_PATH: MARKET,
+           PANE_PATH: MARKET, SERIES_PATH: MARKET, LEVELS_PATH: MARKET, HOME_OI_PATH: MARKET,
            #: THE PRICES KEPT WARM ARE THE MARKET'S, FOR ANYONE (plan A3, lot 3; review of the plan, blocker 2)
            asset_page_facts_path(): MARKET, ME_PATH: MARKET, WARM_PATH: MARKET,
            #: PORTFOLIO, ITS JOURNAL, A TRADE PAGE'S ADDRESS: each account's own (Testnet switch, lot P2)
@@ -2683,7 +2686,8 @@ class Desk:
                                #: THE MARKET DATA COLUMN'S OPEN INTEREST SERIES, READ AFTER THE CHART (framing 88, lot 2)
                                series_url=f"{PANE_PATH}?coin={quote(ui_slug(coin))}",
                                #: AND THE PANES' SERIES PER CANDLE, READ ONCE A PANE IS OPENED (lot 5)
-                               panes_url=f"{SERIES_PATH}?coin={quote(ui_slug(coin))}")
+                               panes_url=f"{SERIES_PATH}?coin={quote(ui_slug(coin))}",
+                               levels_url=self._levels_url(coin))
 
     def _common_asset_page(self, coin, root, origin, idea, on_trade=False, *, visit=None) -> str:
         """THE ASSET'S PAGE FOR NOBODY (plan A3, lot 3): the market's alone — its header, chart, Data, ideas — at the
@@ -2728,7 +2732,7 @@ class Desk:
                                    prev_day=self._now_prev_day(coin),
                                    series_url=f"{PANE_PATH}?coin={quote(ui_slug(coin))}",
                                    panes_url=f"{SERIES_PATH}?coin={quote(ui_slug(coin))}",
-                                   common=True, on_trade=on_trade, signal=signal, context=context)
+                                   levels_url=self._levels_url(coin), common=True, on_trade=on_trade, signal=signal, context=context)
 
     def asset_pane(self, coin, period=None) -> dict:
         """THE MARKET DATA COLUMN'S OPEN INTEREST OVER ITS PERIOD (`PANE_PATH`; framing 88, §9 ter, C3): Hyperliquid's,
@@ -2768,6 +2772,22 @@ class Desk:
         except OSError:
             log.warning("asset series: %s not marked wanted", coin, exc_info=True)
         return kept_series.candles(root, coin, unit, start_ms=start, now_ms=now_ms)
+
+    def _levels_url(self, coin) -> "str | None":
+        """WHERE THE ASSET'S PAGE READS ITS LEVELS, None on a market not collected (`oi_levels.collected`): neither OI
+        profile, nor Liquidations, nor Positioning there."""
+        from openinterests.market import oi_levels
+        return (f"{LEVELS_PATH}?coin={quote(ui_slug(coin))}"
+                if oi_levels.collected(oi_levels.load(self.service._momentum, coin)) else None)
+
+    def asset_levels(self, coin) -> dict:
+        """THE MARKET'S OPEN INTEREST BY PRICE AND ITS LIQUIDATION LEVELS (`LEVELS_PATH`; framing 106, lot 7): the
+        document the pull keeps, nothing from the network; no account of ours read, no address in it."""
+        from openinterests.market import oi_levels
+        coin = self.coin_of(coin) if coin else None
+        if coin is None:
+            return {"state": "none"}
+        return oi_levels.page(oi_levels.load(self.service._momentum, coin), int(self.clock() * 1000))
 
     def home_oi(self, w=None) -> dict:
         """THE HOME'S OPEN INTEREST OVER A PERIOD (`HOME_OI_PATH`; framing 90, lot 3): Total, Crypto, TradFi and BTC in
@@ -5827,6 +5847,12 @@ def _handler(desk: Desk):
                 except Exception:                                   # noqa: BLE001 — the panes stay empty
                     log.exception("web asset panes %s", url.query)
                     return self._send(500, {"oi": []})
+            if url.path == LEVELS_PATH:
+                try:
+                    return self._send(200, desk.asset_levels((parse_qs(url.query).get("coin") or [None])[0]))
+                except Exception:                                   # noqa: BLE001 — « Not available »
+                    log.exception("web asset levels %s", url.query)
+                    return self._send(500, {"state": "na"})
             if url.path == ASSET_VIEW_PATH:
                 return self._view(url)
             if url.path == ASSET_PATH:

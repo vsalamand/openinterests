@@ -215,6 +215,16 @@ def alert_readings(f: dict, period: str, *, funding: bool = True) -> list:
     return out
 
 
+def positioning() -> str:
+    """POSITIONING, THE COLUMN'S LAST BLOCK (framing 106, lot 7; `default-1280`, `marketdata-400`): the OI walls and the
+    liquidation levels as a book around the mark, filled by the browser after the chart (`SCRIPT`); its ⓘ says whose
+    positions they are, and their age past 30 minutes."""
+    rows = "".join(ui.skeleton("div", cls="ldsk") for _ in range(3))
+    return (f'<div class="ldp" data-ld><div class="ldh"><h3>Positioning</h3>{ui.info("")}</div>'
+            '<div class="ldc"><span>Price</span><span>Distance</span><span>Value</span><span></span></div>'
+            f'<div class="ldb" aria-busy="true">{rows}</div></div>')
+
+
 #: THE ROWS (framing 106, DIRECTION §4.1, the mock-ups Vincent validated on 2026-12-21): Volume spot, Volume perps, CVD
 #: spot, CVD perps, Open interest, Funding. The order book's gauge, Volatility and RSI 14 leave the column: no order book
 #: on the page, RSI and ATR are the chart's indicators
@@ -222,10 +232,12 @@ ROWS = ("svol", "act", "cvs", "prs", "pos", "fund")
 
 
 def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | None" = None,
-           books: "str | None" = None, series: "str | None" = None, updated_ms: "int | None" = None) -> str:
+           books: "str | None" = None, series: "str | None" = None, updated_ms: "int | None" = None,
+           levels: "str | None" = None) -> str:
     """THE COLUMN (framing 106): its title and the period on one line, the reading line, six rows — a name, a figure and
     its second figure; a curve and one status word. `pair`: Binance spot's pair (Volume spot's and CVD spot's curves);
-    `series`: where the desk serves the open interest's series. `books` and `updated_ms` are no longer read."""
+    `series`: where the desk serves the open interest's series; `levels`: where it serves the positions' levels, None on a
+    market not collected, which has no Positioning. `books` and `updated_ms` are no longer read."""
     period = period if period in PERIODS else "24h"
     seg = "".join(f'<button type="button" role="tab" data-p="{w}" aria-selected="{"true" if w == period else "false"}">'
                   f"{w}</button>" for w in PERIODS)
@@ -263,11 +275,11 @@ def column(coin: str, f: "dict | None", *, period: str = "24h", pair: "str | Non
     #: FUNDING NOW, ITS HISTORY OVER THE PERIOD (green when longs pay, red when shorts do)
     rows["fund"] = _card("fund", _named("Funding"), pill(readings.funding(f)), figures(f, "fund", period), _curve("fund"))
     attrs = (f' data-coin="{h(coin)}"' + (f' data-pair="{h(pair)}"' if pair else "")
-             + (f' data-series="{h(series)}"' if series else ""))
+             + (f' data-series="{h(series)}"' if series else "") + (f' data-levels="{h(levels)}"' if levels else ""))
     #: NO « UPDATED HH:MM » UNDER THE ROWS (framing 88, C12, Vincent 2026-12-08: « supprimer toutes les mentions qui
     #: mettent quand c'est été updaté »)
     return (f'<aside class="lp md" id="oimd"><div class="mdin" data-period="{period}"{attrs}>{head}'
-            + "".join(rows[t] for t in ROWS if t not in gone) + "</div></aside>")
+            + "".join(rows[t] for t in ROWS if t not in gone) + (positioning() if levels else "") + "</div></aside>")
 
 
 #: THE COLUMN'S SCRIPT, PART OF THE PAGE'S (`asset_page.SCRIPT`): the period; then, ONCE THE CHART IS DRAWN, the curves
@@ -336,7 +348,35 @@ function range(){var R=document.querySelector("[data-range]");if(!R)return;
       v=d.net==="main"&&d.mids?+d.mids[M.dataset.coin]:NaN;if(!(v>0))return;
       lo=Math.min(lo,v);hi=Math.max(hi,v);at=v;draw();});})
   .catch(function(){var k=R.closest(".krg");if(k)k.remove();});}
-function start(){if(started)return;started=true;range();load(M.dataset.period);}
+//: POSITIONING (framing 106, lot 7): the walls and the liquidation levels around the mark, the fullest the longest bar;
+//: their distance from the mark the page shows, written again as it streams; read each minute while the page is seen
+var LD=M.querySelector("[data-ld]"),LJ=null,LM=0,LQ=false;
+function ladder(){if(!LD||!LJ)return;var b=LD.querySelector(".ldb"),j=LJ,e=document.querySelector(".kmk [data-px]"),out;
+  if(j.state==="none"){LD.remove();LD=null;return;}
+  if(!LM&&e&&!e.classList.contains("oi-sk"))LM=parseFloat(e.textContent.replace(/[^0-9.]/g,""))||0;
+  if(j.state!=="na"&&!LM)return;
+  b.removeAttribute("aria-busy");LD.classList.toggle("old",j.state==="stale");
+  LD.querySelector(".oii").dataset.tip=j.state==="na"?"Not available":"From "+j.accounts.toLocaleString("en-US")+" accounts holding "+Math.round(j.share*100)
+    +"% of Hyperliquid's "+M.dataset.coin.split(":").pop()+" open interest."+(j.state==="stale"?" Read "+(j.age_min<120?j.age_min+" min":Math.floor(j.age_min/60)+"h")+" ago.":"");
+  if(j.state==="na"){b.innerHTML='<div class="ldn">Not available</div>';return;}
+  var d=Math.max(0,Math.min(6,4-Math.floor(Math.log10(LM)))),rows=[],mx;
+  function px(x){return x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
+  [["liq_above"],["wall_above",1],["wall_below",1],["liq_below"]].forEach(function(k){var w=j[k[0]];if(!w)return;
+    var s=Math.round(Math.max(w.longs,1-w.longs)*100),t=Math.round(w.top*100);
+    rows.push({w:w,k:k[1]?(w.longs>=.5?"lo":"sh"):"lq",n:k[1]?window.oiLvWho(w):"Liquidations",
+      t:(k[1]?s+"% "+(w.longs>=.5?"longs":"shorts"):w.accounts.toLocaleString("en-US")+" account"+(w.accounts>1?"s":""))+(t>=90&&w.accounts>1?", "+t+"% one account":w.accounts===1&&k[1]?", one account":"")});});
+  mx=Math.max.apply(null,rows.map(function(r){return r.w.usd;}));rows.sort(function(a,c){return c.w.price-a.w.price;});
+  function line(r){var q=(r.w.price/LM-1)*100;return '<div class="ldr '+r.k+'" title="'+r.t+'" style="--w:'+(r.w.usd/mx*100).toFixed(1)+'%"><span>'+px(r.w.price)
+    +"</span><span>"+(q<0?"\u2212":"+")+Math.abs(q).toFixed(1)+"%</span><b>"+window.oiLvM(r.w.usd)+"</b><em>"+r.n+"</em></div>";}
+  out=rows.filter(function(r){return r.w.price>=LM;}).map(line).join("")+'<div class="ldm"><b>'+px(LM)+"</b><span>Mark</span></div>"
+    +rows.filter(function(r){return r.w.price<LM;}).map(line).join("");
+  if(b.innerHTML!==out)b.innerHTML=out;}
+function levels(){if(!LD||!window.oiLvRead)return;
+  window.oiLvRead(M.dataset.levels).then(function(j){LJ=j;ladder();},function(){if(!LJ){LJ={state:"na"};ladder();}});}
+if(LD){document.addEventListener("oi-mid",function(e){var x=e.detail||{},B=document.querySelector("[data-net]"),v=x.net==="main"&&x.mids&&B&&B.dataset.net==="main"?+x.mids[M.dataset.coin]:NaN;
+    if(!(v>0))return;LM=v;if(!LQ){LQ=true;setTimeout(function(){LQ=false;ladder();},1000);}});
+  setInterval(function(){if(started&&!document.hidden)levels();},60000);}
+function start(){if(started)return;started=true;range();load(M.dataset.period);levels();}
 //: THE PERIOD: this column alone, never Markets' setting nor the chart's unit
 M.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".mdseg [data-p]");if(!b)return;
   M.dataset.period=b.dataset.p;M.querySelectorAll(".mdseg [data-p]").forEach(function(x){
@@ -405,4 +445,20 @@ CSS = """
 .mdp.na:not([data-books]){visibility:hidden}
 /* IN THE TAB UNDER THE CHART (900 to 1,179 px): the tab names the column; its period switch, in its head, stays */
 .bpanel .mdin .mdh h2{display:none}
+/* POSITIONING (framing 106, lot 7): a book of four rows around the mark, the bar behind the whole row from its right edge */
+.ldh{display:flex;align-items:center;gap:2px;height:36px;padding:0 12px}.ldh h3{margin:0;font:600 var(--oi-fs-xs) var(--oi-font);color:var(--oi-text)}
+.ldh .oii{width:24px;height:24px;margin:0}.ldh .oii svg{width:14px;height:14px}
+.ldc,.ldr{display:grid;grid-template-columns:52px 44px minmax(0,1fr) 78px;column-gap:6px;align-items:center;height:26px;padding:0 12px;
+ color:var(--oi-text);font-size:var(--oi-fs-xs);font-variant-numeric:tabular-nums;letter-spacing:-.02em;white-space:nowrap}
+.ldc{height:22px;color:var(--oi-sub)}
+.ldr>:nth-child(n+2),.ldc>:nth-child(n+2){text-align:right}.ldr b{font-weight:500}.ldr em{font-style:normal}
+.ldr{background:linear-gradient(to left,var(--c) var(--w),transparent var(--w))}
+.ldr.lo{--c:rgba(45,212,191,.14)}.ldr.lo em{color:#2DD4BF}.ldr.sh{--c:rgba(244,114,182,.14)}.ldr.sh em{color:#F472B6}
+.ldr.lq{--c:rgba(240,97,109,.14)}.ldr.lq em{color:var(--oi-down)}
+.ldm{display:flex;align-items:center;gap:8px;height:28px;margin:2px 0;padding:0 12px;border:solid var(--oi-line);border-width:1px 0;font-size:var(--oi-fs-xs)}
+.ldm b{color:var(--oi-text);font-size:var(--oi-fs-sm);font-weight:600;font-variant-numeric:tabular-nums}.ldm span,.ldn{color:var(--oi-sub)}
+.ldn{padding:4px 12px;font-size:var(--oi-fs-xs)}.ldp.old .ldb{opacity:.45}.ldsk{display:block;height:20px;margin:4px 12px}
+@media (max-width:899px){.ldh{height:44px;padding:0 16px}.ldh h3{font-size:var(--oi-fs-md)}.ldh .oii{width:36px;height:36px}
+ .ldc,.ldr{grid-template-columns:76px 64px minmax(0,1fr) 104px;height:36px;padding:0 16px;font-size:var(--oi-fs-md)}.ldc{height:28px;font-size:var(--oi-fs-xs)}
+ .ldm{height:36px;padding:0 16px;font-size:var(--oi-fs-md)}.ldm b{font-size:var(--oi-fs-lg)}.ldn{padding:4px 16px;font-size:var(--oi-fs-md)}}
 """

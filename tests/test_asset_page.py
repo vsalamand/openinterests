@@ -138,6 +138,8 @@ class Served:
                 if u.path == "/api/markets/columns":                 # the setting kept, as the desk's route
                     from openinterests.app import columns as _cl
                     return self._send(200, {"ok": True, **_cl.load(s.root)})
+                if u.path == "/api/asset/levels":
+                    return self._send(200, desk.asset_levels(dict(x.split("=") for x in u.query.split("&") if x).get("coin")))
                 if u.path == "/api/asset/pane":
                     q = dict(x.split("=") for x in u.query.split("&") if x)
                     return self._send(200, desk.asset_pane(q.get("coin"), q.get("p")))

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -232,3 +233,78 @@ def test_the_indicators_menu_checks_exactly_what_the_chart_shows(tmp_path, sdk_t
     assert _checked(p) == sorted(shown + ["oi"])
     assert not errors, errors
     srv.server.shutdown()
+
+
+def _levels(s, *, age_ms=60_000, liq=True):
+    """AVAX's positions as the pull keeps them: a wall each side of its $10.50 mark, liquidations under it."""
+    from openinterests.market import oi_levels as L
+    now = s.now_ms() - age_ms
+    held = [(4000.0, 10.0, 9.7 if liq else None, now), (-3000.0, 10.8, None, now), (1700.0, 10.8, None, now)]
+    doc = L.aggregate("AVAX", held, mark=10.5, oi=9000.0, now_ms=now)
+    doc["levels"] = L.levels(doc)
+    out = Path(s.desk.service._momentum) / "oi-levels"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "AVAX.json").write_text(json.dumps(doc))
+
+
+def _positioning(p) -> list:
+    p.wait_for_selector(".ldb:not([aria-busy])")
+    return [re.sub(r"\s+", " ", x) for x in p.locator(".ldb > div").all_inner_texts()]
+
+
+def test_the_open_interest_by_price_and_the_liquidations_are_read_beside_and_behind_the_candles(tmp_path, sdk_types, browser):
+    """FRAMING 106, LOT 7 (`default-1280`, `indicator-settings-1280`): Positioning around the mark; OI profile and
+    Liquidations added in Indicators, each with its row, its prices on the axis and its settings."""
+    s = scene(tmp_path)
+    _levels(s)
+    srv = Served(s, tmp_path)
+    p, errors = _open(browser, srv, s.now_ms(), 1280, 900)
+    rows = _positioning(p)
+    assert rows == ["10.800 +2.9% $49.4K Shorts 64%", "10.500 Mark", "10.000 \u22124.8% $42.0K Longs",
+                    "9.700 \u22127.6% $42.0K Liquidations"], rows
+    assert p.get_attribute(".ldp .oii", "data-tip") == "From 3 accounts holding 97% of Hyperliquid's AVAX open interest."
+    p.click(".indb")
+    for k in ("oip", "liq"):
+        p.click(f'.ilw [data-ib="{k}"]')
+    p.keyboard.press("Escape")
+    p.wait_for_function(f"() => {C}.oiLvYs && {C}.oiLvYs.length")
+    legend = lambda k: re.sub(r"\s+", " ", p.inner_text(f'.ilg[data-lk="{k}"]')).strip()        # noqa: E731
+    p.mouse.move(400, 700)
+    assert legend("oip") == "OI profile Heat $49.4K $42.0K" and legend("liq") == "Liquidations $42.0K"
+    #: ITS SETTINGS: Heat or Bars, drawn at once; Cancel gives the former back
+    p.hover('.ilg[data-lk="oip"]')
+    p.click('.ilg[data-lk="oip"] [data-i3="set"]')
+    assert p.locator(".sd [data-tab]").all_inner_texts() == ["Style", "Visibility"]
+    p.click('.sd [data-sg="bars"]')
+    p.uncheck('.sd [data-s="sc"]')
+    p.mouse.move(400, 860)
+    assert legend("oip").startswith("OI profile Bars")
+    p.wait_for_function(f"() => {C}.oiLvYs.length === 0")
+    p.click(".sd .sf0 [data-sx=cancel]")
+    assert legend("oip").startswith("OI profile Heat")
+    p.wait_for_function(f"() => {C}.oiLvYs.length > 0")
+    assert errors == []
+
+
+def test_levels_not_collected_have_no_place_and_old_ones_say_their_age(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    kept = "localStorage.setItem('oi.ind3','{\"oip\":1,\"liq\":1}');"
+    p, errors = _open(browser, srv, s.now_ms(), 1280, 900, init=kept)
+    #: NOT COLLECTED: neither the block, nor the rows in Indicators, nor the legend's, whatever he kept on
+    p.click(".indb")
+    assert p.locator(".ldp").count() == 0 and p.locator('.ilw [data-ib="oip"], .ilw [data-ib="liq"]').count() == 0
+    assert p.locator('.ilg[data-lk="oip"], .ilg[data-lk="liq"]').count() == 0
+    #: 50 MINUTES OLD: shown, dimmed, its age behind the mark's ⓘ; no liquidation level: no row for it
+    _levels(s, age_ms=50 * 60_000, liq=False)
+    p.reload()
+    assert len(_positioning(p)) == 3 and p.locator(".ldp.old").count() == 1
+    assert p.get_attribute(".ldp .oii", "data-tip").endswith("Read 50 min ago.")
+    p.wait_for_selector('.ilg[data-lk="oip"]')
+    p.wait_for_function("() => !document.querySelector('.ilg[data-lk=\"liq\"]')")
+    #: SEVEN HOURS OLD: « Not available », never an old level
+    _levels(s, age_ms=7 * 3_600_000)
+    p.reload()
+    assert _positioning(p) == ["Not available"]
+    p.wait_for_function("() => /Not available/.test((document.querySelector('.ilg[data-lk=\"oip\"]')||{}).innerText||'')")
+    assert errors == []

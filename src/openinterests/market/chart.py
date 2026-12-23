@@ -1145,6 +1145,7 @@ function oiTicks(c, xs) {
     if (c.oiProp && !c.oiTags) ys.push(s.priceToCoordinate(c.oiProp.options().price));
     //: AND THE ASSET PAGE'S TAGS, WHERE THEY ARE LAID (lot 6b, `chart_tags`): no scale figure half under one
     (c.oiTags && c.oiTagYs || []).forEach(function (y) { ys.push(y); });
+    (c.oiLvYs || []).forEach(function (y) { ys.push(y); });
     var d = s.data();
     if (c.oiLast && d.length) ys.push(s.priceToCoordinate(d[d.length - 1].close));
   } catch (e) { ys = []; }
@@ -1857,10 +1858,10 @@ def _ind_js() -> str:
     page's chart bar of framing 106, lot 2 (`chart_bar.BAR_JS`), and its order tags of lot 6b (`chart_tags.TAGS_JS`),
     the same way."""
     from .chart_bar import BAR_JS
-    from .chart_indicators import IND_JS, SET_JS
+    from .chart_indicators import IND_JS, LV_JS, SET_JS
     from .chart_position_tool import TOOL_JS
     from .chart_tags import TAGS_JS
-    return "\n".join(x.strip() for x in (IND_JS + SET_JS + TOOL_JS + BAR_JS + TAGS_JS).splitlines()
+    return "\n".join(x.strip() for x in (IND_JS + SET_JS + LV_JS + TOOL_JS + BAR_JS + TAGS_JS).splitlines()
                      if x.strip() and not x.strip().startswith("//")) + "\n"
 
 

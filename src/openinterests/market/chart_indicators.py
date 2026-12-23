@@ -53,7 +53,7 @@ TPO_PERIOD_S = 1800
 UNITS = (("1m", 60), ("5m", 300), ("15m", 900), ("30m", 1800), ("1h", 3600), ("2h", 7200),
          ("4h", 14400), ("8h", 28800), ("12h", 43200), ("1d", 86400), ("1w", 604800))
 #: THE LEGEND'S (framing 88, lot 3; framing 106, lot 3): key, the legend's short name
-MENU = (("vr", "VRVP"), ("svp", "SVP"), ("tpo", "TPO"), ("kl", "Key levels"), ("rsi", "RSI"))
+MENU = (("oip", "OI profile"), ("liq", "Liquidations"), ("vr", "VRVP"), ("svp", "SVP"), ("tpo", "TPO"), ("kl", "Key levels"), ("rsi", "RSI"))
 #: THE PANES (framing 88, lot 5, the mock-ups v9b Vincent validated on 2026-12-08: « j'ai dit ok pour le lot 5 »; MACD and
 #: ATR framing 106, lot 3), off by default: key, the legend's name, the row of Market data that opens it
 #: (`market_data.ROWS`), none for the two computed on the chart's own candles
@@ -203,7 +203,7 @@ function oiI3On() { return oiI3Get("oi.ind3"); }
 function oiI3HidE() { return oiI3Get("oi.ind3h"); }
 function oiI3Hid() { var h = Object.assign({}, oiI3HidE()), all = oiObj(oiStoreGet("indp", null));
   Object.keys(all).forEach(function (k) { if (!oiVis(oiObj(all[k]))) h[k] = 1; }); return h; }
-function oiI3Count() { var on = oiI3On(); return OI_I3.filter(function (x) { return on[x[0]]; }).length; }
+function oiI3Count() { var on = oiI3On(), c = oiI3Chart(); return OI_I3.filter(function (x) { return on[x[0]] && oiLvRow(c, x[0]); }).length; }
 //: A PROFILE'S NUMBER OF ROWS (C6, C7): the user's, set in its ⚙ and kept in this browser (`oi.ind3r`), else its default
 function oiI3Rows(k) { var r = +oiI3Get("oi.ind3r")[k];
   return r >= OI_ROWS_MIN && r <= OI_ROWS_MAX ? Math.round(r) : OI_ROWS_BY[k] || OI_ROWS; }
@@ -241,6 +241,7 @@ function oiI3Draw(c, g, W) {
     if (!q.off) line(x0, x1, y(p.poc), q.c, null, q.w);
     if (!e.off) { line(x0, x1, y(p.vah), e.c, [4, 3], e.w); line(x0, x1, y(p.val), e.c, [4, 3], e.w); } }
   c.oiDrawn = {};
+  oiLvDraw(c, g, W);
   if (on.svp && !hid.svp && st.svp && st.svp.ss) st.svp.ss.slice(W < 600 ? -2 : 0).forEach(function (x) {
     var x0 = oiX(c, x.start), x1 = oiX(c, x.start + st.svp.per); if (x0 === null || x1 === null || !x.p) return;
     rows(x.p, "svp", x0, (x1 - x0) * .7, false); levels(x.p, "svp", x0, x1); });
@@ -266,10 +267,13 @@ function oiI3Draw(c, g, W) {
         if (yy === null || put.some(function (b) { return b[0] < bx[2] && bx[0] < b[2] && b[1] < bx[3] && bx[1] < b[3]; })) return;
         put.push(bx); g.lineWidth = 3; g.strokeStyle = "#0b0e13"; g.strokeText(l[0], x0 - 4, yy + 3); g.fillStyle = l[2]; g.fillText(l[0], x0 - 4, yy + 3); }); }); }
   if (on.vr && !hid.vr && st.vr && st.vr.p) { var v = st.vr.p;
-    rows(v, "vr", W, W * .2, true);
+    //: AT THE LEFT EDGE WHILE THE OPEN INTEREST HOLDS THE RIGHT ONE (framing 106, lot 7), never one over the other
+    var lf = oiLvSeen(c, "oip"), v0 = lf ? 0 : W * .8;
+    rows(v, "vr", lf ? 0 : W, W * .2, !lf);
     c.oiDrawn.vr = {poc: y(v.poc), vah: y(v.vah), val: y(v.val)};
-    levels(v, "vr", W * .8, W); } }
-function oiI3Paint(c) { if (c.oiI3P && c.oiI3P.a) c.oiI3P.a.requestUpdate(); }
+    levels(v, "vr", v0, v0 + W * .2); } }
+function oiI3Paint(c) { if (c.oiLvP && c.oiLvP.a) c.oiLvP.a.requestUpdate();
+  if (c.oiI3P && c.oiI3P.a) c.oiI3P.a.requestUpdate(); }
 function oiI3Lines(c) {
   var s = c.oiSeries, on = oiI3On(), hid = oiI3Hid(), st = c.oiI3 || {};
   (c.oiI3L || []).forEach(function (l) { try { s.removePriceLine(l); } catch (e) {} });
@@ -306,6 +310,7 @@ function oiDurName(s) { var n = s >= OI_DAY ? [s / OI_DAY, "day"] : s >= 3600 ? 
 //: THE LEGEND'S INPUTS (framing 106, lot 3): « 70 », « 1W Auto 70 », « 1W 4h Auto 70 », « 14 »
 function oiI3Inputs(k) { var c = oiI3Chart(), o = oiO(k);
   if (k === "vr") return String(oiIv(o, k, "va"));
+  if (k === "oip") return oiIv(o, k, "st") === "bars" ? "Bars" : "Heat";
   if ((k === "svp" || k === "tpo") && c && c.oiP) { var per = oiI3Per(c) === OI_DAY ? "1D" : "1W";
     return per + " " + (k === "tpo" ? oiTfName(oiI3Block(c)) + " " : "") + (oiI3Ticks(k) || "Auto") + " " + oiIv(o, k, "va"); }
   return oiInp(o, k); }
@@ -322,8 +327,8 @@ function oiLg(box, xs) {
 function oiI3Legend(ch) {
   var box = document.getElementById("oiind3l"), c = ch && ch.oiP ? ch : oiI3Chart(); if (!box) return;
   var on = oiI3On(), hid = oiI3Hid(), st = (c && c.oiI3) || {};
-  oiLg(box, OI_I3.filter(function (x) { return on[x[0]] && x[0] !== "rsi"; }).map(function (x) {
-    return {id: x[0], n: x[1], inp: oiI3Inputs(x[0]), off: !!hid[x[0]], na: oiI3Note(st[x[0]])}; }));
+  oiLg(box, OI_I3.filter(function (x) { return on[x[0]] && x[0] !== "rsi" && oiLvRow(c, x[0]); }).map(function (x) {
+    return {id: x[0], n: x[1], inp: oiI3Inputs(x[0]), off: !!hid[x[0]], v: oiLvVals(c, x[0]), na: oiI3Note(x[0] === "oip" || x[0] === "liq" ? oiLvNa(c) : st[x[0]])}; }));
   if (window.oiLgInds) window.oiLgInds(c); }
 function oiRsi(cl, len) { var n = len || 14, g = 0, l = 0, out = [], i; if (cl.length <= n) return out;
   for (i = 1; i <= n; i++) { var d = cl[i] - cl[i - 1]; g += Math.max(d, 0); l += Math.max(-d, 0); } g /= n; l /= n;
@@ -423,7 +428,7 @@ function oiP5Phone() { return !!(window.matchMedia && window.matchMedia("(max-wi
 //: par défaut »): a CVD pane needs its Binance market — no spot pair, no CVD Spot; no USDⓈ-M symbol, no CVD Perps —, so
 //: it is never drawn, whatever the user kept on (`oi.ind3`); a read that fails still says « Not available »
 function oiP5Has(c, k) { var P = (c && c.oiP && c.oiP.panes) || null;
-  return !P || (k === "cvds" ? !!P.spot : k === "cvdp" ? !!P.perp : true); }
+  return !P || (k === "cvds" ? !!P.spot : k === "cvdp" ? !!P.perp : k === "oip" || k === "liq" ? !!P.lv : true); }
 function oiP5Want(c) { var on = oiI3On(), ks = Object.keys(on).filter(function (k) { return on[k] && OI_PK.indexOf(k) >= 0 && oiP5Has(c, k); });
   return oiP5Phone() ? ks.slice(-1) : ks; }
 function oiP5Clean(c) { try { var ps = c.panes(); for (var i = ps.length - 1; i >= 1; i--) if (!ps[i].getSeries().length) c.removePane(i); } catch (e) {} }
@@ -751,6 +756,7 @@ function oiInd3(c) { OI_U = c.oiP.tf_s || 14400;
   var on = oiI3On();
   //: THE PANES FIRST, THE RSI'S AMONG THEM (lot 5): none while all are off
   if (c.oiPK || oiP5Want(c).length) oiP5(c); else oiP5Tiles();
+  oiLvOn(c);
   if (!oiI3Count() && !c.oiI3P) return;
   c.oiI3 = c.oiI3 || {};
   if (!c.oiI3P) {
@@ -761,7 +767,7 @@ function oiInd3(c) { OI_U = c.oiP.tf_s || 14400;
     c.oiI3T = setInterval(function () { if ((window.oiCharts || []).indexOf(c) < 0) return clearInterval(c.oiI3T);
       //: KEY LEVELS TOO (review of eaa9ed4d: read once per chart, PDH never rolled over at UTC midnight, nor the three
       //: each side followed the Mark)
-      var o = oiI3On(); if (o.vr || o.svp || o.tpo) oiI3Range(c); if (o.kl) oiI3Keys(c); }, 60000); }
+      var o = oiI3On(); if (o.vr || o.svp || o.tpo) oiI3Range(c); if (o.kl) oiI3Keys(c); oiLvOn(c); }, 60000); }
   oiI3Range(c);
   if (on.kl) { if (!c.oiI3.kl) oiI3Keys(c); } else c.oiI3.kl = null;
   oiI3Lines(c); oiI3Legend(); }
@@ -838,6 +844,9 @@ var OI_U = 14400, OI_IN = {n: ["Length", 1, 1000, 1], f: ["Fast length", 1, 1000
       tpo: {n: "Time Price Opportunity", nv: 1, i: {va: 70}, al: "tpo market profile", p: [["t", "TPO", "#9299A3", .3, 0], ["va", "Value area", "#9299A3", .45, 0],
         ["poc", "POC", "#F2F3F5", .75, 0], ["vl", "VAH and VAL", "#B0B0B0", 1, 1]]},
       kl: {n: "Key levels", nv: 1, i: {pd: 1, pw: 1, pm: 1}, p: [["l", "Levels", "#9299A3", 1, 1]], al: "pdh pdl pwh pwl pmh pml"},
+      oip: {n: "OI profile", md: "st", ni: 1, i: {st: "heat"}, op: 1, sc: 1, al: "open interest walls heat", p: [["pr", "Profile", "#E9B44C", 1, 0, 0, "heat"],
+        ["lo", "Longs", "#2DD4BF", 1, 0], ["sh", "Shorts", "#F472B6", 1, 0], ["w", "OI walls", "", 1, 1]]},
+      liq: {n: "Liquidations", sc: 1, p: [["l", "Liquidations", "#F0616D", 1, 0]], al: "liquidation levels"},
       oi: {n: "Open interest", sc: 1, p: [["l", "Open interest", "#E9B44C", 1, 1]]},
       cvdp: {n: "CVD perps", sc: 1, p: [["l", "CVD perps", "#4F86F7", 1, 1]], al: "cumulative volume delta"},
       cvds: {n: "CVD spot", sc: 1, p: [["l", "CVD spot", "#F28B50", 1, 1]], al: "cumulative volume delta"},
@@ -848,7 +857,7 @@ var OI_U = 14400, OI_IN = {n: ["Length", 1, 1000, 1], f: ["Fast length", 1, 1000
       atr: {n: "ATR", i: {n: 14}, li: ["n"], sc: 0, p: [["l", "ATR", "#8FA3BF", 1, 1]], al: "average true range"},
       long: {n: "Long position", tool: 1}, short: {n: "Short position", tool: 1}},
     OI_SECS = [["Moving averages", ["ema", "sma", "vwap", "bb"]], ["Volume and profiles", ["vol", "vr", "svp", "tpo"]], ["Levels", ["kl"]],
-      ["Positioning", ["oi"]], ["Flows", ["cvdp", "cvds"]], ["Funding", ["fund"]], ["Oscillators", ["rsi", "macd", "atr"]], ["Tools", ["long", "short"]]],
+      ["Positioning", ["oip", "liq", "oi"]], ["Flows", ["cvdp", "cvds"]], ["Funding", ["fund"]], ["Oscillators", ["rsi", "macd", "atr"]], ["Tools", ["long", "short"]]],
     OI_VU = [["m", "Minutes", 59], ["h", "Hours", 24], ["d", "Days", 366]],
     OI_FREE = ["#F28B50", "#5BC8AF", "#D9C65B", "#C58BD9", "#8FA3BF", "#7FA650", "#C9CDD4"],
     OI_PAL = ["#FFFFFF", "#C9CDD4", "#9299A3", "#5C626C", "#363A45", "#1C1F24", "#F0616D", "#F28B50", "#E9B44C", "#D9C65B", "#3DD68C", "#5BC8AF",
@@ -1018,8 +1027,8 @@ function oiIlHit(k, q) { var n = OI_K[k].n.toLowerCase(), w = n.split(/\s+/).map
   return !q || n.indexOf(q) === 0 || n.indexOf(" " + q) >= 0 || w.indexOf(q) === 0 || (" " + (OI_K[k].al || "")).indexOf(" " + q) >= 0; }
 //: WHAT THE SEARCH KEEPS: [section, [[kind, length or 0]]], his starred ones their own section first
 function oiIlRows(q, c, fav) { var m = /^([a-z ]*[a-z])\s*(\d+)$/.exec(q), n = m ? +m[2] : 0; if (n < 1 || n > 1000) m = null;
-  function ok(k) { return !!OI_K[k] && (!OI_BAND[k] || oiP5Has(c, k)) && (m && OI_K[k].many ? oiIlHit(k, m[1]) : oiIlHit(k, q)); }
-  return [["Favourites", fav.filter(function (k) { return !q && OI_K[k]; })]].concat(OI_SECS).map(function (s) { var out = [];
+  function ok(k) { return !!OI_K[k] && oiP5Has(c, k) && (m && OI_K[k].many ? oiIlHit(k, m[1]) : oiIlHit(k, q)); }
+  return [["Favourites", fav.filter(function (k) { return !q; })]].concat(OI_SECS).map(function (s) { var out = [];
     s[1].filter(ok).forEach(function (k) { if (m && OI_K[k].many) out.push([k, n]); out.push([k, 0]); }); return [s[0], out]; })
     .filter(function (s) { return s[1].length; }); }
 function oiIlRow(k, n, q, fav) { var K = OI_K[k], t = K.n + (n ? " " + n : ""), xs = K.many ? oiInds().filter(function (x) { return x.k === k; }) : [],
@@ -1105,9 +1114,12 @@ function oiSdBody() { var k = OI_SD.k, K = OI_K[k], o = oiSdGet(), c = oiI3Chart
     Object.keys(K.i || {}).forEach(function (q) { var d = OI_IN[q], v = oiIv(o, k, q);
       h += d.length === 1 ? box("i:" + q, d[0], v) : typeof d[1] === "object" ? row(d[0], sel("i:" + q, d[0], d[1], v)) : row(d[0], num("i:" + q, d[0], v, d[1], d[2], d[3])); }); }
   else if (OI_SD.tab === "Style") {
-    K.p.forEach(function (p) { if (p[6] && p[6] !== oiIv(o, k, "vt")) return; var y = oiPl(o, k, p[0]);
-      h += box("p:" + p[0] + ".off", p[1], !y.off, '<button type="button" class="sw" data-pp="c" data-q="' + p[0] + '" aria-label="' + p[1] + ' colour"><i style="background:' + oiRgba(y.h, Math.max(.15, y.a)) + '"></i></button>'
+    if (K.md) h += '<div class="sr"><span class="sg" role="group">' + [["heat", "Heat"], ["bars", "Bars"]].map(function (m) { var on = m[0] === oiIv(o, k, K.md);
+      return '<button type="button" data-sg="' + m[0] + '" aria-pressed="' + on + '"' + (on ? ' class="on"' : "") + ">" + m[1] + "</button>"; }).join("") + "</span></div>";
+    K.p.forEach(function (p) { if (p[6] && p[6] !== oiIv(o, k, K.md || "vt")) return; var y = oiPl(o, k, p[0]);
+      h += box("p:" + p[0] + ".off", p[1], !y.off, (!p[2] && K.md ? "" : '<button type="button" class="sw" data-pp="c" data-q="' + p[0] + '" aria-label="' + p[1] + ' colour"><i style="background:' + oiRgba(y.h, Math.max(.15, y.a)) + '"></i></button>')
         + (p[4] ? '<button type="button" class="sw wd" data-pp="w" data-q="' + p[0] + '" aria-label="' + p[1] + ' width"><i style="height:' + y.w + 'px"></i></button>' : "")); });
+    if (K.op) { t = Math.round(oiOp(o) * 100); h += '<hr><div class="sr"><span class="sl">Opacity</span><label class="po"><input type="range" min="10" max="100" data-s="op" aria-label="Opacity" value="' + t + '"><b>' + t + "%</b></label></div>"; }
     if (K.sc !== undefined || !K.nv) h += "<hr>" + (K.sc !== undefined ? box("sc", "Value on the scale", oiFlag(o, k, "sc")) : "") + (K.nv ? "" : box("lg", "Value in the legend", oiFlag(o, k, "lg"))); }
   else OI_VU.forEach(function (u) { var v = Object.assign({a: 1, b: u[2]}, oiObj(o.v)[u[0]]);
     h += box("v:" + u[0] + ".off", u[1], !v.off, num("v:" + u[0] + ".a", u[1] + " from", v.a, 1, u[2], 1, v.off) + num("v:" + u[0] + ".b", u[1] + " to", v.b, 1, u[2], 1, v.off)); });
@@ -1125,7 +1137,7 @@ function oiPp(b, html, cls) { var w = OI_SD.el, p = document.createElement("div"
   p.className = "pp " + cls; p.innerHTML = html; w.appendChild(p); p.style.left = Math.max(8, Math.min(w.clientWidth - p.offsetWidth - 8, r.right - f.left - p.offsetWidth)) + "px";
   p.style.top = Math.max(8, r.bottom - f.top + 4 + p.offsetHeight > w.clientHeight - 8 ? r.top - f.top - 4 - p.offsetHeight : r.bottom - f.top + 4) + "px"; }
 function oiSdOpen(id) { if (OI_SD && OI_SD.id === id) return; if (OI_SD) oiSdCancel(); oiIlClose();
-  var x = oiInst(id), k = x ? x.k : id, K = OI_K[k], w = document.createElement("div"), tabs = (K.i ? ["Inputs"] : []).concat("Style", "Visibility"), t; if (!K || !K.p) return;
+  var x = oiInst(id), k = x ? x.k : id, K = OI_K[k], w = document.createElement("div"), tabs = (K.i && !K.ni ? ["Inputs"] : []).concat("Style", "Visibility"), t; if (!K || !K.p) return;
   w.className = "i3d sd"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", K.n);
   w.innerHTML = '<i class="hd"></i><div class="dh"><h2>' + K.n + '</h2><button type="button" class="dx" data-sx="cancel" aria-label="Close">' + OI_X + '</button></div><div class="st" role="tablist">' + tabs.map(function (t) {
     return '<button type="button" role="tab" data-tab="' + t + '">' + t + "</button>"; }).join("") + '</div><div class="sb"></div><div class="sf0"><button type="button" class="df" data-pp="d">Defaults<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button><i></i>'
@@ -1134,8 +1146,9 @@ function oiSdOpen(id) { if (OI_SD && OI_SD.id === id) return; if (OI_SD) oiSdCan
   oiHost().appendChild(w); oiBackOn(); OI_SD = {key: t, id: id, k: k, many: !!x, el: w, tab: tabs[0], was: JSON.stringify(x || oiO(k)), r: oiI3Get("oi.ind3r")[k]}; oiKeep(w); oiSdBody();
   w.addEventListener("click", oiSdClick); w.addEventListener("input", oiSdInput); w.addEventListener("change", oiSdInput);
   w.querySelector("[data-tab]").focus({preventScroll: true}); }
-function oiSdClick(e) { var t = e.target, b = t.closest("[data-pp]"), x = t.closest("[data-sx]"), tab = t.closest("[data-tab]"), c = t.closest("[data-c]"), g = t.closest("[data-w]"), d = t.closest("[data-d]"), o, y, all, k = OI_SD.k;
+function oiSdClick(e) { var t = e.target, b = t.closest("[data-pp]"), x = t.closest("[data-sx]"), tab = t.closest("[data-tab]"), c = t.closest("[data-c]"), g = t.closest("[data-w]"), d = t.closest("[data-d]"), sg = t.closest("[data-sg]"), o, y, all, k = OI_SD.k;
   if (x) { if (x.dataset.sx === "ok") oiSdClose(); else oiSdCancel(); return; }
+  if (sg) { oiPpOff(); oiSdSet("i", OI_K[k].md, sg.dataset.sg); return oiSdBody(); }
   if (tab) { oiPpOff(); OI_SD.tab = tab.dataset.tab; oiSdBody(); return; }
   if (b) { o = OI_SD.el.querySelector(".pp"); if (o && OI_SD.pp === b) return oiPpOff(); OI_SD.pp = b; OI_SD.q = b.dataset.q; y = b.dataset.q && oiPl(oiSdGet(), k, b.dataset.q);
     if (b.dataset.pp === "c") oiPp(b, '<div class="pg">' + OI_PAL.map(function (h) { return '<button type="button" data-c="' + h + '" aria-label="' + h + '"' + (h === y.h.toUpperCase() ? ' class="on"' : "") + ' style="background:' + h + '"></button>'; }).join("")
@@ -1146,16 +1159,109 @@ function oiSdClick(e) { var t = e.target, b = t.closest("[data-pp]"), x = t.clos
   if (c) { oiSdSet("p", OI_SD.q + ".c", c.dataset.c); oiPpOff(); return oiSdBody(); }
   if (g) { oiSdSet("p", OI_SD.q + ".w", +g.dataset.w); oiPpOff(); return oiSdBody(); }
   if (d) { all = oiObj(oiStoreGet("indd", null)); o = oiSdGet(); oiPpOff();
-    if (d.dataset.d === "save") { all[k] = {i: o.i, p: o.p, v: o.v, sc: o.sc, lg: o.lg, r: oiI3Get("oi.ind3r")[k]}; OI_SD.d = null; oiStoreSet("indd", all); return; }
+    if (d.dataset.d === "save") { all[k] = {i: o.i, p: o.p, v: o.v, sc: o.sc, lg: o.lg, op: o.op, r: oiI3Get("oi.ind3r")[k]}; OI_SD.d = null; oiStoreSet("indd", all); return; }
     if (all[k]) OI_SD.d = oiCopy(all[k]); delete all[k]; oiStoreSet("indd", all); oiSdPut(OI_SD.many ? {id: o.id, k: k, c: o.c, i: OI_K[k].many ? {n: oiIv(o, k, "n")} : {}, hid: o.hid} : {}); if (!OI_SD.many) oiSdRow(); oiSdLive(); return oiSdBody(); }
   if (!t.closest(".pp")) oiPpOff(); }
 function oiSdInput(e) { var t = e.target, s = t.dataset.s, at, part, q, v, ch = e.type === "change"; if (!s) return; at = s.indexOf(":"); part = at < 0 ? s : s.slice(0, at); q = s.slice(at + 1);
   if (t.type === "checkbox") { if (!ch) return; v = t.checked; if (/\.off$/.test(q)) v = !v; else if (part === "i") v = v ? 1 : 0; oiSdSet(part, q, v); if (part === "v") oiSdBody(); return; }
-  if (t.type === "range") { t.nextSibling.textContent = t.value + "%"; oiSdSet(part, q, t.value / 100); if (ch) return; at = OI_SD.pp && OI_SD.pp.firstChild; if (at) at.style.background = oiRgba(oiPl(oiSdGet(), OI_SD.k, OI_SD.q).h, Math.max(.15, t.value / 100)); return; }
+  if (t.type === "range") { t.nextSibling.textContent = t.value + "%"; oiSdSet(part, q, t.value / 100); if (ch || part === "op") return; at = OI_SD.pp && OI_SD.pp.firstChild; if (at) at.style.background = oiRgba(oiPl(oiSdGet(), OI_SD.k, OI_SD.q).h, Math.max(.15, t.value / 100)); return; }
   if (t.tagName === "SELECT") { if (!ch) return; if (part === "rm") { oiSdRow(t.value === "auto" ? undefined : oiAutoTicks(oiI3Chart())); oiSdLive(); return oiSdBody(); } return oiSdSet(part, q, t.value); }
   v = t.value === "" ? NaN : +t.value; if (t.step === "1" && v % 1) v = NaN;
   if (v >= +t.min && v <= +t.max) { t.classList.remove("bad"); if (part === "r") { oiSdRow(v); oiSdLive(); } else oiSdSet(part, q, v); }
   else if (ch) { t.classList.remove("bad"); oiSdBody(); } else t.classList.add("bad"); }
 window.oiIndOn = oiIndOn; window.oiIndData = oiIndData; window.oiVolSty = oiVolSty; window.oiVolCol = oiVolCol; window.oiLgInds = oiLgInds;
 window.oiLgVals = oiLgVals; window.oiLgCount = oiLgCount; window.oiIlDraw = oiIlDraw; window.oiInds = oiInds;
+"""
+
+
+#: FRAMING 106, LOT 7 (the mock-ups Vincent validated on 2026-12-21, `default-1280`, `default-400`,
+#: `indicator-settings-1280`; framing 104's rule): THE OPEN INTEREST BY PRICE AND THE LIQUIDATION LEVELS, read from the
+#: desk (`/api/asset/levels`, `oi_levels.page`) once one of them is on, or by Market data's Positioning: one read for
+#: both, kept a minute. A market not collected has neither (`panes.lv`)
+LV_JS = r"""
+var OI_LVC = {}, OI_LV_FULL = .03, OI_LV_MIN = .005, OI_LV_LIQ = .01;
+function oiLvRead(url) { var e = OI_LVC[url], now = Date.now();
+  if (!e || now - e.at >= 55000) { e = OI_LVC[url] = {at: now, p: fetch(url).then(function (r) { if (!r.ok) throw r.status; return r.json(); })};
+    e.p.catch(function () { if (OI_LVC[url] === e) delete OI_LVC[url]; }); }
+  return e.p; }
+//: READ WHILE ONE IS ON; a read that fails keeps what is drawn, whose own age then says it (`stale`)
+function oiLvOn(c) { var on = oiI3On(), u = c.oiP && c.oiP.panes && c.oiP.panes.lv; if (!u || !(on.oip || on.liq)) return;
+  oiLvRead(u).then(function (j) { c.oiLv = j; }, function () { if (!c.oiLv) c.oiLv = {state: "na"}; }).then(function () { oiI3Paint(c); oiI3Legend(c); });
+  if (!c.oiLvP) { c.oiLvP = new OiLvTags(c); c.oiSeries.attachPrimitive(c.oiLvP); } }
+function oiLvGood(c) { var j = c && c.oiLv; return j && (j.state === "read" || j.state === "stale") ? j : null; }
+function oiLvSeen(c, k) { return !!(oiI3On()[k] && !oiI3Hid()[k] && oiLvGood(c) && oiLvRow(c, k)); }
+function oiLvNa(c) { return c && c.oiLv && c.oiLv.state === "na" ? {na: 1} : null; }
+//: ITS ROW IN THE LEGEND: none on a market not collected, nor Liquidations with no level (the mock-up `hype-1280`)
+function oiLvRow(c, k) { if (k !== "oip" && k !== "liq") return true; var j = c && c.oiLv;
+  return !!(c && c.oiP && c.oiP.panes && c.oiP.panes.lv) && !(j && j.state === "none") && !(k === "liq" && oiLvGood(c) && !j.liq_above && !j.liq_below); }
+function oiOp(o) { return o.op >= .1 && o.op <= 1 ? o.op : 1; }
+//: « $128.5M », one decimal, as every dollar amount beside the chart
+function oiLvM(x) { var u = [[1e9, "B"], [1e6, "M"], [1e3, "K"]], i;
+  for (i = 0; i < 3; i++) if (x >= u[i][0] * (i ? .99995 : 1)) return "$" + (x / u[i][0]).toFixed(1) + u[i][1];
+  return "$" + x.toFixed(0); }
+//: WHO HOLDS A WALL: « Longs », « Shorts », its share when under 90 % (« Shorts 65% »)
+function oiLvWho(w) { var s = Math.max(w.longs, 1 - w.longs); return (w.longs >= .5 ? "Longs" : "Shorts") + (s < .9 ? " " + Math.round(s * 100) + "%" : ""); }
+function oiLvCol(w) { return oiPl(oiO("oip"), "oip", w.longs >= .5 ? "lo" : "sh"); }
+function oiLvWalls(j) { return [j.wall_above, j.wall_below].filter(Boolean); }
+function oiLvLiqs(j) { return [j.liq_above, j.liq_below].filter(Boolean); }
+function oiLvVals(c, k) { var j = oiLvGood(c); if (!j || k !== "oip" && k !== "liq" || !oiFlag(oiO(k), k, "lg")) return "";
+  return (k === "oip" ? oiLvWalls(j) : oiLvLiqs(j)).map(function (w) { return '<em style="color:' + (k === "oip" ? oiLvCol(w) : oiPl(oiO("liq"), "liq", "l")).h + '">' + oiLvM(w.usd) + "</em>"; }).join(""); }
+//: BEHIND THE CANDLES. HEAT: each 0.5 % row its share of the market's open interest, full at 3 %, none drawn under
+//: 0.5 %, fading over the plot's right 55 % (the positions held now, not a history); the walls stronger, a line and an
+//: edge in their holder's colour. BARS: longs then shorts from the right edge. LIQUIDATIONS: bars from the left edge.
+//: A read over 30 minutes old is dimmed
+function oiLvDraw(c, g, W) { var j = oiLvGood(c), s = c.oiSeries, o, dim, pr, wp, walls; if (!j) return; dim = j.state === "stale" ? .4 : 1;
+  function band(lo, hi, f) { var a = s.priceToCoordinate(hi), b = s.priceToCoordinate(lo); if (a === null || b === null) return;
+    a = Math.round(a); b = Math.round(b); f(a, Math.max(1, b - a)); }
+  function same(r, ws) { return ws.some(function (w) { return Math.abs(r[0] / w.low - 1) < 5e-4; }); }
+  g.save();
+  if (oiLvSeen(c, "oip")) { o = oiO("oip"); pr = oiPl(o, "oip", "pr"); wp = oiPl(o, "oip", "w"); walls = wp.off ? [] : oiLvWalls(j);
+    var x0 = W * .45, op = oiOp(o) * dim, lo = oiPl(o, "oip", "lo"), sh = oiPl(o, "oip", "sh");
+    if (oiIv(o, "oip", "st") === "bars") { var full = W * .18, bars = j.heat.filter(function (r) { return !same(r, walls); }).map(function (r) { return [r[0], r[1], r[2], r[3], .4]; })
+        .concat(walls.map(function (w) { return [w.low, w.high, w.usd * w.longs, w.usd * (1 - w.longs), .95]; }));
+      bars.forEach(function (r) { var len = full * Math.min(1, (r[2] + r[3]) / j.oi_usd / OI_LV_FULL), la = len * r[2] / (r[2] + r[3]);
+        band(r[0], r[1], function (y, h) { h = Math.max(1, h - 1); g.globalAlpha = r[4] * op;
+          if (!lo.off) { g.fillStyle = lo.c; g.fillRect(W - la, y, la, h); } if (!sh.off) { g.fillStyle = sh.c; g.fillRect(W - len, y, len - la, h); } }); });
+      g.globalAlpha = 1; }
+    else { var fade = function (h, a) { var q = g.createLinearGradient(x0, 0, W, 0); [[0, 0], [.2, .35], [.45, .8], [.6, 1], [1, 1]].forEach(function (x) { q.addColorStop(x[0], oiRgba(h, +(a * x[1]).toFixed(3))); }); return q; };
+      if (!pr.off) { j.heat.forEach(function (r) { var q = (r[2] + r[3]) / j.oi_usd; if (q < OI_LV_MIN || same(r, walls)) return;
+          band(r[0], r[1], function (y, h) { g.fillStyle = fade(pr.h, (.03 + .27 * Math.min(1, q / OI_LV_FULL)) * op * pr.a); g.fillRect(x0, y, W - x0, h); }); });
+        walls.forEach(function (w) { band(w.low, w.high, function (y, h) { g.fillStyle = fade(pr.h, .62 * op * pr.a); g.fillRect(x0, y, W - x0, h); }); }); }
+      walls.forEach(function (w) { var col = oiLvCol(w), y = s.priceToCoordinate(w.price); if (col.off || y === null) return;
+        g.fillStyle = fade(col.h, op * col.a); g.fillRect(x0, Math.round(y), W - x0, wp.w);
+        band(w.low, w.high, function (a, h) { g.fillStyle = oiRgba(col.h, op * col.a); g.fillRect(W - 3, a + 1, 3, Math.max(2, h - 2)); }); }); } }
+  if (oiLvSeen(c, "liq")) { var l = oiPl(oiO("liq"), "liq", "l"), ls = oiLvLiqs(j), bar = function (r, usd, a) {
+      band(r[0], r[1], function (y, h) { g.fillStyle = oiRgba(l.h, a * dim * l.a); g.fillRect(0, y, W * .08 * Math.min(1, usd / j.oi_usd / OI_LV_LIQ), Math.max(1, h - 1)); }); };
+    if (!l.off) { j.liq.forEach(function (r) { if (!same(r, ls)) bar(r, r[2] + r[3], .22); }); ls.forEach(function (w) { bar([w.low, w.high], w.usd, .85); }); } }
+  g.restore(); }
+
+//: THEIR PRICES ON THE AXIS, OUTLINED (the axis's rules, the second tier: a fact of the market is never filled). Each at
+//: its line, moved 9 px at the most to stay clear of the last price, of his own tags and of the key levels; with no room
+//: there it is not written, its line stays
+function oiLvTagsOf(c) { var j = oiLvGood(c), out = [], l; if (!j) return out;
+  if (oiLvSeen(c, "oip") && oiFlag(oiO("oip"), "oip", "sc") && !oiPl(oiO("oip"), "oip", "w").off) oiLvWalls(j).forEach(function (w) { l = oiLvCol(w); if (!l.off) out.push({price: w.price, col: l.h}); });
+  if (oiLvSeen(c, "liq") && oiFlag(oiO("liq"), "liq", "sc")) { l = oiPl(oiO("liq"), "liq", "l"); if (!l.off) oiLvLiqs(j).forEach(function (w) { out.push({price: w.price, col: l.h}); }); }
+  return out; }
+function oiLvPlace(ys, busy, H) { var got = busy.slice(), h = 20;
+  return ys.map(function (y) { var i, k, at; if (y === null || y < 0 || y > H) return null;
+    for (i = 0; i <= 9; i++) for (k = i ? -1 : 1; k <= 1; k += 2) { at = Math.round(y + k * i);
+      if (at >= h / 2 && at <= H - h / 2 && !got.some(function (b) { return at + h / 2 > b[0] && at - h / 2 < b[1]; })) { got.push([at - h / 2, at + h / 2]); return at; } }
+    return null; }); }
+function oiLvLay(c) { var s = c.oiSeries, H = c.paneSize().height, d = s.data(), busy = [], xs = oiLvTagsOf(c), at, y;
+  function add(p, dn) { y = s.priceToCoordinate(p); if (y !== null) busy.push([y - 10, y + 10 + (dn || 0)]); }
+  if (c.oiLast && d.length) add(d[d.length - 1].close, c.oiCount ? 17 : 0);
+  (c.oiTags && c.oiTagYs || []).forEach(function (v) { busy.push([v - 10, v + 10]); });
+  Object.keys(c.oiHeld || {}).forEach(function (k) { var o = c.oiHeld[k].options(); if (o.axisLabelVisible) add(o.price); });
+  (c.oiI3L || []).forEach(function (q) { add(q.options().price); });
+  at = oiLvPlace(xs.map(function (x) { return s.priceToCoordinate(x.price); }), busy, H);
+  xs.forEach(function (x, i) { x.at = at[i]; }); xs = xs.filter(function (x) { return x.at !== null; });
+  c.oiLvYs = xs.map(function (x) { return x.at; }); return xs; }
+function OiLvTags(c) { this.c = c; }
+OiLvTags.prototype.attached = function (a) { this.a = a; };
+OiLvTags.prototype.detached = function () { this.a = null; };
+OiLvTags.prototype.priceAxisPaneViews = function () { var me = this; return [{zOrder: function () { return "top"; }, renderer: function () { return {draw: function (t) {
+  t.useMediaCoordinateSpace(function (sc) { var g = sc.context, W = sc.mediaSize.width, L = me.c.options().layout;
+    oiLvLay(me.c).forEach(function (x) { g.fillStyle = L.background.color; g.fillRect(1, x.at - 9.5, W - 2, 19); g.strokeStyle = x.col; g.lineWidth = 1; g.strokeRect(1.5, x.at - 8.5, W - 3, 17);
+      g.fillStyle = x.col; g.font = L.fontSize + "px " + L.fontFamily; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(oiPrice(x.price), 10, x.at + .5); }); }); }}; }}]; };
+window.oiLvRead = oiLvRead; window.oiLvM = oiLvM; window.oiLvWho = oiLvWho;
 """

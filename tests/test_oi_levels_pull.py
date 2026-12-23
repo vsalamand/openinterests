@@ -41,7 +41,8 @@ def test_the_one_file_is_written_per_market_with_its_summary(tmp_path):
     said = pull.pull(tmp_path, source=SRC, get=serve(files), now_ms=NOW)
     out = tmp_path / "oi-levels"
     assert said["ok"] and said["markets"] == 2 and said["why"] is None
-    assert json.loads((out / "BTC.json").read_text()) == doc()
+    kept = json.loads((out / "BTC.json").read_text())
+    assert {k: v for k, v in kept.items() if k != "levels"} == doc() and kept["levels"] == L.levels(doc())
     assert json.loads((out / "xyz_GOLD.json").read_text())["coin"] == "xyz:GOLD"
     summary = json.loads((out / "summary.json").read_text())
     assert [m["coin"] for m in summary["markets"]] == ["BTC", "xyz:GOLD"] and "docs" not in summary
@@ -100,6 +101,22 @@ def test_a_hostile_file_is_refused_whole_and_never_fails_the_run(tmp_path):
         pull._write = real
     assert not said["ok"] and "not written" in said["why"] and not (out / ".ETH.json.123.tmp").exists()
     assert L.state({"as_of_ms": NOW + 2 * L.AHEAD_MS}, NOW)[0] == L.NOT_READ
+
+
+def test_a_level_shown_stays_from_one_pull_to_the_next_while_the_price_is_at_it(tmp_path):
+    def at(mark, now):
+        held = [(20.0, 95.0, None, now), (10.0, 90.0, None, now)]
+        pull.pull(tmp_path, source=SRC, now_ms=now, get=serve({SRC + "latest.json.gz": bundle(
+            {"BTC": L.aggregate("BTC", held, mark=mark, oi=50.0, now_ms=now)})}))
+        return L.load(tmp_path, "BTC")["levels"]["wall_below"]["price"]
+    assert at(100.0, NOW) == 95.0 and at(95.5, NOW + 300_000) == 95.0
+
+
+def test_a_row_not_understood_refuses_the_file_whole(tmp_path):
+    for bad in ([1.0, 2.0], [1.0, 2.0, 0, 0, 1, 0, 1.5], [1.0, 2.0, "3", 0, 1, 3, 1.5]):
+        d = doc()
+        d["rows"]["entries"] = [bad]
+        assert not pull.pull(tmp_path, source=SRC, get=serve({SRC + "latest.json.gz": bundle({"BTC": d})}), now_ms=NOW)["ok"]
 
 
 def test_a_market_no_longer_published_is_removed(tmp_path):
