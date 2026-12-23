@@ -11,8 +11,10 @@ their positions into each market's document — what every consumer reads, never
      "entries":   [[low, high, long_usd, short_usd, accounts], ...],   open positions by entry price (the OI walls)
      "long_liq":  [[low, high, usd, accounts], ...],                   longs liquidated at these prices
      "short_liq": [[low, high, usd, accounts], ...],                   shorts liquidated at these prices
-     "rows": {"entries" | "long_liq" | "short_liq": [[low, high, long_usd, short_usd, accounts, top_usd, price], ...]}}
+     "rows": {"entries" | "long_liq" | "short_liq": [[low, high, long_usd, short_usd, accounts, top_usd, price], ...]},
                                                                        the same by 0.5 % row, within ROWS_RANGE
+     "sides":     [[from_usd, long_usd, short_usd, long_accounts, short_accounts, top_long_usd, top_short_usd], ...]}
+                                                                       who holds each side, by account size (`sides`)
 
 A ROW (framing 104, the rule Vincent validated with framing 106's mock-ups): five bins of the fixed grid, never anchored
 on the mark; `top_usd` its largest account's dollars, `price` its dollar-weighted price. THE LEVELS (`levels`): on each
@@ -56,6 +58,8 @@ AHEAD_MS = 5 * 60_000
 #: lost, rebuilt from a handful of accounts, answered « none » on missing data); the seed's accounts held 98.7 % of it
 #: on 2026-12-14
 MIN_SHARE = 0.5
+#: THE ACCOUNT SIZES A MARKET'S SIDES ARE SPLIT BY (`sides`), each from this many dollars up to the next
+SIZES = (10_000, 100_000, 1_000_000, 10_000_000)
 #: THE LEVELS (framing 104): nearer than NEAR, a row holds where the market trades now; the walls' and the liquidations'
 #: reach; the least a level holds of the market's open interest; the rows published within ROWS_RANGE of the mark
 NEAR, WALL_SPAN, LIQ_SPAN, FLOOR, ROWS_RANGE = 0.01, 0.15, 0.10, 0.005, 0.2
@@ -142,6 +146,22 @@ def aggregate(coin: str, positions, *, mark: float, oi: "float | None", now_ms: 
             "rows": {kind: [[_px(bin_low(b * CLUSTER_BINS)), _px(bin_low((b + 1) * CLUSTER_BINS)), round(r[0]), round(r[1]),
                              r[2], round(r[3]), _px(r[4] / (r[0] + r[1]))]
                             for b, r in sorted(got.items()) if round(r[0]) + round(r[1]) > 0] for kind, got in fam.items()}}
+
+
+def sides(positions, *, mark: float) -> list:
+    """WHO HOLDS EACH SIDE OF THE MARKET, BY ACCOUNT SIZE (epic positioning, S1): from `(szi, size)`, one per account,
+    `size` the dollars of every position it holds on every market (never its equity: a spot balance is not read); one
+    row per `SIZES`, always all of them, dollars at the mark; the largest account's own dollars on each side, so one
+    account closing is never read as a crowd turning. The market's longs equal its shorts by nature: only the split
+    says something, and the largest accounts include market makers and hedges held elsewhere."""
+    out = [[floor, 0.0, 0.0, 0, 0, 0.0, 0.0] for floor in SIZES]
+    for szi, size in positions:
+        row = out[max(0, sum(size >= floor for floor in SIZES) - 1)]
+        usd, k = abs(szi) * mark, 0 if szi > 0 else 1
+        row[1 + k] += usd
+        row[3 + k] += 1
+        row[5 + k] = max(row[5 + k], usd)
+    return [[round(x) for x in row] for row in out]
 
 
 #: THE FOUR LEVELS: the family each reads, its side of the mark, its reach

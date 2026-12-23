@@ -259,12 +259,12 @@ class Store:
     def docs(self, now_ms: int, ctx: dict) -> dict:
         """EVERY MARKET'S DOCUMENT (`oi_levels.aggregate`) — every market some account followed holds: `ctx`
         `{coin: (oi, mark)}` from the markets' read; the mark the stream's last trade, else the context's. Each dated by
-        its own positions' reads (`as_of`), never by the publication."""
+        its own positions' reads (`as_of`), never by the publication; with who holds each side, by account size (`sides`)."""
         held = {}
         for rec in self.accounts.values():
             due = rec["read_ms"] + (every(rec["size"]) or TIERS[-1][1])
             for coin, (szi, entry, liq) in rec["pos"].items():
-                held.setdefault(coin, []).append((szi, entry, liq, rec["read_ms"], due))
+                held.setdefault(coin, []).append((szi, entry, liq, rec["read_ms"], due, rec["size"]))
         out = {}
         for coin, positions in sorted(held.items()):
             oi, mark = ctx.get(coin, (None, None))
@@ -273,6 +273,7 @@ class Store:
                 out[coin] = oi_levels.aggregate(coin, [p[:4] for p in positions], mark=mark, oi=oi,
                                                 now_ms=as_of(positions, now_ms))
                 out[coin]["mark_ms"] = int(now_ms)
+                out[coin]["sides"] = oi_levels.sides([(p[0], p[5]) for p in positions if p[1] > 0], mark=mark)
         return out
 
     def counts(self) -> dict:
