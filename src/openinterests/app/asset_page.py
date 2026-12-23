@@ -2856,7 +2856,7 @@ document.addEventListener("click",function(e){var m=e.target.closest&&e.target.c
   unpaint();HOLDGO=Date.now()+600;propose("stop",me.v,me.on);sheetAfter();},true);
 //: ESCAPE: the top first (a window, a sheet, a menu — build rule 2), then the proposal, as « Keep »
 window.addEventListener("keydown",function(e){if(e.key!=="Escape"||DG||!PROP||!PROP.block)return;
-  if(sheetOn()||document.querySelector(".pm,.wz,.cpop,.sheet[open]"))return;
+  if(sheetOn()||window.oiChartEsc&&oiChartEsc()||document.querySelector(".pm,.wz,.cpop,.sheet[open],.ilw,.i3d.sd"))return;
   var t=e.target;if(t&&t.closest&&t.closest("input,textarea,select,[contenteditable]"))return;keep();},true);
 //: THE GESTURE'S END — ITS VIEW READ BACK FROM HYPERLIQUID DRAWN, ACCEPTED OR REFUSED (`run`, `oiSigned.end`): THE PENDING
 //: PRICE GONE, the stop as Hyperliquid holds it alone. ITS VIEW NOT DRAWN IN TIME (`STALE`; adversarial review of framing
@@ -3664,7 +3664,7 @@ BAR_CSS = """
 @media(hover:hover){.tri .tvb .tfbar button:hover,.tri .tvb .tvc:hover,.tri .tvb .ctb:hover,.tri .tvb .indb:hover,.cbb button:hover{
  background:var(--oi-raise);color:var(--oi-text)}}
 .tri .tvb .indb{color:var(--oi-text);padding:0 8px}.tri .tvb .indb svg,.tri .tvb .ctb .cti{width:18px;height:18px;stroke-width:1.5}
-.tri .tvb .tvc{width:auto}.tri .tvb .tvc svg{width:14px;height:14px}.tri .tvb .tvcur{display:none}.tvgrow{flex:1}
+.tri .tvb .tvpen{display:none}.tri .tvb .tvc{width:auto}.tri .tvb .tvc svg{width:14px;height:14px}.tri .tvb .tvcur{display:none}.tvgrow{flex:1}
 .tri .tvb .tvs,.cbb .tvs{width:1px;height:16px;margin:0 6px;background:var(--oi-line2)}
 .cpop[data-of=oitfl]{width:248px;padding:8px 8px 10px}
 .cpop .tfm .tvg{padding:6px 4px;text-transform:none;letter-spacing:0;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
@@ -3680,7 +3680,17 @@ BAR_CSS = """
 .cpop[data-of=oictl]{width:200px;padding:4px 0}
 .cpop[data-of=oictl] .mrow{min-height:32px;border-radius:0;padding:0 12px;font-size:var(--oi-fs-xs)}
 .cpop[data-of=oictl] .mrow .cti{color:var(--oi-sub);margin-right:10px}.cpop[data-of=oictl] .ctsep{margin:4px 0;border-color:var(--oi-line2)}
-.cbb{display:flex;align-items:center;gap:2px;height:32px;padding:0 8px;border-top:1px solid var(--oi-line)}
+/* THE DRAWING BAR (lot 5, `drawing-1280`): 40 px at the chart's left, the chart in the rest; a short chart scrolls it */
+.cmid{display:flex}.cmid>.chartbox{flex:1;min-width:0}
+.dbar{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none;box-sizing:border-box;width:40px;min-height:0;padding-top:6px;overflow-y:auto;
+ scrollbar-width:none;border-right:1px solid var(--oi-line)}
+.dbar button{position:relative;flex:none;width:32px;height:32px;padding:6px;border:0;border-radius:6px;background:none;color:var(--oi-sub);cursor:pointer}
+.dbar svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.dbar [aria-pressed="true"]{background:var(--oi-chip);color:var(--oi-text)}@media(hover:hover){.dbar button:not([aria-pressed="true"]):hover{background:var(--oi-raise);color:var(--oi-text)}}
+.dbar i{position:absolute;right:0;bottom:0;width:12px;height:12px}.dbar i::after{content:"";position:absolute;right:2px;bottom:2px;border-left:4px solid transparent;border-bottom:4px solid var(--oi-dim)}
+.dbar hr{flex:none;width:24px;height:1px;margin:4px 0;border:0;background:var(--oi-line2)}
+.nS .olgn,.nO .olc,.nC .olx,.nV [data-lk=vol],.nI .oli,.nL .olv{display:none!important}
+.cbb{display:flex;align-items:center;gap:2px;height:32px;padding:0 8px 0 44px;border-top:1px solid var(--oi-line)}
 .cbb button{height:24px;min-width:0;padding:0 6px}.cbb [aria-pressed="true"]{color:var(--oi-text)}
 .cbb .ctb .cti{width:16px;height:16px;margin:0}.cbb .cbclk{color:var(--oi-sub);font-size:var(--oi-fs-xs);font-variant-numeric:tabular-nums;padding:0 6px}
 .cpop[data-of=oirng]{padding:12px}.cpop .rgf{display:flex;flex-direction:column;gap:10px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
@@ -3696,7 +3706,7 @@ BAR_CSS = """
 /* FULLSCREEN: the browser's own, or a fixed overlay on an iPhone (build rule 12) */
 .tri .chartcard:fullscreen,.tri .chartcard.oifull{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;
  background:var(--oi-bg);padding:0 8px}
-.tri .chartcard:fullscreen .chartbox,.tri .chartcard.oifull .chartbox{flex:1;height:auto;min-height:0}
+.tri .chartcard:fullscreen .cmid,.tri .chartcard.oifull .cmid,.tri .chartcard:fullscreen .chartbox,.tri .chartcard.oifull .chartbox{flex:1;height:auto;min-height:0}
 html.oifull-on,html.oifull-on body{overflow:hidden}
 /* THE MENUS OVER THE OVERLAY (review of #1818: the interval menu, a phone's only way to change it, opened under it) */
 html.oifull-on .cscrim{z-index:1001}html.oifull-on .cpop{z-index:1002}
@@ -3705,7 +3715,7 @@ html.oifull-on .cscrim{z-index:1001}html.oifull-on .cpop{z-index:1002}
  .tri .tvb .tfbar{display:none}.tri .tvb .tvcur{display:inline}
  .tri .tvb .tfdd{background:var(--oi-chip);color:var(--oi-text);font-size:var(--oi-fs-md);padding:0 10px;height:32px}
  .tri .tvb .indb{font-size:var(--oi-fs-md)}
- .cbb,.tri .tvb [data-shot]{display:none}
+ .cbb,.dbar,.tri .tvb [data-shot],.tri .tvb [data-cset]{display:none}.tri .tvb .tvpen,.tri .oifull .tvb [data-shot],.tri .oifull .tvb [data-cset],.tri .chartcard:fullscreen .tvb [data-shot],.tri .chartcard:fullscreen .tvb [data-cset]{display:inline-flex}
  .chartbox .cab{display:flex;position:absolute;z-index:5;right:6px;bottom:34px;gap:4px}
  .chartbox .cab button{width:22px;height:20px;border:0;border-radius:4px;background:var(--oi-raise);color:var(--oi-sub);
   font:500 var(--oi-fs-xs) var(--oi-font);padding:0}
@@ -4231,7 +4241,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  html:has(.page.tri.oipg),body:has(.page.tri.oipg){height:auto;overflow:visible}
  .wrap:has(.page.tri.oipg){height:auto}.page.tri.oipg>div[data-net]{height:auto}.tri.oipg .v6{height:auto}
  .tri.oipg .v6 .dgrid{height:auto;grid-template-rows:auto}
- .tri.oipg .v6 .dchart .chartcard,.tri.oipg .v6 .dchart .chartbox{flex:none}
+ .tri.oipg .v6 .dchart .chartcard,.tri.oipg .v6 .dchart .cmid{flex:none}
 }
 /* FRAMING 88, LOT 4: the Long / Short Position tool, TradingView's (`chart_position_tool`; its colours set by its script) */
 .cpop .mgl{padding:6px 10px 2px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
@@ -4277,7 +4287,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .v6 .dgrid>*{align-self:stretch}
  .tri .v6 .dchart{display:flex;flex-direction:column;min-height:0;padding:0 16px}
  .tri .v6 .dchart .chartcard{flex:1;display:flex;flex-direction:column;min-height:0}
- .tri .v6 .dchart .chartbox{flex:1;min-height:0;height:auto}
+ .tri .v6 .dchart .cmid,.tri .v6 .dchart .chartbox{flex:1;min-height:0;height:auto}
  .tri .v6 .dright{align-self:stretch;min-height:0;overflow:auto;border-left:1px solid var(--oi-line)}
  .tri .v6 .dside{position:static;padding:14px 16px}
  .tri .v6 .dpos{border-top:1px solid var(--oi-line);padding:0 16px}
@@ -4304,7 +4314,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  background:none;color:var(--oi-sub);cursor:pointer}
 .tvc svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2}
 .cti{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;vertical-align:middle;margin-right:8px}
-.ctb .cti{margin:0}.ctb[aria-pressed="true"]{color:var(--oi-text);background:var(--oi-raise)}.ctb.ptb .cti{width:20px;height:20px;stroke-width:1.3}
+.ctb .cti{margin:0}.ctb[aria-pressed="true"]{color:var(--oi-text);background:var(--oi-raise)}
 .ctsep{border:0;border-top:1px solid var(--oi-line);margin:4px 8px}
 /* FRAMING 106, LOT 3: THE INDICATORS DIALOG AND AN INDICATOR'S SETTINGS (the shots `indicators-1280`, `indicator-settings-1280`,
    `indicators-sheet-400`); sheets on a phone */

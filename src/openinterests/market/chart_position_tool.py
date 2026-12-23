@@ -55,17 +55,17 @@ function oiToolStart(dir) {
           q: null};
   try { var xr = ts.logicalToCoordinate(n - 1 + nb); if (xr !== null && xr > W - 70) ts.scrollToPosition(nb + 4, false); } catch (x) {}
   (window.oiCharts || []).forEach(oiToolOn); oiTBar(); oiToolSize(); }
-//: A TIME'S X ON A CHART: between its candles, before the first, or past the last at its unit's pace
-function oiTX(c, t) { var d = c.oiSeries.data(), n = d.length; if (!n) return null; var tf = c.oiTfS || 14400, L;
+//: A TIME'S PLACE ON A CHART, AND ITS X: between its candles, before the first, or past the last at its unit's pace
+function oiTL(c, t) { var d = c.oiSeries.data(), n = d.length; if (!n) return null; var tf = c.oiTfS || 14400, L;
   if (t >= d[n - 1].time) L = n - 1 + (t - d[n - 1].time) / tf;
   else if (t <= d[0].time) L = (t - d[0].time) / tf;
   else { var lo = 0, hi = n - 1; while (hi - lo > 1) { var m = (lo + hi) >> 1; if (d[m].time <= t) lo = m; else hi = m; }
     L = lo + (t - d[lo].time) / Math.max(1, d[hi].time - d[lo].time); }
-  return c.timeScale().logicalToCoordinate(L); }
+  return L; }
+function oiTX(c, t) { var L = oiTL(c, t); return L === null ? null : c.timeScale().logicalToCoordinate(L); }
 function oiToolOff() { OI_T = null; OI_TD = null; (window.oiCharts || []).forEach(function (c) { oiTDrop(c); }); oiTBar(); }
-//: THE BAR'S TWO TOOLS (framing 88, C1) PRESSED WHILE THEIRS IS DRAWN
-function oiTBar() { [].forEach.call(document.querySelectorAll(".ptb[data-tool]"), function (b) {
-  b.setAttribute("aria-pressed", OI_T && OI_T.dir === b.dataset.tool ? "true" : "false"); }); }
+//: THE DRAWING BAR'S « POSITION » PRESSED WHILE ONE IS DRAWN (framing 106, lot 5; the two buttons of framing 88, C1, there)
+function oiTBar() { var b = document.querySelector('#oidb [data-dt="pos"]'); if (b) b.setAttribute("aria-pressed", OI_T ? "true" : "false"); }
 function oiTDrop(c) {
   if (c.oiTP) { try { c.oiSeries.detachPrimitive(c.oiTP); } catch (e) {} c.oiTP = null; }
   (c.oiTL || []).forEach(function (l) { try { c.oiSeries.removePriceLine(l); } catch (e) {} }); c.oiTL = null;
@@ -198,6 +198,7 @@ function oiTEvents(el) {
   el.addEventListener("pointerdown", function (e) { var c = el.oiChart; press = null; if (!OI_T || !c || e.button || window.oiPriceHid && oiPriceHid(c)) return;
     var h = e.target.closest && e.target.closest(".oipth");
     if (e.target.closest && e.target.closest(".oiptb,.oipts")) return;
+    if (window.oiDrOwns && window.oiDrOwns(e)) return;
     if (!h && !oiTNear(c, e, 5)) { press = {x: e.clientX, y: e.clientY}; return; }
     e.preventDefault(); e.stopPropagation(); oiTSel(true);
     if (OI_T.lock) return;

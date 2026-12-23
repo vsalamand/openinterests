@@ -90,7 +90,7 @@ function oiTagItems(c) {
 function oiTagLay(c, items) {
   var s = c.oiSeries, H = c.paneSize().height, d = s.data(), xs = [], half = OI_TG_H / 2;
   if (c.oiLast && d.length) { var ly = s.priceToCoordinate(d[d.length - 1].close);
-    if (ly !== null) xs.push({y: ly, up: half, dn: half + (c.oiCount ? 17 : 0), fixed: true}); }
+    if (ly !== null) xs.push({y: ly, up: half, dn: half + (oiCountOn(c) ? 17 : 0), fixed: true}); }
   items.forEach(function (t) { var y = s.priceToCoordinate(t.price); t.at = null;
     if (y === null || y < 0 || y > H) return; t.y = y; t.up = t.dn = half; xs.push(t); });
   xs.sort(function (a, b) { return a.y - b.y; });

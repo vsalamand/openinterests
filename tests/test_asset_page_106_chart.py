@@ -19,7 +19,7 @@ import json
 import re
 
 from openinterests.app import asset_page, market_page
-from openinterests.market import chart, chart_bar
+from openinterests.market import chart, chart_bar, chart_tools
 from tests.test_compact_money_boundary import _fn, _node
 
 LWC_SHA256 = "c46c8cf0ece6dbb2c827220ac3c4f530b839766b3f87ec604c6e4a4587f48cbd"
@@ -132,7 +132,14 @@ def test_heikin_ashi_is_tradingview_s_formula():
     assert _ha("oiHeikin(%s, oiHeikin(%s))" % (json.dumps(CANDLES), json.dumps(CANDLES[:2]))) == ha
 
 
-def _chart_js() -> str:
+def _settings_js(cs=None) -> str:
+    """The chart's settings as kept (`cs`), read by the served functions (framing 106, lot 4)."""
+    k = chart_tools.KEPT_JS
+    return (f"var KEPT = {json.dumps(cs)}; function oiStoreGet(k, d) {{ return k === 'cs' && KEPT ? KEPT : d; }}"
+            "function oiRgba(h, a) { return h + '/' + a; }" + k[k.index("var OI_CS0 = "):k.index("//: THE HIGHEST AND THE LOWEST")])
+
+
+def _chart_js(cs=None) -> str:
     """oiCt with a recording fake chart: its series' options and the series it adds."""
     fns = "".join(_fn(chart.SWITCH_JS, f) for f in ("oiHeikin", "oiLastColour", "oiCtPoint", "oiCt"))
     head = chart.SWITCH_JS[chart.SWITCH_JS.index("var OI_CT = "):chart.SWITCH_JS.index("function oiVcPaint(")]
@@ -144,7 +151,8 @@ def _chart_js() -> str:
             "S.prototype.setData = function (d) { this.d = d; };"
             f"var main = new S({json.dumps(CANDLES)}), added = [];"
             "var c = {oiSeries: main, addSeries: function (k, o) { var s = new S(); s.kind = k; s.o = o; added.push(s); return s; },"
-            " removeSeries: function () {}};" + head + fns)
+            " timeScale: function () { return {getVisibleLogicalRange: function () { return null; }}; },"
+            " removeSeries: function () {}};" + head + _settings_js(cs) + fns)
 
 
 def test_heikin_ashi_draws_its_candles_over_the_real_ones_the_real_price_on_the_axis():
@@ -163,6 +171,15 @@ def test_hollow_candles_draw_a_rising_candle_as_its_outline():
     assert opts["borderUpColor"] == "#3DD68C" and opts["downColor"] == "#F0616D"
 
 
+def test_his_candle_settings_draw_the_parts_and_the_colours_he_keeps():
+    """Framing 106, lot 4: no body, a wick of his colour, no border; and coloured on the close before (12 -> 10: down)."""
+    o = json.loads(_node(_chart_js({"b": 0, "e": 0, "wu": "#4F86F7"}), "(oiCt(c), main.o)"))
+    assert o["upColor"] == o["downColor"] == "rgba(0,0,0,0)" and o["borderVisible"] is False
+    assert o["wickUpColor"] == "#4F86F7" and o["wickDownColor"] == "#F0616D"
+    d = json.loads(_node(_chart_js({"pc": 1}), "(oiCt(c), main.d)"))
+    assert [k["color"] for k in d] == ["#3DD68C", "#3DD68C", "#F0616D"]
+
+
 def test_on_heikin_ashi_the_legend_says_its_prices_marked_ha_without_the_real_change():
     js = chart.DRAW_JS
     assert "var hb = c.oiHa && c.oiHa[i];" in js and "if (hb) { b = hb; ch = null;" in js
@@ -178,7 +195,7 @@ def test_the_countdown_under_the_last_price_says_the_time_to_the_candle_s_close(
 
 
 def test_the_countdown_is_a_label_of_the_axis_one_label_under_the_last_price_in_its_colour():
-    js = (_fn(chart.SWITCH_JS, "oiLastColour") + "var OI_UP = '#3DD68C', OI_DN = '#F0616D';"
+    js = (_settings_js() + _fn(chart.SWITCH_JS, "oiLastColour") + "var OI_UP = '#3DD68C', OI_DN = '#F0616D';"
           + "".join(_fn(chart_bar.BAR_JS, f) for f in ("oiCountdown", "oiInk", "oiLastBar", "OiCount"))
           + chart_bar.BAR_JS[chart_bar.BAR_JS.index("OiCount.prototype.priceAxisViews"):
                              chart_bar.BAR_JS.index("//: THE RANGES (TradingView's bottom bar)")]
