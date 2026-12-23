@@ -1152,16 +1152,17 @@ def test_06_39_replayed_the_press_to_order_placed_time_with_the_background_smoot
 def test_a_page_opened_reads_the_review_s_day_within_the_background_s_ceiling_never_the_entries_room(
         tmp_path, monkeypatch, sdk_types, net):
     """Pre-order review, 2026-12-23: the profile's day candles read from the signed page's opening. The background's
-    minute full, the read waits for its room; made, the compartments hold and an entry finds its own whole."""
+    minute full and the pages' room taken, the read waits; made, the compartments hold and an entry finds its own
+    whole."""
     from openinterests.preorder import worker as wk
     s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
     _open(s)
+    _visitors_full(s)
     _usable(_cold_ticket(s))
     _background_full(s)
     waits = []
 
     def sleep(dt):
-        assert _spent(s, wk.WHO) == 0                   # full: nothing of it spent
         _open(s)                                        # the page stays open
         _bounded(s)
         waits.append(dt)
@@ -1169,9 +1170,30 @@ def test_a_page_opened_reads_the_review_s_day_within_the_background_s_ceiling_ne
     w = wk.Worker(s.root, clock=_clock(s), sleep=sleep)
     w.opened(s.coin)
     assert w.run_once() == 0 and waits
-    assert 0 < _spent(s, wk.WHO) <= 30
+    assert (w.reads.pacer.total + w.days.pacer.total) in range(1, 31)
     _bounded(s)
     s.waited.clear()
     out, _answers = _press(s, _usable(_prepare(s, {"target": "12.5"})))
+    assert out == {"done": True, "say": None} and s.waited == [] and s.hl.position > 0
+    _bounded(s)
+
+
+@pytest.mark.parametrize("net,market", (("mainnet", "own"), ("mainnet", "builder"), ("testnet", "own")))
+def test_the_review_s_day_is_read_at_once_the_background_full_and_the_ticket_and_the_entry_keep_their_room(
+        tmp_path, monkeypatch, sdk_types, net, market):
+    """Winston's review of the shared data, 2026-12-23: behind the background, the day's candles waited 95 s at the
+    median on Mainnet's recorded reads. A trader waits for them: read within the pages' share, the ticket's room left."""
+    from openinterests.preorder import worker as wk
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], market, net=net)
+    _open(s)
+    _background_full(s)
+    _visitors_full(s)
+    before, waits = _spent(s, "pages"), []
+    w = wk.Worker(s.root, clock=_clock(s), sleep=lambda dt: (waits.append(dt), setattr(s.tn.sc, "t", s.tn.sc.t + dt)))
+    w.opened(s.coin)
+    assert w.run_once() == 0 and waits == []
+    assert 0 < _spent(s, "pages") - before <= 30 and _spent(s, wk.WHO) == 0
+    _bounded(s)
+    out, _answers = _press(s, _usable(_cold_ticket(s)))
     assert out == {"done": True, "say": None} and s.waited == [] and s.hl.position > 0
     _bounded(s)

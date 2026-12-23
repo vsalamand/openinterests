@@ -136,11 +136,13 @@ class Reads:
     Hyperliquid read waits `within` seconds at most for its room (`cd.Deferred` past it), and no read outside the files
     starts once the clock reaches `until`; either way that series is « not read », never a wait without end — a read
     refused by `until` never recorded as Binance's or Deribit's failure (`outside.Refused`). `timeout`: one outside
-    page's socket timeout (`outside.TIMEOUT_S` when None). All None, the decisions service's worker: as before."""
+    page's socket timeout (`outside.TIMEOUT_S` when None). All None, the decisions service's worker: as before.
+
+    `pages`: what a trader waits for, spent in the pages' share, the ticket's room left (`candles.pages_pacer`)."""
 
     def __init__(self, root, *, clock=time.time, sleep=time.sleep, post=None, who: str = WHO,
                  not_after: bool = False, get=None, within: "float | None" = None, until: "float | None" = None,
-                 timeout: "float | None" = None):
+                 timeout: "float | None" = None, pages: bool = False):
         from openinterests.market import candle_tails, candles as cd, daily_cache
         from openinterests.market.kept_candles import composing
         #: S7'S READS OUTSIDE HYPERLIQUID (Binance's ratio, Deribit's DVOL): `outside`'s GET, a double in tests
@@ -161,7 +163,8 @@ class Reads:
         self._predicted: tuple = (None, {})
         #: S7'S HYPERLIQUID FLOW (AD-117): the collector's file's stamp and its document
         self._hl_flow: tuple = (False, None)
-        self.pacer = cd.pacer_for(root, who, clock=clock, sleep=sleep, within=within)
+        self.pacer = cd.pages_pacer(root, clock=clock, sleep=sleep) if pages else \
+            cd.pacer_for(root, who, clock=clock, sleep=sleep, within=within)
         kw = {} if post is None else {"post": post}
 
         def rest(coin, interval, start, end, **_k):
@@ -442,6 +445,9 @@ class Worker:
         self.clock = clock
         self.sleep = sleep
         self.reads = reads if reads is not None else Reads(root, clock=clock, sleep=sleep)
+        #: THE DAY'S FINE CANDLES, IN THE PAGES' SHARE (Winston's review of 2026-12-23: behind the background's readers,
+        #: which have no queue, a read of 28 waited 95 s at the median): the trader waits for them (`_day`)
+        self.days = self.reads if reads is not None else Reads(root, clock=clock, sleep=sleep, pages=True)
         #: THE WEEK'S FINE CANDLES, READ STEPPING ASIDE: no wait inside the pacer, a day asked meanwhile goes first (`_week`)
         self.weeks = weeks if weeks is not None else reads if reads is not None else \
             Reads(root, clock=clock, sleep=sleep, within=0)
@@ -675,7 +681,9 @@ class Worker:
         interval, since = pmap.fine_needs(close_ms)["day"]
         with self._lock:
             self._dayed[coin] = close_ms
-        got = self.reads.candles(coin, interval, close_ms, since)
+        got = self.days.candles(coin, interval, close_ms, since)
+        if isinstance(got, str) and self.days.later is not None and self.days is not self.reads:
+            got = self.reads.candles(coin, interval, close_ms, since)   # the pages' share full: the background's room
         if not isinstance(got, str):
             self._first_again(coin, close_ms)
         return got
