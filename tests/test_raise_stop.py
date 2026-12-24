@@ -605,6 +605,26 @@ def test_a_trade_without_room_to_be_read_is_read_the_next_minute_each_time(w, mo
     assert len(w.sent) == 1
 
 
+def test_the_background_full_for_long_a_position_opened_is_watched_within_three_minutes(w):
+    """Mainnet, 2026-12-24: the other readers keeping the minute full, the positions were unread 26 minutes of 54, up to 7
+    in a row: a trade touching +1R just after its opening said late. One wait refused, the next read is counted."""
+    other = cd.SharedPacer(w.root / "reads", "markets-facts", clock=lambda: w.ms / 1000)
+    ask = w.watch.ask
+
+    def full(*a, **k):
+        if other.spent_in_last_minute() < 400:
+            other.count(400)
+        return ask(*a, **k)
+    w.watch.ask = full
+    w.run(2)
+    w.long()
+    w.run(3.5)
+    assert [t["trade"]["level"] for t in w.watch.trades.values() if t["trade"]] == [D(105)]
+    w.asked.clear()
+    w.run(10)
+    assert 8 <= w.asked.count("clearinghouseState") <= 12 and set(w.asked) == {"clearinghouseState"}
+
+
 def test_nothing_of_the_signed_trading_is_imported_and_the_stop_s_rule_is_its_own():
     root = Path(__file__).resolve().parents[1]
     for f in ("src/openinterests/spotting/stop_watch.py", "scripts/machine/stop_watch.py"):

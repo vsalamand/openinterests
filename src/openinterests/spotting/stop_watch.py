@@ -203,7 +203,7 @@ class Watch:
                  clock=time.time, sleep=time.sleep):
         self.root, self.net, self.environ, self.ask, self.prices = root, net, environ, ask, prices
         self.base, self.token, self.call, self.clock, self.sleep = base, token, call, clock, sleep
-        self.trades, self.next_poll, self.next_check = {}, 0, 0
+        self.trades, self.next_poll, self.next_check, self.put_off = {}, 0, 0, set()
 
     def now(self) -> int:
         return int(self.clock() * 1000)
@@ -308,11 +308,18 @@ class Watch:
     # -- the minute ----------------------------------------------------------------------------------------------------
 
     def poll(self, now: int) -> None:
-        """THE POSITIONS, EACH MINUTE: a new one or one changed read whole; an account unread keeps its trades."""
+        """THE POSITIONS, EACH MINUTE: a new one or one changed read whole; an account unread keeps its trades. A read
+        refused its room by the other readers is counted, not waited for, the next minute (Mainnet, 2026-12-24: up to 7
+        minutes in a row unread): the positions never older than two minutes for want of room, 4 a minute an account."""
         accounts = self.accounts()
         for address in accounts:
             try:
-                held = self.positions(address)
+                held = self.positions(address, wait=address not in self.put_off)
+                self.put_off.discard(address)
+            except cd.Deferred:
+                self.put_off.add(address)
+                log.info("%s: positions read next minute, no room", address[:10])
+                continue
             except Exception as exc:                    # noqa: BLE001 — unread is never flat
                 log.warning("%s: positions unread (%s)", address[:10], type(exc).__name__)
                 continue
@@ -334,14 +341,14 @@ class Watch:
         return w["trade"] is not None and w["trade"]["level"] is not None and not w["trade"]["done"]
 
     def _read(self, address: str, coin: str, w: dict, now: int) -> None:
-        size = w["pos"][0]
+        size, wait = w["pos"][0], not w.pop("put_off", False)
         try:
-            if w["trade"] is None or self._loss_stop(w["trade"], coin, size, self.book(address, coin), now):
-                w["trade"] = self.learn(address, coin, size)
+            if w["trade"] is None or self._loss_stop(w["trade"], coin, size, self.book(address, coin, wait), now):
+                w["trade"] = self.learn(address, coin, size, wait)
             without = not w["trade"]["done"] and w["trade"]["stop_status"] == I.WITHOUT_STOP
             w["next"], w["tries"] = now + LATER_MS if without else None, 0
-        except cd.Deferred as exc:                      # no room this minute: the next one, never later and later
-            w["next"] = now + MIN
+        except cd.Deferred as exc:                      # no room this minute: counted the next one, as the positions
+            w["next"], w["put_off"] = now + MIN, True
             log.info("%s %s: trade not read yet (%s)", address[:10], coin, exc)
         except Exception as exc:                        # noqa: BLE001 — silence, read again: 1 min, 2, 4 … an hour
             w["next"], w["tries"] = now + min(2 ** w["tries"], 60) * MIN, w["tries"] + 1
