@@ -4,15 +4,17 @@
 
 A MARKET RINGS at a close when its hour's strength (`trending.strength`) reaches the bar AND its price reads 2 or more, still
 on that side, OR it crossed a level, still held (`stands`); again only after four hours without an hour that does both. Under
-$5M over the 24 hours ended at the close, it never does.
+$5M over the 24 hours ended at the close, it never does. Of a TradFi company's contracts, the most traded alone rings, the
+Home's own choice (`trending.contracts`; lot3/READING.md).
 
-ONE MESSAGE A CLOSE for a class, however many markets ring: BTC's when BTC does, else the strongest's; then « Also », the
-three strongest of the others. The strength and who leads are those of the end of the scan. The price's side and the level
-are judged there, then AGAIN WHEN THE MESSAGE LEAVES, up to `WINDOW_MS` after the close (`current`): the level that no
-longer holds loses its line, the name that no longer stands goes, and the leader's end is the message's.
+ONE MESSAGE A CLOSE for a class, however many markets ring: that of BTC, or of SP500, when it does (`LEADERS`), else the
+strongest's; then « Also », the three strongest of the others. The strength and who leads are those of the end of the scan.
+The price's side and the level are judged there, then AGAIN WHEN THE MESSAGE LEAVES, up to `WINDOW_MS` after the close
+(`current`): the level that no longer holds loses its line, the name that no longer stands goes, and the leader's end is
+the message's. Dropped so, it still holds the markets it named quiet for four hours: their hours rang when it was built.
 
 THE BAR of a class is set each night: the one that would have given nearest to `A_DAY` messages a day over the last 14 days,
-every hour counted whatever its price did.
+every hour counted, whatever its price did and whichever contract of its company it is.
 
 KNOWN AND ACCEPTED (reviews of 842c4d3f). After hours without a scan, the closes caught up are not said, and their hours hold
 their markets quiet for four hours like any other. The bar set at midnight reads the hours before it anew: a market kept
@@ -29,8 +31,8 @@ from openinterests.spotting import trending as tr
 
 H, DAY = tr.H, tr.DAY
 KIND = dt.TRENDING
-#: THE CLASSES SAID: TradFi's hours are kept like crypto's, so that its bar has its 14 days when its own lot says it
-SAID = (tr.CRYPTO,)
+#: EACH CLASS'S OWN MARKET, first in its message whenever it rings: the class's move said as such
+LEADERS = ("BTC", "xyz:SP500")
 A_DAY = {tr.CRYPTO: 4, tr.TRADFI: 2}
 DAY_USD = 5e6
 AGAIN_HOURS = 4
@@ -41,8 +43,8 @@ LOWEST = BARS[0] / 100
 #: OVER THIS MANY DAYS, from this many kept on; the hours pruned one day past them
 BAR_DAYS, BAR_FROM_DAYS, KEPT_DAYS = 14, 7, 15
 #: THE BAR UNTIL THEN: the last the replay gives, the night of 23 December 2026, over the 14 days before it (the framing's
-#: scenes/telegram.py, `bar`, the market without the condition; 4.0 messages a day)
-REPLAY_BAR = {tr.CRYPTO: 9.5}
+#: scenes/telegram.py, `bar`, the market without the condition; 4.0 messages a day in crypto, 2.0 in TradFi)
+REPLAY_BAR = {tr.CRYPTO: 9.5, tr.TRADFI: 10.6}
 #: A CLOSE'S MESSAGE LEAVES WITHIN THIS LONG OF IT. The scan starts at :05 and ends between :10 and :25, at :28 at the
 #: latest (its 23 minutes); the job that sends runs at :01:15, :06:15 and every five minutes: from the latest end, :31:15
 #: and :36:15 are left
@@ -95,8 +97,9 @@ def current(m: dict, prices: dict, see: int) -> "dict | None":
 
 
 def roll(kept: dict, markets: dict, close: int, see: int) -> dict:
-    """THE HOURS KEPT FOR THE BAR, with those judged since: `{close_ms, from_ms, bars, markets: {coin: {class, to, hours}}}`,
-    `to` the last hour told, `from_ms` since when no hour is missing. `markets`: as `trending.strength` reads them. The hour of
+    """THE HOURS KEPT FOR THE BAR, with those judged since: `{close_ms, from_ms, bars, markets: {coin: {class, day_usd, to,
+    hours}}}`, `day_usd` as last read (`trending.day_usd`), `to` the last hour told, `from_ms` since when no hour is missing.
+    `markets`: as `trending.strength` reads them. The hour of
     `close` is told as it stands at `see`, one caught up as at its own close. The first run takes the last 24 hours; a hole
     longer than that starts the days again."""
     last = kept.get("close_ms")
@@ -113,7 +116,8 @@ def roll(kept: dict, markets: dict, close: int, see: int) -> dict:
                 hours += [got] if got else []
                 to = h["t"]
         if hours or to > close - tr.SHOWN_HOURS * H:
-            out[coin] = {"class": m["class"] if m else old["class"], "to": to, "hours": hours}
+            of = m or old
+            out[coin] = {"class": of["class"], "day_usd": of.get("day_usd"), "to": to, "hours": hours}
     return {"v": 1, "close_ms": close, "from_ms": kept["from_ms"] if whole else close - tr.SHOWN_HOURS * H,
             "bars": kept.get("bars") or {}, "markets": out}
 
@@ -131,11 +135,7 @@ def rings(markets: dict, bar: float, after: int, until: int, *, only_told: bool)
                 if t - last > AGAIN_HOURS * H and after < t <= until:
                     out.setdefault(t, []).append((s, coin))
                 last = t
-    for t, got in out.items():
-        have = {coin.split(":")[-1] for _, coin in got}
-        got = [x for x in got if tr.SAME.get(x[1].split(":")[-1]) not in have]
-        out[t] = sorted(got, key=lambda x: (x[1] != "BTC", -x[0], x[1]))
-    return out
+    return {t: sorted(got, key=lambda x: (x[1] not in LEADERS, -x[0], x[1])) for t, got in out.items()}
 
 
 def bar(markets: dict, cls: str, day: int, from_ms: int) -> float:
@@ -146,7 +146,15 @@ def bar(markets: dict, cls: str, day: int, from_ms: int) -> float:
 
 
 def of_class(kept: dict, cls: str) -> dict:
+    """The hours the class's bar is set on: every market's."""
     return {c: m["hours"] for c, m in kept["markets"].items() if m["class"] == cls}
+
+
+def ringing(kept: dict, cls: str) -> dict:
+    """The hours of its markets that may ring. The most traded contract is chosen among all those kept, quiet now or not:
+    a small one never rings because the large one had a quiet day."""
+    return {c: m["hours"] for c, m in tr.contracts(
+        cls, {c: m for c, m in kept["markets"].items() if m["class"] == cls}).items()}
 
 
 def set_bar(kept: dict, cls: str) -> float:
@@ -167,7 +175,7 @@ def message(kept: dict, cls: str, markets: dict, see: int, *, written_ms: int) -
     """THE MESSAGE OF `kept`'S CLOSE, all its facts, no address; None when no market rings. `id`: the message's, one for all
     the markets it names."""
     close, at = kept["close_ms"], set_bar(kept, cls)
-    got = rings(of_class(kept, cls), at, close - H, close, only_told=True).get(close)
+    got = rings(ringing(kept, cls), at, close - H, close, only_told=True).get(close)
     if not got:
         return None
 
@@ -192,8 +200,10 @@ def message(kept: dict, cls: str, markets: dict, see: int, *, written_ms: int) -
                                      for c, x, theirs, y in also]}
 
 
-def _dollars(text: str) -> str:
-    return f"${Decimal(text):,f}"
+def _priced(coin: str, text: str) -> str:
+    """A price as the Home writes it: a currency's is a rate, no dollar sign."""
+    from openinterests.app import ui
+    return f"{'' if coin in ui.TAPE_FX else '$'}{Decimal(text):,f}"
 
 
 def _z(x: float) -> str:
@@ -208,9 +218,9 @@ def text(m: dict, base: str) -> str:
     """AS VINCENT VALIDATED IT: the market's hour, its z and its price; the level; a line a reading at 2 or more; « Also »."""
     price = next(x for x in m["strip"] if x["label"] == "Price")
     lines = [f"<b>{escape(_name(m['coin']))} {m['change']} in 1h</b>" + (f", {_z(price['z'])}" if price["strong"] else "")
-             + f", {_dollars(m['price'])}"]
+             + f", {_priced(m['coin'], m['price'])}"]
     if m["level"]:
-        lines.append(f"{m['level']['words']}, {_dollars(m['level']['price'])}")
+        lines.append(f"{m['level']['words']}, {_priced(m['coin'], m['level']['price'])}")
     lines += [f"{x['label']} {x['value']}, {_z(x['z'])}" for x in m["strip"] if x["strong"] and x is not price]
     if m["also"]:
         lines += ["", "Also " + ", ".join(

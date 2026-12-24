@@ -331,25 +331,31 @@ def _scan(root, x: Inputs, line: dict) -> None:
     store.replace(root, HOURS, scan.hours(ctx, see, close_ms=close, unread=scan.unread))
     store.replace(root, RECORD, tr.record(lists, close_ms=close, written_ms=x.now()))
     line["rows"] = {cls: len(rows) for cls, rows in lists.items()}
+    line["rings"], failed = {}, []
     try:
-        line["rings"] = _ring(root, scan._now(ctx), close, see, x.now())
+        _ring(root, scan._now(ctx), close, see, x.now(), line["rings"], failed)
     except Exception as exc:                            # noqa: BLE001 — the Home's record stands; the job says it failed
-        line["ring_failed"] = f"{type(exc).__name__}: {exc}"[:300]
+        failed.append(f"{type(exc).__name__}: {exc}")
+    if failed:
+        line["ring_failed"] = "; ".join(failed)[:300]
 
 
-def _ring(root, markets: dict, close: int, see: int, now_ms: int) -> dict:
-    """WHAT TELEGRAM IS TO SAY OF THIS CLOSE, ALONE (`ring`): a run that caught up several says none of the others, their
-    hours kept for the bar. The message is written before the hours: stopped between the two, the next run keeps them."""
-    kept, said = ring.roll(_load(root, RING_HOURS), markets, close, see), {}
-    for cls in ring.SAID:
-        mine = {c: m for c, m in markets.items() if m["class"] == cls}
-        got = ring.message(kept, cls, mine, see, written_ms=now_ms)
-        if got:
-            store.write_ring(root, got)
-        said[cls] = {"bar": kept["bars"][cls]["strength"],
-                     "coins": [x["coin"] for x in (got, *got["also"])] if got else []}
+def _ring(root, markets: dict, close: int, see: int, now_ms: int, said: dict, failed: list) -> None:
+    """WHAT TELEGRAM IS TO SAY OF THIS CLOSE, ALONE (`ring`), a message a class at most: a run that caught up several closes
+    says none of the others, their hours kept for the bar. The messages are written before the hours: stopped between the
+    two, the next run keeps them. One class's failure costs neither the other's message nor the hours."""
+    kept = ring.roll(_load(root, RING_HOURS), markets, close, see)
+    for cls in tr.CLASSES:
+        try:
+            mine = {c: m for c, m in markets.items() if m["class"] == cls}
+            got = ring.message(kept, cls, mine, see, written_ms=now_ms)
+            if got:
+                store.write_ring(root, got)
+            said[cls] = {"bar": kept["bars"][cls]["strength"],
+                         "coins": [x["coin"] for x in (got, *got["also"])] if got else []}
+        except Exception as exc:                        # noqa: BLE001 — said by the job
+            failed.append(f"{cls}: {type(exc).__name__}: {exc}")
     store.replace(root, RING_HOURS, kept)
-    return said
 
 
 def run(root, x: Inputs) -> dict:
