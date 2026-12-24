@@ -225,7 +225,7 @@ def test_a_trade_found_open_at_the_start_has_no_plan(w):
     w.ms += 60 * MIN
     w.start()
     w.run(10)
-    assert state(w) == {}
+    assert "planned" not in state(w)["BTC"]
 
 
 def test_the_price_past_the_planned_stop_is_silent(w):
@@ -248,11 +248,39 @@ def test_1r_touched_the_risk_waits(w):
 def test_a_trade_closed_takes_its_plan_away_and_the_next_has_its_own(w):
     planned(w)
     root = af.account_root(w.root, A, "mainnet")
-    assert store.planned_loss(root, "BTC", "Long") == "5" and store.planned_loss(root, "BTC", "Short") is None
+    plan = lambda: store.planned_loss(root, "BTC", *w.held[A]["BTC"])        # noqa: E731
+    assert plan() == "5"
     w.trade("A", "1", "100")
     w.books[A].clear()
+    w.trade("B", "2", "101")                                # open again before the next read: not its plan
+    assert plan() is None
     w.run(1.1)
-    assert state(w) == {} and store.planned_loss(root, "BTC", "Long") is None
+    assert plan() is None and "planned" not in state(w)["BTC"]
+    w.trade("A", "2", "101")
+    w.run(2.1)
+    assert state(w) == {}
+
+
+def test_a_trade_opened_while_the_alerts_were_off_never_keeps_the_one_before_s_plan(w):
+    planned(w)
+    _profile(w, on=True, trades=False)
+    w.run(1.1)
+    w.trade("A", "1", "100")
+    w.trade("B", "1", "110")
+    w.run(20)
+    _profile(w, on=True)
+    w.run(1.1)
+    assert "planned" not in state(w)["BTC"] and w.sent == []
+
+
+def test_one_empty_answer_never_has_a_message_sent_again(w):
+    w.trade("B", "1", "100")
+    w.run(5)
+    held = w.held[A].pop("BTC")
+    w.run(1)
+    w.held[A]["BTC"] = held
+    w.run(10)
+    assert w.texts() == [BARE]
 
 
 # -- the send ------------------------------------------------------------------------------------------------------------
@@ -303,6 +331,39 @@ def test_the_background_full_for_long_a_missing_stop_is_said_within_ten_minutes(
     w.trade("B", "1", "100")
     w.run(10)
     assert w.texts() == [BARE]
+
+
+def test_the_background_full_the_orders_of_many_accounts_go_past_it_one_a_minute(tmp_path, monkeypatch):
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    many = ["0x" + f"{n:02x}" * 20 for n in range(1, 6)]
+    w = World(tmp_path, accounts=many)
+    other = cd.SharedPacer(w.root / "reads", "markets-facts", clock=lambda: w.ms / 1000)
+    ask, forced = w.watch.ask, []
+
+    def full(body, wait=True):
+        if other.spent_in_last_minute() < 400:
+            other.count(400)
+        if body["type"] == "frontendOpenOrders" and not wait:
+            forced.append((w.ms // MIN, body["user"]))
+        return ask(body, wait)
+    for a in many:
+        w.trade("B", "1", "100", a=a)
+        w.trigger("95", a=a)
+    w.watch.ask = full
+    w.run(20)
+    assert {a for _m, a in forced} == set(many) and len({m for m, _a in forced}) == len(forced)
+
+
+def test_a_1r_checked_again_and_again_never_holds_another_account_s_alert(tmp_path, monkeypatch):
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    w = World(tmp_path, accounts=(A, B))
+    w.long()
+    w.run(2.5)
+    w.price("105")
+    w.price("99")                                           # back under the entry: checked again each minute
+    w.trade("A", "1", "99", a=B)
+    w.run(6)
+    assert w.texts() == ["<b>BTC</b> Short no stop, price $99.000"]
 
 
 # -- the switch ----------------------------------------------------------------------------------------------------------

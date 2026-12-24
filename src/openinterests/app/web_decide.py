@@ -2023,7 +2023,7 @@ class Desk:
         #: ITS PLANNED LOSS (framing 114-trade-alerts), what the message's `?stop=plan` fills « Move stop » from
         from openinterests.spotting import store
         held["block"]["planned"] = store.planned_loss(account_files.account_root(self.service._momentum, account), coin,
-                                                      "Short" if short else "Long")
+                                                      hl["size"], hl["entry"])
         if unknown:
             import re
             held["block"].update(stop=None, initial_stop=None)

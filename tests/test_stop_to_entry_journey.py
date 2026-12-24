@@ -104,7 +104,8 @@ def _planned(stack, dollars):
     from openinterests.execution import network
     for folder in af.accounts_with_data(stack.root, network.current()):
         store._replace(folder / store.DIR / store.TRADE_ALERTS,
-                       {"AVAX": {"key": "AVAX Long 1", "side": "Long", "planned": dollars}})
+                       {"AVAX": {"key": "AVAX Long 1", "size": str(stack.hl.position), "entry": str(stack.hl.entry),
+                                 "planned": dollars}})
 
 
 @pytest.mark.parametrize("width", (1280, 400))

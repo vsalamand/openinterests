@@ -1,14 +1,14 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "937950e1378d4ed963b7026730d38a2671fc56953ed7af2ba41f1285eda2b313",
-  "asset-empty": "937950e1378d4ed963b7026730d38a2671fc56953ed7af2ba41f1285eda2b313",
-  "asset-history": "b11b20210e35351ceb63eaa4853c357ea1246b434b330456150be6e57348bf11",
-  "asset-order-on-the-book": "d1c650ec3f9191e9969883e2f294bd02e3fa45866250cebbad10209804ac7dba",
-  "asset-position": "adb54b93097bf19d033103e9739c1023ca75c76e45bcee9a969a574933e69061",
-  "asset-prepared": "937950e1378d4ed963b7026730d38a2671fc56953ed7af2ba41f1285eda2b313",
-  "asset-signal-ready": "852d407857eadba4eb5af5bd1c5be5bc582334ca298ee843a51247e6567db233",
-  "asset-signal-watching": "0f20a223ec0602699a773d547b437966edee51303b28cb54ec2c0536d769e56e"
+  "asset-confirm": "78bf25838bd1d4c44f554dc76be7e89ff16cf0d00b236f4a15fa894d6f7679d2",
+  "asset-empty": "78bf25838bd1d4c44f554dc76be7e89ff16cf0d00b236f4a15fa894d6f7679d2",
+  "asset-history": "6f122ce08feb6d7df83a421d982deb54d98dea9dcb9013ba2f209aec0c0235b7",
+  "asset-order-on-the-book": "97b34ece177a809eb56a59541a9bf5b5063ad729deae88fd77d225937a790fb7",
+  "asset-position": "3b5ef569c1d8343d0cc059fc03ac724f30b2c0d04d2d27a33984ed5e73e0bd03",
+  "asset-prepared": "78bf25838bd1d4c44f554dc76be7e89ff16cf0d00b236f4a15fa894d6f7679d2",
+  "asset-signal-ready": "7dae2e17ef3f74edcf33b13c34d2bb8974fb1d4b47a165f71b3053fb209eaf9c",
+  "asset-signal-watching": "2972df1cdb6e4a81debaf92a59bc3a26d02a6c2919a1e674107aedeaf27fac87"
  },
  "validated": {
   "by": "Vincent",
@@ -1306,5 +1306,23 @@
   "from": "framing 111-raise-stop: « Move stop » opened filled at the entry, « Position closed », « Stop already moved », $0.00 without a sign (page/index.html, commit bc7aa111)",
   "head": "4323c2f69c28e95c649914c85a4f9ab121ed4afa",
   "status": "validated by Vincent, 2026-12-23"
+ },
+ "trade-alerts-114": {
+  "at": "2026-12-24",
+  "by": "Vincent",
+  "words": "« Oui, mais je voudrais que ce soit que dans les settings qu'on puisse activer/désactiver cette fonctionnalité. Donc, par défaut, tu l'actives, mais je veux qu'on puisse la désactiver, OK ? »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared",
+   "asset-signal-ready",
+   "asset-signal-watching"
+  ],
+  "from": "openinterests-reviews 114-trade-alerts, page/index.html (516cf6a2): the page's script alone, « Set stop » in the phone's sheet and « Move stop » at the planned loss",
+  "head": "35edb422de88e28e7f94c33110ed695ac7a789c4",
+  "status": "validated by Vincent, 2026-12-24"
  }
 }

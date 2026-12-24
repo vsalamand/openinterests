@@ -270,7 +270,9 @@ class Watch:
         self.trades, self.next_poll, self.next_check, self.put_off = {}, 0, 0, set()
         self.forced = False                             # this minute's one trade read past the room: taken
         #: THE TRADE ALERTS: `{(address, coin): {key, opened_ms, closing_ms, covered_ms, late, seen: {kind: reads}}}`
-        self.guards, self.now_polled = {}, None
+        self.guards, self.now_polled, self.next_alert, self.gone = {}, None, 0, {}
+        #: THE ORDERS' READS WITHOUT ROOM, since when; one a minute goes past it, the oldest, whatever the accounts
+        self.late, self.book_forced = {}, False
 
     def now(self) -> int:
         return int(self.clock() * 1000)
@@ -378,7 +380,8 @@ class Watch:
         """THE POSITIONS, EACH MINUTE: a new one or one changed read whole; an account unread keeps its trades. A read
         refused its room by the other readers is counted, not waited for, the next minute (Mainnet, 2026-12-24: up to 7
         minutes in a row unread): the positions never older than two minutes for want of room, 4 a minute an account."""
-        accounts, self.forced, self.now_polled = self.accounts(), False, now
+        accounts, self.forced, self.book_forced, self.now_polled = self.accounts(), False, False, now
+        self.late = {s: at for s, at in self.late.items() if any(a == s[0] and ct.dex_of(c) == s[1] for a, c in self.trades)}
         for address in accounts:
             wait = address not in self.put_off
             self.put_off.discard(address)               # one read past the room, whatever its answer
@@ -495,26 +498,35 @@ class Watch:
 
     def watch_orders(self, address: str, held: dict, now: int, room=True) -> None:
         """THE OPEN ORDERS OF THE DEXES HELD, each minute, and what they say of each position. A read failed breaks the two
-        in a row; one put off counts for nothing (the budget full, one minute in two is). Without `room`, the positions
-        read past it, theirs are too: a stop missing said within ten minutes, whatever the other readers take."""
+        in a row; one put off counts for nothing. The minute full (`room` False: the positions were read past it), one read
+        of 20 a minute goes past it for all the accounts, each in its turn: the orders' room is never eaten."""
         try:
             #: THE TRADES CLOSED FORGOTTEN FIRST, their planned loss with them
+            #: — at the second read without them: one empty answer never erases what was sent
             doc = store.trade_alerts(self.folder(address))
-            if set(doc) - set(held):
-                self._write(address, {c: d for c, d in doc.items() if c in held})
+            absent, was = set(doc) - set(held), self.gone.get(address, set())
+            self.gone[address] = absent
+            if absent & was:
+                self._write(address, {c: d for c, d in doc.items() if c not in absent & was})
         except Exception as exc:                        # noqa: BLE001 — nothing is sent while its state is not read
             return log.warning("%s: trade alerts unread (%s)", address[:10], exc)
         for dex in sorted({ct.dex_of(c) for c in held}):
             coins, slot = [c for c in held if ct.dex_of(c) == dex], (address, dex)
-            wait = room and slot not in self.put_off
-            self.put_off.discard(slot)
+            first = min(self.late, key=self.late.get) == slot if self.late else not room
+            force = first and not self.book_forced
+            if not force and not room:
+                self.late.setdefault(slot, now)
+                continue
+            self.book_forced = self.book_forced or force
             try:
-                book = self.book(address, coins[0], wait)
+                book = self.book(address, coins[0], wait=not force)
+                self.late.pop(slot, None)
             except cd.Deferred:
-                self.put_off.add(slot)
+                self.late.setdefault(slot, now)
                 continue
             except Exception as exc:                    # noqa: BLE001 — unread is never « no stop »
                 log.warning("%s: open orders unread (%s)", address[:10], type(exc).__name__)
+                self.late.pop(slot, None)
                 book = None
             for coin in coins:
                 try:
@@ -557,7 +569,9 @@ class Watch:
             g = self.guards[address, coin] = {"key": key, "side": t["side"], "opened_ms": t["opened_ms"], "covered_ms": None,
                                               "late": late, "seen": {}}
         g["closing_ms"] = max((int(x["time"]) for x in t["fills"] if x["side"] != opening), default=0)
-        mine = self._mine(address, coin, key)
+        g["pos"], mine = (size, entry), self._mine(address, coin, key)
+        if (mine.get("size"), mine.get("entry")) != (str(size), str(entry)):
+            mine = self._keep(address, coin, g)         # THE TRADE OPEN NOW, in the place of the one before it
         if "planned" not in mine and not g["late"]:
             whole = p["open"] == 0 and (p["losing"] or g["covered_ms"] is not None)
             if whole and g["covered_ms"] is None:
@@ -594,14 +608,16 @@ class Watch:
         store._replace(self.folder(address) / store.DIR / store.TRADE_ALERTS, doc)
 
     def _keep(self, address: str, coin: str, g: dict, **more) -> dict:
-        mine = {**self._mine(address, coin, g["key"]), "key": g["key"], "side": g["side"], **more}
+        mine = {**self._mine(address, coin, g["key"]), "key": g["key"], "size": str(g["pos"][0]),
+                "entry": str(g["pos"][1]), **more}
         mine = {k: v for k, v in mine.items() if v is not None or k == "planned"}
         self._write(address, {**store.trade_alerts(self.folder(address)), coin: mine})
         return mine
 
     def due(self, now: int) -> None:
-        """ONE ALERT A MINUTE AT MOST, +1R's first: no stop before risk."""
-        if now < self.next_check:
+        """ONE ALERT A MINUTE AT MOST, no stop before risk; its minute its own: a +1R checked again and again for one
+        account never holds the others'."""
+        if now < self.next_alert:
             return
         ready = []
         for key, g in self.guards.items():
@@ -613,7 +629,7 @@ class Watch:
         if not ready:
             return
         _last, (address, coin), kind = min(ready)
-        self.next_check = now + MIN
+        self.next_alert = now + MIN
         self.guards[address, coin]["seen"] = {}         # sent or not, two reads again
         try:
             self.alert(address, coin, kind, now)

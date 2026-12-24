@@ -235,8 +235,8 @@ def _replace(path: Path, doc) -> None:
     tmp.replace(path)
 
 
-#: THE ALERTS OF THE OPEN TRADES (framing 114-trade-alerts, `stop_watch`): `{coin: {key, side, planned, fates}}`, the trade
-#: open now alone; its planned loss read by the asset's page
+#: THE ALERTS OF THE OPEN TRADES (framing 114-trade-alerts, `stop_watch`): `{coin: {key, size, entry, planned, fates}}`, the
+#: trade open now alone; its planned loss read by the asset's page
 TRADE_ALERTS = "trade-alerts.json"
 
 
@@ -251,13 +251,15 @@ def trade_alerts(account_dir) -> dict:
     return doc
 
 
-def planned_loss(account_dir, coin: str, side: str) -> "str | None":
-    """THE LOSS PLANNED OF THE TRADE OPEN on `coin`, « Long » or « Short », in dollars; None when none was noted."""
+def planned_loss(account_dir, coin: str, size, entry) -> "str | None":
+    """THE LOSS PLANNED OF THE POSITION OPEN on `coin`, in dollars; None when none was noted, or when the position is not
+    the one the watcher last read (its size and entry): an earlier trade's plan never serves the next one."""
     try:
         got = trade_alerts(account_dir).get(coin)
     except (OSError, ValueError):
         return None
-    return got.get("planned") if isinstance(got, dict) and got.get("side") == side else None
+    same = isinstance(got, dict) and (got.get("size"), got.get("entry")) == (str(size), str(entry))
+    return got.get("planned") if same else None
 
 
 def markets(root) -> dict:
