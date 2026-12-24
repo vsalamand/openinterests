@@ -19,8 +19,8 @@ sur Mainnet le 2026-12-17 (enregistrement de l'historique de chaque compte, `bas
 28 trades au stop connu ; second compte, −15,08 R sur 30. Relu le 2026-12-23 : premier compte (`0x2e50…a7`), +0,74 R ;
 second (`0x8e99…cdd9`), −10,50 R, chacun sur 30. Mesure, pas protocole : un mauvais chiffre est un résultat.
 
-**Le parcours servi** : un bandeau de marchés sur chaque page ; la Home (l'open interest de Hyperliquid en dollars, la
-watchlist du compte, un aperçu de chaque thème de Markets) ; Markets, qui s'ouvre sur Levels (les grands marchés à 1 %
+**Le parcours servi** : un bandeau de marchés sur chaque page ; la Home (« Trending », les marchés à ouvrir maintenant ;
+l'open interest de Hyperliquid en dollars, la watchlist du compte, un aperçu de chaque thème de Markets) ; Markets, qui s'ouvre sur Levels (les grands marchés à 1 %
 au plus du plus haut ou du plus bas de la veille, de la semaine, du mois, du trimestre ou de l'année), puis Movers,
 Trend, Positioning, Flows (colonnes et conditions combinables) ; la page d'un actif (graphique TradingView, niveaux, tuiles de lecture) ;
 le ticket Long ou Short, Market ou Limit, avec Entry, Stop et Target, dimensionné par Capital and Risks du Profil ;
@@ -44,10 +44,10 @@ cap n'est plus : un produit éditorial (roadmaps v1 à v4) ; une machine de rech
 catalogue de spécialistes (abandonné le 2026-09-29) ; Library, Builder, Follow et les profils publics (retirés de
 l'interface le 2026-11-30).
 
-## 2 · Position actuelle (2026-12-23)
+## 2 · Position actuelle (2026-12-24)
 
-- **Mainnet** sert `73246eee` depuis le 2026-12-23 à 11:51 UTC, preuve complète verte (run 51323278991), aucune
-  livraison en attente. « Enable trading » et toute entrée restent gardés par le GO d'essai du 2026-12-11 : ses deux
+- **Mainnet** sert `f74d1421` depuis le 2026-12-24 à 00:50 UTC, par la voie rapide ; la dernière preuve complète verte
+  est celle de `65adff53`, juste avant. « Enable trading » et toute entrée restent gardés par le GO d'essai du 2026-12-11 : ses deux
   comptes seulement, sans borne par ordre, fenêtre jusqu'au 2027-11-25 ; « Disable trading » et les sorties ne demandent
   jamais le GO. Machine : Dedibox `vps-mainnet`, `104.223.114.59` ; page d'accueil `openinterests.trade`, application
   `app.`.
@@ -55,7 +55,10 @@ l'interface le 2026-11-30).
   `bmad/initiative-trading-agent/`) :
   - le bilan de l'historique : trades reconstruits, net avec funding, R, profils, sur Portfolio et la page d'actif ;
   - la mesure de la valeur : fins de mois et rapport mensuel sur Portfolio ;
-  - le repérage par Telegram après chaque clôture 1h, pour chaque compte, silencieux aux limites du jour ;
+  - les alertes horaires de la watchlist par Telegram, pour chaque compte, silencieuses aux limites du jour ;
+  - **le repérage** (cadrage 109, maquettes validées le 2026-12-23) : la Home s'ouvre sur « Trending », les marchés crypto
+    puis TradFi dont les dernières heures sortent le plus de l'ordinaire ; Telegram dit le marché à ouvrir, un message au
+    plus par classe et par heure (dans le rejeu, 3,8 par jour en crypto, 2,1 en TradFi, avec des jours sans aucun) ;
   - la relecture avant l'ordre, tranches S1 à S9 (catalogue v0007) : elle dit ce qui joue contre l'ordre, ne bloque
     jamais ;
   - toutes les pages de l'app redessinées (cadrage 107) ; la page d'actif, tous ses lots (cadrage 106).
@@ -65,21 +68,21 @@ l'interface le 2026-11-30).
   avant que le disque soit plein (20 % occupés le 2026-12-23).
 - **Reste daté du chantier 90** : l'open interest du 18 au 30 novembre 2026, à combler par le novembre d'Ironflow (vers
   mars 2027).
-- **La dépense GitHub Actions** de décembre : 11 947 minutes facturées au 2026-12-23 pour 3 000 incluses (environ 54 $
-  au-delà), projetée vers 19 140 (environ 97 $).
+- **La dépense GitHub Actions** de décembre : 12 892 minutes facturées au 2026-12-24 pour 3 000 incluses (environ 59 $
+  au-delà), projetée vers 19 983 (environ 102 $).
 
 ## 3 · Pourquoi cette étape
 
-L'app sait maintenant lire son historique, relire un ordre et mesurer le R. Il manque ce que Vincent demande depuis le
-début : « c'est le marché qui vient à toi quand ses métriques bougent » (2026-12-23). Le 22 décembre, BTC et ZEC sont
-partis sans qu'une alerte l'atteigne à temps. Le repérage passe donc en premier.
+« C'est le marché qui vient à toi quand ses métriques bougent » (Vincent, 2026-12-23) : le repérage est servi, sur la Home
+et sur Telegram. Ce qui manque est l'usage : quelles lignes et quels messages il ouvre. C'est lui qui décidera des
+changements, pas un nouveau rejeu.
 
 ## 4 · Ensuite
 
-- **Le repérage** (cadrage `109-spotting`, session à part) : repérer les marchés dont les métriques bougent, sur
-  Telegram et la Home ; ni une stratégie, ni un tri par ses trades passés. Aucun code avant ses maquettes validées. La
-  Watchlist remplie d'après ses trades est refusée sur le fond (2026-12-23) ; sa branche `watchlist/home-8-2b` ne
-  fusionne pas.
+- **Le repérage** (cadrage `109-spotting`) : reste la raison d'un mouvement sur une action, résultats ou dépôt
+  réglementaire (lot 4, maquettes d'abord). Vers le 31 décembre, le seuil des messages se règle seul sur ses propres
+  heures ; vers le 24 janvier 2027, relire ce qui a été ouvert. La Watchlist remplie d'après ses trades est refusée sur
+  le fond (2026-12-23) ; sa branche `watchlist/home-8-2b` ne fusionne pas.
 - **La page d'actif** (cadrage 106, session à part) : reste « OI profile » allumé par défaut, à partir du 2026-12-29 si
   la collecte n'a pas eu de trou.
 - **La relecture avant l'ordre** : son catalogue validé est construit en entier. « Liquidations near stop » s'affiche sur
@@ -149,6 +152,7 @@ registre (son récit : `git log -p docs/PILOTAGE.md`).
 | 2026-12-18 | La relecture avant l'ordre, cœur de la valeur, avant le coupe-circuit | « C'est le cœur de la proposition de valeur » | cadrages 97 à 99 |
 | 2026-12-18 | Le moteur Break / Bounce arrêté sur Mainnet, code et données gardés | « Ok go » | `deploy/mainnet/units.py` |
 | 2026-12-23 | Repérer les marchés dont les métriques bougent, jamais une stratégie ni ses trades passés | « On doit les reperer car il y a des metrics qui bougent » | cadrage `109-spotting` |
+| 2026-12-23 | Les écrans du repérage, Home et Telegram | « Oui » | cadrage `109-spotting`, `mock4` |
 
 ## 7 · DORA
 
