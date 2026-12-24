@@ -3,6 +3,7 @@ Vincent on 2026-12-22)."""
 from __future__ import annotations
 
 import json
+import os
 import re
 
 import pytest
@@ -77,7 +78,7 @@ def test_a_read_that_left_while_a_tap_was_being_written_never_puts_the_former_sw
         return held.append(route) if route.request.method == "POST" else route.fulfill(status=404, body="")
     p = _open(browser, "profile/notifications/", {"profile/notifications/": page}, answer=answer)
     p.route(SITE + "profile/notifications/", lambda route: reads.append(route))
-    sw = p.locator("[role=switch]")
+    sw = p.locator("#nfal")
     sw.click()
     p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     for _ in range(100):
@@ -98,7 +99,7 @@ def test_a_read_that_left_while_a_tap_was_being_written_never_puts_the_former_sw
             break
         p.wait_for_timeout(20)
     reads[1].fulfill(status=200, content_type="text/html", body=page)
-    p.wait_for_selector("[role=switch][aria-checked=true]", timeout=3000)
+    p.wait_for_selector("#nfal[aria-checked=true]", timeout=3000)
     p.close()
 
 
@@ -115,12 +116,12 @@ def test_the_alerts_switch_is_written_at_the_tap_and_goes_back_when_refused(brow
     last = {"fate": "sent", "t_ms": NOW - 3_600_000, "words": None}
     page = _notes(linked={}, on=True, last=last, href=None)
     p = _open(browser, "profile/notifications/", {"profile/notifications/": page}, width=width, answer=answer)
-    sw, row = p.locator("[role=switch]"), p.locator("text=Last alert")
+    sw, row = p.locator("#nfal"), p.locator("text=Last alert")
     assert sw.get_attribute("aria-checked") == "true" and row.is_visible()
     ok["ok"] = False
     with p.expect_response("**/api/profile/alerts"):
         sw.click()
-    p.wait_for_function("document.querySelector('[role=switch]').getAttribute('aria-checked') === 'true'")
+    p.wait_for_function("document.querySelector('#nfal').getAttribute('aria-checked') === 'true'")
     assert row.is_visible() and said == [{"on": False}]
     ok["ok"] = True
     with p.expect_response("**/api/profile/alerts"):
@@ -135,6 +136,33 @@ def test_the_alerts_switch_is_written_at_the_tap_and_goes_back_when_refused(brow
     assert sw.get_attribute("aria-checked") == "false" and not row.is_visible()
     p.click("[data-sheet=nfirst]")
     assert p.inner_text(".cpop[data-of=nfirst]").split("\n")[0] == "Sent first" and p.locator(".cpop p").count() == 5
+    p.close()
+
+
+@pytest.mark.parametrize("width", [400, 1280])
+def test_trade_alerts_is_its_own_switch_on_as_the_page_opens(browser, width):
+    """Framing 114-trade-alerts (Vincent, 2026-12-24: « par défaut, tu l'actives, mais je veux qu'on puisse la
+    désactiver »): written alone at the tap, the watchlist's switch and its last alert untouched."""
+    said = []
+
+    def answer(route):
+        if route.request.method != "POST":
+            return route.fulfill(status=404, body="")
+        said.append(json.loads(route.request.post_data))
+        route.fulfill(status=200, content_type="application/json", body='{"ok": true}')
+    page = _notes(linked={}, on=True, last={"fate": "sent", "t_ms": NOW - 3_600_000, "words": None}, href=None)
+    p = _open(browser, "profile/notifications/", {"profile/notifications/": page}, width=width, answer=answer)
+    sw = p.locator("#nftr")
+    assert sw.get_attribute("aria-checked") == "true"
+    if os.environ.get("OI_SHOTS"):
+        p.screenshot(path=os.path.join(os.environ["OI_SHOTS"], f"trade-alerts-{width}.png"))
+    with p.expect_response("**/api/profile/alerts"):
+        sw.click()
+    p.wait_for_timeout(50)
+    assert said == [{"trades": False}] and sw.get_attribute("aria-checked") == "false"
+    assert p.get_attribute("#nfal", "aria-checked") == "true" and p.locator("text=Last alert").is_visible()
+    if os.environ.get("OI_SHOTS"):
+        p.screenshot(path=os.path.join(os.environ["OI_SHOTS"], f"trade-alerts-off-{width}.png"))
     p.close()
 
 

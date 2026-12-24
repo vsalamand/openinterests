@@ -254,7 +254,7 @@ def test_an_earlier_extreme_in_the_minute_of_the_opening_never_counts(w):
     w.long()
     w.price("102")
     w.run(3)
-    assert w.sent == [] and "frontendOpenOrders" not in w.asked
+    assert w.sent == [] and w.asked.count("userFillsByTime") == 1       # no touch checked
 
 
 def test_an_extreme_before_the_stop_was_placed_never_counts(w):
@@ -323,10 +323,10 @@ def test_a_trade_whose_stop_was_removed_is_silent_until_one_is_back(w):
     w.cancel(oid)
     w.price("105")
     w.run(3)
-    assert w.sent == [] and w.fates() == []
+    assert w.texts() == ["<b>BTC</b> Long no stop, price $105.00"] and w.fates() == []       # its own alert, once
     w.trigger("96")
     w.run(5)
-    assert len(w.sent) == 1
+    assert len(w.sent) == 2 and "+1R" in w.texts()[1]
 
 
 @pytest.mark.parametrize("target, spread, style, fates", [
@@ -347,7 +347,7 @@ def test_only_an_intraday_trade_is_said_and_a_target_without_its_atr_is_silent(w
 def test_the_alerts_switched_off_silence_it_and_testnet_notes_and_never_sends(w, tmp_path, monkeypatch):
     p = af.account_root(w.root, A, "mainnet") / "profile.json"
     armed(w)
-    p.write_text(json.dumps(dict(json.loads(p.read_text()), spotting={"on": False})))
+    p.write_text(json.dumps(dict(json.loads(p.read_text()), spotting={"on": True, "trades": False})))
     w.price("105")
     w.run(3)
     assert w.sent == [] and w.fates() == []
@@ -552,11 +552,11 @@ def test_a_market_of_xyz_is_followed_on_its_own_dex(w):
 
 # -- its bounds ----------------------------------------------------------------------------------------------------------
 
-def test_at_rest_it_reads_the_positions_alone_once_a_minute_as_a_background_reader(w):
+def test_at_rest_it_reads_the_positions_and_the_open_orders_once_a_minute_as_a_background_reader(w):
     armed(w)
     w.asked.clear()
     w.run(10)
-    assert set(w.asked) == {"clearinghouseState"} and 18 <= len(w.asked) <= 22
+    assert set(w.asked) == {"clearinghouseState", "frontendOpenOrders"} and 27 <= len(w.asked) <= 33
     assert sw.READER in cd.BACKGROUND and sw.READER in cd.NIGHT_BESIDE
 
 
@@ -622,7 +622,8 @@ def test_the_background_full_for_long_a_position_opened_is_watched_within_four_m
     assert [t["trade"]["level"] for t in w.watch.trades.values() if t["trade"]] == [D(105)]
     w.asked.clear()
     w.run(10)
-    assert 8 <= w.asked.count("clearinghouseState") <= 12 and set(w.asked) == {"clearinghouseState"}
+    assert 8 <= w.asked.count("clearinghouseState") <= 12 and w.asked.count("frontendOpenOrders") == 5 \
+        and set(w.asked) == {"clearinghouseState", "frontendOpenOrders"}
 
 
 def test_with_the_budget_full_one_trade_a_minute_is_read_past_it(w, monkeypatch):

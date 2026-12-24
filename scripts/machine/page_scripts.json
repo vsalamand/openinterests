@@ -9,9 +9,7 @@
   "'sha256-5WIj6e+vVo+6oQzWDECDeY3j3P3KSChUDBYlYY4uA4c='",
   "'sha256-9h8r6xCLq3xag9xPjRpa6vbPDE3YpRTqbgvxWWM/fYI='",
   "'sha256-BEgKKApI6LxOjRNKLG9R5JCGh0IXtDpdbRVCsDLl+Rc='",
-  "'sha256-BjozzLvP+HgsSABAfOE3f6rBZc2blKFlWfcK9nX9fLo='",
   "'sha256-C7VvPfNwbJ3PXgTHLSF98iLL5ul1HbcOYC5WBfsTnN8='",
-  "'sha256-EGPjGtZMQPhmBjbBKzo5fm2sAFvfU1onlRVJe6v/vyM='",
   "'sha256-EIAtG0ns8WhBPTqvWO4apZax0QZJ8B8Vh0aDNgZB4lk='",
   "'sha256-EUpEAl04hR2MuPoDypTTidZAfhOpeto3RKuw0dPJ5/o='",
   "'sha256-GcMOanVQN6cjqCKBApjRcX/S6Qhd6Nezg3TtaNfsZIs='",
@@ -35,8 +33,10 @@
   "'sha256-k5bXi3RmrfpAZp4rxI+MnTf0MtQw3jPsWrb4gRVEG4E='",
   "'sha256-rngRXO3iMTaUqovGc560SP0OqluvnJQvA91zH1PVPlE='",
   "'sha256-uJWc7x3yU1Vb8zYoUK4/Ae8gWzU2iLoX5SYcu7ob3iQ='",
+  "'sha256-vlGI2HXPY5AHunCAEGV7XOhUoDloVyJeolQFBQ2PhME='",
   "'sha256-xiNkz8YsT11SC8KG16K2EFaHQ8Jvcb+dz9XCVz/CbFI='",
-  "'sha256-y/EwIPrtBsbkFGK3DNchetgBkh4lIjR+CCTcYUrtYqE='"
+  "'sha256-y/EwIPrtBsbkFGK3DNchetgBkh4lIjR+CCTcYUrtYqE='",
+  "'sha256-zM/SxvjH5Ny39TP+4nGXxHOyDRUgrcInkxsXt+giS7w='"
  ],
  "shapes": [
   {

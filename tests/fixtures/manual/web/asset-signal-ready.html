@@ -1349,16 +1349,22 @@ function filled(){FILLED=true;if(window.oiToolRefresh)oiToolRefresh();if(window.
 function noStop(){if(FILLED&&!NOBODY&&window.oiNoStop)window.oiNoStop();}
 //: « SET STOP » OF THE BANNER (UX-B1 10c, `ui.LIVE_JS`): the position's page opened on its stop's window, once
 function setStop(){if(location.hash!=="#stop")return;try{history.replaceState(null,"",location.pathname+location.search);}catch(x){}
-  var s=P.querySelector('.set[data-menu="stop"]');if(s)s.click();}
+  var s=P.querySelector('.set[data-menu="stop"]');if(!s)return;
+  //: ON A PHONE, IN ITS SHEET (framing 114-trade-alerts): the window opened below the screen
+  var by=window.innerWidth<900&&PB&&!sheetOn();if(by){tsheet(true);SHEETBY=true;}s.click();if(by)sheetAfter();}
 //: « MOVE STOP » OF THE +1R MESSAGE (`openinterests-reviews/111-raise-stop`, Vincent, 2026-12-23: « Ok »): `?stop=entry`
 //: opens « Move stop »'s own window filled at the entry the page reads now — the link names no price —, once; its checks,
 //: its Confirm and its relay call today's, nothing sent before it. The price back past the entry: the proposal in the
 //: block, « Wrong side of the price », « Move stop » held (`offer`). No position nor order: « Position closed »; the stop at the
 //: entry or better: « Stop already moved ». The block without « Move stop » (`mayDrag`): the page as it opens
-function stopEntry(){var u=new URLSearchParams(location.search);if(u.get("stop")!=="entry")return;u.delete("stop");
+//: « MOVE STOP » OF THE RISK MESSAGE (framing 114-trade-alerts, Vincent, 2026-12-24: « Oui »): `?stop=plan`, the same, at
+//: the price where the size held now loses what was planned (`data-planned`); none noted, the page as it opens
+function stopEntry(){var u=new URLSearchParams(location.search),how=u.get("stop");if(how!=="entry"&&how!=="plan")return;u.delete("stop");
   var q=u.toString();try{history.replaceState(history.state,"",location.pathname+(q?"?"+q:"")+location.hash);}catch(x){}
   if(P.dataset.kind!=="held")return P.matches(".sumr")?undefined:note("Position closed");
-  var b=stopBtn(),v=+String(pxw(+P.dataset.entry)).replace(/[$,]/g,""),short=P.dataset.dir==="short",m=markPx(),on=shownOn("stop");
+  var b=stopBtn(),short=P.dataset.dir==="short",m=markPx(),on=shownOn("stop"),
+    to=+P.dataset.entry+(how==="plan"?(short?1:-1)*(+P.dataset.planned||NaN)/Math.abs(+P.dataset.size):0),
+    v=+String(pxw(to)).replace(/[$,]/g,"");
   if(!b||!(v>0))return;if(window.innerWidth<900&&PB&&!sheetOn()){tsheet(true);SHEETBY=true;}
   if(short?+b.dataset.v<=v:+b.dataset.v>=v){SHEETBY=false;return note("Stop already moved");}
   if(m>0&&(short?m>=v:m<=v))return offer(v,on);propose("stop",v,on);sheetAfter();}

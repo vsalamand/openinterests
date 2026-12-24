@@ -90,14 +90,17 @@ changements, pas un nouveau rejeu.
   les relectures réelles.
 - **Début janvier 2027** : premier rapport mensuel des alertes horaires, à rapprocher de ses vrais trades.
 - **L'ordre des chantiers après le repérage et la relecture** (Vincent, 2026-12-23) : positionnement de tout le marché,
-  stop à remonter, contexte d'entrée, brief du matin, alerte, coupe-circuit (il demande une révision du contrat de
-  capital), coach, plan armé.
+  stop à remonter, contexte d'entrée, alerte pendant le trade, coupe-circuit (il demande une révision du contrat de
+  capital), coach, plan armé ; le brief du matin est reporté (2026-12-24).
 - **Positionnement** (cadrage 110, maquettes validées le 2026-12-23) : la page d'actif et Markets > Positioning disent de
   quel côté sont les top traders, les whales et le retail, teneurs de marché exclus ; Mainnet garde chaque heure depuis le
   2026-12-23. Ensuite, maquettes d'abord : le changement sur 24h, puis la ligne de la relecture vers le 22 janvier 2027.
 - **Stop à remonter** (cadrage 111, maquettes et règle validées le 2026-12-23) : un seul message Telegram, quand un trade
   intraday touche +1R avec son stop encore côté perte ; « Move stop » s'ouvre rempli à l'entrée, il signe. Rien en swing, rien
   sous chaque creux (126 de ses trades rejoués). À relire après 30 messages : combien suivis, combien de R gardés ou coupés.
+- **Alertes pendant le trade** (cadrage 114, maquettes validées le 2026-12-24) : deux messages Telegram de plus, « no stop »
+  après deux minutes, et le risque à 1,5 fois la perte prévue ; « Set stop » et « Move stop » s'ouvrent, il signe. Un
+  interrupteur, « Trade alerts », activé par défaut, coupe ces deux-là et le +1R. À relire après 15 messages : suivis ou non.
 - **Contexte d'entrée** (étude 112) : chaque nuit, la carte du marché de chaque nouvelle position à l'heure de son entrée, d'où que
   vienne l'ordre, et ses anciens trades peu à peu ; montrée nulle part avant 30 trades de chaque côté, maquettes d'abord.
 - **Restes** : les ordres refusés dans le résumé du jour (cadrage 91, lot 3) ; les badges combinés sans contradiction

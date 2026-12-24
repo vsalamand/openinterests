@@ -93,3 +93,61 @@ def test_the_position_gone_is_said_the_page_as_it_opens(stack, browser, width):
     _toast(p, "Position closed")
     _shot(p, f"entry-closed-{width}.png")
     assert p.query_selector(".pm") is None and not p.evaluate(SHEET) and stack.hl.sent == []
+
+
+# -- the trade alerts' links (framing 114-trade-alerts, Vincent, 2026-12-24: « Oui ») --------------------------------------
+
+def _planned(stack, dollars):
+    """The loss planned, as the watcher notes it, for the account whose position is shown."""
+    from openinterests.account import files as af
+    from openinterests.spotting import store
+    from openinterests.execution import network
+    for folder in af.accounts_with_data(stack.root, network.current()):
+        store._replace(folder / store.DIR / store.TRADE_ALERTS,
+                       {"AVAX": {"key": "AVAX Long 1", "size": str(stack.hl.position), "entry": str(stack.hl.entry),
+                                 "planned": dollars}})
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+def test_the_risk_s_link_fills_move_stop_where_the_size_held_loses_what_was_planned(stack, browser, width):
+    p = _entry_under_the_price(stack, browser, width)
+    size = stack.hl.position
+    _planned(stack, str(D("0.1") * abs(size)))              # 10 cents a token under $10.40
+    p.goto(stack.origin + "/asset/avax/?stop=plan")
+    p.wait_for_selector(".pm .pin", state="visible", timeout=20000)
+    assert p.input_value(".pm .pin") == "10.300" and "stop=" not in p.url and (width > 900 or p.evaluate(SHEET))
+    p.wait_for_timeout(700)
+    assert stack.hl.sent == []
+    _shot(p, f"plan-open-{width}.png")
+    p.click(".pm .pmt .pgo")
+    _toast(p, "Stop updated")
+    (move,) = [x["action"] for x in stack.hl.sent]
+    assert D(move["modifies"][0]["order"]["t"]["trigger"]["triggerPx"]) == D("10.3")
+
+
+def test_the_risk_s_link_without_a_plan_noted_opens_the_page_as_it_is(stack, browser):
+    p = _entry_under_the_price(stack, browser, 1280)
+    p.goto(stack.origin + "/asset/avax/?stop=plan")
+    p.wait_for_selector('#oiprep[data-kind="held"]', timeout=20000)
+    p.wait_for_timeout(1500)
+    assert p.query_selector(".pm") is None and not p.evaluate("!!window.oiProposal") and stack.hl.sent == []
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+def test_the_missing_stop_s_link_opens_set_stop_on_the_screen(stack, browser, width):
+    """On a phone the window opened below the screen; « Remove stop » and the RR of the stop gone were shown."""
+    p = _entry_under_the_price(stack, browser, width)
+    p.goto("about:blank")
+    p.wait_for_timeout(500)
+    for k in [k for k, o in stack.hl.resting.items() if o["tpsl"] == "sl"]:
+        del stack.hl.resting[k]
+    with stack.desk.trading._lock:                          # the reads its page gave a moment ago
+        stack.desk.trading._given.clear()
+    p.goto(stack.origin + "/asset/avax/#stop")
+    p.wait_for_selector(".pm .pin", state="visible", timeout=20000)
+    p.wait_for_timeout(700)
+    box = p.locator(".pm .pin").bounding_box()
+    assert 0 <= box["y"] < p.viewport_size["height"] and (width > 900 or p.evaluate(SHEET))
+    assert "Remove stop" not in p.inner_text(".pm") and "RR" not in p.inner_text("#oiprep").split("\n")
+    assert stack.hl.sent == []
+    _shot(p, f"bare-open-{width}.png")

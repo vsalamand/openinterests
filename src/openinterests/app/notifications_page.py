@@ -111,6 +111,8 @@ def page(*, prefs: "dict | None", immediate: bool = True, card: str = "") -> str
 # -- the Telegram card (epic-spotting-notifications, story 7.4; mock-ups of framing 95, `notif-*`; COPY.md §3) ----------
 TELEGRAM, CONNECT, CONNECTED, RECONNECT = "Telegram", "Connect Telegram", "Connected", "Reconnect"
 ALERTS, LAST, REFUSED = "Watchlist alerts", "Last alert", "Refused {time} UTC"
+#: THE ALERTS DURING A TRADE, on until switched off (framing 114-trade-alerts; Vincent, 2026-12-24)
+TRADES = "Trade alerts"
 #: WHICH ALERTS ARE SENT FIRST (`notif.alerts.info`): its title, then the five sort keys
 FIRST_TITLE, FIRST_WHAT = "Sent first", "Which alerts are sent first"
 FIRST_LINES = ("1. Event types you traded most", "2. Your most profitable markets", "3. Markets you open most",
@@ -128,11 +130,11 @@ TG_ICON = ('<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" 
 #: at any time since the read left: it may have been rendered before that write
 CARD_JS = r"""<script>(function(){
 var R=document.querySelector(".acol>.arows"),taps=0,busy=0,asked=false;if(!R)return;
-R.addEventListener("click",function(e){var g=e.target.closest("#nfal");if(!g||g.disabled||busy)return;
-  var on=g.getAttribute("aria-checked")!=="true",l=R.querySelector("[data-last]"),was=l&&l.hidden;taps++;busy++;
+R.addEventListener("click",function(e){var g=e.target.closest(".asw");if(!g||g.disabled||busy)return;
+  var on=g.getAttribute("aria-checked")!=="true",k=g.dataset.k,l=k==="on"?R.querySelector("[data-last]"):null,was=l&&l.hidden;taps++;busy++;
   function show(v){g.setAttribute("aria-checked",String(v));if(l)l.hidden=was||v===on;}
   show(on);
-  fetch("/api/profile/alerts",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({on:on})})
+  fetch("/api/profile/alerts",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(k==="on"?{on:on}:{trades:on})})
     .then(function(r){return r.json();}).then(function(j){if(!j.ok)show(!on);}).catch(function(){show(!on);}).then(function(){busy--;});});
 document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible"||asked)return;asked=true;var n=busy?-1:taps;
   fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
@@ -152,11 +154,11 @@ def _when(t_ms: int, now_ms: int) -> str:
     return f"{day}{at:%H:%M}"
 
 
-def card(*, linked: "dict | None", on: bool, last: "dict | None", href: "str | None", now_ms: int) -> str:
+def card(*, linked: "dict | None", on: bool, trades: bool = True, last: "dict | None", href: "str | None", now_ms: int) -> str:
     """TELEGRAM'S ROWS (SP-REQ-49 to SP-REQ-52, SP-REQ-17; drawn by framing 107, group 3): not linked, « Connect
     Telegram », the deep link (`href`; None: no bot name known, the button disabled, never a guessed name); linked,
     « Connected »; the last alert refused, « Reconnect », a new link, in its place; Watchlist alerts, one switch, off and
-    dimmed while no chat is linked; Last alert, sent or refused, none before the first nor while alerts are off."""
+    dimmed while no chat is linked, Trade alerts another, its own; Last alert, sent or refused, none before the first nor while alerts are off."""
     refused = linked is not None and bool(last) and last["fate"] == "refused"
     if linked is None or refused:
         label, cls = (CONNECT, "abt go") if linked is None else (RECONNECT, "abt")
@@ -167,17 +169,22 @@ def card(*, linked: "dict | None", on: bool, last: "dict | None", href: "str | N
         act = f'<span class="e q">{ui.h(CONNECTED)}</span>'
     on = bool(on) and linked is not None
     info = (f'<button type="button" class="oii" data-sheet="nfirst" data-left aria-label="{ui.h(FIRST_WHAT)}">{ui.ICON_INFO}</button>')
+
+    ids = {"on": ' id="nfal"', "trades": ' id="nftr"'}
+
+    def switch(name, key, value, info=""):
+        return ui.account_row(ui.h(name) + info, f'<span class="e"><button type="button" class="asw"{ids.get(key, "")} data-k="{key}" role="switch" '
+                              f'aria-label="{ui.h(name)}" aria-checked="{str(value).lower()}"{"" if linked is not None else " disabled"}>'
+                              '</button></span>', cls="" if linked is not None else "off")
     rows = (ui.account_row(f'<span class="tgn">{TG_ICON}{ui.h(TELEGRAM)}</span>', act)
-            + ui.account_row(ui.h(ALERTS) + info, f'<span class="e"><button type="button" class="asw" id="nfal" role="switch" '
-                             f'aria-label="{ui.h(ALERTS)}" aria-checked="{str(on).lower()}"{"" if linked is not None else " disabled"}>'
-                             '</button></span>', cls="" if linked is not None else "off"))
+            + switch(ALERTS, "on", on, info))
     if refused:
         rows += ui.account_row(ui.h(LAST), f'<span class="e"><b class="neg">{ui.h(REFUSED.format(time=_when(last["t_ms"], now_ms)))}</b>'
                                            f'<small>{ui.h("Telegram: " + last["words"])}</small></span>')
     elif on and last:
         rows += ui.account_row(ui.h(LAST), f'<span class="e">{ui.h(_when(last["t_ms"], now_ms))} UTC</span>').replace(
             '<div class="arow"', '<div class="arow" data-last', 1)
-    return rows
+    return rows + switch(TRADES, "trades", bool(trades) and linked is not None)
 
 
 def card_of(root, address, now_ms: int) -> str:
@@ -194,7 +201,7 @@ def card_of(root, address, now_ms: int) -> str:
         bot = link.bot(root)
         href = link.url(bot, link.issue(folder, now_ms)) if bot else None
     followed = str(address).lower() == (lm.followed(root) or "")
-    return card(linked=linked, on=link.on(doc, followed=followed), last=last, href=href, now_ms=now_ms)
+    return card(linked=linked, on=link.on(doc, followed=followed), trades=link.trades(doc), last=last, href=href, now_ms=now_ms)
 
 
 def render(root) -> dict:

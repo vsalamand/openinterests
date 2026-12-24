@@ -1083,7 +1083,9 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
                 if state.get("signed") and not wait else DASH)
         out += _ehr("Target", _eb_("target", target, h(ui.price_text(target))) if target is not None else none,
                     hat=level_hat(at_("target", size), entry, target, short=short) if target is not None else "")
-    out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
+    #: — NONE WITHOUT A STOP RESTING (framing 114-trade-alerts): it was the RR of a stop gone
+    if not bare:
+        out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
     #: NO RISK ROW (framing 88, C17-C20, « une chose, un seul endroit »): the loss at the stop is the Stop's P&L beside
     #: it, as in the ticket; a move of the stop or a reduce says it there
     #: ITS SIZE AND ITS VALUE SET APART, NO DOT JOINING THEM (framing 106, round 3: « `0.050 BTC  $2,245` set 12 px apart »)
@@ -1291,6 +1293,7 @@ def side_summary(state: dict) -> str:
             f' data-entry="{h(held["held"]["entry"])}"'
             f' data-size="{h(held["held"]["size"])}" data-risk="{h(_live_risk(held))}"'
             + (f' data-lev="{h((held.get("block") or {})["leverage"])}"' if (held.get("block") or {}).get("leverage") else "")
+            + (f' data-planned="{h((held.get("block") or {})["planned"])}"' if (held.get("block") or {}).get("planned") else "")
             ) if held.get("held") else ""
     #: AN ORDER ON THE BOOK (§0decies): its side and its prices, for its price window measured from its entry
     trade = state.get("trade") or {}
@@ -1299,7 +1302,9 @@ def side_summary(state: dict) -> str:
     if state.get("signed"):
         from openinterests.orders.revision import stop_optional
         blk, may = (held.get("block") or {}), state.get("may") or {}
-        rm = ([k for k in ("stop", "target") if may.get(f"remove_{k}") and blk.get(k) is not None] if held.get("held")
+        #: NO STOP RESTING, NONE TO REMOVE (framing 114-trade-alerts): « Set stop »'s window said « Remove stop »
+        rm = ([k for k in ("stop", "target") if may.get(f"remove_{k}") and blk.get(k) is not None
+               and (k == "target" or blk.get("stop_sizes"))] if held.get("held")
               else [k for k in ("stop", "target") if trade.get(k) and (k == "target" or stop_optional()
                                                                         and not state.get("idea_order"))]
               if state.get("on_book") else [])
@@ -3372,16 +3377,22 @@ function filled(){FILLED=true;if(window.oiToolRefresh)oiToolRefresh();if(window.
 function noStop(){if(FILLED&&!NOBODY&&window.oiNoStop)window.oiNoStop();}
 //: « SET STOP » OF THE BANNER (UX-B1 10c, `ui.LIVE_JS`): the position's page opened on its stop's window, once
 function setStop(){if(location.hash!=="#stop")return;try{history.replaceState(null,"",location.pathname+location.search);}catch(x){}
-  var s=P.querySelector('.set[data-menu="stop"]');if(s)s.click();}
+  var s=P.querySelector('.set[data-menu="stop"]');if(!s)return;
+  //: ON A PHONE, IN ITS SHEET (framing 114-trade-alerts): the window opened below the screen
+  var by=window.innerWidth<900&&PB&&!sheetOn();if(by){tsheet(true);SHEETBY=true;}s.click();if(by)sheetAfter();}
 //: « MOVE STOP » OF THE +1R MESSAGE (`openinterests-reviews/111-raise-stop`, Vincent, 2026-12-23: « Ok »): `?stop=entry`
 //: opens « Move stop »'s own window filled at the entry the page reads now — the link names no price —, once; its checks,
 //: its Confirm and its relay call today's, nothing sent before it. The price back past the entry: the proposal in the
 //: block, « Wrong side of the price », « Move stop » held (`offer`). No position nor order: « Position closed »; the stop at the
 //: entry or better: « Stop already moved ». The block without « Move stop » (`mayDrag`): the page as it opens
-function stopEntry(){var u=new URLSearchParams(location.search);if(u.get("stop")!=="entry")return;u.delete("stop");
+//: « MOVE STOP » OF THE RISK MESSAGE (framing 114-trade-alerts, Vincent, 2026-12-24: « Oui »): `?stop=plan`, the same, at
+//: the price where the size held now loses what was planned (`data-planned`); none noted, the page as it opens
+function stopEntry(){var u=new URLSearchParams(location.search),how=u.get("stop");if(how!=="entry"&&how!=="plan")return;u.delete("stop");
   var q=u.toString();try{history.replaceState(history.state,"",location.pathname+(q?"?"+q:"")+location.hash);}catch(x){}
   if(P.dataset.kind!=="held")return P.matches(".sumr")?undefined:note("Position closed");
-  var b=stopBtn(),v=+String(pxw(+P.dataset.entry)).replace(/[$,]/g,""),short=P.dataset.dir==="short",m=markPx(),on=shownOn("stop");
+  var b=stopBtn(),short=P.dataset.dir==="short",m=markPx(),on=shownOn("stop"),
+    to=+P.dataset.entry+(how==="plan"?(short?1:-1)*(+P.dataset.planned||NaN)/Math.abs(+P.dataset.size):0),
+    v=+String(pxw(to)).replace(/[$,]/g,"");
   if(!b||!(v>0))return;if(window.innerWidth<900&&PB&&!sheetOn()){tsheet(true);SHEETBY=true;}
   if(short?+b.dataset.v<=v:+b.dataset.v>=v){SHEETBY=false;return note("Stop already moved");}
   if(m>0&&(short?m>=v:m<=v))return offer(v,on);propose("stop",v,on);sheetAfter();}

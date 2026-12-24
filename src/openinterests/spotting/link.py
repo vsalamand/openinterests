@@ -174,6 +174,20 @@ def set_on(root, on: bool, *, at_ms: int, address: "str | None" = None) -> "dict
     return spot
 
 
+def set_trades(root, on: bool, *, address: "str | None" = None) -> "dict | None":
+    """THE TRADE ALERTS SWITCH (framing 114-trade-alerts; Vincent, 2026-12-24: « par défaut, tu l'actives, mais je veux
+    qu'on puisse la désactiver »): `spotting.trades`, as `set_on`; the watchlist's alerts untouched."""
+    from openinterests.account import profile
+    with profile.locked(root):
+        whole = profile.to_write(root)
+        if linked(root, address, whole) is None:
+            return None
+        spot = dict(whole["spotting"]) if isinstance(whole.get("spotting"), dict) else {}
+        spot.update(trades=bool(on))
+        profile._atomic(profile.profile_path(root), {**whole, "spotting": spot})
+    return spot
+
+
 # -- what an account's files say ---------------------------------------------------------------------------------------
 
 def telegram(doc: dict) -> "dict | None":
@@ -206,6 +220,11 @@ def on(doc: dict, *, followed: bool = False) -> bool:
     before S4 alone (its alerts never stop at this release), off for any other."""
     got = (doc.get("spotting") or {}).get("on") if isinstance(doc.get("spotting"), dict) else None
     return got if isinstance(got, bool) else bool(followed)
+
+
+def trades(doc: dict) -> bool:
+    """THE ALERTS DURING A TRADE (`stop_watch`: no stop, risk above plan, +1R): on until switched off."""
+    return (doc.get("spotting") or {}).get("trades") is not False if isinstance(doc.get("spotting"), dict) else True
 
 
 def since(doc: dict) -> int:

@@ -16,6 +16,18 @@ an open INTRADAY trade touches +1R with its stop still on the loss side; none in
 - ONCE: `<account>/spotting/raise-stop.json`, « sending » written before the call; a stop of the service between the two
   may lose a message, never double it. Testnet computes and notes, and sends nothing.
 
+THE TRADE ALERTS (framing `openinterests-reviews/114-trade-alerts`, Vincent, 2026-12-24: « Oui »), whatever the horizon,
+from the positions and the open orders of each minute, never the order history (`watch_orders`, `due`, `alert`):
+
+- NO STOP: none protects the position, or part of it, at two reads in a row and at the send; the trade 2 minutes old, no
+  entry half filled, no closing fill under 2 minutes ago. Once a trade, once more if the rest goes too.
+- RISK ABOVE PLAN: the loss at the one stop at 1.5 times the planned loss, the same two reads; said again after a return
+  under it, or one more planned loss. Silent while an entry rests, 15 minutes after a touch of +1R, or when the price is
+  already past the planned one.
+- THE PLANNED LOSS: at its stops 5 minutes after the position is first wholly covered on the loss side, the rest of the
+  entry orders included; none at the entry then, nor for a trade first seen covered long after its opening.
+- « Trade alerts » off (`link.trades`), none of the three messages.
+
 Public reads only: no key, no order; nothing of the signed trading is imported (`tests/test_orders_actions.py`, WIRED)."""
 from __future__ import annotations
 
@@ -45,6 +57,12 @@ OPEN_MS = 1 << 62
 #: FATES BESIDE THE SEND'S OWN: each one ends the trade
 AT_ENTRY, SWING, NOTED = "at entry", "swing", "noted"
 KEPT = 200
+#: THE TRADE ALERTS: a trade's first minutes, and those after a closing fill, are its orders being placed
+YOUNG_MS, PLAN_MS, SEEN_LATE_MS = 2 * MIN, 5 * MIN, 15 * MIN
+OVER, SURE = D("1.5"), 2
+#: LESS THAN THIS SHARE UNCOVERED is a size rounded
+DUST = D("0.01")
+NO_STOP, PART, RISK = "no_stop", "part", "risk"
 #: THE CONNECTION: a ping every `PING_S`, dropped after `SILENT_S` without a message, opened again within 30 s
 PING_S, SILENT_S, HEALTHY_S, BACKOFF_S = 5, 15, 60, (5, 10, 20, 30)
 Unread = ct.Unread
@@ -62,6 +80,52 @@ def message(coin: str, side: str, entry, base: str) -> dict:
     """THE MESSAGE VALIDATED: two lines and one button, whose link names no price (the page reads the entry of then)."""
     return {"text": f"{tx._coin(coin, None)} {side} +1R\nMove stop to entry {ui.price_text(entry)}",
             "buttons": [("Move stop", f"{base.rstrip('/')}/asset/{ui.slug(coin)}/?stop=entry")]}
+
+
+def dollars(x) -> str:
+    return f"${x:,.0f}" if x >= 10 else f"${x:,.2f}"
+
+
+def alert_message(coin: str, side: str, kind: str, base: str, *, mark, part=None, loss=None, planned=None, to=None) -> dict:
+    """THE TRADE ALERTS' MESSAGES VALIDATED; the links name no price."""
+    who, page = f"{tx._coin(coin, None)} {side}", f"{base.rstrip('/')}/asset/{ui.slug(coin)}/"
+    if kind == PART:
+        return {"text": f"{who} no stop on {part * 100:.0f}%", "buttons": [("View position", page)]}
+    if kind == NO_STOP:
+        return {"text": f"{who} no stop, price {ui.price_text(mark)}", "buttons": [("Set stop", f"{page}#stop")]}
+    return {"text": f"{who} risk {dollars(loss)}, planned {dollars(planned)}\nMove stop to {ui.price_text(to)}, "
+                    f"price {ui.price_text(mark)}", "buttons": [("Move stop", f"{page}?stop=plan")]}
+
+
+def protection(coin: str, size: D, entry: D, book: list) -> dict:
+    """WHAT THE BOOK SAYS OF A POSITION: `open` (the share no stop covers), `loss` (at its stops, from its average entry),
+    `losing` (each stop on the loss side, further than break even), `one` (a single stop), `resting` (an entry order of its
+    side) and `rest_loss` (its rest's, at the stop nearest the price), `half` (an entry partly filled)."""
+    side, way, held = "B" if size > 0 else "A", 1 if size > 0 else -1, abs(size)
+    mine = [o for o in book if o.get("coin") == coin]
+    entries = [o for o in mine if not o.get("reduceOnly") and o.get("side") == side]
+    own = stops(coin, size, book)
+    #: A STOP RESTING THAT MAY BE AN ENTRY'S OR THE POSITION'S: which one is not known, nothing is said
+    if len(own) < sum(1 for o in mine if o.get("isTrigger") and o.get("reduceOnly") and o.get("side") != side
+                      and str(o.get("orderType", "")).startswith("Stop")):
+        raise Unread("a stop of an entry order or of the position")
+    rows = []
+    for o in own:
+        px = I.trigger_px(o)
+        if px is None:
+            raise Unread("a stop without its price")
+        sz = D(str(o["sz"]))
+        rows.append((px, held if o.get("isPositionTpsl") or sz == 0 else sz))
+    rows.sort(reverse=size > 0)                         # the nearest to the price filled first
+    left, loss = held, D(0)
+    for px, sz in rows:
+        took = min(left, sz)
+        left, loss = left - took, loss + took * way * (entry - px)
+    rest = [(I.trigger_px(o) if o.get("isTrigger") else D(str(o["limitPx"])), D(str(o["sz"]))) for o in entries]
+    return {"open": left / held if left / held >= DUST else D(0), "loss": loss, "one": len(rows) == 1,
+            "losing": bool(rows) and all(way * (entry - px) > entry * I.BREAK_EVEN for px, _s in rows),
+            "resting": bool(entries), "half": any(D(str(o["sz"])) < D(str(o.get("origSz") or o["sz"])) for o in entries),
+            "rest_loss": sum((max(D(0), s * way * (x - rows[0][0])) for x, s in rest), D(0)) if rows else D(0)}
 
 
 def reader(root, net: str, *, clock=time.time, sleep=time.sleep, post=None):
@@ -205,6 +269,10 @@ class Watch:
         self.base, self.token, self.call, self.clock, self.sleep = base, token, call, clock, sleep
         self.trades, self.next_poll, self.next_check, self.put_off = {}, 0, 0, set()
         self.forced = False                             # this minute's one trade read past the room: taken
+        #: THE TRADE ALERTS: `{(address, coin): {key, opened_ms, closing_ms, covered_ms, late, seen: {kind: reads}}}`
+        self.guards, self.now_polled, self.next_alert, self.gone = {}, None, 0, {}
+        #: THE ORDERS' READS WITHOUT ROOM, since when; one a minute goes past it, the oldest, whatever the accounts
+        self.late, self.book_forced = {}, False
 
     def now(self) -> int:
         return int(self.clock() * 1000)
@@ -213,7 +281,7 @@ class Watch:
         return account_files.account_root(self.root, address, self.net)
 
     def accounts(self) -> dict:
-        """`{address: chat}`: the accounts spotting checks (`live.checked`), on Mainnet those alone whose « Watchlist
+        """`{address: chat}`: the accounts spotting checks (`live.checked`), on Mainnet those alone whose « Trade
         alerts » are on with a chat. The day's limits (quiet) never silence this message."""
         op = sd.operator(self.root, self.environ, self.net)
         out = {}
@@ -221,7 +289,7 @@ class Watch:
             if not a or not (a == op or live.checked(self.root, a)):
                 continue
             chat = sd.chat_of(self.root, a, self.environ, self.net)
-            if self.net != "mainnet" or (chat and link.on(lm.profile_doc(self.folder(a)), followed=a == op)):
+            if self.net != "mainnet" or (chat and link.trades(lm.profile_doc(self.folder(a)))):
                 out[a] = chat
         return out
 
@@ -312,7 +380,8 @@ class Watch:
         """THE POSITIONS, EACH MINUTE: a new one or one changed read whole; an account unread keeps its trades. A read
         refused its room by the other readers is counted, not waited for, the next minute (Mainnet, 2026-12-24: up to 7
         minutes in a row unread): the positions never older than two minutes for want of room, 4 a minute an account."""
-        accounts, self.forced = self.accounts(), False
+        accounts, self.forced, self.book_forced, self.now_polled = self.accounts(), False, False, now
+        self.late = {s: at for s, at in self.late.items() if any(a == s[0] and ct.dex_of(c) == s[1] for a, c in self.trades)}
         for address in accounts:
             wait = address not in self.put_off
             self.put_off.discard(address)               # one read past the room, whatever its answer
@@ -323,6 +392,7 @@ class Watch:
                 log.info("%s: positions read next minute, no room", address[:10])
                 continue
             except Exception as exc:                    # noqa: BLE001 — unread is never flat
+                self._leave(address)
                 log.warning("%s: positions unread (%s)", address[:10], type(exc).__name__)
                 continue
             for coin, (size, entry, _mark) in held.items():
@@ -334,8 +404,10 @@ class Watch:
                     self._read(address, coin, w, now)
             for key in [k for k in self.trades if k[0] == address and k[1] not in held]:
                 del self.trades[key]
+            self.watch_orders(address, held, now, wait)
         for key in [k for k in self.trades if k[0] not in accounts]:
             del self.trades[key]
+        self.guards = {k: g for k, g in self.guards.items() if k in self.trades}
         self.prices.want(c for (_a, c), w in self.trades.items() if self._armed(w))
 
     @staticmethod
@@ -355,7 +427,7 @@ class Watch:
             w["next"], w["put_off"] = now + MIN, True
             log.info("%s %s: trade not read yet (%s)", address[:10], coin, exc)
         except Exception as exc:                        # noqa: BLE001 — silence, read again: 1 min, 2, 4 … an hour
-            w["next"], w["tries"] = now + min(2 ** w["tries"], 60) * MIN, w["tries"] + 1
+            w["next"], w["tries"], w["failed"] = now + min(2 ** w["tries"], 60) * MIN, w["tries"] + 1, now
             log.warning("%s %s: trade unread (%s)", address[:10], coin, exc)
 
     @staticmethod
@@ -423,6 +495,177 @@ class Watch:
         self.note(address, t["key"], fate)
         t["done"] = True
 
+    # -- the trade alerts ----------------------------------------------------------------------------------------------
+
+    def watch_orders(self, address: str, held: dict, now: int, room=True) -> None:
+        """THE OPEN ORDERS OF THE DEXES HELD, each minute, and what they say of each position. A read failed breaks the two
+        in a row; one put off counts for nothing. The minute full (`room` False: the positions were read past it), one read
+        of 20 a minute goes past it for all the accounts, each in its turn: the orders' room is never eaten."""
+        try:
+            #: THE TRADES CLOSED FORGOTTEN FIRST, their planned loss with them
+            #: — at the second read without them: one empty answer never erases what was sent
+            doc = store.trade_alerts(self.folder(address))
+            absent, was = set(doc) - set(held), self.gone.get(address, set())
+            self.gone[address] = absent
+            if absent & was:
+                self._write(address, {c: d for c, d in doc.items() if c not in absent & was})
+        except Exception as exc:                        # noqa: BLE001 — nothing is sent while its state is not read
+            self._leave(address)
+            return log.warning("%s: trade alerts unread (%s)", address[:10], exc)
+        for dex in sorted({ct.dex_of(c) for c in held}):
+            coins, slot = [c for c in held if ct.dex_of(c) == dex], (address, dex)
+            first = min(self.late, key=self.late.get) == slot if self.late else not room
+            force = first and not self.book_forced
+            if not force and not room:
+                self.late.setdefault(slot, now)
+                continue
+            self.book_forced = self.book_forced or force
+            try:
+                book = self.book(address, coins[0], wait=not force)
+                self.late.pop(slot, None)
+            except cd.Deferred:
+                self.late.setdefault(slot, now)
+                continue
+            except Exception as exc:                    # noqa: BLE001 — unread is never « no stop »
+                log.warning("%s: open orders unread (%s)", address[:10], type(exc).__name__)
+                self.late.pop(slot, None)
+                book = None
+            for coin in coins:
+                try:
+                    if book is None:
+                        raise Unread("open orders unread")
+                    self._guard(address, coin, held[coin], book, now)
+                except cd.Deferred:
+                    pass
+                except Exception as exc:                # noqa: BLE001 — silence, the two reads counted again
+                    self._unsure(address, coin)
+                    log.info("%s %s: protection not known (%s)", address[:10], coin, exc)
+
+    def _leave(self, address: str) -> None:
+        """AN ACCOUNT UNREAD GIVES ITS TURN BACK: it never holds the others' read past the room."""
+        self.late = {s: at for s, at in self.late.items() if s[0] != address}
+
+    def _unsure(self, address: str, coin: str) -> None:
+        if (address, coin) in self.guards:
+            self.guards[address, coin]["seen"] = {}
+
+    def _opened(self, address: str, coin: str, size: D) -> dict:
+        """THE TRADE OPEN, FROM THE FILLS ALONE: +1R's when it is read; its order history incomplete, the fills read here
+        after each of its tries, until they make the position."""
+        w = self.trades[address, coin]
+        t = w["trade"] or w.get("open")
+        if t is None:
+            if w.get("failed") != self.now_polled:
+                raise Unread("fills not read yet")
+            t = hf.open_trades(self.fills(address)).get(coin)
+            if t is None or t["held"] != size:
+                raise Unread("the fills do not make the position")
+            w["open"] = t
+        return t
+
+    def _guard(self, address: str, coin: str, pos: tuple, book: list, now: int) -> None:
+        size, entry, _mark = pos
+        t = self._opened(address, coin, size)
+        key, opening = f"{coin} {t['side']} {t['opened_ms']}", "B" if size > 0 else "A"
+        p = protection(coin, size, entry, book)
+        g = self.guards.get((address, coin))
+        if g is None or g["key"] != key:
+            #: FIRST SEEN COVERED LONG AFTER ITS OPENING (the service just started): what was planned is not known
+            late = p["open"] == 0 and now - t["opened_ms"] > SEEN_LATE_MS
+            g = self.guards[address, coin] = {"key": key, "side": t["side"], "opened_ms": t["opened_ms"], "covered_ms": None,
+                                              "late": late, "seen": {}}
+        g["closing_ms"] = max((int(x["time"]) for x in t["fills"] if x["side"] != opening), default=0)
+        g["pos"], mine = (size, entry), self._mine(address, coin, key)
+        if (mine.get("size"), mine.get("entry")) != (str(size), str(entry)):
+            mine = self._keep(address, coin, g)         # THE TRADE OPEN NOW, in the place of the one before it
+        if "planned" not in mine and not g["late"]:
+            whole = p["open"] == 0 and (p["losing"] or g["covered_ms"] is not None)
+            if whole and g["covered_ms"] is None:
+                g["covered_ms"] = now
+            if whole and now - g["covered_ms"] >= PLAN_MS:
+                planned = p["loss"] + p["rest_loss"] if p["losing"] else None
+                mine = self._keep(address, coin, g, planned=None if planned is None else str(planned))
+        kinds = self._wrong(mine, g, p, pos, now)
+        g["seen"] = {k: g["seen"].get(k, 0) + 1 for k in kinds}
+        if RISK in mine and mine.get("planned") and p["open"] == 0 and p["loss"] < OVER * D(mine["planned"]):
+            self._keep(address, coin, g, risk=None)     # back under it: said again if it comes back
+
+    def _wrong(self, mine: dict, g: dict, p: dict, pos: tuple, now: int) -> list:
+        """What a read says to send, the fates written left out."""
+        size, entry, mark = pos
+        if p["open"] > 0:
+            if now - g["opened_ms"] < YOUNG_MS or now - g["closing_ms"] < YOUNG_MS or p["half"] or NO_STOP in mine:
+                return []
+            return [NO_STOP] if p["open"] == 1 else [] if PART in mine else [PART]
+        if not mine.get("planned") or not p["one"] or p["resting"]:
+            return []
+        planned, said = D(mine["planned"]), mine.get(RISK)
+        to = entry - (planned if size > 0 else -planned) / abs(size)
+        past = mark <= to if size > 0 else mark >= to
+        if p["loss"] < OVER * planned or past or (said and p["loss"] < D(said["loss"]) + planned):
+            return []
+        return [RISK]
+
+    def _mine(self, address: str, coin: str, key: str) -> dict:
+        got = store.trade_alerts(self.folder(address)).get(coin) or {}
+        return got if got.get("key") == key else {}
+
+    def _write(self, address: str, doc: dict) -> None:
+        store._replace(self.folder(address) / store.DIR / store.TRADE_ALERTS, doc)
+
+    def _keep(self, address: str, coin: str, g: dict, **more) -> dict:
+        mine = {**self._mine(address, coin, g["key"]), "key": g["key"], "size": str(g["pos"][0]),
+                "entry": str(g["pos"][1]), **more}
+        mine = {k: v for k, v in mine.items() if v is not None or k == "planned"}
+        self._write(address, {**store.trade_alerts(self.folder(address)), coin: mine})
+        return mine
+
+    def due(self, now: int) -> None:
+        """ONE ALERT A MINUTE AT MOST, no stop before risk; its minute its own: a +1R checked again and again for one
+        account never holds the others'."""
+        if now < self.next_alert:
+            return
+        ready = []
+        for key, g in self.guards.items():
+            w = self.trades[key]
+            for kind, n in g["seen"].items():
+                #: +1R TOUCHED: its message moves the stop to the entry, the risk with it
+                if n >= SURE and not (kind == RISK and w["hit"] is not None and now - w["hit"] < OLD_MS):
+                    ready.append((kind == RISK, key, kind))
+        if not ready:
+            return
+        _last, (address, coin), kind = min(ready)
+        self.next_alert = now + MIN
+        self.guards[address, coin]["seen"] = {}         # sent or not, two reads again
+        try:
+            self.alert(address, coin, kind, now)
+        except Exception as exc:                        # noqa: BLE001 — no message, said, tried again
+            log.warning("%s %s: %s not checked (%s: %s)", address[:10], coin, kind, type(exc).__name__, exc)
+
+    def alert(self, address: str, coin: str, kind: str, now: int) -> None:
+        """POSITION AND ORDERS READ AGAIN, then the message, its fate written before the call."""
+        accounts, g = self.accounts(), self.guards[address, coin]
+        pos = self.positions(address, wait=False).get(coin)
+        if address not in accounts or pos is None or pos[:2] != self.trades[address, coin]["pos"]:
+            return
+        size, entry, mark = pos
+        p = protection(coin, size, entry, self.book(address, coin, wait=False))
+        mine = self._mine(address, coin, g["key"])
+        if kind not in self._wrong(mine, g, p, pos, now):
+            return
+        planned = D(mine["planned"]) if kind == RISK else None
+        to = entry - (planned if size > 0 else -planned) / abs(size) if kind == RISK else None
+        body = alert_message(coin, g["side"], kind, self.base, mark=mark, part=p["open"], loss=p["loss"], planned=planned, to=to)
+
+        def fate(word, reason=None):
+            self._keep(address, coin, g, **{kind: {"fate": word, "reason": reason, "at_ms": now, "loss": str(p["loss"])}})
+            log.info("%s %s: %s %s%s", address[:10], g["key"], kind, word, f" ({reason})" if reason else "")
+        if self.net != "mainnet":
+            return fate(NOTED)
+        fate(sd.SENDING)
+        word, reason, _id = sd.one(self.token, sd.payload(accounts[address], body), call=self.call)
+        fate(word, reason)
+
     def step(self) -> None:
         if not self.prices.step():
             self.sleep(1)
@@ -431,6 +674,7 @@ class Watch:
             self.next_poll = now + MIN
             self.poll(now)
         self.touch(now)
+        self.due(now)
 
     def run(self, stop=lambda: False) -> None:
         while not stop():
