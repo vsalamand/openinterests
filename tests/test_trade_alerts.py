@@ -354,6 +354,27 @@ def test_the_background_full_the_orders_of_many_accounts_go_past_it_one_a_minute
     assert {a for _m, a in forced} == set(many) and len({m for m, _a in forced}) == len(forced)
 
 
+def test_the_background_full_an_account_unread_never_holds_the_others_turn(tmp_path, monkeypatch):
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    w = World(tmp_path, accounts=(A, B))
+    w.trade("B", "1", "100")
+    w.trade("A", "1", "100", a=B)
+    other = cd.SharedPacer(w.root / "reads", "markets-facts", clock=lambda: w.ms / 1000)
+    ask = w.watch.ask
+
+    def full(body, wait=True):
+        if other.spent_in_last_minute() < 400:
+            other.count(400)
+        if body.get("user") == A and w.watch.late:
+            raise OSError("down")                           # from the moment it is in the queue
+        return ask(body, wait)
+    w.watch.poll(w.ms)
+    w.watch.late = {(A, ""): 0}
+    w.watch.ask = full
+    w.run(12)
+    assert "<b>BTC</b> Short no stop, price $100.00" in w.texts()
+
+
 def test_a_1r_checked_again_and_again_never_holds_another_account_s_alert(tmp_path, monkeypatch):
     monkeypatch.setenv("OI_NETWORK", "mainnet")
     w = World(tmp_path, accounts=(A, B))

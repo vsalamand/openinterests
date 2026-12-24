@@ -392,6 +392,7 @@ class Watch:
                 log.info("%s: positions read next minute, no room", address[:10])
                 continue
             except Exception as exc:                    # noqa: BLE001 — unread is never flat
+                self._leave(address)
                 log.warning("%s: positions unread (%s)", address[:10], type(exc).__name__)
                 continue
             for coin, (size, entry, _mark) in held.items():
@@ -509,6 +510,7 @@ class Watch:
             if absent & was:
                 self._write(address, {c: d for c, d in doc.items() if c not in absent & was})
         except Exception as exc:                        # noqa: BLE001 — nothing is sent while its state is not read
+            self._leave(address)
             return log.warning("%s: trade alerts unread (%s)", address[:10], exc)
         for dex in sorted({ct.dex_of(c) for c in held}):
             coins, slot = [c for c in held if ct.dex_of(c) == dex], (address, dex)
@@ -538,6 +540,10 @@ class Watch:
                 except Exception as exc:                # noqa: BLE001 — silence, the two reads counted again
                     self._unsure(address, coin)
                     log.info("%s %s: protection not known (%s)", address[:10], coin, exc)
+
+    def _leave(self, address: str) -> None:
+        """AN ACCOUNT UNREAD GIVES ITS TURN BACK: it never holds the others' read past the room."""
+        self.late = {s: at for s, at in self.late.items() if s[0] != address}
 
     def _unsure(self, address: str, coin: str) -> None:
         if (address, coin) in self.guards:
