@@ -6,19 +6,20 @@ capture; per coin and closed UTC hour it sums the dollars the buyers took (`side
 
 GAPS, NEVER ZEROS: an hour is whole for a coin only when its subscription was answered, on the connection alive at the
 hour's close, at or before the hour opened; every other hour (before the first start, the hour of a start or a
-restart, any hour a disconnection touched, a coin subscribed mid-hour) is in the coin's `gaps`. A whole hour without a
+restart, an hour cut too long, a coin subscribed mid-hour) is in the coin's `gaps`. A whole hour without a
 trade is a true zero. The collector ends itself each day at 00:00 UTC once the 23:00 hour is written; systemd starts
 it again on the code installed (`Restart=always`), the day's markets chosen then.
 
-A STOP RESUMED (AD-117 on Mainnet, 2026-12-21: a delivery there stops the collector and starts it on the release
-served): at each end, a stop or the daily one, the collector writes its open hour (`OPEN`: its sums, the coins whole
-so far, when it stopped); the next start in the same hour keeps a coin's hour whole when its subscription is answered
-within `RESUME_MS` of that stop, its sums carried, a trade at or before the stop never counted twice. ONCE PER HOUR
-(adversarial review of b4bb2335): a coin whole only by a resume is never carried by the next stop, and any drop after
-a resume makes the hour a gap; so at most `RESUME_MS` of an hour's trades are missing (3 %), and the hour written says
-that span (`resumed`). Later, or a coin not whole at the stop, the hour is a gap as before. A process killed writes
-nothing: its restart's hour a gap. The open hour is resumed only in that same hour: a stop in an hour's last seconds,
-started again after its close, leaves that hour a gap.
+AN HOUR CUT AND RESUMED (AD-117 on Mainnet, 2026-12-21: a delivery there stops the collector and starts it on the
+release served; 2026-12-24: 14 of the last 26 hours were gaps, « HL flow » never read over a day): a coin whole so far
+stays whole through the connection's drops and the collector's stops while the time it went without its trades, ALL ITS
+CUTS OF THE HOUR ADDED, is at most `RESUME_MS`: from the last message heard (or the stop) to its subscription answered.
+So at most `RESUME_MS` of an hour's trades are missing (3 %), as with one resume (adversarial review of b4bb2335), and
+the hour written says that span (`resumed`). A trade at or before the cut never counts twice: a subscription's first
+trades are the last ones again. At each end, a stop or the daily one, the collector writes its open hour (`OPEN`: its
+sums, the coins whole so far, each one's cut and what it already lost). Beyond, or a coin not whole at the cut, the
+hour is a gap. A process killed writes nothing: its restart's hour a gap. The open hour is resumed only in that same
+hour: a cut in an hour's last seconds, answered again after its close, leaves both hours gaps.
 
 `<root>/markets-ws/hl-flow-hours.json`, replaced whole within seconds of each hour's close: `{t_ms, start_ms, hours:
 {coin: {t_ms, buy: [KEEP], sell: [KEEP], gaps: [hour starts], resumed: [[hour, ms missing]]}}}`, the last `KEEP` closed hours, the arrays' last item
@@ -40,9 +41,10 @@ H = 3_600_000
 DAY = 24 * H
 FILE = Path("markets-ws") / "hl-flow-hours.json"
 STATUS = Path("markets-ws") / "hl-flow-status.json"
-#: THE HOUR OPEN AT THE LAST END, resumed by the next start (`{hour, stopped_ms, whole: [coins], sums: {coin: [b, s]}}`)
+#: THE HOUR OPEN AT THE LAST END, resumed by the next start (`{hour, stopped_ms, whole: [coins], cuts: {coin: [cut, ms
+#: already lost]}, sums: {coin: [b, s]}}`)
 OPEN = Path("markets-ws") / "hl-flow-open.json"
-#: A STOP RESUMED WHEN THE NEXT START ANSWERS THE COIN WITHIN THIS (a switch: about a minute, its 150 subscriptions 15 s)
+#: AN HOUR STAYS WHOLE WHILE ITS CUTS ADD UP TO AT MOST THIS (a switch about 30 s, a drop of the connection about 20 s)
 RESUME_MS = 120_000
 #: THE MARKETS SUBSCRIBED: the per-IP plan's `candle_feed.TRADES_RESERVED`
 MARKETS = 150
@@ -109,34 +111,52 @@ class Hours:
         self.next_hour = now_ms // H * H
         self.sums = {}                          # hour → {coin: [buy, sell]}
         self.answered = {}                      # coin → when its subscription was answered, this connection
-        self.resumed = {}                       # coin → (stopped_ms, the answer's deadline): its open hour carried
+        self.cuts = {}                          # coin → (its last cut, ms the hour had already lost then)
+        self.newest = 0                         # the time of the newest trade counted
         self._resume(open_doc, now_ms)
 
     def _resume(self, o, now_ms: int) -> None:
         """THE HOUR OPEN AT THE LAST END, when this start is in it within `RESUME_MS` of that end: each coin whole then
-        and held now carried, its sums with it."""
+        and held now carried, its sums, its cut and what it had lost with it."""
         try:
             hour, stopped = int(o["hour"]), int(o["stopped_ms"])
             whole, sums = list(o["whole"]), dict(o["sums"])
-        except (KeyError, TypeError, ValueError):
+            cuts = {c: (int(at), int(lost)) for c, (at, lost) in (o.get("cuts") or {}).items()}
+        except (KeyError, TypeError, ValueError, AttributeError):
             return
         if hour != self.next_hour or not 0 <= now_ms - stopped <= RESUME_MS:
             return
         for coin in whole:
             if coin in self.coins:
-                self.resumed[coin] = (stopped, stopped + RESUME_MS)
+                self.cuts[coin] = cuts.get(coin, (stopped, 0))
                 b, s = (sums.get(coin) or (0.0, 0.0))[:2]
                 self.sums.setdefault(hour, {})[coin] = [float(b), float(s)]
 
+    def _cut(self, at_ms: int) -> dict:
+        """THE COINS WHOLE SO FAR IN THE OPEN HOUR, cut at `at_ms`: `{coin: (its cut, ms already lost)}`. One not answered
+        yet since its last cut keeps that cut: the time without its trades runs on."""
+        h, out = self.next_hour, {}
+        for coin in self.coins:
+            if self._whole(coin, h):
+                out[coin] = (at_ms, self._lost(coin, h))
+            elif coin in self.cuts and coin not in self.answered and self.cuts[coin][0] // H * H == h:
+                out[coin] = self.cuts[coin]
+        return out
+
     def open_doc(self, now_ms: int) -> dict:
-        """The hour open now, as the next start resumes it: the coins whole so far on the connection of the moment
-        (answered at or before it opened), their sums. ONE RESUME PER HOUR (adversarial review of b4bb2335: chained
-        stops each gave two more minutes): a coin whole only by a resume is never carried again — its hour a gap."""
-        h = self.next_hour
-        whole = [c for c in self.coins if self.answered.get(c) is not None and self.answered[c] <= h]
+        """The hour open now, as the next start resumes it: the coins whole so far, their cuts, their sums."""
+        h, cuts = self.next_hour, self._cut(now_ms)
         got = self.sums.get(h, {})
-        return {"hour": h, "stopped_ms": now_ms, "whole": whole,
-                "sums": {c: [round(x, 2) for x in got.get(c, (0.0, 0.0))] for c in whole}}
+        return {"hour": h, "stopped_ms": now_ms, "whole": list(cuts), "cuts": {c: list(v) for c, v in cuts.items()},
+                "sums": {c: [round(x, 2) for x in got.get(c, (0.0, 0.0))] for c in cuts}}
+
+    def _lost(self, coin: str, h: int) -> int:
+        """The time the coin went without its trades in the hour `h`, in ms, its cuts added."""
+        at = self.answered[coin]
+        if at <= h:
+            return 0
+        cut, lost = self.cuts[coin]
+        return lost + at - cut
 
     def _whole(self, coin: str, h: int) -> bool:
         at = self.answered.get(coin)
@@ -144,16 +164,15 @@ class Hours:
             return False
         if at <= h:
             return True
-        stopped, deadline = self.resumed.get(coin, (None, None))
-        return stopped is not None and stopped // H * H == h and at <= deadline
+        return coin in self.cuts and self.cuts[coin][0] // H * H == h and self._lost(coin, h) <= RESUME_MS
 
     def opened(self) -> None:
         self.answered = {}
 
-    def dropped(self) -> None:
-        #: A DROP AFTER A RESUME IS A DROP (adversarial review of b4bb2335: answered again within the two minutes, the
-        #: subscription's replayed trades were counted twice in an hour written whole): the resumed hour a gap
-        self.answered, self.resumed = {}, {}
+    def dropped(self, heard_ms: int) -> None:
+        """THE CONNECTION LOST, its last message heard at `heard_ms`: the coins whole so far cut there, never before a
+        trade already counted (the subscription's first trades are those again: adversarial review of b4bb2335)."""
+        self.cuts, self.answered = self._cut(max(heard_ms, self.newest)), {}
 
     def add(self, trade, now_ms: int) -> None:
         """One trade of a `trades` message: its dollars to its hour, buyer or seller."""
@@ -166,9 +185,10 @@ class Hours:
             return
         #: A TRADE IS ITS SUBSCRIPTION ANSWERED
         self.answered.setdefault(coin, now_ms)
-        #: A TRADE AT OR BEFORE THE STOP RESUMED, already in the sums carried (a subscription's first trades)
-        if coin in self.resumed and at <= self.resumed[coin][0]:
+        #: A TRADE AT OR BEFORE THE CUT, already in the sums carried (a subscription's first trades)
+        if coin in self.cuts and at <= self.cuts[coin][0]:
             return
+        self.newest = max(self.newest, at)
         got = self.sums.setdefault(at // H * H, {}).setdefault(coin, [0.0, 0.0])
         got[0 if side == "B" else 1] += usd
 
@@ -194,8 +214,8 @@ class Hours:
             for coin in self.coins:
                 if self._whole(coin, h):
                     self.whole.setdefault(coin, {})[h] = tuple(round(x, 2) for x in sums.get(coin, (0.0, 0.0)))
-                    if self.answered[coin] > h:         # whole by a resume: the span between the stop and the answer
-                        self.missing.setdefault(coin, {})[h] = self.answered[coin] - self.resumed[coin][0]
+                    if self._lost(coin, h):             # whole though cut: the span without its trades
+                        self.missing.setdefault(coin, {})[h] = self._lost(coin, h)
             self.t_ms = h
             out.append(h)
             self.next_hour = h + H
@@ -313,7 +333,7 @@ class Collector:
         log.warning("hl flow: %s; next connection in %s s", why, delay)
 
     def _drop(self, why: str) -> None:
-        self.hours.dropped()
+        self.hours.dropped(int(self.last_message * 1000))
         self.drops += 1
         if self.conn is not None:
             self.conn.close()
