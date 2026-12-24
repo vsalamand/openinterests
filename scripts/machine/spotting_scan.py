@@ -6,11 +6,12 @@
 Run at :05 UTC by `openinterests-spotting-scan.timer`: the markets worth a read chosen from the captures and the flow
 collector, their closed candles read from Hyperliquid as the background reader « spotting-scan » (the background's one
 ceiling, behind a capture), Binance's hourly taker flows, then one record, `<root>/spotting/trending.json`. It stands aside
-while spotting's hourly run holds its lock. It sends nothing; it reads no key and no settings (refused beside a key; both
+while spotting's hourly run holds its lock. It writes what Telegram is to say of the close (`spotting.ring`) and sends
+nothing, `spotting_counters.py` does; it reads no key and no settings (refused beside a key; both
 out of its sandbox's reach on Mainnet); it reads no account by its code alone, their folders being under the root it writes.
 Out of time or stopped (SIGTERM), it keeps the hours it judged: the next run goes on from there (`spotting.scan`).
 Exit 0 on a run, one that left the record in place included; 1 when the record in place is two closes old, or still
-missing two closes after the first run; 2 when refused; 143 when stopped."""
+missing two closes after the first run, or when the close's message could not be written; 2 when refused; 143 when stopped."""
 from __future__ import annotations
 
 import json
@@ -43,24 +44,6 @@ def _number(x) -> "float | None":
         return float(x)
     except (TypeError, ValueError):
         return None
-
-
-def capture_now(root, now_ms: int) -> "dict | None":
-    """THE LAST CAPTURES OF 15 MINUTES AS ONE, each market's newest values: a dex one of them missed is in the one before."""
-    from openinterests.market import kept_series as series
-    from openinterests.spotting import scan
-    got = None
-    for t, line in series._lines(root, now_ms - scan.CAPTURE_MS, now_ms):
-        try:
-            doc = json.loads(line)
-            ctx = {c: v for c, v in doc["ctx"].items() if v}
-        except (ValueError, KeyError, TypeError, AttributeError):
-            continue
-        got = got or {"ctx": {}, "categories": {}}
-        got["t_ms"] = t
-        got["ctx"].update(ctx)
-        got["categories"] = doc.get("categories") or got["categories"]
-    return got
 
 
 def captures_at_closes(root, first: int, last: int) -> dict:
@@ -181,7 +164,7 @@ def _inputs(root, *, clock, sleep):
     def measures():
         return {"weight": pacer.total, **count}
     return scan.Inputs(
-        capture=lambda: capture_now(root, now()), hourly=lambda first, last: captures_at_closes(root, first, last),
+        capture=lambda: scan.capture_now(root, now()), hourly=lambda first, last: captures_at_closes(root, first, last),
         flow_hours=flow_hours, stored=lambda coin: stored(root, coin, "1h"), candles=candles, daily=daily,
         oi_usd=lambda coin, first, last: {t: v[3] for t, v in series._rows(root, series.OI_DIR, coin, first, last,
                                                                           int).items() if len(v) > 3},
@@ -217,6 +200,9 @@ def main(environ=None, *, clock=time.time, sleep=time.sleep) -> int:
           f"{len(line.get('unread') or [])} unread, weight {line.get('weight')}, {line.get('duration_s')} s", flush=True)
     for note in line.get("notes") or []:
         print(note, file=sys.stderr)
+    if line.get("ring_failed"):
+        print(f"the message of this close not written: {line['ring_failed']}", file=sys.stderr)
+        return 1
     return 1 if scan.missing_ms(root, line["close_ms"]) >= 2 * H else 0
 
 

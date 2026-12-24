@@ -4956,9 +4956,13 @@
    "spotting/live.py",
    "spotting/quiet.py",
    "spotting/report.py",
+   "spotting/ring.py",
+   "spotting/ring_send.py",
+   "spotting/scan.py",
    "spotting/send.py",
    "spotting/store.py",
-   "spotting/texts.py"
+   "spotting/texts.py",
+   "spotting/trending.py"
   ],
   "scripts": [
    "scripts/machine/spotting_counters.py"
@@ -5212,6 +5216,7 @@
    "spotting/link.py",
    "spotting/live.py",
    "spotting/report.py",
+   "spotting/ring.py",
    "spotting/scan.py",
    "spotting/send.py",
    "spotting/store.py",

@@ -11,6 +11,8 @@ inside the history insights' complete pass (`account.insights.run`), once it has
   its sample; a share or a mean over nothing is None, never 0.
 - A HISTORY CUT at Hyperliquid's 10,000 fills after a month's start: that month's report is kept as it is, or written
   with its alerts and no trade figure; the 30 days before the first alert the same way.
+- THE SCAN'S MESSAGES (`spotting.ring`, kind « trending ») are no alert of the watchlist: in no figure above, neither the
+  first alert nor a trade's; their own count, sent and opened, in the months of the reports the alerts give.
 No request: the account's log, its events and the pass's trades."""
 from __future__ import annotations
 
@@ -21,6 +23,7 @@ from pathlib import Path
 from openinterests.account import month_ends
 from openinterests.coach.join import NOT_READ
 from openinterests.spotting import store
+from openinterests.spotting.detect import TRENDING
 from openinterests.spotting.send import OPENED, SENT, TRADED
 
 HOUR, DAY = 3_600_000, 86_400_000
@@ -49,11 +52,11 @@ def marks(lines: list) -> dict:
 def mark(root, account_dir, trades: list, *, now_ms: int) -> int:
     """EACH CLOSED TRADE FROM AN ALERT, LOGGED ONCE: how many this pass marked. An id that names no event kept is logged
     with its trade's coin, its kind and agreement None: counted as Portfolio counts it, in no group."""
-    if not any(alert_id(t) for t in trades) and not any(x.get("fate") == SENT for x in store.log_lines(account_dir)):
+    if not any(alert_id(t) for t in trades) and not any(x.get("fate") == SENT for x in _of_alerts(account_dir)):
         return 0
     n = 0
     with store.marking(account_dir):
-        lines = store.log_lines(account_dir)
+        lines = _of_alerts(account_dir)
         done, sent = set(marks(lines)), [x for x in lines if x.get("fate") == SENT]
         by_id = {x["event_id"]: x for x in sent}
         for t in trades:
@@ -78,6 +81,11 @@ def mark(root, account_dir, trades: list, *, now_ms: int) -> int:
     return n
 
 
+def _of_alerts(account_dir) -> list:
+    """The account's log without the scan's messages."""
+    return [x for x in store.log_lines(account_dir) if x.get("kind") != TRENDING]
+
+
 def _event(root, event_id: str, near_ms: int) -> dict:
     e = store.event(root, event_id, near_ms)
     return {} if e is None else {"kind": e["kind"], "agrees": bool((e.get("spot") or {}).get("agrees"))}
@@ -97,6 +105,16 @@ def _alerts(sent: list, opened: dict, traded: set, since: "int | None") -> dict:
     in_time = sum(1 for x in seen if x["event_id"] in opened and 0 <= opened[x["event_id"]] - x["t_ms"] <= OPENED_MS)
     return {"sent": len(sent), "opened": _share(in_time, len(seen)),
             "traded": _share(sum(1 for x in sent if x["event_id"] in traded), len(sent))}
+
+
+def _messages(lines: list, start: int, end: int) -> dict:
+    """THE SCAN'S MESSAGES OF [start, end): `{trending: {sent, opened}}`, opened within the hour, by any of its links; {}
+    when none was sent, so that the months before them read as they were written."""
+    mine = [x for x in lines if x.get("kind") == TRENDING]
+    sent = {x["event_id"]: x["t_ms"] for x in mine if x.get("fate") == SENT and start <= x["t_ms"] < end}
+    seen = {x["event_id"] for x in mine if x.get("fate") == OPENED and x["event_id"] in sent
+            and 0 <= x["t_ms"] - sent[x["event_id"]] <= OPENED_MS}
+    return {TRENDING: {"sent": len(sent), "opened": _share(len(seen), len(sent))}} if sent else {}
 
 
 def _mean_r(trades: list) -> dict:
@@ -162,7 +180,7 @@ def update(root, account_dir, trades: list, *, complete_from_ms: "int | None", n
     """ONE COMPLETE PASS: its trades marked, then each ended month's report since the first alert sent, written when its
     figures changed. `trades`: the record's rows (`insights.kept_trades`), their reviews joined. What the pass says."""
     said = {"marked": mark(root, account_dir, trades, now_ms=now_ms), "written": 0}
-    lines = store.log_lines(account_dir)
+    lines = _of_alerts(account_dir)
     since = store.opened_since(root, min((x["t_ms"] for x in lines if x.get("fate") == OPENED), default=None))
     first = min((x["t_ms"] for x in lines if x.get("fate") == SENT), default=None)
     if first is None:
@@ -178,6 +196,7 @@ def update(root, account_dir, trades: list, *, complete_from_ms: "int | None", n
             continue
         got = {"month": month, "end_ms": end, "first_alert_ms": first,
                **figures(lines, None if cut(start) else trades, start, end, since),
+               **_messages(store.log_lines(account_dir), start, end),
                "before": (old or {}).get("before") if cut(start_before) else _pace(trades, start_before, until)}
         if old is None or {k: v for k, v in old.items() if k != "computed_at_ms"} != got:
             store.replace(account_dir, path(account_dir, month).name, dict(got, computed_at_ms=now_ms))

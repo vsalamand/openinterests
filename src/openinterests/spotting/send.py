@@ -15,6 +15,7 @@ import urllib.request
 from decimal import Decimal
 from pathlib import Path
 
+from openinterests.spotting import detect as dt
 from openinterests.spotting import store
 from openinterests.spotting import texts as tx
 
@@ -35,15 +36,32 @@ OPENED, TRADED, FILLED = "opened", "traded", "filled"
 #: THE ACCOUNT'S OWN FATES, NEVER A SEND'S (adversarial review of 9034205d, D1): a ticket filled from the event before
 #: its message left never stops the message
 ACTED = (OPENED, TRADED, FILLED)
+#: THE SCAN'S MESSAGES ALONE (`until_ms`): certainly not sent, and time left in its window for the next run to try again
+WAITING = "waiting"
+
+
+def _last(account_dir, event_id: str, close_ms: int) -> dict:
+    """The last line of the send's own for `event_id`, never one of the account's (`ACTED`); {} when it has none."""
+    return next((x for x in reversed(store.fates(account_dir, event_id, close_ms)) if x.get("fate") not in ACTED), {})
 
 
 def decided(account_dir, event_id: str, close_ms: int) -> bool:
     """Whether the send of `event_id` to this account is already decided: a fate of the send's own in its log
-    (sending, sent, dropped, refused, a gate's), never one of the account's (`ACTED`)."""
-    return any(x.get("fate") not in ACTED for x in store.fates(account_dir, event_id, close_ms))
+    (sending, sent, dropped, refused, a gate's), one tried again apart (`WAITING`)."""
+    return _last(account_dir, event_id, close_ms).get("fate") not in (None, WAITING)
+
+
+def reached(account_dir, event_id: str, close_ms: int) -> bool:
+    """Whether `event_id` arrived in this account's chat, or may have: sent, its answer never came, or cut in its call."""
+    x = _last(account_dir, event_id, close_ms)
+    return x.get("fate") in (SENT, SENDING) or (x.get("fate"), x.get("reason")) == (DROPPED, UNCERTAIN)
+
+
 #: THE ACCOUNT'S HISTORY RECORD (`account.insights.FILE`), read here as a file
 HISTORY_FILE = "history-insights.json"
 LATE, TELEGRAM, UNCERTAIN = "late", "telegram", "uncertain"
+#: WHY A MESSAGE WAITS FOR THE NEXT RUN
+TOO_MANY, PASS_ENDED = "telegram 429", "pass ended"
 #: THE LAST CALL LEAVES WITH THIS MUCH OF THE WINDOW LEFT: a name resolved, a connection and its TLS opened
 LAST_CALL_MS = 15_000
 
@@ -79,9 +97,12 @@ def sort_key(line: dict, stats: "dict | None" = None) -> tuple:
 def learned(account_dir) -> dict:
     """THE THREE LEARNED KEYS OF AN ACCOUNT (S5: SP-REQ-18 to SP-REQ-20), from its files only: its alerts traded ever by
     `(kind, agrees)` and opened by coin, each alert once (its log), its trades' summed net by coin (its history record,
-    `account.insights`). The record unread: no net for any coin, every line the same key."""
+    `account.insights`). The record unread: no net for any coin, every line the same key. The scan's messages
+    (`dt.TRENDING`) are no alert of its watchlist: not counted."""
     traded, opened, net = {}, {}, {}
     for x in store.log_lines(account_dir):
+        if x.get("kind") == dt.TRENDING:
+            continue
         if x.get("fate") == TRADED:
             traded.setdefault((x.get("kind"), bool(x.get("agrees"))), set()).add(x.get("event_id"))
         elif x.get("fate") == OPENED:
@@ -260,14 +281,20 @@ def _attempt(token, chat, message, *, deadline_ms, now, call, sleep) -> tuple:
 
 
 def deliver(account_dir, chat: int, close_ms: int, lines: list, *, token: str, base: str, now, call=call,
-            sleep=time.sleep, gate=None) -> list:
+            sleep=time.sleep, gate=None, window_ms: int = WINDOW_MS, compose=tx.messages,
+            until_ms: "int | None" = None) -> list:
     """ONE CLOSE'S LINES TO ONE ACCOUNT'S CHAT. The lines with a send's fate already logged for this account (`decided`)
     are never sent again (at most once); past the close's 15 minutes each line is dropped late; a message the account's limits stop
     (`gate() -> (fate, reason)`: quiet, or the counters unread; S3, AD-9) has its events logged with that fate and is
     never sent, nor later (SP-REQ-44); else each message is logged « sending » for its events before the call and its
-    outcome after. The log lines written."""
+    outcome after. The log lines written.
+
+    The scan's messages (`ring`) come the same way, with their own `window_ms`, their own text (`compose`, `texts.messages`'
+    shape) and an instant their pass ends (`until_ms`), past which no wait of Telegram's goes: certainly not sent by then (a
+    429, or no time left to call), a message still in its window is logged `WAITING`, not decided."""
     pending = [x for x in lines if not decided(account_dir, x["event"]["id"], close_ms)]
-    deadline = close_ms + WINDOW_MS
+    deadline = close_ms + window_ms
+    last = deadline if until_ms is None else min(deadline, until_ms)
     out = []
 
     def log(line):
@@ -278,7 +305,7 @@ def deliver(account_dir, chat: int, close_ms: int, lines: list, *, token: str, b
             log(_line(now(), x["event"], DROPPED, reason=LATE, agrees=x.get("agrees")))
         return out
     by_id = {x["event"]["id"]: x for x in pending}
-    for message in tx.messages(close_ms, pending, base):
+    for message in compose(close_ms, pending, base):
         group = [by_id[i] for i in message["events"]]
         if now() >= deadline:
             for x in group:
@@ -291,8 +318,10 @@ def deliver(account_dir, chat: int, close_ms: int, lines: list, *, token: str, b
             continue
         for x in group:
             log(_line(now(), x["event"], SENDING, agrees=x.get("agrees")))
-        got = _attempt(token, chat, message, deadline_ms=deadline, now=now, call=call, sleep=sleep)
+        got = _attempt(token, chat, message, deadline_ms=last, now=now, call=call, sleep=sleep)
         fate, reason, msg_id = got
+        if until_ms is not None and fate == DROPPED and reason in (TELEGRAM, LATE) and deadline - now() >= LAST_CALL_MS:
+            fate, reason = WAITING, TOO_MANY if reason == TELEGRAM else PASS_ENDED
         for x in group:
             log(_line(now(), x["event"], fate, reason=reason, agrees=x.get("agrees"), msg_id=msg_id,
                       description=getattr(got, "description", None)))

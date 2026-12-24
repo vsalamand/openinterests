@@ -13,7 +13,9 @@ hour deserves it. A run killed outright (SIGKILL) keeps only its candles.
 
 Under `<root>/spotting/`: `trending.json`, the record, all that a page reads; `trending-hours.json`, every hour of $1M of
 the last 24 as judged, with its strength, its strip and its level, both classes, shown or not, its `close_ms` the last close
-judged WHOLE, null before the first; `scan-runs-<day>.jsonl`, one line a run."""
+judged WHOLE, null before the first; `scan-runs-<day>.jsonl`, one line a run. Then, once the record is written, what
+Telegram is to say of the close, `rings-<month>.jsonl`, and the 15 days of hours its bar is set on, `ring-hours.json`
+(`ring`): this run holds no token, `spotting_counters.py` sends; a failure there never costs the record."""
 from __future__ import annotations
 
 import json
@@ -23,11 +25,12 @@ from pathlib import Path
 
 from openinterests.market import capture as cap
 from openinterests.market.series_break import since_break
-from openinterests.spotting import store
+from openinterests.spotting import ring, store
 from openinterests.spotting import trending as tr
 
 H, DAY = tr.H, tr.DAY
 RECORD, HOURS, LOCK = "trending.json", "trending-hours.json", "scan.lock"
+RING_HOURS = "ring-hours.json"
 #: A MARKET IS READ FROM THIS MANY DOLLARS IN THE HOUR AS TOLD WITHOUT A READ, under the $1M its own candle then decides
 READ_USD = 0.8e6
 #: NO CAPTURE FOR THIS LONG: the prices and the open interest of now are not known
@@ -71,6 +74,24 @@ class Inputs:
     measures: object = lambda: {}
     now: object = lambda: int(time.time() * 1000)
     notes: list = field(default_factory=list)
+
+
+def capture_now(root, now_ms: int) -> "dict | None":
+    """THE LAST CAPTURES OF 15 MINUTES AS ONE, each market's newest values: a dex one of them missed is in the one before.
+    None when there is none."""
+    from openinterests.market import kept_series as series
+    got = None
+    for t, line in series._lines(root, now_ms - CAPTURE_MS, now_ms):
+        try:
+            doc = json.loads(line)
+            ctx = {c: v for c, v in doc["ctx"].items() if v}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        got = got or {"ctx": {}, "categories": {}}
+        got["t_ms"] = t
+        got["ctx"].update(ctx)
+        got["categories"] = doc.get("categories") or got["categories"]
+    return got
 
 
 def _load(root, name: str) -> dict:
@@ -199,7 +220,8 @@ class Scan:
             for t in todo:
                 #: THE POSITIONS' LEVELS AS KEPT WHEN THE HOUR OPENED: at the close of the one before
                 hour = tr.judged(cls, figures, daily, (self.levels.get(t - 2 * H) or {}).get(coin), t)
-                hours.append(dict(hour, again=again or again_spot))
+                usd = sum(float(k["v"] * k["c"]) for k in candles[-2 * tr.SHOWN_HOURS:] if t - DAY <= k["t"] < t)
+                hours.append(dict(hour, again=again or again_spot, usd_24h=usd))
         self.markets[coin] = {"class": cls, "day_usd": tr.day_usd(daily), "last_ms": close,
                               "rsi": tr.divergence(candles, close), "hours": hours}
 
@@ -309,6 +331,25 @@ def _scan(root, x: Inputs, line: dict) -> None:
     store.replace(root, HOURS, scan.hours(ctx, see, close_ms=close, unread=scan.unread))
     store.replace(root, RECORD, tr.record(lists, close_ms=close, written_ms=x.now()))
     line["rows"] = {cls: len(rows) for cls, rows in lists.items()}
+    try:
+        line["rings"] = _ring(root, scan._now(ctx), close, see, x.now())
+    except Exception as exc:                            # noqa: BLE001 — the Home's record stands; the job says it failed
+        line["ring_failed"] = f"{type(exc).__name__}: {exc}"[:300]
+
+
+def _ring(root, markets: dict, close: int, see: int, now_ms: int) -> dict:
+    """WHAT TELEGRAM IS TO SAY OF THIS CLOSE, ALONE (`ring`): a run that caught up several says none of the others, their
+    hours kept for the bar. The message is written before the hours: stopped between the two, the next run keeps them."""
+    kept, said = ring.roll(_load(root, RING_HOURS), markets, close, see), {}
+    for cls in ring.SAID:
+        mine = {c: m for c, m in markets.items() if m["class"] == cls}
+        got = ring.message(kept, cls, mine, see, written_ms=now_ms)
+        if got:
+            store.write_ring(root, got)
+        said[cls] = {"bar": kept["bars"][cls]["strength"],
+                     "coins": [x["coin"] for x in (got, *got["also"])] if got else []}
+    store.replace(root, RING_HOURS, kept)
+    return said
 
 
 def run(root, x: Inputs) -> dict:

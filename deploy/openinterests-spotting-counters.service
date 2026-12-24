@@ -1,8 +1,9 @@
 [Unit]
 # SPOTTING'S DAY COUNTERS, ONE RUN (epic-spotting-notifications, S3, « Quiet at the limits »): the followed account's
 # day loss and trades read when a limit is set on its Portfolio › Risk, one line per read; on Mainnet the quiet notice,
-# once a day, when a read found a limit reached — its only sender (the bot's settings, approval.env). On Testnet read
-# and written, no Telegram call. Hyperliquid read as the background reader « spotting-counters », within the background
+# once a day, when a read found a limit reached — its only sender (the bot's settings, approval.env) — and the messages the
+# hourly scan wrote (framing 109-spotting), to the accounts that receive the hourly alerts. On Testnet read and written, no
+# Telegram call. Hyperliquid read as the background reader « spotting-counters », within the background
 # readers' one ceiling. Places no order, writes no draft.
 Description=OpenInterests - spotting, the day counters every 5 minutes
 OnFailure=openinterests-alert@%n.service
@@ -17,8 +18,9 @@ WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
 EnvironmentFile=/etc/openinterests/approval.env
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/spotting_counters.py
-# ONE RUN WITHIN ITS 5 MINUTES: the next one never piles on it
-TimeoutStartSec=240
+# ONE RUN WITHIN ITS 5 MINUTES: the next one never piles on it. The counters' 240 seconds, and 25 before and after them for
+# the scan's messages (spotting_counters.py, RINGS_S)
+TimeoutStartSec=290
 SuccessExitStatus=143 SIGTERM
 Nice=5
 MemoryMax=200M

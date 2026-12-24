@@ -6,6 +6,8 @@
 - `<root>/spotting/runs-<YYYY-MM-DD>.jsonl`: one line per run, its duration, weight, served share, markets unread, late
   sends and drops, which the day's digest reads (AD-19);
 - `<root>/spotting/trending.json`, `trending-hours.json`, `scan-runs-<YYYY-MM-DD>.jsonl`: the Home's « Trending » (`scan`);
+- `<root>/spotting/ring-hours.json`: the hours its Telegram bar is set on, 15 days (`ring`);
+- `<root>/spotting/rings-<YYYY-MM>.jsonl`: each message it wrote for Telegram, once, read by its id; no address;
 - `<account>/spotting/log-<YYYY-MM>.jsonl`: every fate of an event for that account, appended under a lock (AD-8);
 - `<root>/spotting/opened-since.jsonl`: the first instant an alert's opening was logged, for any account (S5), no address;
 - `<account>/spotting/report-<YYYY-MM>.json`: the account's monthly spotting report (S5, `spotting.report`)."""
@@ -193,13 +195,35 @@ def typical_in(root, first_ms: int, last_ms: int) -> list:
     return out
 
 
-def event(root, event_id: str, near_ms: int) -> "dict | None":
+def event(root, event_id: str, near_ms: int, name: str = "events") -> "dict | None":
     """The event `event_id`, read from the month of `near_ms` and the one before."""
     for m in reversed(_months(near_ms)):
-        for e in _lines(Path(root) / DIR / f"events-{m}.jsonl"):
+        for e in _lines(Path(root) / DIR / f"{name}-{m}.jsonl"):
             if e.get("id") == event_id:
                 return e
     return None
+
+
+# -- the scan's messages (`ring`), apart from the events: they have no life, no card and no review ---------------------
+
+def write_ring(root, message: dict) -> bool:
+    """A message written once by its id: whether it was."""
+    if ring(root, message["id"], message["close_ms"]) is not None:
+        return False
+    append(Path(root) / DIR / f"rings-{_month(message['close_ms'])}.jsonl", message)
+    return True
+
+
+def rings_in(root, first_ms: int, last_ms: int) -> list:
+    """The messages whose close is in [first_ms, last_ms), oldest first."""
+    out = []
+    for m in _months_between(first_ms, last_ms):
+        out += [x for x in _lines(Path(root) / DIR / f"rings-{m}.jsonl") if first_ms <= int(x["close_ms"]) < last_ms]
+    return sorted(out, key=lambda x: x["close_ms"])
+
+
+def ring(root, message_id: str, near_ms: int) -> "dict | None":
+    return event(root, message_id, near_ms, "rings")
 
 
 # -- markets' state ----------------------------------------------------------------------------------------------------

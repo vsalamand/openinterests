@@ -388,6 +388,11 @@ def spotting_report_lines(rep: dict) -> dict:
     for groups, names in ((rep["by_event"], EVENT_NAMES), (rep["by_spot"], SPOT_NAMES)):
         for k, g in groups.items():
             out[k] = f"{names.get(k, k)}: {_group(g)}, {_mean(g['trades'])}"
+    if rep.get("trending"):
+        #: THE SCAN'S MESSAGES (framing 109-spotting), counted apart from the watchlist's alerts
+        n = rep["trending"]["sent"]
+        out["trending"] = (f"trending: {n} message{'' if n == 1 else 's'} sent, "
+                           f"{_pct(rep['trending']['opened'], 'opened within 1h')}")
     out["pace"] = f"{_pace(rep['month_pace'])}; the 30 days before the first alert {_pace(rep['before'])}"
     return out
 

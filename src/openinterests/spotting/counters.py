@@ -351,9 +351,9 @@ def read(account_dir, address: str, *, now_ms: int, info, mark_00, kept: "dict |
 
 
 READER = "spotting-counters"
-#: THE MOST A RUN WAITS FOR ITS ROOM, FROM ITS FIRST READ (review of #1825): short of its unit's stop at 240 s
-#: (TimeoutStartSec, its kill counted a success): behind the night's slice of the background, a read gives up
-#: (`candles.Deferred`) and its line says it, never a run killed in silence
+#: THE MOST A RUN WAITS FOR ITS ROOM, FROM ITS FIRST READ (review of #1825): short of the 240 s its unit gives it
+#: beside the scan's messages (TimeoutStartSec, its kill counted a success): behind the night's slice of the background, a
+#: read gives up (`candles.Deferred`) and its line says it, never a run killed in silence
 WAIT_UNTIL_S = 180
 
 
