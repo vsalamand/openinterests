@@ -3341,6 +3341,22 @@ class Desk:
             return None
         return entries
 
+    def _scan_s(self, root, asked: str, now_ms: int) -> bool:
+        """IS `asked` A MESSAGE OF THE SCAN (`spotting.ring`), no alert of the watchlist: Portfolio's « From alerts », the
+        week's and the month's lines and the effects read every `alert_id` as an alert's, whatever its kind. Written before
+        its link exists, so known once for all."""
+        known = self.__dict__.setdefault("_scan_ids", {})
+        if asked not in known:
+            from openinterests.spotting import store
+            if len(known) >= 1000:                              # the id is the request's own words
+                known.clear()
+            try:
+                known[asked] = store.ring(root, asked, now_ms) is not None
+            except Exception:                                   # noqa: BLE001 — a review never waits on it
+                log.exception("web review: the scan's messages not read")
+                return False
+        return known[asked]
+
     def review(self, coin, body) -> "tuple[int, dict]":
         """THE PRE-ORDER REVIEW OF THE TICKET (S1.4; AD-33, AD-43; contracts `review_request`, `review_answer`,
         `trace_line`): computed from the map of the last close, the account's files and the ticket the server kept, with
@@ -3371,6 +3387,8 @@ class Desk:
         root, net, account = Path(self.service._momentum), network.current(), self._account()
         folder = history.folder(root, net)                      # NoAccount: no account named, raised
         now_ms = int(self.clock() * 1000)
+        if alert and self._scan_s(root, alert, now_ms):
+            alert = None
         journal = self._journaled(account)
         #: THE LAST ENTRY JOURNALED, the fills' freshness bound (AD-66); the journal not read: now — fills not read
         #: since are « not read », never an entry missed

@@ -27,8 +27,9 @@ from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E4
 
 #: THE SERVED PRODUCT'S ADDRESS OF EACH NETWORK (`spotting.py`'s ORIGINS); `OI_PUBLIC_ORIGIN` first
 ORIGINS = {"mainnet": "https://app.openinterests.trade", "testnet": "https://testnet.openinterests.trade"}
-#: THE SCAN'S MESSAGES TAKE THIS LONG AT MOST, BEFORE THE COUNTERS AND AFTER THEM: systemd stops the run at 240 seconds
-RINGS_S = 45
+#: THE SCAN'S MESSAGES TAKE THIS LONG AT MOST, BEFORE THE COUNTERS AND AFTER THEM, one of Telegram's own timeouts and a little:
+#: the unit gives both passes their time beside the counters' 240 seconds (TimeoutStartSec=290); what is left goes at the next run
+RINGS_S = 25
 
 
 def main(environ=None, *, clock=time.time, sleep=time.sleep, call=None, reads=None) -> int:
@@ -73,6 +74,7 @@ def _rings(root, net: str, environ, addresses: list, operator, *, limited: bool,
     ours. Never raises. Testnet sends nothing."""
     if net != "mainnet":
         return 0
+    due = []
     try:
         from openinterests.account import files as account_files
         from openinterests.spotting import limits as lm, link, quiet as qt, ring, ring_send, send as sd, store
@@ -81,32 +83,39 @@ def _rings(root, net: str, environ, addresses: list, operator, *, limited: bool,
             return int(clock() * 1000)
         t0, failed = now(), []
         token, base = environ.get(sd.TOKEN_ENV), environ.get("OI_PUBLIC_ORIGIN") or ORIGINS[net]
+        if not store.rings_in(root, t0 - ring.DAY, t0 + 1):
+            return 0
+        due = [ring_send.named(m) for m in store.rings_in(root, t0 - ring.WINDOW_MS, t0 + 1)]
         if not token:
-            if not store.rings_in(root, t0 - ring.WINDOW_MS, t0 + 1):
+            if not due:
                 return 0
             raise RuntimeError(f"{sd.TOKEN_ENV} missing")
-        accounts = []
+        accounts, chats = [], []
         for address in addresses:
             try:
                 folder = account_files.account_root(root, address, net)
-                doc = lm.profile_doc(folder)
-                if qt.watched(folder, t0) != limited or not link.on(doc, followed=address == operator):
-                    continue
                 chat = sd.chat_of(root, address, environ, net)
-                if chat is not None:
+                if chat is None:
+                    continue
+                #: EVERY ACCOUNT'S CHAT, those of the other pass and those whose alerts are now off too: a message goes to a
+                #: chat once, however many accounts are linked to it
+                chats.append((folder, chat))
+                doc = lm.profile_doc(folder)
+                if qt.watched(folder, t0) == limited and link.on(doc, followed=address == operator):
                     accounts.append((folder, chat, link.since(doc)))
             except Exception as exc:                    # noqa: BLE001 — one account never costs the others theirs
-                failed.append(f"{type(exc).__name__}: {exc}"[:300])
-        out, more = ring_send.run(root, accounts, token=token, base=base, now=now, call=call or sd.call, sleep=sleep,
-                                  until_ms=t0 + RINGS_S * 1000)
+                if due:
+                    failed.append(f"{', '.join(due)}: {type(exc).__name__}: {exc}"[:300])
+        out, more = ring_send.run(root, accounts, chats, token=token, base=base, now=now, call=call or sd.call,
+                                  sleep=sleep, until_ms=t0 + RINGS_S * 1000)
         for x in out:
             if x["fate"] != sd.SENDING:
                 print(f"spotting ring {x['coin']}: {x['fate']}{' ' + str(x['reason']) if x['reason'] else ''}", flush=True)
         failed += more
     except Exception as exc:                            # noqa: BLE001 — the counters keep their run
-        failed = [f"{type(exc).__name__}: {exc}"[:300]]
+        failed = [f"{', '.join(due) or 'its file not read'}: {type(exc).__name__}: {exc}"[:300]]
     for words in failed:
-        print(f"the scan's message not sent: {words}", file=sys.stderr)
+        print(f"the scan's message for Telegram not sent, {words}", file=sys.stderr)
     return 1 if failed else 0
 
 

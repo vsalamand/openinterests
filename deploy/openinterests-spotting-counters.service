@@ -18,8 +18,9 @@ WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
 EnvironmentFile=/etc/openinterests/approval.env
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/spotting_counters.py
-# ONE RUN WITHIN ITS 5 MINUTES: the next one never piles on it
-TimeoutStartSec=240
+# ONE RUN WITHIN ITS 5 MINUTES: the next one never piles on it. The counters' 240 seconds, and 25 before and after them for
+# the scan's messages (spotting_counters.py, RINGS_S)
+TimeoutStartSec=290
 SuccessExitStatus=143 SIGTERM
 Nice=5
 MemoryMax=200M

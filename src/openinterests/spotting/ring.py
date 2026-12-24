@@ -2,15 +2,22 @@
 2026-12-23), THE RULE AND ITS TEXT ALONE. Pure: no file, no network, no clock; `scan` keeps the hours and writes the message,
 `ring_send` sends it.
 
-A MARKET RINGS at a close when its hour's strength (`trending.strength`) reaches the bar AND its price reads 2 or more, or it
-crossed a level, both still true when the message is built; again only after four hours without such an hour. Under $5M over
-24 hours, the hour included, it never does.
+A MARKET RINGS at a close when its hour's strength (`trending.strength`) reaches the bar AND its price reads 2 or more, still
+on that side, OR it crossed a level, still held (`stands`); again only after four hours without an hour that does both. Under
+$5M over the 24 hours ended at the close, it never does.
 
 ONE MESSAGE A CLOSE for a class, however many markets ring: BTC's when BTC does, else the strongest's; then « Also », the
-three strongest of the others.
+three strongest of the others. The strength and who leads are those of the end of the scan. The price's side and the level
+are judged there, then AGAIN WHEN THE MESSAGE LEAVES, up to `WINDOW_MS` after the close (`current`): the level that no
+longer holds loses its line, the name that no longer stands goes, and the leader's end is the message's.
 
-THE BAR of a class is set each night: the one that would have given `A_DAY` messages a day over the last 14 days, WITHOUT the
-condition on the price and the level."""
+THE BAR of a class is set each night: the one that would have given nearest to `A_DAY` messages a day over the last 14 days,
+every hour counted whatever its price did.
+
+KNOWN AND ACCEPTED (reviews of 842c4d3f). After hours without a scan, the closes caught up are not said, and their hours hold
+their markets quiet for four hours like any other. The bar set at midnight reads the hours before it anew: a market kept
+quiet under the old bar may ring under the new one, or the reverse. Through a Binance outage the hours kept are weaker, the
+flows missing, and the bar over them a little lower."""
 from __future__ import annotations
 
 from decimal import Decimal
@@ -21,7 +28,7 @@ from openinterests.spotting import texts as tx
 from openinterests.spotting import trending as tr
 
 H, DAY = tr.H, tr.DAY
-KIND = "trending"
+KIND = dt.TRENDING
 #: THE CLASSES SAID: TradFi's hours are kept like crypto's, so that its bar has its 14 days when its own lot says it
 SAID = (tr.CRYPTO,)
 A_DAY = {tr.CRYPTO: 4, tr.TRADFI: 2}
@@ -54,16 +61,37 @@ def as_closed(market: dict, hour: dict) -> dict:
 
 def told(market: dict, hour: dict, see: int) -> "list | None":
     """`[its close, its strength at `see`, may it ring]`; None for an hour no bar would count."""
-    #: ITS 24 HOURS' DOLLARS NOT KEPT (an hour judged before this rule was served): counted
+    #: ITS 24 HOURS' DOLLARS NOT KEPT, counted: the hours judged before this rule was served, its first day alone
     if (hour.get("usd_24h") or DAY_USD) < DAY_USD:
         return None
-    s, held, _ = tr.strength(market, hour, see)
-    if s < LOWEST:
+    s = tr.strength(market, hour, see)[0]
+    return None if s < LOWEST else [hour["t"], s, any(stands(proof(hour), hour["t"], market["now"], see))]
+
+
+# -- what is still true --------------------------------------------------------------------------------------------------------
+
+def proof(hour: dict) -> dict:
+    """WHAT AN HOUR RINGS ON, enough to judge it again: the price it opened and closed at, whether it reads 2 or more, its
+    level."""
+    z = hour["z"][tr.PRICE]
+    return {"o": hour["o"], "c": hour["c"], "price": z is not None and abs(round(z, 1)) >= tr.UNUSUAL,
+            "level": hour["level"] and {k: hour["level"][k] for k in ("x", "over", "name")}}
+
+
+def stands(x: dict, close: int, now: "float | None", see: int) -> "tuple[bool, bool]":
+    """Are they still true at `see`: `(the price's reading, on the hour's side; the level, held)`."""
+    return (x["price"] and now is not None and (now - x["o"]) * (x["c"] - x["o"]) > 0,
+            tr.holds(x["level"], close, now, see))
+
+
+def current(m: dict, prices: dict, see: int) -> "dict | None":
+    """THE MESSAGE AS IT IS STILL TRUE AT `see`, its figures as built; None when its first market no longer stands, whose
+    place no other takes. `prices`: `{coin: its price now}`; a name whose price is not known goes."""
+    price, level = stands(m["still"], m["close_ms"], prices.get(m["coin"]), see)
+    if not (price or level):
         return None
-    z, now = hour["z"][tr.PRICE], market["now"]
-    moved = (z is not None and abs(round(z, 1)) >= tr.UNUSUAL
-             and now is not None and (now - hour["o"]) * (hour["c"] - hour["o"]) > 0)
-    return [hour["t"], s, moved or held]
+    return dict(m, level=m["level"] if level else None,
+                also=[x for x in m["also"] if any(stands(x["still"], m["close_ms"], prices.get(x["coin"]), see))])
 
 
 def roll(kept: dict, markets: dict, close: int, see: int) -> dict:
@@ -143,19 +171,25 @@ def message(kept: dict, cls: str, markets: dict, see: int, *, written_ms: int) -
     if not got:
         return None
 
-    def hour_of(coin):
-        return next(h for h in markets[coin]["hours"] if h["t"] == close)
-    s, coin = got[0]
-    hour = hour_of(coin)
-    level = hour["level"] if tr.strength(markets[coin], hour, see)[1] else None
-    five = tr.strip(hour)
+    def of(coin):
+        hour = next(h for h in markets[coin]["hours"] if h["t"] == close)
+        #: ITS LEVEL ONLY WHERE IT HOLDS NOW: one lost by the scan's end is not said again
+        x = proof(hour)
+        if not stands(x, close, markets[coin]["now"], see)[1]:
+            x["level"] = None
+        return hour, tr.strip(hour), x
 
     def change(five):
         return next(x["value"] for x in five if x["label"] == "Price")
+    s, coin = got[0]
+    hour, five, still = of(coin)
+    level = hour["level"] if still["level"] else None
+    also = [(c, x, *of(c)[1:]) for x, c in got[1:1 + ALSO]]
     return {"id": dt.event_id(coin, KIND, [], close), "kind": KIND, "class": cls, "coin": coin, "close_ms": close,
             "written_ms": written_ms, "strength": s, "bar": at, "change": change(five), "price": tr.price_text(hour["c"]),
             "level": level and {"words": level["words"], "price": level["price"]}, "strip": five,
-            "also": [{"coin": c, "change": change(tr.strip(hour_of(c))), "strength": x} for x, c in got[1:1 + ALSO]]}
+            "still": still, "also": [{"coin": c, "change": change(theirs), "strength": x, "still": y}
+                                     for c, x, theirs, y in also]}
 
 
 def _dollars(text: str) -> str:

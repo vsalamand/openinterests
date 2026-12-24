@@ -46,24 +46,6 @@ def _number(x) -> "float | None":
         return None
 
 
-def capture_now(root, now_ms: int) -> "dict | None":
-    """THE LAST CAPTURES OF 15 MINUTES AS ONE, each market's newest values: a dex one of them missed is in the one before."""
-    from openinterests.market import kept_series as series
-    from openinterests.spotting import scan
-    got = None
-    for t, line in series._lines(root, now_ms - scan.CAPTURE_MS, now_ms):
-        try:
-            doc = json.loads(line)
-            ctx = {c: v for c, v in doc["ctx"].items() if v}
-        except (ValueError, KeyError, TypeError, AttributeError):
-            continue
-        got = got or {"ctx": {}, "categories": {}}
-        got["t_ms"] = t
-        got["ctx"].update(ctx)
-        got["categories"] = doc.get("categories") or got["categories"]
-    return got
-
-
 def captures_at_closes(root, first: int, last: int) -> dict:
     """`{close: {coin: (contracts, funding %/h, 24h dollars)}}`, each close's own capture: the last before it."""
     from openinterests.market import capture as cap, kept_series as series
@@ -182,7 +164,7 @@ def _inputs(root, *, clock, sleep):
     def measures():
         return {"weight": pacer.total, **count}
     return scan.Inputs(
-        capture=lambda: capture_now(root, now()), hourly=lambda first, last: captures_at_closes(root, first, last),
+        capture=lambda: scan.capture_now(root, now()), hourly=lambda first, last: captures_at_closes(root, first, last),
         flow_hours=flow_hours, stored=lambda coin: stored(root, coin, "1h"), candles=candles, daily=daily,
         oi_usd=lambda coin, first, last: {t: v[3] for t, v in series._rows(root, series.OI_DIR, coin, first, last,
                                                                           int).items() if len(v) > 3},

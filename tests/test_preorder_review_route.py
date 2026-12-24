@@ -239,6 +239,16 @@ def test_a_malformed_request_is_refused_and_writes_nothing(scene, body):
     assert _review(scene, body)[0] == 400 and _lines(scene.desk) == []
 
 
+def test_a_message_of_the_scan_is_no_alert_of_the_review_so_that_no_page_counts_its_trade_as_from_one(scene):
+    """Framing 109-spotting, lot 2: Portfolio's « From alerts », the week and the month read every `alert_id` as an
+    alert's, whatever its kind."""
+    from openinterests.spotting import store
+    root = scene.desk.service._momentum
+    store.write_ring(root, {"id": ALERT, "kind": "trending", "coin": "COINA", "close_ms": scene.t // 3_600_000 * 3_600_000})
+    _review(scene, {"coin": "COINA", "base": 7, "why": "change", "alert": ALERT})
+    assert _lines(scene.desk)[0]["alert_id"] is None
+
+
 def test_an_alert_not_an_event_id_is_none(scene):
     _review(scene, {"coin": "COINA", "base": 7, "why": "change", "alert": "../x"})
     assert _lines(scene.desk)[0]["alert_id"] is None

@@ -30,6 +30,8 @@ SPENT_KEPT_MS = 40 * DAY
 
 RECLAIM, BREAK_HOLD, FUNDING_FLIP = "reclaim", "break_hold", "funding_flip"
 KINDS = (RECLAIM, BREAK_HOLD, FUNDING_FLIP)
+#: THE SCAN'S MESSAGE (`spotting.ring`), no event of this module: in an account's log beside the alerts, counted apart
+TRENDING = "trending"
 HIGHS = ("PDH", "PWH", "PMH")
 PERIOD_OF = {"PDH": "Daily", "PDL": "Daily", "PWH": "Weekly", "PWL": "Weekly", "PMH": "Monthly", "PML": "Monthly"}
 UP, DOWN = "up", "down"

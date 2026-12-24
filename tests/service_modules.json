@@ -4958,6 +4958,7 @@
    "spotting/report.py",
    "spotting/ring.py",
    "spotting/ring_send.py",
+   "spotting/scan.py",
    "spotting/send.py",
    "spotting/store.py",
    "spotting/texts.py",

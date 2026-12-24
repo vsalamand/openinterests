@@ -286,11 +286,16 @@ def _ring(close=T, coin="ZEC"):
     return m
 
 
-class Mainnet:
-    """The job as systemd runs it, every account and its log on disk, Telegram and Hyperliquid answered here."""
+#: THE PRICES AT WHICH THE TWO MESSAGES STAND: over the hour's open and the level, for each market they name
+HOLDING = {"ZEC": 659.0, "BTC": 47_050.0, "NEAR": 1e6, "kPEPE": 1e6, "STRK": 1e6}
 
-    def __init__(self, root, *fail, profile=None, net="mainnet", **info):
-        self.root, self.net, self.now, self.tg = root, net, AT, Telegram(*fail)
+
+class Mainnet:
+    """The job as systemd runs it, every account and its log on disk, Telegram and Hyperliquid answered here; the last
+    capture two minutes old, at `prices`."""
+
+    def __init__(self, root, *fail, profile=None, net="mainnet", prices=HOLDING, **info):
+        self.root, self.net, self.now, self.tg, self.prices = root, net, AT, Telegram(*fail), prices
         self.info = Info(**info)
         self.folder = self.account(ADDR, profile or {})
         self.reads = lambda *a, **k: (self.info, lambda c, s: __import__("decimal").Decimal("100000"),
@@ -305,6 +310,10 @@ class Mainnet:
     def run(self, **environ):
         env = {"OI_NETWORK": self.net, "OI_MOMENTUM_DIR": str(self.root), sd.OPERATOR_ENV: ADDR, sd.TOKEN_ENV: TOKEN,
                sd.CHAT_ENV: str(CHAT), **environ}
+        if self.prices is not None:
+            doc = {"t_ms": self.now - 2 * MIN, "ctx": {c: ["1", str(p), "1", "0", "1"] for c, p in self.prices.items()}}
+            with gzip.open(self.root / "asset-ctx-2026-12-17.jsonl.gz", "at") as f:
+                f.write(json.dumps(doc) + "\n")
         return spotting_counters.main({k: v for k, v in env.items() if v is not None}, clock=lambda: self.now / 1000,
                                       sleep=lambda s: setattr(self, "now", self.now + int(s * 1000)), call=self.tg,
                                       reads=self.reads)
@@ -419,11 +428,154 @@ def test_a_failure_of_the_message_never_costs_the_counters_their_read_nor_the_no
     assert ct.lines(m.folder, "2026-12-17")[-1]["ok"] and "ZeroDivisionError" in capsys.readouterr().err
 
 
-def test_a_long_wait_asked_by_telegram_ends_the_pass_never_the_run(tmp_path):
+def test_too_many_messages_for_telegram_waits_for_the_next_run_then_arrives_once(tmp_path):
     m = Mainnet(tmp_path, sd.Refused(429, "Too Many Requests", retry_after=600))
     store.write_ring(tmp_path, _ring())
     m.run()
-    assert m.now - AT < spotting_counters.RINGS_S * 1000 and m.fates()[-1] == (sd.DROPPED, sd.TELEGRAM)
+    assert m.now - AT < spotting_counters.RINGS_S * 1000 and m.fates() == [(sd.SENDING, None), (sd.WAITING, sd.TOO_MANY)]
+    m.now += 5 * MIN
+    m.run()
+    m.now += 5 * MIN
+    m.run()
+    assert len(m.tg.calls) == 2 and m.fates()[2:] == [(sd.SENDING, None), (sd.SENT, None)]
+
+
+def test_the_time_left_gone_before_the_call_waits_too_and_past_the_window_it_is_late(tmp_path):
+    #: A FIRST ANSWER ASKS 12 SECONDS: under a connection's time is left of the pass, the second call never leaves
+    m = Mainnet(tmp_path, *[sd.Refused(429, "Too Many Requests", retry_after=12)] * 9)
+    store.write_ring(tmp_path, _ring())
+    m.run()
+    assert m.fates()[-1] == (sd.WAITING, sd.PASS_ENDED) and len(m.tg.calls) == 1
+    m.now = T + 41 * MIN
+    m.run(), m.run()
+    assert m.fates()[2:] == [(sd.DROPPED, sd.LATE)] and len(m.tg.calls) == 1
+
+
+def test_a_second_account_does_not_reach_a_pass_that_ended_and_gets_its_message_at_the_next_run(tmp_path):
+    from openinterests.spotting import limits as lm
+    m = Mainnet(tmp_path, sd.Refused(429, "Too Many Requests", retry_after=6))
+    other = m.account(OTHER, LINKED)
+    lm.note_followed(tmp_path, ADDR, every=True)
+    store.write_ring(tmp_path, _ring())
+    m.run()
+    assert m.fates()[-1] == (sd.SENT, None) and m.fates(other) == []
+    m.run()
+    assert m.fates(other)[-1] == (sd.SENT, None) and [x["chat_id"] for x in m.tg.calls] == [CHAT, CHAT, 77]
+
+
+# -- still true as it leaves -------------------------------------------------------------------------------------------------------
+
+def test_a_level_lost_since_the_scan_loses_its_line_the_hour_s_figures_unchanged(tmp_path):
+    m = Mainnet(tmp_path, prices=dict(HOLDING, ZEC=607.0))      # under its level, over the hour's open
+    store.write_ring(tmp_path, _ring())
+    assert _ring()["still"]["o"] < 607.0 < _ring()["still"]["level"]["x"]
+    m.run()
+    assert tx.plain(m.tg.calls[0]["text"]).split("\n") == ["ZEC +10.4% in 1h, z\u00a03.8, $658.58", "OI +4.7%, z\u00a02.0",
+                                                          "CVD perps +$25.7M, z\u00a03.1", "Volume 5.2\u00d7, z\u00a02.4"]
+
+
+@pytest.mark.parametrize("coin, gone", [("ZEC", {"ZEC": 590.0}), ("BTC", {"BTC": 45_000.0})])
+def test_a_message_no_longer_true_is_dropped_and_logged_so_and_no_other_market_takes_its_place(tmp_path, coin, gone):
+    m = Mainnet(tmp_path, prices={**HOLDING, **gone})
+    store.write_ring(tmp_path, _ring(coin=coin))
+    m.run()
+    m.prices = HOLDING                                          # true again five minutes later: decided
+    m.now += 5 * MIN
+    m.run()
+    assert m.tg.calls == [] and m.fates() == [(sd.DROPPED, "no longer true")]
+
+
+def test_an_also_name_no_longer_true_goes_and_the_line_with_the_last_one(tmp_path):
+    ring_ = _ring(coin="BTC")
+    m = ring.current(ring_, dict(HOLDING, kPEPE=0.0), AT)
+    assert [x["coin"] for x in m["also"]] == ["NEAR", "STRK"]
+    m = Mainnet(tmp_path, prices={"BTC": HOLDING["BTC"]})
+    store.write_ring(tmp_path, ring_)
+    m.run()
+    assert "Also" not in m.tg.calls[0]["text"] and m.tg.calls[0]["text"].endswith("z\u00a03.7")
+
+
+def test_without_a_capture_of_fifteen_minutes_nothing_leaves_until_one_is_kept(tmp_path):
+    m = Mainnet(tmp_path, prices=None)
+    store.write_ring(tmp_path, _ring())
+    m.run()
+    m.prices = {"BTC": 1.0}                                     # captured, without this market
+    m.run()
+    assert m.tg.calls == [] and m.fates() == []
+    m.prices, m.now = HOLDING, m.now + 5 * MIN
+    m.run()
+    assert m.fates() == [(sd.SENDING, None), (sd.SENT, None)]
+
+
+# -- one message a chat ------------------------------------------------------------------------------------------------------------
+
+LINKED = {"notifications": {"telegram": {"chat_id": 77, "linked_at_ms": T - DAY}}, "spotting": {"on": True}}
+
+
+@pytest.mark.parametrize("mine, theirs", [({}, {}), (LIMIT, {}), ({}, LIMIT)])
+def test_two_accounts_of_one_chat_receive_it_once_whatever_their_pass_and_no_file_names_the_chat(tmp_path, mine, theirs):
+    from openinterests.spotting import limits as lm
+    m = Mainnet(tmp_path, profile=mine)
+    same = {**theirs, "notifications": {"telegram": {"chat_id": CHAT, "linked_at_ms": T - DAY}},
+            "spotting": {**(theirs.get("spotting") or {}), "on": True}}
+    other = m.account(OTHER, same)
+    lm.note_followed(tmp_path, ADDR, every=True)
+    store.write_ring(tmp_path, _ring())
+    m.run()
+    m.now += 5 * MIN
+    m.run()
+    assert len(m.tg.calls) == 1
+    assert sorted(x[-1] for x in (m.fates(), m.fates(other))) == [(sd.DROPPED, "sent to its chat already"), (sd.SENT, None)]
+    assert not [p for p in tmp_path.rglob("spotting/*") if p.is_file() and str(CHAT) in p.read_text()]
+
+
+def test_an_account_linked_to_a_chat_that_has_it_receives_nothing_at_a_later_run_the_first_one_s_alerts_off(tmp_path):
+    from openinterests.spotting import limits as lm
+    m = Mainnet(tmp_path, sd.Uncertain("timeout"))
+    lm.note_followed(tmp_path, ADDR, every=True)
+    store.write_ring(tmp_path, _ring())
+    m.run()                                                     # it may have arrived
+    m.account(ADDR, {"spotting": {"on": False}})
+    other = m.account(OTHER, {"notifications": {"telegram": {"chat_id": CHAT, "linked_at_ms": T - DAY}},
+                              "spotting": {"on": True}})
+    m.now += 5 * MIN
+    m.run()
+    assert len(m.tg.calls) == 1 and m.fates(other) == [(sd.DROPPED, "sent to its chat already")]
+
+
+# -- the reports -------------------------------------------------------------------------------------------------------------------
+
+def test_the_messages_are_no_alert_of_the_reports_nor_of_the_order_and_have_their_own_count(tmp_path):
+    from openinterests.spotting import report as R
+    folder, jan = af.account_root(tmp_path, ADDR), ms("2027-01-01 01:00")
+
+    def line(t, name, fate, coin="ZEC", kind=ring.KIND):
+        store.log(folder, {"t_ms": t, "event_id": name, "fate": fate, "reason": None, "coin": coin, "kind": kind,
+                           "agrees": None if kind == ring.KIND else True, "msg_id": 1})
+    trade = {"k": "ZEC", "coin": "ZEC", "side": "Long", "opened_ms": T + 30 * MIN, "closed_ms": T + 3 * H, "net": "1.00",
+             "r": "1.00", "reviews": [], "review": "not reviewed"}
+
+    def update():
+        said = R.update(tmp_path, folder, [trade], complete_from_ms=None, now_ms=jan)
+        return said, R.load(folder, "2026-12")
+    line(T, "a" * 16, sd.SENT), line(T + 20 * MIN, "a" * 16, sd.OPENED, "NEAR"), line(T + H, "b" * 16, sd.SENT)
+    assert update() == ({"marked": 0, "written": 0}, None)      # no alert ever sent
+    line(T - 5 * H, "c" * 16, sd.SENT, "SOL", "reclaim")
+    said, got = update()
+    assert said == {"marked": 0, "written": 1} and got["first_alert_ms"] == T - 5 * H
+    assert got["alerts"] == {"sent": 1, "opened": None, "traded": {"n": 0, "of": 1, "pct": "0.0"}}
+    assert got["from_alerts"]["trades"] == 0 and got["others"]["trades"] == 1 and set(got["by_event"]) == {"reclaim"}
+    assert got["trending"] == {"sent": 2, "opened": {"n": 1, "of": 2, "pct": "50.0"}}
+    assert sd.learned(folder) == {"traded": {}, "net_usd": {}, "opened": {}}
+    from scripts import daily_digest
+    assert daily_digest.spotting_report_lines(got)["trending"] == "trending: 2 messages sent, 50 % opened within 1h (of 2)"
+
+
+def test_the_unit_gives_the_counters_their_240_seconds_beside_the_two_passes():
+    import re
+    unit = (Path(__file__).resolve().parents[1] / "deploy" / "openinterests-spotting-counters.service").read_text()
+    limit = int(re.search(r"^TimeoutStartSec=(\d+)$", unit, re.M).group(1))
+    assert 240 + 2 * spotting_counters.RINGS_S <= limit < 300
 
 
 def test_testnet_sends_nothing(tmp_path):
@@ -436,7 +588,16 @@ def test_mainnet_without_its_bot_says_a_message_waits(tmp_path, capsys):
     m = Mainnet(tmp_path)
     assert m.run(**{sd.TOKEN_ENV: None}) == 0
     store.write_ring(tmp_path, _ring())
-    assert m.run(**{sd.TOKEN_ENV: None}) == 1 and "missing" in capsys.readouterr().err and m.fates() == []
+    assert m.run(**{sd.TOKEN_ENV: None}) == 1 and m.fates() == []
+    said = capsys.readouterr().err
+    assert "the scan's message for Telegram not sent, ZEC at 17 Dec 11:00 UTC: " in said and "counters" not in said
+
+
+def test_an_account_s_failure_is_said_with_the_message_s_name(tmp_path, monkeypatch, capsys):
+    m = Mainnet(tmp_path)
+    store.write_ring(tmp_path, _ring())
+    monkeypatch.setattr(ring, "current", lambda *a: 1 / 0)
+    assert m.run() == 1 and "not sent, ZEC at 17 Dec 11:00 UTC: ZeroDivisionError" in capsys.readouterr().err
 
 
 # -- the link opened ---------------------------------------------------------------------------------------------------------------

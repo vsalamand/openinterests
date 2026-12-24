@@ -76,6 +76,24 @@ class Inputs:
     notes: list = field(default_factory=list)
 
 
+def capture_now(root, now_ms: int) -> "dict | None":
+    """THE LAST CAPTURES OF 15 MINUTES AS ONE, each market's newest values: a dex one of them missed is in the one before.
+    None when there is none."""
+    from openinterests.market import kept_series as series
+    got = None
+    for t, line in series._lines(root, now_ms - CAPTURE_MS, now_ms):
+        try:
+            doc = json.loads(line)
+            ctx = {c: v for c, v in doc["ctx"].items() if v}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        got = got or {"ctx": {}, "categories": {}}
+        got["t_ms"] = t
+        got["ctx"].update(ctx)
+        got["categories"] = doc.get("categories") or got["categories"]
+    return got
+
+
 def _load(root, name: str) -> dict:
     try:
         doc = json.loads((Path(root) / store.DIR / name).read_text(encoding="utf-8"))
