@@ -625,6 +625,26 @@ def test_the_background_full_for_long_a_position_opened_is_watched_within_three_
     assert 8 <= w.asked.count("clearinghouseState") <= 12 and set(w.asked) == {"clearinghouseState"}
 
 
+def test_with_the_budget_full_one_trade_a_minute_is_read_past_it(w, monkeypatch):
+    """Four trades found at once (a restart), the minute kept full: one forced a minute, never the four together, which
+    would eat the orders' room; each read in its turn."""
+    learn, forced = sw.Watch.learn, []
+
+    def full(self, address, coin, size, wait=True, was=None):
+        if wait:
+            raise cd.Deferred(37)
+        forced.append((w.ms // MIN, coin))
+        return learn(self, address, coin, size, wait, was)
+    monkeypatch.setattr(sw.Watch, "learn", full)
+    coins = ("BTC", "ETH", "SOL", "AVAX")
+    for c in coins:
+        w.price("100", c)
+        w.long(coin=c)
+    w.run(7)
+    minutes = [m for m, _c in forced]
+    assert sorted(c for _m, c in forced) == sorted(coins) and len(set(minutes)) == 4
+
+
 def test_nothing_of_the_signed_trading_is_imported_and_the_stop_s_rule_is_its_own():
     root = Path(__file__).resolve().parents[1]
     for f in ("src/openinterests/spotting/stop_watch.py", "scripts/machine/stop_watch.py"):
