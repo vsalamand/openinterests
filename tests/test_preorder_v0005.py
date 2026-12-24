@@ -58,10 +58,10 @@ def test_at57_an_hour_s_buy_and_sell_per_coin_the_start_s_and_a_disconnection_s_
     h.message(trades(trade("BTC", "B", 100, 3, t0 + H + 1), trade("BTC", "A", 50, 2, t0 + H + 5),
                      trade("xyz:MSTR", "A", 10, 1, t0 + H + 9)), t0 + H + 9)
     assert h.closed(t0 + 2 * H + hf.GRACE_MS) == [t0, t0 + H]
-    #: A DISCONNECTION AT 12:30, BTC ANSWERED AGAIN AT 12:31, xyz:MSTR NOT
-    h.dropped()
+    #: A DISCONNECTION AT 12:30, BTC ANSWERED AGAIN AT 12:33 (past `RESUME_MS`), xyz:MSTR NOT
+    h.dropped(t0 + 2 * H + 30 * M)
     h.opened()
-    h.message(ack("BTC"), t0 + 2 * H + 31 * M)
+    h.message(ack("BTC"), t0 + 2 * H + 33 * M)
     assert h.closed(t0 + 4 * H + hf.GRACE_MS) == [t0 + 2 * H, t0 + 3 * H]
     doc = h.doc()
     btc, mstr = doc["hours"]["BTC"], doc["hours"]["xyz:MSTR"]
@@ -231,37 +231,70 @@ def _resumed(t0, stop, answered):
     return b
 
 
-def test_a_drop_after_a_resumed_start_makes_the_hour_a_gap_never_its_trades_counted_twice():
-    """Adversarial review of b4bb2335: `dropped()` cleared the answers, not the resume — answered again within the two
-    minutes, the subscription's replayed trades were counted twice in an hour written whole. A drop after a resume is a
-    drop: the hour a gap, as a drop always made it."""
+def test_an_hour_cut_by_drops_and_stops_stays_whole_no_trade_counted_twice_the_span_said():
+    """Mainnet, 2026-12-24: 14 of the last 26 hours were gaps, each for a connection back in seconds or a second delivery
+    in the hour, and « HL flow » was never read over a day. The hour stays whole while its cuts add up to `RESUME_MS`;
+    the subscription's replayed trades count once (adversarial review of b4bb2335), the span missing is said."""
     t0, stop = CLOSE, CLOSE + H + 30 * M
     b = _resumed(t0, stop, stop + 15_000)
-    b.message(trades(trade("BTC", "B", 10, 1, stop + 12_000)), stop + 15_000)
-    b.dropped()
+    seen = trade("BTC", "B", 10, 1, stop + 60_000)
+    b.message(trades(seen), stop + 60_000)
+    b.dropped(stop + 60_000)
     b.opened()
-    b.message(ack("BTC"), stop + 40_000)
-    b.message(trades(trade("BTC", "B", 10, 1, stop + 12_000)), stop + 40_000)      # the same trade, replayed
-    assert b.closed(t0 + 2 * H + hf.GRACE_MS) == [t0 + H]
-    assert t0 + H in b.doc()["hours"]["BTC"]["gaps"]
-
-
-def test_one_resume_per_hour_and_the_hour_written_says_the_span_missing():
-    """Adversarial review of b4bb2335: chained stops in one hour (a switch refused then its way back, a second
-    delivery) each gave two more minutes, an hour written whole with several missing. Resumed once: the open hour a
-    resumed start leaves is not resumed again (the hour a gap), and the hour written whole after a resume says the
-    span between the stop and the answer (`resumed`: [hour, ms])."""
-    t0, stop = CLOSE, CLOSE + H + 30 * M
-    b = _resumed(t0, stop, stop + 15_000)
+    b.message(trades(seen, trade("BTC", "A", 20, 1, stop + 70_000)), stop + 80_000)   # replayed, and one of the cut
+    #: A SECOND STOP, AND A DROP BEFORE THE NEXT START'S FIRST ANSWER: the first cut's time runs on
     kept, again = b.doc(), b.open_doc(stop + 5 * M)
-    assert b.closed(t0 + 2 * H + hf.GRACE_MS) == [t0 + H]
-    btc = b.doc()["hours"]["BTC"]
-    assert t0 + H not in btc["gaps"] and btc["resumed"] == [[t0 + H, 15_000]]
     c = hf.Hours(["BTC"], kept, now_ms=stop + 5 * M + 10_000, open_doc=again)
     c.opened()
-    c.message(ack("BTC"), stop + 5 * M + 12_000)
+    c.dropped(stop + 5 * M + 11_000)
+    c.opened()
+    c.message(ack("BTC"), stop + 5 * M + 30_000)
+    c.message(trades(seen), stop + 5 * M + 30_000)
+    assert c.closed(t0 + 2 * H + hf.GRACE_MS) == [t0 + H]
+    btc = c.doc()["hours"]["BTC"]
+    assert t0 + H not in btc["gaps"] and (btc["buy"][-1], btc["sell"][-1]) == (310.0, 20.0)
+    assert btc["resumed"] == [[t0 + H, 15_000 + 20_000 + 30_000]]
+    #: THE NEXT HOUR STARTS WITH NOTHING LOST
+    assert c.closed(t0 + 3 * H + hf.GRACE_MS) == [t0 + 2 * H]
+    btc = c.doc()["hours"]["BTC"]
+    assert t0 + 2 * H not in btc["gaps"] and len(btc["resumed"]) == 1
+
+
+def test_an_hour_whose_cuts_add_up_past_two_minutes_is_a_gap_never_whole():
+    """Adversarial review of b4bb2335: chained stops each gave two more minutes, an hour written whole with several
+    missing. The cuts of an hour are added, a stop's or a drop's."""
+    t0, stop = CLOSE, CLOSE + H + 30 * M
+    b = _resumed(t0, stop, stop + 70_000)
+    c = hf.Hours(["BTC"], b.doc(), now_ms=stop + 5 * M + 10_000, open_doc=b.open_doc(stop + 5 * M))
+    c.opened()
+    c.message(ack("BTC"), stop + 5 * M + 51_000)
+    assert c.open_doc(stop + 6 * M)["whole"] == []
+    c.dropped(stop + 6 * M)
+    c.opened()
+    c.message(ack("BTC"), stop + 6 * M + 1_000)
     assert c.closed(t0 + 2 * H + hf.GRACE_MS) == [t0 + H]
     assert t0 + H in c.doc()["hours"]["BTC"]["gaps"] and c.doc()["hours"]["BTC"]["resumed"] == []
+
+
+def test_a_connection_silent_is_cut_at_its_last_message_not_when_it_is_found_silent(tmp_path):
+    """The seconds waited before a silent connection is dropped had no trades either: counted in the span missing."""
+    clock = Clock((CLOSE - 5 * M) / 1000)
+    conns = []
+
+    class Quiet(Conn):
+        def recv(self, timeout=1.0):
+            got = super().recv(timeout)
+            return None if len(conns) == 1 and clock.t * 1000 >= CLOSE + 10 * M else got
+
+    def connect():
+        conns.append(Quiet(clock))
+        return conns[-1]
+    c = hf.Collector(tmp_path, connect=connect, clock=clock, sleep=clock.sleep, coins=["BTC"])
+    c.run(stop=lambda: clock.t * 1000 > CLOSE + H + 5_000)
+    btc = json.loads((tmp_path / hf.FILE).read_text())["hours"]["BTC"]
+    assert len(conns) == 2 and CLOSE not in btc["gaps"]
+    [[hour, missing]] = btc["resumed"]
+    assert hour == CLOSE and (hf.SILENT_S + 5) * 1000 <= missing <= 30_000
 
 
 def test_the_daily_end_and_the_next_start_keep_the_00_00_hour(tmp_path):
