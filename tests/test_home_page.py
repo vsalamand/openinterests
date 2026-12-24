@@ -183,6 +183,11 @@ def test_a_z_score_takes_the_colour_of_its_side_from_2_and_a_ground_from_3():
     cards = _cards(S.page("several"))
     assert [x["tones"] for x in cards[:3]] == [[("pos x", "4.3"), ("pos x", "6.1"), ("pos", "2.7"), ("pos", "2.2")],
                                                [("neg x", "−3.4")], [("pos x", "5.0"), ("neg", "−2.1")]]
+    #: JUDGED AS SHOWN: « 2.9 » has no ground, « 3.0 » has one; under the scan's mark, no colour
+    drawn = lambda z, strong=True: home_page._reading({"label": "OI", "value": "+1%", "z": z, "strong": strong})   # noqa: E731
+    assert [re.search(r"<em(.*?)>(.*?)</em>", drawn(z)).groups() for z in (2.0, 2.9, 3.0, -3.0, -2.9)] == [
+        (' class="pos"', "2.0"), (' class="pos"', "2.9"), (' class="pos x"', "3.0"), (' class="neg x"', "−3.0"), (' class="neg"', "−2.9")]
+    assert "<em>1.9</em>" in drawn(1.9, False)
 
 
 def test_late_data_leave_no_price_on_a_card_and_a_curve_without_colour():
