@@ -88,7 +88,7 @@ changements, pas un nouveau rejeu.
 - **La relecture avant l'ordre** : son catalogue validé est construit en entier. « Liquidations near stop » s'affiche sur
   les deux horizons ; mesuré par approximation sur ses vrais stops (3 à 10 % en intraday, 11 à 17 % en swing), à relire sur
   les relectures réelles.
-- **Début janvier 2027** : premier rapport mensuel du repérage, à rapprocher de ses vrais trades.
+- **Début janvier 2027** : premier rapport mensuel des alertes horaires, à rapprocher de ses vrais trades.
 - **L'ordre des chantiers après le repérage et la relecture** (Vincent, 2026-12-23) : positionnement de tout le marché,
   stop à remonter, contexte d'entrée, brief du matin, alerte, coupe-circuit (il demande une révision du contrat de
   capital), coach, plan armé.
