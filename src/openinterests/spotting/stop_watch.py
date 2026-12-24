@@ -314,9 +314,10 @@ class Watch:
         minutes in a row unread): the positions never older than two minutes for want of room, 4 a minute an account."""
         accounts, self.forced = self.accounts(), False
         for address in accounts:
+            wait = address not in self.put_off
+            self.put_off.discard(address)               # one read past the room, whatever its answer
             try:
-                held = self.positions(address, wait=address not in self.put_off)
-                self.put_off.discard(address)
+                held = self.positions(address, wait)
             except cd.Deferred:
                 self.put_off.add(address)
                 log.info("%s: positions read next minute, no room", address[:10])
@@ -343,12 +344,13 @@ class Watch:
 
     def _read(self, address: str, coin: str, w: dict, now: int) -> None:
         size, wait = w["pos"][0], not w.get("put_off") or self.forced
-        self.forced = self.forced or not wait           # one a minute: several together would eat the orders' room
+        if not wait:                                    # one a minute: several together would eat the orders' room
+            self.forced, w["put_off"] = True, False
         try:
             if w["trade"] is None or self._loss_stop(w["trade"], coin, size, self.book(address, coin, wait), now):
                 w["trade"] = self.learn(address, coin, size, wait)
             without = not w["trade"]["done"] and w["trade"]["stop_status"] == I.WITHOUT_STOP
-            w["next"], w["tries"], w["put_off"] = now + LATER_MS if without else None, 0, False
+            w["next"], w["tries"] = now + LATER_MS if without else None, 0
         except cd.Deferred as exc:                      # no room this minute: counted a next one, in its turn
             w["next"], w["put_off"] = now + MIN, True
             log.info("%s %s: trade not read yet (%s)", address[:10], coin, exc)

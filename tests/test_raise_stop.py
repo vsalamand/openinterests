@@ -605,7 +605,7 @@ def test_a_trade_without_room_to_be_read_is_read_the_next_minute_each_time(w, mo
     assert len(w.sent) == 1
 
 
-def test_the_background_full_for_long_a_position_opened_is_watched_within_three_minutes(w):
+def test_the_background_full_for_long_a_position_opened_is_watched_within_four_minutes(w):
     """Mainnet, 2026-12-24: the other readers keeping the minute full, the positions were unread 26 minutes of 54, up to 7
     in a row: a trade touching +1R just after its opening said late. One wait refused, the next read is counted."""
     other = cd.SharedPacer(w.root / "reads", "markets-facts", clock=lambda: w.ms / 1000)
@@ -643,6 +643,18 @@ def test_with_the_budget_full_one_trade_a_minute_is_read_past_it(w, monkeypatch)
     w.run(7)
     minutes = [m for m, _c in forced]
     assert sorted(c for _m, c in forced) == sorted(coins) and len(set(minutes)) == 4
+
+
+def test_a_counted_read_that_fails_is_followed_by_one_that_waits(w, monkeypatch):
+    """Review of 23951ede, finding 2: Hyperliquid refusing, the watcher never goes on reading past the room."""
+    waits = []
+
+    def positions(self, address, wait=True):
+        waits.append(wait)
+        raise cd.Deferred(37) if wait else OSError("429")
+    monkeypatch.setattr(sw.Watch, "positions", positions)
+    w.run(5.5)
+    assert waits[:4] == [True, False, True, False]
 
 
 def test_nothing_of_the_signed_trading_is_imported_and_the_stop_s_rule_is_its_own():
