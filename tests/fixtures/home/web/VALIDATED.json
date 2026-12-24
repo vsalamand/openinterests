@@ -1,12 +1,12 @@
 {
  "rule": "Every state of the Home Vincent validated (lot H1, 2026-12-01), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "home-none": "526603e859db2005be674642dc13005fe61e8c1f68683e35fb581e3066fd6ade",
-  "home-one": "c935c5d025450d994d24699b13500b82d2488099084b61fcbca53cef9c762632",
-  "home-out": "9ec5103946c22df3610e13a5af3ed59848f94181941c0bca9b21594540564472",
-  "home-several": "cd23c30d09af3db16bdb6a2f570bd3f5f18d7ae7cc6c837005ac50af114bc6a5",
-  "home-stale": "5e353b82a4d53d40ddc6d3cdf7597e3ce96bebf89578d2c92c12cdd8408c0996",
-  "home-watching": "637472d403a28c28eabf20ec738d0aa9042d92271a532a4d4c49fa4e35541aba"
+  "home-none": "9922fd4b22ecec0a28155d13336e90f4109c081088370a10a8bf76815e08d02b",
+  "home-one": "e29592abf04bbb3870a709c66435467dd9eabdb994b67e88f884a2a42724e0f7",
+  "home-out": "301e5df616bce45d58c251e7dcb751159474ee8d7c707445d4e4b135e34fbcee",
+  "home-several": "31fe9e726e155897c1c2353e975e873ea2987d3d29b694ff27d60a1639784ddc",
+  "home-stale": "d780df1e02aa2df8649bef4fa8a5a322c200d4a716606cfcffc2edab9830ab45",
+  "home-watching": "a4da3fa138f4cc0645860d68a3efb5db8745d77be51ef8b7a75db2498ba3bdae"
  },
  "validated": {
   "by": "Vincent",
@@ -244,5 +244,21 @@
   "from": "openinterests-reviews/109-spotting, mock4/page: Home (Trending) and Telegram mock-ups",
   "head": "40a599b5",
   "status": "validated by Vincent, 2026-12-23"
+ },
+ "trending-price-z-curve-2026-12-24": {
+  "at": "2026-12-24",
+  "by": "Vincent",
+  "words": "« ok. TU peux aussi colorer la courbe de l'asset ? comme dans les tableau de données »",
+  "pages": [
+   "home-none",
+   "home-one",
+   "home-out",
+   "home-several",
+   "home-stale",
+   "home-watching"
+  ],
+  "from": "openinterests-reviews/109-spotting/price-z: Trending cards, the price under the name, the z-scores by side and strength, the curve in the 24h change's colour",
+  "head": "587d1a21",
+  "status": "validated by Vincent, 2026-12-24"
  }
 }
