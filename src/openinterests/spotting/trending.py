@@ -364,15 +364,22 @@ def company(coin: str) -> str:
     return SAME.get(name, name)
 
 
+def contracts(cls: str, markets: dict) -> dict:
+    """`markets` with, of each TradFi company, its most traded contract alone (`day_usd`): the Home's rows and the Telegram
+    messages (`ring`) choose here."""
+    if cls != TRADFI:
+        return markets
+    out = {}
+    for c in sorted(markets, key=lambda c: (-(markets[c].get("day_usd") or 0), c)):
+        out.setdefault(company(c), c)
+    return {c: markets[c] for c in out.values()}
+
+
 def ranked(cls: str, markets: dict, see: int) -> list:
     """THE ROWS OF ONE CLASS AT `see`, as the record writes them. `markets`: `{coin: {day_usd, now: its price, oi_now: its
     open contracts, rsi: (`divergence`), hours: [(`judged`)]}}`."""
     got = {c: b for c, m in markets.items() if (b := best(m, see)) is not None}
-    if cls == TRADFI:
-        rows = {}
-        for c in sorted(got, key=lambda c: (-(markets[c]["day_usd"] or 0), c)):
-            rows.setdefault(company(c), c)                          # the most traded of its contracts
-        got = {c: got[c] for c in rows.values()}
+    got = {c: got[c] for c in contracts(cls, {c: markets[c] for c in got})}
     ten = sorted(got, key=lambda c: got[c][0], reverse=True)[:ROWS]
     out = []
     for c in ten:

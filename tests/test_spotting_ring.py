@@ -1,7 +1,8 @@
 """THE STRONGEST HOURS SAID ON TELEGRAM (framing 109-spotting, lot 2): the rule and its text against the replay Vincent's
 drawings come from, 1 to 22 December 2026 (`tests/fixtures/spotting/ring-replay.json.gz`: the hours of its 70 crypto markets,
 its bars, its 92 closes, and its 83 messages once a market needs a price at 2 or a level, each text written from the
-reference's own figures); what a scan writes; who receives it, once, in time."""
+reference's own figures); TradFi's the same way (lot 3, `ring-replay-tradfi.json.gz`: 81 markets, its bars, its 46 messages
+once a company's most traded contract alone rings and SP500 leads); what a scan writes; who receives it, once, in time."""
 from __future__ import annotations
 
 import gzip
@@ -30,6 +31,8 @@ H, DAY = ring.H, ring.DAY
 BASE = "https://app.openinterests.trade"
 REPLAY = json.loads(gzip.decompress((Path(__file__).parent / "fixtures" / "spotting" / "ring-replay.json.gz").read_bytes()))
 DAYS = [d for d, _ in REPLAY["bars"][:-1]]
+TRADFI = json.loads(gzip.decompress(
+    (Path(__file__).parent / "fixtures" / "spotting" / "ring-replay-tradfi.json.gz").read_bytes()))
 
 
 def ms(text: str) -> int:
@@ -53,23 +56,26 @@ def test_the_replay_rings_at_its_own_closes_its_markets_in_its_own_order(only_to
     assert {t: [c for _, c in q] for t, q in got.items()} == want and len(got) == n
 
 
-def _said(m: dict) -> dict:
+def _said(m: dict, cls: str = tr.CRYPTO) -> dict:
     """The message `m` of the replay, built by the module from the figures of its markets at its close."""
     markets, see = {}, m["close"] + ring.SEEN_MS
     for coin, x in m["markets"].items():
         hour = dict(x["hour"], level=_level(x["hour"]["level"], x["hour"]))
-        markets[coin] = {"class": tr.CRYPTO, "now": x["now"], "oi_now": x["oi_now"], "rsi": x["rsi"], "hours": [hour]}
+        markets[coin] = {"class": cls, "now": x["now"], "oi_now": x["oi_now"], "rsi": x["rsi"], "hours": [hour]}
         #: THE STRENGTH ITSELF FOUND AGAIN, AND THE RIGHT TO RING
         close, s, may = ring.told(markets[coin], hour, see)
         assert close == m["close"] and s == pytest.approx(x["s"], abs=1e-5) and may
     kept = ring.roll({}, markets, m["close"], see)
-    kept["bars"][tr.CRYPTO] = {"day_ms": (m["close"] - 1) // DAY * DAY, "strength": m["bar"]}
-    return ring.message(kept, tr.CRYPTO, markets, see, written_ms=see)
+    kept["bars"][cls] = {"day_ms": (m["close"] - 1) // DAY * DAY, "strength": m["bar"]}
+    return ring.message(kept, cls, markets, see, written_ms=see)
 
 
-def test_the_83_messages_are_written_as_the_drawing_writes_them():
-    for m in REPLAY["messages"]:
-        got = _said(m)
+@pytest.mark.parametrize("cls, n", [(tr.CRYPTO, 83), (tr.TRADFI, 46)])
+def test_every_message_is_written_as_the_drawing_writes_it(cls, n):
+    messages = (REPLAY if cls == tr.CRYPTO else TRADFI)["messages"]
+    assert len(messages) == n
+    for m in messages:
+        got = _said(m, cls)
         assert (got["close_ms"], got["coin"]) == (m["close"], m["names"][0])
         assert [x["coin"] for x in got["also"]] == m["names"][1:4]
         text = ring.text(got, BASE)
@@ -98,6 +104,60 @@ def test_the_two_crypto_messages_vincent_validated_links_included():
     assert m["buttons"] == [("View BTC", f"{BASE}/asset/btc/?spot={btc['id']}")]
 
 
+# -- TradFi's replay --------------------------------------------------------------------------------------------------------------
+
+def _tradfi(i: int) -> dict:
+    """The hours kept as on the `i`th day, its contracts' `day_usd` that day (told only where a company has several)."""
+    return {"markets": {c: {"class": tr.TRADFI, "day_usd": (TRADFI["day_usd"].get(c) or {i: 1})[i], "hours": q}
+                        for c, q in TRADFI["hours"].items()}}
+
+
+def test_tradfi_s_bar_of_each_night_is_the_replay_s_and_the_last_one_is_served_until_seven_days_are_kept():
+    hours = ring.of_class(_tradfi(0), tr.TRADFI)
+    for day, want in TRADFI["bars"]:
+        assert ring.bar(hours, tr.TRADFI, day, TRADFI["from_ms"]) == want
+    assert TRADFI["bars"][-1] == [ms("2026-12-23 00:00"), ring.REPLAY_BAR[tr.TRADFI]] == [ms("2026-12-23 00:00"), 10.6]
+
+
+def test_tradfi_rings_at_the_replay_s_46_closes_its_markets_in_its_order_no_company_twice():
+    got, every = {}, {}
+    for i, (day, bar) in enumerate(TRADFI["bars"][:-1]):
+        kept = _tradfi(i)
+        got.update(ring.rings(ring.ringing(kept, tr.TRADFI), bar, day, day + DAY, only_told=True))
+        every.update(ring.rings(ring.of_class(kept, tr.TRADFI), bar, day, day + DAY, only_told=True))
+    assert {t: [c for _, c in q] for t, q in got.items()} == {m["close"]: m["names"] for m in TRADFI["messages"]}
+    #: EVERY CONTRACT COUNTED, one close more: EWY's small one, an hour before the one people trade; and MU said twice
+    assert (len(got), len(every)) == (46, 47)
+    assert [c for _, c in every[ms("2026-12-15 01:00")]] == ["io:EWY"] and ms("2026-12-15 01:00") not in got
+    assert got[ms("2026-12-15 02:00")][0][1] == "xyz:EWY"
+    assert all(len({tr.company(c) for _, c in q}) == len(q) for q in got.values())
+
+
+def test_the_tradfi_message_vincent_validated_its_button_on_its_contract():
+    tsla = _said(next(m for m in TRADFI["messages"] if m["close"] == ms("2026-12-15 11:00")), tr.TRADFI)
+    [m] = ring.messages(tsla["close_ms"], [{"event": tsla}], BASE)
+    assert m["text"] == ("<b>TSLA +1.8% in 1h</b>, z\u00a02.8, $371.44\nBroke Prev day High, $370.31\n"
+                         "OI +6.2%, z\u00a02.9\nVolume 5.4\u00d7, z\u00a03.6")
+    assert m["buttons"] == [("View TSLA", f"{BASE}/asset/xyz-tsla/?spot={tsla['id']}")]
+    assert tsla["coin"] == "xyz:TSLA" and tsla["class"] == tr.TRADFI
+
+
+def test_sp500_leads_its_class_when_it_rings_as_btc_does():
+    m = _said(next(m for m in TRADFI["messages"] if m["close"] == ms("2026-12-05 13:00")), tr.TRADFI)
+    assert m["strength"] < min(x["strength"] for x in m["also"])
+    text = ring.text(m, BASE)
+    assert tx.plain(text).split("\n")[:2] == ["SP500 \u22120.4% in 1h, z\u00a0\u22123.2, $7,231.6",
+                                             "Broke Prev day Low, $7,249.7"]
+    assert tx.plain(text).endswith("Also COIN\u00a0\u22124.7%, IREN\u00a0\u22123.5%, CRCL\u00a0\u22124.7%")
+    assert f'<a href="{BASE}/asset/xyz-coin/?spot={m["id"]}">COIN</a>' in text
+
+
+def test_a_currency_s_prices_carry_no_dollar_sign():
+    m = _said(next(m for m in TRADFI["messages"] if m["names"] == ["xyz:EUR"]), tr.TRADFI)
+    assert tx.plain(ring.text(m, BASE)).split("\n")[:2] == ["EUR \u22120.3% in 1h, z\u00a0\u22122.9, 1.0779",
+                                                           "Broke Prev day Low, 1.0793"]
+
+
 # -- the rule's edges -------------------------------------------------------------------------------------------------------------
 
 T0 = ms("2026-12-10 10:00")
@@ -111,12 +171,30 @@ def test_a_market_rings_again_only_after_four_hours_without_an_hour_at_the_bar()
     assert list(ring.rings({"SOL": hours}, 9.0, 0, T0 + DAY, only_told=True)) == [T0 + H]
 
 
-def test_btc_leads_whatever_its_strength_and_a_company_is_named_once():
+def test_btc_leads_whatever_its_strength():
     got = ring.rings({"SOL": [[T0, 12.0, True]], "BTC": [[T0, 9.0, True]], "ETH": [[T0, 11.0, True]]}, 9.0, 0, T0,
                      only_told=True)
     assert [c for _, c in got[T0]] == ["BTC", "SOL", "ETH"]
-    got = ring.rings({"xyz:SKHX": [[T0, 9.0, True]], "xyz:SKHY": [[T0, 11.0, True]]}, 9.0, 0, T0, only_told=True)
-    assert [c for _, c in got[T0]] == ["xyz:SKHX"]
+    #: CRYPTO HAS NO COMPANY: each of its markets rings for itself, a name alike or not
+    alike = {"markets": {c: {"class": tr.CRYPTO, "hours": [[T0, 9.0, True]]} for c in ("BTC", "flx:BTC")}}
+    assert ring.ringing(alike, tr.CRYPTO) == ring.of_class(alike, tr.CRYPTO)
+
+
+@pytest.mark.parametrize("small, large", [("io:MU", "xyz:MU"), ("xyz:SKHY", "xyz:SKHX")])
+def test_of_two_contracts_of_a_company_at_one_close_the_most_traded_rings_alone_on_the_page_s_choice(small, large):
+    def market(usd, volume):
+        return {"class": tr.TRADFI, "day_usd": usd, "now": 105.0, "oi_now": 1100.0, "rsi": None,
+                "hours": [_hour(z=[2.5, volume, 2.0, 3.0, None, 3.0, None])]}
+    markets = {small: market(3e5, 9.0), large: market(3e7, 3.0)}
+    kept = ring.roll({}, markets, T0, T0 + MIN)
+    kept["bars"][tr.TRADFI] = {"day_ms": (T0 - 1) // DAY * DAY, "strength": 6.0}
+    m = ring.message(kept, tr.TRADFI, markets, T0 + MIN, written_ms=T0 + MIN)
+    assert (m["coin"], m["also"]) == (large, [])
+    assert [r["coin"] for r in tr.ranked(tr.TRADFI, markets, T0 + MIN)] == [large]
+    #: THE LARGE ONE QUIET, not even read for a day: the small one still rings for nobody
+    kept = ring.roll(kept, {small: dict(markets[small], hours=[_hour(t=T0 + 25 * H)])}, T0 + 25 * H, T0 + 25 * H + MIN)
+    kept["bars"][tr.TRADFI] = {"day_ms": (T0 + 25 * H - 1) // DAY * DAY, "strength": 6.0}
+    assert ring.message(kept, tr.TRADFI, {small: markets[small]}, T0 + 25 * H + MIN, written_ms=T0) is None
 
 
 def _hour(**over):
@@ -200,9 +278,32 @@ def test_a_first_run_writes_the_last_close_alone_and_keeps_the_day_s_hours(tmp_p
     kept = kept_hours(tmp_path)
     assert [h[0] for h in kept["markets"]["SOL"]["hours"] if h[1] >= 6] == [CLOSE - 2 * H]
     assert kept["markets"]["SOL"]["to"] == CLOSE and kept["from_ms"] == CLOSE - DAY
-    assert line["rings"] == {"Crypto": {"bar": 6.0, "coins": ["BTC"]}}
-    #: TRADFI RINGS NOWHERE IN THIS LOT, ITS HOURS KEPT FOR ITS OWN
-    assert kept["markets"]["xyz:NVDA"]["hours"] and "TradFi" not in kept["bars"]
+    assert line["rings"] == {"Crypto": {"bar": 6.0, "coins": ["BTC"]}, "TradFi": {"bar": 10.6, "coins": []}}
+    assert kept["markets"]["xyz:NVDA"]["day_usd"] == 48e6 and kept["markets"]["xyz:NVDA"]["hours"]
+
+
+@pytest.fixture
+def both_ring(monkeypatch, low_bar):
+    """BTC and NVDA at the same close, each at its class's bar."""
+    monkeypatch.setitem(ring.REPLAY_BAR, tr.TRADFI, 6.0)
+    monkeypatch.setitem(MOVES, ("xyz:NVDA", CLOSE), 105)
+    monkeypatch.delitem(MOVES, ("xyz:NVDA", CLOSE - H))
+
+
+def test_a_close_where_both_classes_ring_writes_a_message_each(tmp_path, both_ring):
+    line = World(tmp_path).run()
+    got = said(tmp_path)
+    assert [(m["class"], m["coin"], m["close_ms"]) for m in got] == [("Crypto", "BTC", CLOSE), ("TradFi", "xyz:NVDA", CLOSE)]
+    assert got[0]["id"] != got[1]["id"] and [x["coins"] for x in line["rings"].values()] == [["BTC"], ["xyz:NVDA"]]
+
+
+@pytest.mark.parametrize("down, left", [("Crypto", "xyz:NVDA"), ("TradFi", "BTC")])
+def test_one_class_s_failure_costs_neither_the_other_s_message_nor_the_hours(tmp_path, both_ring, monkeypatch, down, left):
+    whole = ring.message
+    monkeypatch.setattr(ring, "message", lambda kept, cls, *a, **k: 1 / 0 if cls == down else whole(kept, cls, *a, **k))
+    line = World(tmp_path).run()
+    assert [m["coin"] for m in said(tmp_path)] == [left] and kept_hours(tmp_path)["close_ms"] == CLOSE
+    assert line["ring_failed"].startswith(f"{down}: ZeroDivisionError")
 
 
 def test_the_first_run_after_the_installation_says_nothing_of_a_market_already_moving(tmp_path, low_bar, monkeypatch):
@@ -541,6 +642,77 @@ def test_an_account_linked_to_a_chat_that_has_it_receives_nothing_at_a_later_run
     m.now += 5 * MIN
     m.run()
     assert len(m.tg.calls) == 1 and m.fates(other) == [(sd.DROPPED, "sent to its chat already")]
+
+
+# -- both classes at one close -----------------------------------------------------------------------------------------------------
+
+BOTH = {**HOLDING, "xyz:TSLA": 372.0}
+
+
+def _two(root) -> list:
+    """ZEC's message and TSLA's, of the same close."""
+    tsla = _said(next(m for m in TRADFI["messages"] if m["close"] == ms("2026-12-15 11:00")), tr.TRADFI)
+    got = [_ring(), dict(tsla, close_ms=T, id="f" * 16)]
+    for m in got:
+        store.write_ring(root, m)
+    return got
+
+
+def _of(m, coin) -> list:
+    return [(x["fate"], x["reason"]) for x in store.log_lines(m.folder) if x["coin"] == coin]
+
+
+SENT = [(sd.SENDING, None), (sd.SENT, None)]
+
+
+def test_the_two_messages_of_a_close_both_reach_the_chat_in_one_run_once_for_all_its_accounts(tmp_path):
+    from openinterests.spotting import limits as lm
+    m = Mainnet(tmp_path, prices=BOTH)
+    m.account(OTHER, {"notifications": {"telegram": {"chat_id": CHAT, "linked_at_ms": T - DAY}}, "spotting": {"on": True}})
+    lm.note_followed(tmp_path, ADDR, every=True)
+    _two(tmp_path)
+    m.run(), m.run()
+    assert [x["text"].split(" ")[0] for x in m.tg.calls] == ["<b>ZEC", "<b>TSLA"]
+    assert _of(m, "ZEC") == _of(m, "xyz:TSLA") == SENT
+
+
+@pytest.mark.parametrize("fail, coin, other", [([sd.Refused(400, "Bad Request")], "ZEC", "xyz:TSLA"),
+                                               ([None, sd.Refused(400, "Bad Request")], "xyz:TSLA", "ZEC")])
+def test_one_of_the_two_refused_the_other_is_sent(tmp_path, fail, coin, other):
+    m = Mainnet(tmp_path, *fail, prices=BOTH)
+    _two(tmp_path)
+    m.run(), m.run()
+    assert _of(m, coin) == [(sd.SENDING, None), (sd.REFUSED, "400")] and _of(m, other) == SENT and len(m.tg.calls) == 2
+
+
+def test_one_of_the_two_no_longer_true_is_dropped_alone_and_one_refused_for_their_number_tried_again_alone(tmp_path):
+    m = Mainnet(tmp_path, prices=dict(BOTH, ZEC=590.0))
+    _two(tmp_path)
+    m.run()
+    assert _of(m, "ZEC") == [(sd.DROPPED, "no longer true")] and _of(m, "xyz:TSLA") == SENT
+    m = Mainnet(tmp_path / "b", sd.Refused(429, "Too Many Requests", retry_after=600), prices=BOTH)
+    _two(m.root)
+    m.run()
+    assert _of(m, "ZEC")[-1] == (sd.WAITING, sd.TOO_MANY) and _of(m, "xyz:TSLA") == SENT
+    m.now += 5 * MIN
+    m.run()
+    assert _of(m, "ZEC")[2:] == SENT and len(m.tg.calls) == 3
+
+
+def test_a_first_call_so_slow_that_the_pass_has_no_room_left_leaves_the_second_to_the_next_run(tmp_path):
+    m = Mainnet(tmp_path, prices=BOTH)
+    _two(tmp_path)
+    fast = m.tg
+
+    def slow(*a, **k):
+        m.now += 6_000 * (not fast.calls)
+        return fast(*a, **k)
+    m.tg = slow
+    m.run()
+    assert _of(m, "ZEC") == SENT and _of(m, "xyz:TSLA") == []
+    m.now += 5 * MIN
+    m.run()
+    assert _of(m, "xyz:TSLA") == SENT and len(fast.calls) == 2
 
 
 # -- the reports -------------------------------------------------------------------------------------------------------------------
