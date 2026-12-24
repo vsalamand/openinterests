@@ -144,7 +144,7 @@ def test_late_or_not_read_no_figure_is_said_current(state):
     assert {(c["px"], shown(c["chg_html"])) for c in _cards(main)} == (set() if state == "none" else {("", "")})
     #: WHAT WAS SPOTTED STAYS LEGIBLE: the logo, the name, the age, the values and their z-scores
     for c in _cards(main):
-        assert c["html"].count('class="wt"') == 1 and ui.short(c["coin"]) in shown(c["html"]) and c["age"].endswith("ago")
+        assert c["html"].count('class="wt"') == 2 and ui.short(c["coin"]) in shown(c["html"]) and c["age"].endswith("ago")
         assert any(v and z for _k, v, z, _on in c["lines"]) and ("<path" in c["html"]) is (state == "stale")
     assert "Data delayed" not in _text(S.page("several"))
 
@@ -158,9 +158,10 @@ def _cards(html) -> list:
         for a in re.findall(r'<a class="tcd.*?</a>', half, re.S):
             chg = re.search(r'<span class="tpc"><b class="\w*">(.*?)</b>', a).group(1)
             out.append({**dict(re.findall(r'data-(\w+)="([^"]*)"', a)), "class": re.search(r'data-c="(\w+)"', half).group(1),
-                        "html": a, "chg": _text(chg), "chg_html": chg, "age": _text(re.search(r'class="tag">(.*?)</i>', a).group(1)),
+                        "html": a, "chg": _text(chg), "chg_html": chg, "price": _text(re.search(r'<span class="tcx">(.*?)</span></span>', a).group(1)),
+                        "curve": re.search(r'<span class="tcv( \w+)?">', a).group(1), "tones": re.findall(r'<em class="([\w ]+)">(.*?)</em>', a), "age": _text(re.search(r'class="tag">(.*?)</i>', a).group(1)),
                         "lines": [(k, _text(v), _text(z), bool(on)) for on, k, v, z in
-                                  re.findall(r'<span class="trd( on)?"><i>(.*?)</i><b>(.*?)</b><em>(.*?)</em>', a)]})
+                                  re.findall(r'<span class="trd( on)?"><i>(.*?)</i><b>(.*?)</b><em[^>]*>(.*?)</em>', a)]})
     return out
 
 
@@ -173,6 +174,25 @@ def test_trending_is_the_record_in_its_order_with_the_page_s_own_price_and_chang
     #: EACH MARKET ITS CURVE, the spotted hour in white; the level white when it is strong
     assert all(x["html"].count("<path") == 2 for x in cards) and "<i class=on style" in zec["html"] and "<i style" in cards[1]["html"]
     assert cards[1]["rsi"] == "Bullish RSI divergence" and "lw" not in cards[2]
+    #: THE PRICE IS READ ON THE CARD; its curve in the 24h change's colour, as Markets' (Vincent, 2026-12-24)
+    assert all(x["price"] == x["px"] != "" for x in cards)
+    assert {(x["chg"][0], x["curve"]) for x in cards} == {("+", " pos"), ("−", " neg")}
+
+
+def test_a_z_score_takes_the_colour_of_its_side_from_2_and_a_ground_from_3():
+    cards = _cards(S.page("several"))
+    assert [x["tones"] for x in cards[:3]] == [[("pos x", "4.3"), ("pos x", "6.1"), ("pos", "2.7"), ("pos", "2.2")],
+                                               [("neg x", "−3.4")], [("pos x", "5.0"), ("neg", "−2.1")]]
+    #: JUDGED AS SHOWN: « 2.9 » has no ground, « 3.0 » has one; under the scan's mark, no colour
+    drawn = lambda z, strong=True: home_page._reading({"label": "OI", "value": "+1%", "z": z, "strong": strong})   # noqa: E731
+    assert [re.search(r"<em(.*?)>(.*?)</em>", drawn(z)).groups() for z in (2.0, 2.9, 3.0, -3.0, -2.9)] == [
+        (' class="pos"', "2.0"), (' class="pos"', "2.9"), (' class="pos x"', "3.0"), (' class="neg x"', "−3.0"), (' class="neg"', "−2.9")]
+    assert "<em>1.9</em>" in drawn(1.9, False)
+
+
+def test_late_data_leave_no_price_on_a_card_and_a_curve_without_colour():
+    cards = _cards(S.page("stale"))
+    assert cards and all('<span class="tcx"><span class="wt"' in x["html"] and x["curve"] is None and x["px"] == "" for x in cards)
 
 
 def test_a_value_not_read_is_a_dash_and_a_missing_z_score_an_empty_place():

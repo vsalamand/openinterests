@@ -146,7 +146,7 @@ def test_trending_on_a_computer_five_cards_a_list_then_show_more_and_the_detail_
     tip, over = p.locator(".tday").bounding_box(), eth.bounding_box()
     assert (tip["x"], tip["width"]) == (over["x"], over["width"])                  # over its neighbour, never on itself
     said = p.locator(".tday").inner_text().split("\n")
-    assert said[0] == "Price" and "Broke Prev week High" in said and "Hour" in said and re.fullmatch(r"\d\d:\d\d to \d\d:\d\d", said[-1])
+    assert "Price" not in said and "Broke Prev week High" in said and "Hour" in said and re.fullmatch(r"\d\d:\d\d to \d\d:\d\d", said[-1])
     p.mouse.move(2, 2)
     assert p.locator(".tday").count() == 0
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -234,11 +234,13 @@ def test_a_detail_says_no_price_while_the_data_are_delayed(browser, home_site):
     p = _page(browser, base, 1280, s.now_ms(), cookies["B"])
     _home(p, base)
     p.locator('.tcd[data-coin="SOL"]').hover()
-    assert "$" in p.locator(".tday").inner_text().split("\n")[1] and p.locator(".tday .wt").count() == 0
+    price = lambda c: p.locator(f'.tcd[data-coin="{c}"] .tcx')                                      # noqa: E731
+    clear = lambda c: price(c).evaluate("e => getComputedStyle(e).filter") == "none"               # noqa: E731
+    assert "$" in price("SOL").inner_text() and clear("SOL") and p.locator(".tday .wt").count() == 0
     _next_part(p, lambda doc: doc["markets"].update(late=True))
     p.evaluate(AGAIN)
     p.wait_for_selector("#hm.late")
-    assert p.locator(".tday .wt").count() == 1
+    assert p.locator(".tday .wt").count() == 1 and not clear("SOL") and not clear("ETH")
     p.locator('.tcd[data-coin="ETH"]').hover()
     assert p.locator(".tday .wt").count() == 1
 
@@ -254,6 +256,7 @@ def test_under_a_resting_pointer_a_card_never_keeps_an_old_figure(browser, home_
         window.oiInPlace(d); })""")
     p.wait_for_function("document.querySelector('.tcd[data-coin=\"ETH\"] .tpc b').textContent === '+55.5%'")
     assert _cards(p)[0] == "SOL" and p.locator('.tcd[data-coin="SOL"] .tpc b .wt').count() == 1
+    assert [p.locator(f'.tcd[data-coin="{c}"] .tcx').evaluate("e => getComputedStyle(e).filter") for c in ("SOL", "ETH")] == ["blur(4px)", "none"]
     p.mouse.move(2, 2)
     p.wait_for_function("document.querySelector('#htr .tcd').dataset.coin === 'ETH'")
 

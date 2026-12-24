@@ -38,6 +38,8 @@ TIMEFRAMES = cl.TIMEFRAMES
 UNPAIRED = D("0.005")
 #: THE SCAN'S RECORD under the Momentum root, replaced whole after each closed hour (109-spotting, `build/LOT-1.md`)
 TRENDING = Path("spotting") / "trending.json"
+#: A CARD'S Z-SCORE ON A GROUND OF ITS COLOUR, extreme, in standard deviations; the unusual, from 2, is the scan's `strong`
+EXTREME = 3
 CLASSES = ("Crypto", "TradFi")
 #: THE LOGOS DRAWN DARK ON NOTHING: a light ground under them, as the mock-up draws them
 LIT = ("ETH", "NEAR", "ONDO", "WLD", "XRP", "io:ANTH")
@@ -218,9 +220,9 @@ def _path(points: list, x, y) -> str:
     return "".join(f'{"L" if i else "M"}{x(at):g} {y(px):.1f}' for i, (at, px) in enumerate(points))
 
 
-def trend_curve(line: list, hour: tuple, level, strong: bool) -> str:
-    """A CARD'S CURVE: 24 hours in grey, a point a quarter of an hour; the spotted hour in white, every point kept; the
-    level dashed, white when it is crossed, still true and counts. Its height is never less than 2 % of the price: a quiet
+def trend_curve(line: list, hour: tuple, level, strong: bool, tone: str = "") -> str:
+    """A CARD'S CURVE: 24 hours in the 24h change's colour, as Markets' curves (`tone`, « pos » or « neg », grey without),
+    a point a quarter of an hour; the spotted hour in white, every point kept; the level dashed, white when it is crossed, still true and counts. Its height is never less than 2 % of the price: a quiet
     day is drawn quiet. Its place kept without one."""
     if len(line) < 2:
         return '<span class="tcv"></span>'
@@ -234,7 +236,7 @@ def trend_curve(line: list, hour: tuple, level, strong: bool) -> str:
     quarters = {p[0] // (15 * _MIN): p for p in reversed(line)}
     day = sorted({*quarters.values(), *hot, line[0], line[-1]})
     dash = f'<i{" class=on" if strong else ""} style="top:{y(float(level)) - 0.5:.1f}px"></i>' if level is not None else ""
-    return (f'<span class="tcv">{dash}<svg viewBox="0 0 {DAY_MIN} {CURVE_H}" preserveAspectRatio="none" aria-hidden="true">'
+    return (f'<span class="tcv{f" {tone}" if tone else ""}">{dash}<svg viewBox="0 0 {DAY_MIN} {CURVE_H}" preserveAspectRatio="none" aria-hidden="true">'
             f'<path d="{_path(day, x, y)}"/>' + (f'<path class="on" d="{_path(hot, x, y)}"/>' if len(hot) > 1 else "") + "</svg></span>")
 
 
@@ -245,19 +247,22 @@ def ago(ms: int) -> str:
 
 
 def _reading(r: dict) -> str:
-    """ONE OF THE FIVE LINES: its name, the hour's value, its z-score; white when it is strong. A value not read keeps its
-    place, a small dash; a value known without its z-score is written, the z-score's place empty."""
+    """ONE OF THE FIVE LINES: its name, the hour's value, its z-score. Strong, the value is white and the z-score takes the
+    colour of its side, on a ground from `EXTREME`: the side of the reading, never a call. A value not read keeps its place,
+    a small dash; a value known without its z-score is written, the z-score's place empty."""
     v, z, none = r.get("value"), r.get("z"), "<s></s>"
     z = None if z is None else f"{abs(float(z)):.1f}" if float(z) > -0.05 else f"−{abs(float(z)):.1f}"
-    return (f'<span class="trd{" on" if r.get("strong") and z is not None else ""}"><i>{h(r["label"])}</i>'
-            f'<b>{none if v is None else h(v)}</b><em>{none if v is None else "" if z is None else z}</em></span>')
+    on = bool(r.get("strong")) and z is not None
+    side = f' class="{"neg" if float(r["z"]) < 0 else "pos"}{" x" if round(abs(float(r["z"])), 1) >= EXTREME else ""}"' if on else ""
+    return (f'<span class="trd{" on" if on else ""}"><i>{h(r["label"])}</i>'
+            f'<b>{none if v is None else h(v)}</b><em{side}>{none if v is None else "" if z is None else z}</em></span>')
 
 
 def trend_card(r: dict, f: "dict | None", line: list, *, at_ms: int, late: bool) -> str:
-    """A CARD, one link to the asset: the logo, the name and the live 24h change; the curve; the hour's age and its five
-    readings. What it does not show — the price, the level's name and price, the hour, the RSI divergence — travels in its
-    attributes, for the pointer or a finger held (`JS`). `late`, the capture past its time, absent or its facts not read:
-    the 24h change's place blurred, no price, no curve without its marks; what was spotted stays legible, it is dated. The
+    """A CARD, one link to the asset: the logo, the name over the price, the live 24h change; the curve; the hour's age and
+    its five readings. What it does not show — the level's name and price, the hour, the RSI divergence — travels in its
+    attributes, for the pointer or a finger held (`JS`), with the price a phone's sheet repeats at its head. `late`, the
+    capture past its time, absent or its facts not read: the price's and the 24h change's places blurred, no curve without its marks; what was spotted stays legible, it is dated. The
     age is said as of `at_ms`, the capture's instant, so that the same data are the same bytes; the browser says it now."""
     coin, since, to = r["coin"], int(r["hour_from_ms"]), int(r["hour_to_ms"])
     chg, tone = _figure(f, "price_change", "24h")
@@ -271,11 +276,11 @@ def trend_card(r: dict, f: "dict | None", line: list, *, at_ms: int, late: bool)
         extra += f' data-lw="{h(lv["words"])}" data-lp="{usd}{D(str(lv["price"])):,f}"'
     if r.get("rsi"):
         extra += f' data-rsi="{h(r["rsi"])}"'
-    drawn = trend_curve(line if chg else [], (since, to), lv and D(str(lv["price"])), bool(r.get("level_strong")))
+    drawn = trend_curve(line if chg else [], (since, to), lv and D(str(lv["price"])), bool(r.get("level_strong")), tone)
     age = ago(at_ms - to)
     return (f'<a class="tcd" href="{h(ui.asset_href(coin))}" data-coin="{h(coin)}" data-px="{h(px)}" '
-            f'data-from="{since}" data-to="{to}"{extra}><span class="tct">{_logo(coin)}<b class="tk">{h(ui.short(coin))}</b>'
-            f'<span class="tpc"><b class="{tone}">{chg or NA}</b><i>24h</i></span></span>{drawn}<span class="tln">'
+            f'data-from="{since}" data-to="{to}"{extra}><span class="tct">{_logo(coin)}<span class="tnp"><b class="tk">{h(ui.short(coin))}</b>'
+            f'<span class="tcx">{WAIT.format("$000.00") if late else h(px)}</span></span><span class="tpc"><b class="{tone}">{chg or NA}</b><i>24h</i></span></span>{drawn}<span class="tln">'
             f'<span class="trd thd"><i class="tag">{age}</i><b>1h</b><em>z</em></span>'
             + "".join(_reading(x) for x in r["strip"]) + "</span></a>")
 
@@ -583,7 +588,7 @@ CSS = """<style>
 .hst .ic{flex:none;stroke-linecap:round;stroke-linejoin:round}
 .hm .hlate{color:var(--oi-amber);white-space:nowrap}
 .wrap:has(.hm.late) .tape .tpx,.wrap:has(.hm.late) .tape em{filter:blur(4px);opacity:.5;color:var(--oi-sub)}
-.hm.late :is(.tot,.hoi>em,.split .lab~span,.tpc b):not(:has(.wt)){filter:blur(4px);opacity:.5;color:var(--oi-text)}
+.hm.late :is(.tot,.hoi>em,.split .lab~span,.tpc b,.tcx):not(:has(.wt)),.tcd[data-px=""] .tcx:not(:has(.wt)){filter:blur(4px);opacity:.5;color:var(--oi-text)}
 .hbh{display:flex;align-items:center;height:40px;padding:0 20px}.hm .hbh h2{font-size:var(--oi-fs-md)}.hbh .n{margin-left:4px;font-weight:500;color:var(--oi-sub)}
 .htf{display:inline-flex;gap:2px;margin-left:auto}.hm .htf button{height:24px;padding:0 7px;border-radius:var(--oi-r-sm);color:var(--oi-sub)}
 .hm .htf button:hover{background:var(--oi-raise);color:var(--oi-text)}.hm .htf [aria-pressed=true]{background:var(--oi-chip);color:var(--oi-text)}
@@ -603,18 +608,22 @@ CSS = """<style>
 .tcd{display:block;min-width:0;padding:10px 14px 8px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-md);color:var(--oi-text);white-space:nowrap}
 .tcd.open{background:var(--oi-raise)}@media (hover:hover){.tcd:hover{background:var(--oi-raise)}}.tcd:focus-visible{outline:1px solid var(--oi-text);outline-offset:1px}
 .tct{display:flex;align-items:center;gap:10px;height:36px}.tct .logo{width:32px;height:32px;border-radius:50%}.logo.lit{background:var(--oi-text)}
-.hm .tct .tk{flex:1;overflow:visible;font-size:var(--oi-fs-md);line-height:20px;font-weight:600}
+.tnp{display:flex;flex:1;flex-direction:column;min-width:0}.hm .tct .tk{overflow:visible;font-size:var(--oi-fs-md);line-height:20px;font-weight:600}.tcx{font-size:var(--oi-fs-sm);line-height:16px;font-variant-numeric:tabular-nums}
 .tpc{display:flex;flex-direction:column;align-items:flex-end}.hm .tpc b{font-size:var(--oi-fs-xl);line-height:22px;font-weight:600;letter-spacing:-.01em}.tpc i{font-size:var(--oi-fs-xxs);line-height:13px;color:var(--oi-sub)}
 .tcv{position:relative;display:block;height:44px;margin:6px 0}.tcv svg{position:relative;display:block;width:calc(100% - 1.5px);height:44px;overflow:visible;fill:none;stroke:var(--oi-trace);stroke-width:1.25;stroke-linejoin:round}
+.hm:not(.late) .tcv.pos svg{stroke:var(--oi-up)}.hm:not(.late) .tcv.neg svg{stroke:var(--oi-down)}
 .tcv path{vector-effect:non-scaling-stroke}.tcv path.on{stroke:var(--oi-text);stroke-width:2.5;stroke-linecap:round}
 .tcv i{position:absolute;left:0;right:0;height:1px;background:repeating-linear-gradient(90deg,var(--oi-trace) 0 3px,transparent 3px 6px)}.tcv i.on{background:repeating-linear-gradient(90deg,var(--oi-text) 0 3px,transparent 3px 6px)}
 .tln{display:block;font-size:var(--oi-fs-sm);line-height:20px;font-variant-numeric:tabular-nums}
 .trd{display:grid;grid-template-columns:minmax(0,1fr) auto 36px;align-items:baseline;height:20px;color:var(--oi-quiet)}.trd>*{text-align:right}.trd i{text-align:left}.trd em{font-size:var(--oi-fs-xs)}
-.hm .trd.on b{color:var(--oi-text);font-weight:600}.trd.on em{color:var(--oi-text)}.trd s{display:inline-block;width:6px;height:1px;background:var(--oi-quiet);vertical-align:4px}
+.hm .trd.on b{color:var(--oi-text);font-weight:600}.trd em.x{justify-self:end;margin-right:-5px;padding:0 5px;border-radius:var(--oi-r-tag);line-height:16px;font-weight:600}
+.trd em.x.pos{background:color-mix(in srgb,var(--oi-up) 18%,transparent)}.trd em.x.neg{background:color-mix(in srgb,var(--oi-down) 20%,transparent)}.trd s{display:inline-block;width:6px;height:1px;background:var(--oi-quiet);vertical-align:4px}
 .trd.thd{height:14px;line-height:14px}.trd.thd>*{font-size:10.5px}
 
 .tday{position:absolute;z-index:50;padding:6px 14px;border:1px solid var(--oi-line2);border-radius:var(--oi-r-md);background:var(--oi-panel);box-shadow:var(--oi-shadow);font-size:var(--oi-fs-xs);white-space:nowrap;pointer-events:none}
 .tkv{display:flex;align-items:center;justify-content:space-between;height:24px}.tkv span{color:var(--oi-sub)}.tkv b{font-weight:500}.tkv b .wt{color:inherit}
+/* the detail's first line, the price, is on the card beside it (Vincent, 2026-12-24) */
+.tday .tkv:first-child{display:none}
 /* the watchlist */
 .hwl{margin-top:20px}.hwh,.hwr{display:grid;grid-template-columns:48px var(--g);align-items:center;white-space:nowrap}
 .hwh{height:28px}.hwh>*{padding-right:12px;text-align:right;font-size:var(--oi-fs-xxs);color:var(--oi-sub)}.hwh>.wp{grid-column:3}
@@ -648,8 +657,7 @@ CSS = """<style>
 /* a phone's list is one row of the same cards, swiped sideways */
 .tcs{display:flex;gap:8px;padding:0 16px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-left:16px;scrollbar-width:none}.tcs::-webkit-scrollbar{display:none}
 .tcd{flex:none;width:250px;padding:10px 10px 8px;scroll-snap-align:start;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.tct{display:grid;grid-template-columns:26px minmax(0,1fr);grid-template-rows:20px 18px;align-content:center;gap:0 6px;height:40px}.tct .logo{grid-row:1/3;width:26px;height:26px}
-.tpc{flex-direction:row;align-items:baseline;gap:4px}.hm .tpc b{font-size:var(--oi-fs-md);line-height:18px;letter-spacing:0}
+.tct{gap:8px;height:40px}.tct .logo{width:26px;height:26px}.hm .tpc b{font-size:var(--oi-fs-lg)}.tcx{font-size:var(--oi-fs-phsm);line-height:18px}
 .tln{font-size:var(--oi-fs-phsm);line-height:22px}.trd{grid-template-columns:minmax(0,1fr) auto 40px;height:22px}.trd em{font-size:var(--oi-fs-sm)}.trd.thd>*{font-size:var(--oi-fs-xxs)}
 .hwl{margin-top:12px}.hwh{display:none}
 .hwr{display:flex;flex-wrap:wrap;align-content:center;height:60px;padding:0 16px 0 52px}.hwh+.hwr{border-top:0}.hwt>.hwr:last-child{border-bottom:1px solid var(--oi-line)}
@@ -665,6 +673,6 @@ CSS = """<style>
 .cpop.sheet[data-of=hoday]{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}.tdh{display:flex;align-items:center;gap:8px;height:48px;margin-bottom:4px;border-bottom:1px solid var(--oi-line2);font-size:var(--oi-fs-ph)}
 .tdh .logo{width:28px;height:28px;border-radius:50%}.cpop .tdh b{font-size:var(--oi-fs-lg)}.tdh em{margin-left:auto;font-style:normal;font-weight:600}
 .cpop .tkv{height:32px}.cpop .tkv b{font-weight:500}.tgo{display:flex;align-items:center;justify-content:center;height:48px;margin-top:14px;border-radius:var(--oi-r-md);background:var(--oi-chip);color:var(--oi-text);font-size:var(--oi-fs-ph);font-weight:600}}
-@media (max-width:380px){.tcd{width:224px;padding-left:8px}.tct{grid-template-columns:22px minmax(0,1fr);column-gap:4px}.tct .logo{width:22px;height:22px}.hm .tct .tk,.hm .tpc b{font-size:var(--oi-fs-phsm)}.tpc{gap:3px}.tpc i{font-size:10.5px}.tln{font-size:var(--oi-fs-sm)}.trd{grid-template-columns:minmax(0,1fr) auto 36px}.trd em{font-size:var(--oi-fs-xs)}}
+@media (max-width:380px){.tcd{width:224px;padding-left:8px}.tct .logo{width:22px;height:22px}.hm .tct .tk{font-size:var(--oi-fs-phsm)}.tpc i{font-size:10.5px}.tln{font-size:var(--oi-fs-sm)}.trd{grid-template-columns:minmax(0,1fr) auto 36px}.trd em{font-size:var(--oi-fs-xs)}}
 @media (prefers-reduced-motion:no-preference){.tday,.cpop[data-of^=ho]{animation:oirise .12s ease-out}.cpop.sheet[data-of^=ho]{animation:oislide .12s ease-out}}
 </style>"""
