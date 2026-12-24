@@ -235,6 +235,31 @@ def _replace(path: Path, doc) -> None:
     tmp.replace(path)
 
 
+#: THE ALERTS OF THE OPEN TRADES (framing 114-trade-alerts, `stop_watch`): `{coin: {key, side, planned, fates}}`, the trade
+#: open now alone; its planned loss read by the asset's page
+TRADE_ALERTS = "trade-alerts.json"
+
+
+def trade_alerts(account_dir) -> dict:
+    """Raises when it is there and not read: never taken for « nothing sent yet »."""
+    try:
+        doc = json.loads((Path(account_dir) / DIR / TRADE_ALERTS).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    if not isinstance(doc, dict):
+        raise ValueError(f"{TRADE_ALERTS} unread")
+    return doc
+
+
+def planned_loss(account_dir, coin: str, side: str) -> "str | None":
+    """THE LOSS PLANNED OF THE TRADE OPEN on `coin`, « Long » or « Short », in dollars; None when none was noted."""
+    try:
+        got = trade_alerts(account_dir).get(coin)
+    except (OSError, ValueError):
+        return None
+    return got.get("planned") if isinstance(got, dict) and got.get("side") == side else None
+
+
 def markets(root) -> dict:
     try:
         doc = json.loads((Path(root) / DIR / "markets.json").read_text(encoding="utf-8"))

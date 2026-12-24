@@ -2020,6 +2020,10 @@ class Desk:
         held = self._held_view(fiche, pos, hl, orders, self._signed_net(account, coin, hl, opened, pos))
         if not tps:
             held["block"]["target"] = None
+        #: ITS PLANNED LOSS (framing 114-trade-alerts), what the message's `?stop=plan` fills « Move stop » from
+        from openinterests.spotting import store
+        held["block"]["planned"] = store.planned_loss(account_files.account_root(self.service._momentum, account), coin,
+                                                      "Short" if short else "Long")
         if unknown:
             import re
             held["block"].update(stop=None, initial_stop=None)
@@ -5392,17 +5396,21 @@ class Desk:
         `spotting.on` written to the request's own account; refused while no chat is linked (the switch is disabled
         then) or without a boolean. No order, card or approval reads it: the hourly run and the counters job only."""
         from openinterests.spotting import link
-        on = (body or {}).get("on") if isinstance(body, dict) else None
+        #: « TRADE ALERTS », THE SWITCH UNDER IT (framing 114-trade-alerts): `{"trades": …}`, one switch a request
+        body = body if isinstance(body, dict) and len(body) == 1 else {}
+        key = "trades" if "trades" in body else "on"
+        on = body.get(key)
         if not isinstance(on, bool) or not account_files.named():
             return 400, {"ok": False, "say": "Not saved"}
+        root, address = self.service._momentum, account_files.named()
         try:
-            got = link.set_on(self.service._momentum, on, at_ms=int(self.clock() * 1000),
-                              address=account_files.named())
+            got = (link.set_trades(root, on, address=address) if key == "trades" else
+                   link.set_on(root, on, at_ms=int(self.clock() * 1000), address=address))
         except OSError:
             return _not_saved()
         if got is None:
             return 409, {"ok": False, "say": "Not saved"}
-        return 200, {"ok": True, "on": got["on"]}
+        return 200, {"ok": True, "on": got[key]}
 
     def set_columns(self, body) -> tuple:
         """MARKETS' COLUMNS (manual trade process mandate, revision 6, §0quinquies.5): the user's configuration,

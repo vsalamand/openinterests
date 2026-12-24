@@ -445,7 +445,7 @@ def test_the_card_s_states_as_drawn(tmp_path):
     d = _folder(tmp_path, B)
     html = npage.card_of(tmp_path, B, T0)
     assert re.search(r'<a class="abt go" href="https://t\.me/OpenInterestsBot\?start=[A-Za-z0-9_-]{43}"', html)
-    assert html.count(" disabled") == 1 and "Last alert" not in html and 'class="arow off"' in html and 'aria-checked="false"' in html
+    assert html.count(" disabled") == 2 and "Last alert" not in html and 'class="arow off"' in html and 'aria-checked="false"' in html
     _profile(tmp_path, B, {"notifications": {"telegram": {"chat_id": 22, "linked_at_ms": T0, "username": "vincent"}},
                            "spotting": {"on": True, "on_at_ms": T0}})
     html = npage.card_of(tmp_path, B, T0 + MIN)
